@@ -71,8 +71,8 @@ import {
   getUserMessageInstructionText,
   isAssistantMessage,
 } from "@/chat/pi/transcript";
-import { modelStreamFor } from "@/chat/pi/model-streams";
-import { createTracedStreamFn } from "@/chat/pi/traced-stream";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
 import {
@@ -353,7 +353,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
-  const modelStream = streamFn ?? modelStreamFor(app);
+  const modelStream = streamFn ?? tracedModelStreamFor(app);
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
@@ -883,11 +883,10 @@ async function executeAgentRunInPrivacyContext(
     runResume.setTurnContexts(turnContexts);
     // The same stream as the agent loop, so the summary request reaches the
     // provider like an agent call. Only its span gets the prompt name.
-    const summaryStreamFn = createTracedStreamFn({
-      conversationPrivacy,
-      promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-      base: modelStream,
-    });
+    const summaryStreamFn = withChatStreamTelemetry(
+      { attributes: { "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME } },
+      modelStream,
+    );
     const nextInputAfterReplacement = createNextInputTracker();
     /**
      * Commit and adopt an active capacity replacement. True when it replaced
@@ -1209,14 +1208,15 @@ async function executeAgentRunInPrivacyContext(
       sessionId: conversationId,
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
-        createTracedStreamFn({
-          conversationPrivacy,
-          base: cacheWarming.wrap(modelStream),
-          endAttributes: (message) =>
-            nextInputAfterReplacement.attributes(
-              lastRequestInputSize([message]),
-            ),
-        }),
+        withChatStreamTelemetry(
+          {
+            endAttributes: (message) =>
+              nextInputAfterReplacement.attributes(
+                lastRequestInputSize([message]),
+              ),
+          },
+          cacheWarming.wrap(modelStream),
+        ),
         { systemPrompt: baseInstructions, tools: wiring.agentTools },
       ),
       steeringMode: "all",
