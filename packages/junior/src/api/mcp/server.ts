@@ -9,6 +9,7 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { getDeploymentServiceVersion } from "@/deployment";
 import { JUNIOR_VERSION } from "@/version";
 import { conversationOperations } from "../conversations/operations";
 import type { ApiOperation } from "../operation";
@@ -67,7 +68,15 @@ function createMcpServer(
   scopes: readonly McpScope[],
 ): McpServer {
   const server = new McpServer(
-    { name: "junior", version: JUNIOR_VERSION },
+    {
+      name: "junior",
+      // `<version>+<commit>`, so clients can tell two deploys of one release
+      // apart. Only the commit goes in, so SENTRY_RELEASE cannot change it.
+      version:
+        getDeploymentServiceVersion({
+          VERCEL_GIT_COMMIT_SHA: context.app.config.deployment.commitSha,
+        }) ?? JUNIOR_VERSION,
+    },
     {
       instructions: scopes.includes("conversations:write")
         ? writeInstructions(context.app.config.bot.userName)
