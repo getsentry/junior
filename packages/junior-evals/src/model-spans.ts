@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, aroundEach } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { createSentryOptions } from "@/instrumentation";
+import { aiIntegrations } from "../../junior/tests/fixtures/sentry";
 import { JUDGE_PROMPT_NAME } from "./fixture/judge";
 
 type SpanJSON = ReturnType<typeof Sentry.spanToJSON>;
@@ -100,9 +101,10 @@ if (!Sentry.getClient()) {
     environment: "evals",
     tracesSampleRate: 1,
     transport: roachTransport,
-    // Default integrations patch Node and fetch for the whole worker.
+    // Default integrations patch Node and fetch for the whole worker. The
+    // AI integrations record the model spans that this file reads.
     defaultIntegrations: false,
-    integrations: [],
+    integrations: aiIntegrations(),
   });
   if (!client) throw new Error("model-spans: Sentry.init made no client");
   // As the SDK's ConversationId integration does, which needs the defaults.
