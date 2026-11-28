@@ -5,9 +5,10 @@ ALTER TABLE "junior_conversation_participants" ADD COLUMN "root_last_activity_at
 -- Two triggers keep the copy equal to the root's, for every writer, also an
 -- old release during the rollout: a new row reads it from its root, and a
 -- change to a root's activity writes it to the root's rows. The insert
--- trigger locks the root row, so a concurrent activity change either commits
--- first, and the insert reads its value, or waits, and its trigger then sees
--- the new row. A writer that changes the root's activity locks it anyway.
+-- trigger does not lock the root: a Turn in a child holds the child's row,
+-- and a leave locks the root before the children, so a lock here deadlocks.
+-- Known gap: a row inserted while another transaction changes the root's
+-- activity keeps the older value until the root's next activity.
 CREATE OR REPLACE FUNCTION "junior_conversation_participants_root_activity"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -15,8 +16,7 @@ AS $function$
 BEGIN
   SELECT "last_activity_at" INTO NEW."root_last_activity_at"
   FROM "junior_conversations"
-  WHERE "conversation_id" = NEW."root_conversation_id"
-  FOR NO KEY UPDATE;
+  WHERE "conversation_id" = NEW."root_conversation_id";
   RETURN NEW;
 END;
 $function$;--> statement-breakpoint
