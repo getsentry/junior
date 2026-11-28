@@ -183,6 +183,11 @@ describe("Turn sweep", () => {
       .update(juniorTurnInbox)
       .set({ createdAt: sql`now() - make_interval(mins => 10)` })
       .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    // The Turn it waited behind just ended, so that end's wake can still
+    // be on its way.
+    await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
+
+    await ageReplies(10);
     await expect(sweep([])).resolves.toEqual({ wakes: 1, deliveries: [] });
     await harness.runUntilIdle();
 

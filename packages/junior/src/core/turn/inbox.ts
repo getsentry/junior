@@ -6,11 +6,13 @@ import {
   and,
   asc,
   eq,
+  gt,
   inArray,
   isNull,
   lt,
   min,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
@@ -125,7 +127,8 @@ const firstPlacedInput = [
 
 /**
  * Finds Conversations with an input that waited `staleMs` with no Turn and no
- * hold, while no Turn is open to place it when the Turn ends. A wake for such
+ * hold, while no Turn is open to place it when the Turn ends and none ended
+ * in the last `staleMs`, whose wake can still be on its way. A wake for such
  * a Conversation was lost.
  */
 export async function findUnplacedConversations(
@@ -133,6 +136,7 @@ export async function findUnplacedConversations(
   { staleMs, limit }: { staleMs: number; limit: number },
 ): Promise<Array<{ conversationId: string; stalledMs: number }>> {
   const db = executor.db();
+  const staleAt = sql`now() - make_interval(secs => ${staleMs / 1000})`;
   const rows = await db
     .select({
       conversationId: juniorTurnInbox.conversationId,
@@ -144,10 +148,7 @@ export async function findUnplacedConversations(
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
         isNull(juniorTurnInbox.heldAt),
-        lt(
-          juniorTurnInbox.createdAt,
-          sql`now() - make_interval(secs => ${staleMs / 1000})`,
-        ),
+        lt(juniorTurnInbox.createdAt, staleAt),
         notExists(
           db
             .select({ one: sql`1` })
@@ -155,7 +156,10 @@ export async function findUnplacedConversations(
             .where(
               and(
                 eq(juniorTurns.conversationId, juniorTurnInbox.conversationId),
-                inArray(juniorTurns.state, ["queued", "running"]),
+                or(
+                  inArray(juniorTurns.state, ["queued", "running"]),
+                  gt(juniorTurns.endedAt, staleAt),
+                ),
               ),
             ),
         ),
