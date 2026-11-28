@@ -22,7 +22,7 @@ import type { ConversationStore } from "@/chat/conversations/store";
 import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { EngineContext } from "@/core/engine-context";
-import { compat__promptTurnId } from "./compat__prompt-turn";
+import { compat__promptTurn } from "./compat__prompt-turn";
 import { getConversation } from "@/chat/task-execution/store";
 import { hasRunnableConversationWork } from "@/chat/task-execution/state";
 
@@ -241,14 +241,23 @@ export function createAcpConversations(
       messageId,
       turnId: mainTurnId,
     }) {
-      const turnId = await compat__promptTurnId(options.coreTurns, {
+      const promptTurn = await compat__promptTurn(options.coreTurns, {
         conversationId,
         messageId,
         mainTurnId,
       });
-      if (!turnId) {
+      if (promptTurn.kind === "dropped") {
+        // A stop ended the prompt before it ran, as a cancelled Turn does.
+        return {
+          cursor: afterCursor,
+          messages: [],
+          terminal: { outcome: "cancelled", status: "completed" },
+        };
+      }
+      if (promptTurn.kind === "waiting") {
         return { cursor: afterCursor, messages: [] };
       }
+      const { turnId } = promptTurn;
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,

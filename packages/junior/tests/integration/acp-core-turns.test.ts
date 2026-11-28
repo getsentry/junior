@@ -123,4 +123,50 @@ describe("ACP prompts on the core Turn engine", () => {
       terminal: { outcome: "completed", status: "completed" },
     });
   });
+
+  it("ends a prompt that a stop dropped before placement as cancelled", async () => {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture();
+    const conversations = createAcpConversations({
+      conversationStore,
+      coreTurns: createEngineContext(getChatConfig()),
+      eventStore: getConversationEventStore(),
+      queue,
+      state,
+    });
+    const conversationId = `local:acp:${"3".repeat(32)}`;
+    const user = await signedInViewer(actor.email);
+    await conversations.create({ conversationId, user });
+    const prompt = await conversations.prompt({
+      conversationId,
+      idempotencyKey: "core-prompt-stopped",
+      text: "Check the deploy.",
+      user,
+    });
+    if (prompt.status !== "accepted") {
+      throw new Error(`ACP prompt was ${prompt.status}`);
+    }
+
+    // The stop comes before any wake places the input.
+    await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
+      "cancelled",
+    );
+
+    await expect(
+      conversations.readTurn({
+        afterCursor: prompt.afterCursor,
+        conversationId,
+        messageId: prompt.messageId,
+        turnId: prompt.turnId,
+      }),
+    ).resolves.toEqual({
+      cursor: prompt.afterCursor,
+      messages: [],
+      terminal: { outcome: "cancelled", status: "completed" },
+    });
+  });
 });
