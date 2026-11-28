@@ -1,7 +1,7 @@
 import { cn } from "../styles";
 import type { Conversation } from "../types";
 
-/** What a status indicator shows: a yellow dot, a pulsing dot, or a ring. */
+/** What a status indicator shows: an amber dot, a rippling dot, or a ring. */
 export const STATUS_INDICATOR_STATES = [
   "needs_you",
   "working",
@@ -31,7 +31,7 @@ type StatusIndicatorSource = {
 export function statusIndicatorState(
   source: StatusIndicatorSource,
 ): StatusIndicatorState | undefined {
-  // Planned statuses: needs_input or failed is yellow, working pulses, idle
+  // Planned statuses: needs_input or failed is amber, working ripples, idle
   // is the ring, and done, stopped, or archived shows nothing.
   if (source.archivedAt) return undefined;
   if (
@@ -62,10 +62,13 @@ const LABELS: Record<StatusIndicatorState, string> = {
   working: "Working",
 };
 
+// Working sends a soft ripple out from the dot. Under reduced motion the
+// ripple holds still as a faint ring.
 const DOT_CLASSES: Record<StatusIndicatorState, string> = {
-  done: "border-[1.5px] border-dashboard-text-faint",
-  needs_you: "bg-yellow-400 light:bg-yellow-500",
-  working: "animate-pulse bg-dashboard-text-faint motion-reduce:animate-none",
+  done: "border-[1.5px] border-dashboard-text-faint opacity-75",
+  needs_you: "bg-dashboard-needs-you shadow-dashboard-needs-you",
+  working:
+    "relative bg-dashboard-text-faint after:absolute after:inset-0 after:rounded-full after:ring-1 after:ring-dashboard-text-faint after:content-[''] after:animate-status-ripple motion-reduce:after:animate-none motion-reduce:after:scale-160 motion-reduce:after:opacity-35",
 };
 
 /**

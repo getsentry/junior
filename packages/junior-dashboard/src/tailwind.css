@@ -96,6 +96,30 @@
   --color-dashboard-accent-text: #ddd3ff;
   --color-dashboard-focus: #beaaff;
 
+  /*
+   * Status indicator: needs-you is the amber dot of a Conversation that waits
+   * on the viewer, with its halo and glow. Done and working use text-faint.
+   */
+  --color-dashboard-needs-you: #f6b62b;
+  --color-dashboard-needs-you-halo: rgb(246 182 43 / 0.2);
+  --color-dashboard-needs-you-glow: rgb(246 182 43 / 0.45);
+  --shadow-dashboard-needs-you:
+    0 0 0 2.5px var(--color-dashboard-needs-you-halo),
+    0 0 8px 1px var(--color-dashboard-needs-you-glow);
+  --animate-status-ripple: status-ripple 1.6s cubic-bezier(0.2, 0.6, 0.3, 1)
+    infinite;
+
+  @keyframes status-ripple {
+    0% {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(2.1);
+      opacity: 0;
+    }
+  }
+
   /* Hairline borders (pre-multiplied so themes can flip without white/black literals) */
   --color-dashboard-border-subtle: rgb(255 255 255 / 0.06);
   --color-dashboard-border: rgb(255 255 255 / 0.08);
@@ -147,6 +171,10 @@
   --color-dashboard-accent: #7553ff;
   --color-dashboard-accent-text: #5b3bd9;
   --color-dashboard-focus: #7553ff;
+
+  --color-dashboard-needs-you: #e39b00;
+  --color-dashboard-needs-you-halo: rgb(227 155 0 / 0.16);
+  --color-dashboard-needs-you-glow: rgb(227 155 0 / 0.35);
 
   --color-dashboard-border-subtle: rgb(0 0 0 / 0.06);
   --color-dashboard-border: rgb(0 0 0 / 0.09);
