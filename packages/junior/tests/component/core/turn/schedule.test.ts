@@ -880,6 +880,25 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     ]);
   });
 
+  it("wakes the Conversation when a stop keeps a waiting input and stops no Turn", async () => {
+    const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
+    await scheduleNew(engineCtx, keyed({ ...input("later"), sentAt: at(2) }));
+    // It waits with no Turn, as a returned input does.
+    await fixture.sql.db().update(juniorTurnInbox).set({ turnId: null });
+    await fixture.sql.db().delete(juniorTurns);
+    publishes = [];
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      sentAtOrBeforeMs: at(1).getTime(),
+    });
+
+    expect(stopped).toMatchObject({ turnIds: [], dropped: [] });
+    expect(stopped.returned.map((input) => input.idempotencyKey)).toEqual([
+      "later",
+    ]);
+    expect(publishes).toEqual([{ turnId: undefined, committed: false }]);
+  });
+
   it("drops every unread input of a stop with no cutoff", async () => {
     const running = await schedule("event-1");
     await claim(running.turnId);

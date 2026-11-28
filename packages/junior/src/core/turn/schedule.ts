@@ -453,6 +453,17 @@ export async function stopTurns(
       });
     }
   }
+  // With no stopped Turn to reconcile, nothing else wakes the inputs that
+  // stay waiting.
+  if (stopped.turnIds.length === 0 && stopped.returned.length > 0) {
+    try {
+      await publishWake({ queue }, conversationId);
+    } catch (error) {
+      logException(error, "turn.stop.wake.failed", {
+        "gen_ai.conversation.id": conversationId,
+      });
+    }
+  }
   return stopped;
 }
 
