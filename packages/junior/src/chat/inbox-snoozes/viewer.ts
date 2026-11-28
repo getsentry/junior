@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/chat/db";
@@ -27,6 +26,7 @@ import {
   inboxItemSnoozedBy,
   settleInboxSnoozes,
   snoozeInboxItems,
+  snoozeTimerId,
   snoozeTimerTrigger,
   unsnoozeInboxRow,
   type InboxSnoozeTriggerInput,
@@ -136,7 +136,7 @@ async function visibleRowItems(
   const reader = await inboxItemReaderForUserInConversation(user, root);
   const rows = await getDb()
     .select({
-      canAct: sql<boolean>`${inboxItemForUser(user.id)}`,
+      canAct: sql<boolean>`${inboxItemForUser(user.id, ["open"])}`,
       id: juniorInboxItems.id,
       request: inboxItemRequest,
       subjectId: juniorInboxItems.subjectId,
@@ -147,7 +147,7 @@ async function visibleRowItems(
     .where(
       and(
         eq(juniorInboxItems.status, "open"),
-        inboxItemVisibleTo(reader),
+        inboxItemVisibleTo(reader, ["open"]),
         inboxItemInRow(root),
       ),
     );
@@ -320,8 +320,7 @@ export async function createViewerSnooze(
     triggers,
     await namedResources(user, triggers),
   );
-  const timerId =
-    wakeAtMs === undefined ? undefined : `inbox-snooze:${randomUUID()}`;
+  const timerId = wakeAtMs === undefined ? undefined : snoozeTimerId(wakeAtMs);
   // Add the timer before the snoozes replace the viewer's earlier ones, so
   // a failed add leaves those snoozes and their timers as they were.
   if (timerId && wakeAtMs !== undefined) {
@@ -385,8 +384,8 @@ export async function countViewerSnoozes(user: User): Promise<number> {
     .where(
       and(
         eq(juniorInboxItems.status, "open"),
-        inboxItemVisibleTo(inboxItemReaderForUser(user)),
-        inboxItemForUser(user.id),
+        inboxItemVisibleTo(inboxItemReaderForUser(user), ["open"]),
+        inboxItemForUser(user.id, ["open"]),
         inboxItemSnoozedBy(user.id),
       ),
     );

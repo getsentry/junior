@@ -10,13 +10,14 @@ import {
   endFailedTurn,
   reconcileTurn,
   scheduleInput,
+  stopTurns,
 } from "@/core/turn/schedule";
 import {
   claimTurn,
   commitStep,
   failTurn,
+  findStalledTurns,
   releaseTurn,
-  stopTurns,
 } from "@/core/turn/state";
 import {
   juniorConversations,
@@ -207,7 +208,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   it("starts a Turn with the first input and publishes it after the commit", async () => {
     const scheduled = await schedule("event-1");
 
-    expect(scheduled).toEqual({ turnId: expect.any(String), created: true });
+    expect(scheduled).toEqual({
+      turnId: expect.any(String),
+      created: true,
+      duplicate: false,
+    });
     await expect(readTurns()).resolves.toEqual([
       {
         id: scheduled.turnId,
@@ -233,6 +238,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await expect(schedule("event-2")).resolves.toEqual({
       turnId: first.turnId,
       created: false,
+      duplicate: false,
     });
     await expect(readTurns()).resolves.toHaveLength(1);
     await expect(readInputs()).resolves.toEqual([
@@ -242,6 +248,33 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     expect(publishes).toHaveLength(1);
   });
 
+  it("holds a new Turn for its start delay, also on a redelivery, so an input in that time joins it", async () => {
+    const first = await scheduleInput(engineCtx, {
+      ...keyed(input("event-1")),
+      startDelayMs: 30_000,
+    });
+    const second = await scheduleInput(engineCtx, {
+      ...keyed(input("event-2")),
+      startDelayMs: 30_000,
+    });
+    // The source sends the first input again while the Turn waits.
+    await scheduleInput(engineCtx, {
+      ...keyed(input("event-1")),
+      startDelayMs: 30_000,
+    });
+
+    expect(second).toMatchObject({ turnId: first.turnId, created: false });
+    const delayedStep = [
+      TURN_STEP_TOPIC,
+      expect.anything(),
+      expect.objectContaining({ delaySeconds: 30 }),
+    ];
+    expect(vi.mocked(getQueueProvider().send).mock.calls).toEqual([
+      delayedStep,
+      delayedStep,
+    ]);
+  });
+
   it("joins an interrupt from the same Actor and Source to the started Turn", async () => {
     const first = await schedule("event-1");
     await claim(first.turnId);
@@ -249,6 +282,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await expect(schedule("event-2")).resolves.toEqual({
       turnId: first.turnId,
       created: false,
+      duplicate: false,
     });
     expect(publishes).toHaveLength(1);
   });
@@ -270,9 +304,17 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
         engineCtx,
         keyed({ ...input("event-3"), delivery: "defer" }),
       ),
-    ).resolves.toEqual({ turnId: deferred.turnId, created: false });
+    ).resolves.toEqual({
+      turnId: deferred.turnId,
+      created: false,
+      duplicate: false,
+    });
 
-    expect(deferred).toEqual({ turnId: expect.any(String), created: true });
+    expect(deferred).toEqual({
+      turnId: expect.any(String),
+      created: true,
+      duplicate: false,
+    });
     expect(deferred.turnId).not.toBe(first.turnId);
     expect(publishes).toEqual([]);
   });
@@ -307,7 +349,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       groupKey: "host:other-group",
     });
 
-    expect(other).toEqual({ turnId: expect.any(String), created: true });
+    expect(other).toEqual({
+      turnId: expect.any(String),
+      created: true,
+      duplicate: false,
+    });
     expect(other.turnId).not.toBe(first.turnId);
   });
 
@@ -472,7 +518,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
   it("writes nothing for a duplicate input, and publishes its Turn again only while it is queued", async () => {
     const first = await schedule("event-1");
-    const duplicate = { turnId: first.turnId, created: false };
+    const duplicate = {
+      turnId: first.turnId,
+      created: false,
+      duplicate: true,
+    };
 
     await expect(schedule("event-1")).resolves.toEqual(duplicate);
     expect(publishes).toHaveLength(2);
@@ -505,6 +555,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await expect(schedule("event-1")).resolves.toEqual({
       turnId: turn!.id,
       created: false,
+      duplicate: true,
     });
     expect(publishes).toEqual([{ turnId: turn!.id, committed: true }]);
   });
@@ -609,7 +660,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     );
     publishes = [];
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID);
+    const { turnIds: stopped } = await stopTurns(engineCtx, CONVERSATION_ID);
     await reconcileTurn(engineCtx, running.turnId);
 
     expect([...stopped].sort()).toEqual([running.turnId, queued.turnId].sort());
@@ -624,6 +675,105 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     );
     // reconcileTurn found no Turn to start.
     expect(publishes).toEqual([]);
+  });
+
+  it("stops by sent time: drops the inputs sent by the cutoff and moves later ones to new Turns, which it publishes", async () => {
+    const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
+    const running = await schedule("event-1");
+    await claim(running.turnId);
+    await scheduleInput(
+      engineCtx,
+      keyed({ ...input("event-2"), sentAt: at(2) }),
+    );
+    const queued = await scheduleInput(
+      engineCtx,
+      keyed({
+        ...input("event-3"),
+        actorIdentityId: "identity:other",
+        sentAt: at(3),
+        delivery: "defer",
+      }),
+    );
+    publishes = [];
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      sentAtOrBeforeMs: at(1).getTime(),
+    });
+
+    expect(stopped.turnIds).toEqual([running.turnId, queued.turnId]);
+    expect(stopped.dropped).toEqual([
+      expect.objectContaining({
+        idempotencyKey: "event-1",
+        source: LOCAL_SOURCE,
+        sentAt: at(0),
+      }),
+    ]);
+    expect(stopped.moved.map((moved) => moved.idempotencyKey)).toEqual([
+      "event-2",
+      "event-3",
+    ]);
+    const inputs = await readInputs();
+    expect(inputs[0]).toEqual({
+      turnId: running.turnId,
+      idempotencyKey: "event-1",
+    });
+    // Inputs of two group keys cannot share a Turn, so each gets its own.
+    const [next, after] = [inputs[1]!.turnId, inputs[2]!.turnId];
+    expect(new Set([running.turnId, queued.turnId, next, after]).size).toBe(4);
+    await expect(readEnd(next)).resolves.toMatchObject({ state: "queued" });
+    await expect(readEnd(after)).resolves.toMatchObject({ state: "queued" });
+    expect(ended).toEqual([running.turnId, queued.turnId]);
+    // The new Turns share a commit, and so a created_at, so either can be
+    // next. Each stopped Turn's reconcile publishes that one.
+    const [published] = publishes;
+    expect([next, after]).toContain(published?.turnId);
+    expect(publishes).toEqual([published, published]);
+    expect(published?.committed).toBe(true);
+  });
+
+  it("returns what a stop dropped and moved when its sends fail, and the sweep finds the new Turn", async () => {
+    const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
+    const running = await schedule("event-1");
+    await claim(running.turnId);
+    await scheduleInput(
+      engineCtx,
+      keyed({ ...input("event-2"), sentAt: at(2) }),
+    );
+    vi.mocked(getQueueProvider().send).mockRejectedValue(
+      new Error("queue unavailable"),
+    );
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      sentAtOrBeforeMs: at(1).getTime(),
+    });
+
+    expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+    ]);
+    expect(stopped.moved.map((input) => input.idempotencyKey)).toEqual([
+      "event-2",
+    ]);
+    const next = (await readInputs())[1]!.turnId;
+    await expect(
+      findStalledTurns(engineCtx, { staleMs: 0, limit: 10 }),
+    ).resolves.toEqual([
+      expect.objectContaining({ turnId: next, reason: "queued_lost" }),
+    ]);
+  });
+
+  it("drops every unread input of a stop with no cutoff", async () => {
+    const running = await schedule("event-1");
+    await claim(running.turnId);
+    await schedule("event-2");
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID);
+
+    expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+      "event-2",
+    ]);
+    expect(stopped.moved).toEqual([]);
+    await expect(readTurns()).resolves.toHaveLength(1);
   });
 
   it("keeps the first attempt time of an input", async () => {
