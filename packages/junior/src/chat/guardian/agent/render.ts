@@ -107,6 +107,51 @@ function hintsBesideAudience(
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
+function toolEntry(
+  role: string,
+): { kind: "call" | "result"; name: string } | undefined {
+  const match = /^tool (.+) (call|result)$/.exec(role);
+  return match
+    ? { kind: match[2] === "call" ? "call" : "result", name: match[1]! }
+    : undefined;
+}
+
+// The input of the call that returned each tool result, by entry index.
+// Evidence lists a model step's calls, then their results in call order, so
+// the n-th result of a tool in a step belongs to its n-th call. When a step's
+// counts for a tool differ, such as after an empty input or result was left
+// out, its results name no call rather than a wrong one.
+function resultCalls(
+  entries: ReadonlyArray<{ role: string; text: string }>,
+): Map<number, string> {
+  const callOf = new Map<number, string>();
+  let calls: Array<{ name: string; text: string }> = [];
+  let results: Array<{ index: number; name: string }> = [];
+  const pairStep = () => {
+    for (const name of new Set(results.map((result) => result.name))) {
+      const stepCalls = calls.filter((call) => call.name === name);
+      const stepResults = results.filter((result) => result.name === name);
+      if (stepCalls.length !== stepResults.length) continue;
+      for (const [i, result] of stepResults.entries()) {
+        callOf.set(result.index, stepCalls[i]!.text);
+      }
+    }
+    calls = [];
+    results = [];
+  };
+  for (const [index, entry] of entries.entries()) {
+    const tool = toolEntry(entry.role);
+    if (tool?.kind === "call") {
+      if (results.length > 0) pairStep();
+      calls.push({ name: tool.name, text: entry.text });
+    } else if (tool) {
+      results.push({ index, name: tool.name });
+    }
+  }
+  pairStep();
+  return callOf;
+}
+
 /**
  * `readProvenance`: where an exact `ref`, such as a file path, an id, or a
  * value, appears in this run: in an `instruction` message, in the input of
@@ -116,26 +161,23 @@ function hintsBesideAudience(
  */
 export function readProvenance(
   messages: readonly Message[],
-  proposal: ToolActionProposal | undefined,
+  proposal: Pick<ToolActionProposal, "evidence" | "script"> | undefined,
   ref: string,
 ): string {
+  const entries = proposal?.evidence?.entries ?? [];
+  const callOf = resultCalls(entries);
   const calls: Array<{ input: string; tool: string }> = [];
   const resultsFrom: Array<{ call?: string; tool: string }> = [];
-  // The latest call of each tool, so a result names the call that made it.
-  const lastCall = new Map<string, string>();
-  for (const entry of proposal?.evidence?.entries ?? []) {
-    const tool = /^tool (.+) (call|result)$/.exec(entry.role);
-    if (tool?.[2] === "call") {
-      lastCall.set(tool[1]!, entry.text);
-    }
-    if (!entry.text.includes(ref)) {
+  for (const [index, entry] of entries.entries()) {
+    const tool = toolEntry(entry.role);
+    if (!tool || !entry.text.includes(ref)) {
       continue;
     }
-    if (tool?.[2] === "call") {
-      calls.push({ tool: tool[1]!, input: entry.text });
-    } else if (tool) {
-      const call = lastCall.get(tool[1]!);
-      resultsFrom.push({ tool: tool[1]!, ...(call ? { call } : undefined) });
+    if (tool.kind === "call") {
+      calls.push({ tool: tool.name, input: entry.text });
+    } else {
+      const call = callOf.get(index);
+      resultsFrom.push({ tool: tool.name, ...(call ? { call } : undefined) });
     }
   }
   return renderTag("untrusted-data", {}, [
