@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import type { PlacementDecision, PlacementRules } from "@/core/turn/place";
+import { findTurnDestination } from "@/core/turn/inbox";
 import { placeInputs } from "@/core/turn/schedule";
 import { claimTurn, createTurn, releaseTurn } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -14,6 +15,7 @@ import {
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
+import type { TurnDestination } from "@/db/schema/turn-inbox";
 import {
   buildJuniorSqlConversation,
   createJuniorSqlFixture,
@@ -95,6 +97,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     groupKey: string,
     second: number,
     turnId: string | null = null,
+    destination: TurnDestination | null = null,
   ): Promise<string> {
     const id = randomUUID();
     await fixture.sql
@@ -108,7 +111,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
         actorIdentityId: "identity:actor",
         groupKey,
         source: SOURCE,
-        destination: null,
+        destination,
         payload: { text: groupKey },
         idempotencyKey: `key:${randomUUID()}`,
         sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, second)),
@@ -167,7 +170,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     expect(event).toMatchObject({
       turnId: person!.turnId,
       groupKey: "person",
-      heldAt: null,
+      heldAt: expect.any(Date),
     });
     expect(later).toMatchObject({
       turnId: null,
@@ -180,6 +183,24 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
         delaySeconds: expect.any(Number),
       }),
     ]);
+  });
+
+  it("answers a Turn at the Destination of its placed input, not of an older Event carried into it", async () => {
+    const eventId = await wait("event", 0);
+    const destination = { platform: "local", thread: "person" };
+    await wait("person", 1, null, destination);
+
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules({ [eventId]: { kind: "hold" } }, [eventId]),
+    );
+
+    const [event, person] = await readInputs();
+    expect(event!.turnId).toBe(person!.turnId);
+    await expect(
+      findTurnDestination(engineCtx, person!.turnId!),
+    ).resolves.toEqual(destination);
   });
 
   it("keeps the first hold time, and clears it when the rules place the input", async () => {

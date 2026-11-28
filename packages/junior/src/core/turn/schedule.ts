@@ -279,11 +279,11 @@ async function applyPlacement(
   }
   if (plan.carry) {
     // The database keeps one group key per Turn, so a carried input takes
-    // the Turn's.
+    // the Turn's. Its hold time marks it as context of the Turn.
     await update(plan.carry.inputIds, {
       turnId: turnOf(plan.carry.turn),
       groupKey: plan.carry.groupKey,
-      heldAt: null,
+      heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
     });
   }
   return ended;

@@ -105,9 +105,18 @@ export async function findWaitingInputs(
     );
 }
 
+// A Turn's inputs, those that placement carried into it last. A carried
+// input keeps its hold time, and it is context, such as a held Event.
+const firstPlacedInput = [
+  sql`${juniorTurnInbox.heldAt} is not null`,
+  asc(juniorTurnInbox.createdAt),
+  asc(juniorTurnInbox.id),
+];
+
 /**
- * Finds where a Turn's answer goes: the Destination of its first input. Null
- * when the Turn answers only in the Conversation history.
+ * Finds where a Turn's answer goes: the Destination of its first input that
+ * was not carried into it. Null when the Turn answers only in the
+ * Conversation history.
  */
 export async function findTurnDestination(
   { executor }: Pick<EngineContext, "executor">,
@@ -118,14 +127,14 @@ export async function findTurnDestination(
     .select({ destination: juniorTurnInbox.destination })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))
-    .orderBy(asc(juniorTurnInbox.createdAt), asc(juniorTurnInbox.id))
+    .orderBy(...firstPlacedInput)
     .limit(1);
   return input?.destination ?? null;
 }
 
 /**
- * Finds who a Turn acts for: the sender of its first input. Undefined when
- * the Turn has no input.
+ * Finds who a Turn acts for: the sender of its first input that was not
+ * carried into it. Undefined when the Turn has no input.
  */
 export async function findTurnActor(
   { executor }: Pick<EngineContext, "executor">,
@@ -136,7 +145,7 @@ export async function findTurnActor(
     .select({ actorIdentityId: juniorTurnInbox.actorIdentityId })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.turnId, turnId))
-    .orderBy(asc(juniorTurnInbox.createdAt), asc(juniorTurnInbox.id))
+    .orderBy(...firstPlacedInput)
     .limit(1);
   return input?.actorIdentityId;
 }

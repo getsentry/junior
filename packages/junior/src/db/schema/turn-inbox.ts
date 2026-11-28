@@ -67,6 +67,7 @@ export const juniorTurnInbox = pgTable(
     droppedAt: timestamptz("dropped_at"),
     // Set when the host's rules hold a waiting input with no end time, such
     // as an Event while the Conversation is stopped. The input still waits.
+    // An input carried into a Turn keeps it, as context of that Turn.
     heldAt: timestamptz("held_at"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
