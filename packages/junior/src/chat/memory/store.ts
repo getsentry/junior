@@ -191,6 +191,7 @@ const memoryRowSchema = z
     archivedAtMs: optionalNumberSchema,
     archiveReason: optionalStringSchema,
     content: memoryContentSchema,
+    contentHash: optionalStringSchema,
     conversationId: optionalNonEmptyStringSchema,
     createdAtMs: z.coerce.number(),
     expiresAtMs: optionalNumberSchema,
@@ -810,6 +811,7 @@ async function rememberDuplicateIdempotency(args: {
     .insert(juniorMemoryMemories)
     .values({
       content: args.content,
+      contentHash: hashEmbeddedContent(args.content),
       conversationId: args.runtimeContext.conversationId,
       createdAtMs: args.nowMs,
       expiresAtMs: args.duplicate.expiresAtMs,
@@ -1605,6 +1607,7 @@ export function createMemoryStore(
         .insert(juniorMemoryMemories)
         .values({
           content,
+          contentHash: hashEmbeddedContent(content),
           conversationId: runtimeContext.conversationId,
           createdAtMs: nowMs,
           expiresAtMs: input.expiresAtMs,
