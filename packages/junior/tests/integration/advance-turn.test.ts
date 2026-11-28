@@ -284,8 +284,16 @@ describe("advanceTurn", () => {
   });
 
   it("waits out the Event batching window, then runs the Events sent in it in one Turn", async () => {
-    // The placement rules read the window from the host clock.
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    // The window starts when the database writes an Event and ends on the
+    // host clock, so the faked host clock starts at the database's.
+    const [clock] = await harness.engineCtx.executor
+      .db()
+      .select({
+        nowMs: sql`extract(epoch from now()) * 1000`.mapWith(Number),
+      })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, harness.conversationId));
+    vi.useFakeTimers({ toFake: ["Date"], now: clock!.nowMs });
     try {
       const event = (eventKey: string) =>
         createEventSource({
@@ -309,8 +317,10 @@ describe("advanceTurn", () => {
       await expect(harness.inputTurn(second)).resolves.toBeUndefined();
       await expect(modelCalls()).resolves.toEqual([]);
 
-      vi.setSystemTime(Date.now() + EVENT_WAIT_MS);
-      await harness.advanceTime(EVENT_WAIT_MS / 1000);
+      // Real time passes while the database writes the Events.
+      const pastWindowMs = EVENT_WAIT_MS + 5_000;
+      vi.setSystemTime(Date.now() + pastWindowMs);
+      await harness.advanceTime(pastWindowMs / 1000);
       await harness.runUntilIdle();
 
       const turnId = await harness.inputTurn(first);
