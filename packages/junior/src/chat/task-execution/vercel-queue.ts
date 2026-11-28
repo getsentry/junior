@@ -21,8 +21,6 @@ export interface VercelConversationWorkQueueOptions {
   topic?: string | undefined;
 }
 
-let defaultQueue: ConversationWorkQueue | undefined;
-
 function toDelaySeconds(
   options: ConversationQueueSendOptions | undefined,
 ): number | undefined {
@@ -41,18 +39,20 @@ export function resolveConversationWorkTopic(topic?: string): string {
   );
 }
 
-/** Create the Vercel Queue implementation for conversation wake-up nudges. */
+/**
+ * Create the Vercel Queue implementation for conversation wake-up nudges.
+ * Each send reads the topic and the queue provider of the current app.
+ */
 export function createVercelConversationWorkQueue(
   options: VercelConversationWorkQueueOptions = {},
 ): ConversationWorkQueue {
-  const topic = resolveConversationWorkTopic(options.topic);
-  const client = options.client ?? getQueueProvider();
-
   return {
     async send(
       message: ConversationQueueMessage,
       sendOptions?: ConversationQueueSendOptions,
     ): Promise<ConversationQueueSendResult> {
+      const topic = resolveConversationWorkTopic(options.topic);
+      const client = options.client ?? getQueueProvider();
       const payload = signConversationQueueMessage(message);
       return await withSpan(
         "conversation.work.publish",
@@ -87,6 +87,5 @@ export function createVercelConversationWorkQueue(
 
 /** Return the default production conversation work queue. */
 export function getVercelConversationWorkQueue(): ConversationWorkQueue {
-  defaultQueue ??= createVercelConversationWorkQueue();
-  return defaultQueue;
+  return createVercelConversationWorkQueue();
 }

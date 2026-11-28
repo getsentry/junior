@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach } from "vitest";
+import { afterAll, beforeEach, onTestFinished } from "vitest";
 import type { AppContext } from "@/app/context";
 import { importAppContextModules } from "./app-context-modules";
 
@@ -21,6 +21,7 @@ beforeEach(async () => {
   const modules = await importAppContextModules().catch(() => undefined);
   installable = modules !== undefined;
   if (!modules) return;
+  onTestFinished(releaseTestContexts);
   fileContext = modules.install(undefined);
   if (fileContext) {
     modules.install(fileContext);
@@ -33,11 +34,11 @@ beforeEach(async () => {
 });
 
 // Close the context of the test and any context that the test installed,
-// such as with createApp, and put back the file's context. Title work runs
-// in the background and writes its Conversation, so it ends in the test that
-// started it.
-afterEach(async () => {
-  if (!installable) return;
+// such as with createApp, and put back the file's context. It runs after
+// fixture teardown, which can still use the context that its fixture built.
+// Title work runs in the background and writes its Conversation, so it ends
+// in the test that started it.
+async function releaseTestContexts() {
   const { installAppContext } = await import("@/app/context");
   const current = installAppContext(fileContext);
   const contexts = new Set([
@@ -51,7 +52,7 @@ afterEach(async () => {
     await Promise.allSettled(context.conversationTitles.values());
     await context.close();
   }
-});
+}
 
 // Release the file's context. Files in a worker can share modules, so the
 // next file then starts with no context.

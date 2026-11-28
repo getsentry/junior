@@ -33,7 +33,6 @@ ignores:
   - packages/junior/src/chat/slack/adapter-context.ts
   - packages/junior/src/chat/slack/assistant-thread/title.ts
   - packages/junior/src/chat/slack/client.ts
-  - packages/junior/src/chat/task-execution/vercel-queue.ts
   - packages/junior/src/core/prompt/layout.ts
 metadata:
   baseline:
@@ -53,7 +52,6 @@ metadata:
     packages/junior/src/chat/slack/adapter-context.ts: 1
     packages/junior/src/chat/slack/assistant-thread/title.ts: 1
     packages/junior/src/chat/slack/client.ts: 1
-    packages/junior/src/chat/task-execution/vercel-queue.ts: 1
     packages/junior/src/core/prompt/layout.ts: 1
 rule:
   any:
