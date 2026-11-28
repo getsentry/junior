@@ -169,7 +169,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       groupKey: "person",
       heldAt: null,
     });
-    expect(later).toMatchObject({ turnId: null, heldAt: expect.any(Date) });
+    expect(later).toMatchObject({
+      turnId: null,
+      heldAt: null,
+      droppedAt: null,
+    });
     expect(sent).toEqual([
       expect.objectContaining({
         topic: TURN_WAKE_TOPIC,
@@ -199,6 +203,31 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       expect.objectContaining({ turnId: expect.any(String), heldAt: null }),
     ]);
     expect(sent).toEqual([]);
+  });
+
+  it("keeps a timed hold waiting with no hold time, so the sweep sees it", async () => {
+    const eventId = await wait("event", 0);
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules({ [eventId]: { kind: "hold" } }),
+    );
+
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules({ [eventId]: { kind: "hold", until: Date.now() + 30_000 } }),
+    );
+
+    await expect(readInputs()).resolves.toEqual([
+      expect.objectContaining({ turnId: null, heldAt: null, droppedAt: null }),
+    ]);
+    expect(sent).toEqual([
+      expect.objectContaining({
+        topic: TURN_WAKE_TOPIC,
+        delaySeconds: expect.any(Number),
+      }),
+    ]);
   });
 
   it("supersedes a started queued Turn for another group's interrupt and says the Turn ended", async () => {

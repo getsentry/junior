@@ -20,15 +20,15 @@ export type WaitingInput = {
   /** Where the input came from. Core passes it to the host's rules only. */
   source: Source;
   sentAt: Date;
-  /** When the host's rules first held the input, or null. */
+  /** When the rules first held the input with no `until`, or null. */
   heldAt: Date | null;
 };
 
 /**
  * What the host's rules decide for one waiting input. `place` lets it take
- * a Turn now, after the inputs of a lower `rank`. `hold` keeps it waiting
- * until a later placement places it, and `until` wakes the Conversation
- * then. `drop` ends it with no Turn.
+ * a Turn now, after the inputs of a lower `rank`. `hold` keeps it waiting.
+ * A hold with `until` wakes the Conversation then and stays visible to the
+ * sweep; a hold with no `until` marks the input held. `drop` ends it.
  */
 export type PlacementDecision =
   | { kind: "place"; rank?: number }
@@ -94,12 +94,16 @@ type PlacementStep =
       supersede?: string | undefined;
     };
 
+function isUntimedHold(decision: PlacementDecision): boolean {
+  return decision.kind === "hold" && decision.until === undefined;
+}
+
 /** What a placement writes, from `planPlacement`. */
 export type PlacementPlan = {
   drop: string[];
-  /** Inputs to hold. A held input keeps the time that it was first held. */
+  /** Inputs held with no `until`. They keep the time first held. */
   hold: string[];
-  /** Held inputs that the rules place now. */
+  /** Held inputs that the rules now place or hold only until a time. */
   unhold: string[];
   /** The earliest `until` of a hold, in epoch ms. */
   wakeAtMs?: number;
@@ -198,10 +202,13 @@ export function planPlacement({
   );
   const plan: PlacementPlan = {
     drop: idsOf(rest, (entry) => entry.decision.kind === "drop"),
-    hold: idsOf(rest, (entry) => entry.decision.kind === "hold"),
+    hold: idsOf(rest, (entry) => isUntimedHold(entry.decision)),
     unhold: idsOf(
       rest,
-      (entry) => entry.decision.kind === "place" && entry.input.heldAt !== null,
+      (entry) =>
+        entry.input.heldAt !== null &&
+        entry.decision.kind !== "drop" &&
+        !isUntimedHold(entry.decision),
     ),
     steps,
   };

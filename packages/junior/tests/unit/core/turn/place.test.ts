@@ -142,23 +142,39 @@ describe("planPlacement", () => {
   });
 
   it("drops, holds and unholds as the rules decide, and wakes at the earliest hold", () => {
-    const waiting = inputs(["gone", "A"], ["later", "B"], ["soon", "B"]);
-    const held = { ...waiting[2]!, heldAt: new Date() };
+    const waiting = inputs(
+      ["gone", "A"],
+      ["stopped", "B"],
+      ["later", "B"],
+      ["timed", "B"],
+      ["soon", "B"],
+    );
+    const heldAt = new Date();
 
     const plan = planPlacement({
-      inputs: [waiting[0]!, waiting[1]!, held],
+      inputs: [
+        waiting[0]!,
+        waiting[1]!,
+        waiting[2]!,
+        { ...waiting[3]!, heldAt },
+        { ...waiting[4]!, heldAt },
+      ],
       decisions: new Map<string, PlacementDecision>([
         ["gone", { kind: "drop" }],
-        ["later", { kind: "hold", until: 2_000 }],
+        ["stopped", { kind: "hold" }],
+        ["later", { kind: "hold", until: 3_000 }],
+        ["timed", { kind: "hold", until: 2_000 }],
         ["soon", { kind: "place" }],
       ]),
       openTurns: [],
     });
 
+    // Only a hold with no `until` marks the input held, so a timed hold
+    // stays visible to the sweep if its wake is lost.
     expect(plan).toEqual({
       drop: ["gone"],
-      hold: ["later"],
-      unhold: ["soon"],
+      hold: ["stopped"],
+      unhold: ["timed", "soon"],
       wakeAtMs: 2_000,
       steps: [{ inputId: "soon", create: "new:0", priority: 1 }],
     });
