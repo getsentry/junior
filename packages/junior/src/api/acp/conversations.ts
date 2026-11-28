@@ -246,7 +246,7 @@ export function createAcpConversations(
         messageId,
         mainTurnId,
       });
-      if (promptTurn.kind === "dropped") {
+      if (promptTurn.kind === "cancelled") {
         // A stop ended the prompt before it ran, as a cancelled Turn does.
         return {
           cursor: afterCursor,

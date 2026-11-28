@@ -5,42 +5,55 @@
 // prompt's input a Turn, so ACP finds it by the input.
 import { and, eq } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
 /** Where an ACP prompt's answer comes from. */
 type PromptTurn =
   | { kind: "turn"; turnId: string }
-  /** A stop dropped the input before any Turn took it. */
-  | { kind: "dropped" }
+  /** A stop ended the input before any Turn ran it. */
+  | { kind: "cancelled" }
   /** The input waits for placement. */
   | { kind: "waiting" };
 
 /**
  * Compat: finds the Turn whose transcript events answer an ACP prompt. With
- * no core Turns, it is main's Turn.
+ * no core Turns, or no core input for the prompt, it is main's Turn.
  */
 export async function compat__promptTurn(
   coreTurns: Pick<EngineContext, "executor"> | undefined,
   args: { conversationId: string; messageId: string; mainTurnId: string },
 ): Promise<PromptTurn> {
+  const main = { kind: "turn", turnId: args.mainTurnId } as const;
   if (!coreTurns) {
-    return { kind: "turn", turnId: args.mainTurnId };
+    return main;
   }
   const [input] = await coreTurns.executor
     .db()
     .select({
       turnId: juniorTurnInbox.turnId,
       droppedAt: juniorTurnInbox.droppedAt,
+      turnState: juniorTurns.state,
+      turnStartedAt: juniorTurns.startedAt,
     })
     .from(juniorTurnInbox)
+    .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
         eq(juniorTurnInbox.conversationId, args.conversationId),
         eq(juniorTurnInbox.idempotencyKey, args.messageId),
       ),
     );
-  if (input?.turnId) {
+  // Main's mailbox took the prompt before the core Turn engine was on.
+  if (!input) {
+    return main;
+  }
+  // A Turn that never started writes no end event, so a stop that cancels
+  // it ends the prompt here.
+  if (input.turnState === "cancelled" && !input.turnStartedAt) {
+    return { kind: "cancelled" };
+  }
+  if (input.turnId) {
     return { kind: "turn", turnId: input.turnId };
   }
-  return input?.droppedAt ? { kind: "dropped" } : { kind: "waiting" };
+  return input.droppedAt ? { kind: "cancelled" } : { kind: "waiting" };
 }

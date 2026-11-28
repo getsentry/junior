@@ -2,7 +2,7 @@
 // read `junior_turns`. Main saves the Events that a stopped Conversation
 // holds as a skipped visible message, which the dashboard shows. This writes
 // that message for each Event that core placement holds.
-import { inArray } from "drizzle-orm";
+import { asc, inArray } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
@@ -33,7 +33,13 @@ export async function compat__writeHeldInputs(
       sentAt: juniorTurnInbox.sentAt,
     })
     .from(juniorTurnInbox)
-    .where(inArray(juniorTurnInbox.id, [...inputIds]));
+    .where(inArray(juniorTurnInbox.id, [...inputIds]))
+    // The event store gives seqs in this order, so keep placement's.
+    .orderBy(
+      asc(juniorTurnInbox.sentAt),
+      asc(juniorTurnInbox.createdAt),
+      asc(juniorTurnInbox.idempotencyKey),
+    );
   await createSqlConversationEventStore(executor).append(
     conversationId,
     rows.map((row) => {
