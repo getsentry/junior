@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import { asc, eq } from "drizzle-orm";
+import * as z from "zod";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getQueueProvider } from "@/chat/queue/provider";
+import type { EngineContext } from "@/core/engine-context";
+import type { PlacementDecision, PlacementRules } from "@/core/turn/place";
+import { placeInputs } from "@/core/turn/schedule";
+import { claimTurn, createTurn, releaseTurn } from "@/core/turn/state";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import {
+  juniorConversations,
+  juniorIdentities,
+  juniorTurnInbox,
+  juniorTurns,
+} from "@/db/schema";
+import {
+  buildJuniorSqlConversation,
+  createJuniorSqlFixture,
+  hasJuniorPostgresTestDatabase,
+  type LocalJuniorSqlFixture,
+} from "../../../fixtures/sql";
+
+const CONVERSATION_ID = "local:conversation-1";
+const SOURCE = {
+  kind: "local",
+  visibility: "private",
+  conversationId: CONVERSATION_ID,
+} as const;
+const endedMessageSchema = z.looseObject({ turnId: z.string() });
+
+// Rules that give each input the decision a test names, and carry the ids
+// it names.
+function rules(
+  decisions: Record<string, PlacementDecision>,
+  carry?: string[],
+): PlacementRules {
+  return {
+    decide: async (_conversationId, inputs) => ({
+      decisions: new Map(
+        inputs.map((input) => [
+          input.inputId,
+          decisions[input.inputId] ?? { kind: "place" },
+        ]),
+      ),
+      carry,
+    }),
+  };
+}
+
+describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
+  let fixture: LocalJuniorSqlFixture;
+  let engineCtx: EngineContext;
+  let sent: Array<{ topic: string; payload: unknown; delaySeconds?: number }>;
+
+  beforeEach(async () => {
+    fixture = await createJuniorSqlFixture();
+    engineCtx = {
+      executor: fixture.sql,
+      queue: getQueueProvider(),
+      owner: "worker-a",
+      leaseMs: 60_000,
+    };
+    await fixture.sql.db().insert(juniorIdentities).values({
+      createdAt: new Date(),
+      id: "identity:actor",
+      kind: "user",
+      provider: "local",
+      providerSubjectId: "actor",
+      providerTenantId: "",
+      updatedAt: new Date(),
+    });
+    await fixture.sql
+      .db()
+      .insert(juniorConversations)
+      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+    sent = [];
+    // The queue is the external edge, so the test takes its sends.
+    vi.spyOn(getQueueProvider(), "send").mockImplementation(
+      async (topic, payload, options) => {
+        sent.push({ topic, payload, delaySeconds: options?.delaySeconds });
+        return {};
+      },
+    );
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fixture.close();
+  });
+
+  // Adds a waiting input, sent `second` seconds into the test's minute, and
+  // returns its id.
+  async function wait(
+    groupKey: string,
+    second: number,
+    turnId: string | null = null,
+  ): Promise<string> {
+    const id = randomUUID();
+    await fixture.sql
+      .db()
+      .insert(juniorTurnInbox)
+      .values({
+        id,
+        conversationId: CONVERSATION_ID,
+        turnId,
+        delivery: "defer",
+        actorIdentityId: "identity:actor",
+        groupKey,
+        source: SOURCE,
+        destination: null,
+        payload: { text: groupKey },
+        idempotencyKey: `key:${randomUUID()}`,
+        sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, second)),
+      });
+    return id;
+  }
+
+  async function readInputs() {
+    return fixture.sql
+      .db()
+      .select({
+        id: juniorTurnInbox.id,
+        turnId: juniorTurnInbox.turnId,
+        groupKey: juniorTurnInbox.groupKey,
+        heldAt: juniorTurnInbox.heldAt,
+        droppedAt: juniorTurnInbox.droppedAt,
+      })
+      .from(juniorTurnInbox)
+      .orderBy(asc(juniorTurnInbox.sentAt));
+  }
+
+  async function readTurn(turnId: string) {
+    const [turn] = await fixture.sql
+      .db()
+      .select()
+      .from(juniorTurns)
+      .where(eq(juniorTurns.id, turnId));
+    return turn!;
+  }
+
+  it("drops, holds, places and carries in one commit, and wakes when the hold ends", async () => {
+    const untilMs = Date.now() + 30_000;
+    const goneId = await wait("person", 0);
+    const eventId = await wait("event", 1);
+    await wait("person", 2);
+    const laterId = await wait("other", 3);
+
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules(
+        {
+          [goneId]: { kind: "drop" },
+          [eventId]: { kind: "place", rank: 1 },
+          [laterId]: { kind: "hold", until: untilMs },
+        },
+        [eventId],
+      ),
+    );
+
+    const [gone, event, person, later] = await readInputs();
+    expect(gone).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
+    // The carried Event joins the person's Turn under its group key, which
+    // the one-group constraint needs.
+    expect(person).toMatchObject({ turnId: expect.any(String), heldAt: null });
+    expect(event).toMatchObject({
+      turnId: person!.turnId,
+      groupKey: "person",
+      heldAt: null,
+    });
+    expect(later).toMatchObject({ turnId: null, heldAt: expect.any(Date) });
+    expect(sent).toEqual([
+      expect.objectContaining({
+        topic: TURN_WAKE_TOPIC,
+        delaySeconds: expect.any(Number),
+      }),
+    ]);
+  });
+
+  it("keeps the first hold time, and clears it when the rules place the input", async () => {
+    const eventId = await wait("event", 0);
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules({ [eventId]: { kind: "hold" } }),
+    );
+    const [first] = await readInputs();
+
+    await placeInputs(
+      engineCtx,
+      CONVERSATION_ID,
+      rules({ [eventId]: { kind: "hold" } }),
+    );
+    await expect(readInputs()).resolves.toEqual([first]);
+
+    await placeInputs(engineCtx, CONVERSATION_ID, rules({}));
+    await expect(readInputs()).resolves.toEqual([
+      expect.objectContaining({ turnId: expect.any(String), heldAt: null }),
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  it("supersedes a started queued Turn for another group's interrupt and says the Turn ended", async () => {
+    const { turnId: runningId } = await createTurn(engineCtx, {
+      conversationId: CONVERSATION_ID,
+      priority: 1,
+    });
+    await wait("person", 0, runningId);
+    // An attempt of the Turn started, and it waits queued for the next one.
+    await releaseTurn(engineCtx, (await claimTurn(engineCtx, runningId))!);
+    const interruptId = await wait("other", 1);
+    await fixture.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({ delivery: "interrupt" })
+      .where(eq(juniorTurnInbox.id, interruptId));
+
+    await placeInputs(engineCtx, CONVERSATION_ID, rules({}));
+
+    await expect(readTurn(runningId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+    const [, interrupt] = await readInputs();
+    await expect(readTurn(interrupt!.turnId!)).resolves.toMatchObject({
+      state: "queued",
+      priority: 0,
+    });
+    expect(
+      sent
+        .filter((message) => message.topic === TURN_ENDED_TOPIC)
+        .map((message) => endedMessageSchema.parse(message.payload).turnId),
+    ).toEqual([runningId]);
+  });
+
+  it("asks the rules nothing when no input waits", async () => {
+    const decide = vi.fn<PlacementRules["decide"]>();
+
+    await placeInputs(engineCtx, CONVERSATION_ID, { decide });
+
+    expect(decide).not.toHaveBeenCalled();
+  });
+});

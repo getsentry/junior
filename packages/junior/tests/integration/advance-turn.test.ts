@@ -12,7 +12,7 @@ import { findUnreadInputs } from "@/core/turn/inbox";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
-import { juniorConversations, juniorTurns } from "@/db/schema";
+import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import {
   modelCalls,
@@ -205,6 +205,34 @@ describe("advanceTurn", () => {
     expect(pendingWakes()).toBe(0);
   });
 
+  it("runs the next Turn in the same wake when a Turn ends", async () => {
+    const first = createAssistantMessage({ type: "text", text: "Three." });
+    const second = createAssistantMessage({ type: "text", text: "Four." });
+    await setModelReplies([first, second]);
+    const { turnId: firstId } = await harness.send({ text: "How many Turns?" });
+    // Another Source's input waits in a Turn of its own behind the first.
+    const { turnId: secondId } = await harness.send({
+      text: "And now?",
+      source: {
+        kind: "web",
+        visibility: "private",
+        conversationId: harness.conversationId,
+      },
+      destination: null,
+    });
+
+    await harness.runWake();
+
+    await expect(harness.turn(firstId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(harness.turn(secondId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.queue.delivered(TURN_WAKE_TOPIC)).toHaveLength(1);
+    expect(pendingWakes()).toBe(0);
+  });
+
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts();
     await setModelReplies([
@@ -376,6 +404,30 @@ describe("advanceTurn with a test step", () => {
       CONVERSATION_ID,
     );
   }
+
+  it("places a waiting input before it claims the Turn, so the step reads it", async () => {
+    await engine.addTestInput("How many Turns?");
+    const waitingId = await engine.addTestInput("And how many failed?");
+    // The input waits with no Turn, as it does once the worker places inputs.
+    await fixture.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({ turnId: null })
+      .where(eq(juniorTurnInbox.id, waitingId));
+    const reply = createAssistantMessage({ type: "text", text: "Three." });
+
+    await engine.advance(stepWith([reply]));
+
+    await expect(engine.readTurn()).resolves.toMatchObject({
+      state: "completed",
+    });
+    const history = await engine.loadHistory();
+    expect(history.map((message) => message.role)).toEqual([
+      "user",
+      "user",
+      "assistant",
+    ]);
+  });
 
   it("writes the layout's messages around the inputs in layout order", async () => {
     const inputId = await engine.addTestInput("How many Turns?");

@@ -86,7 +86,12 @@ function leaseExpiry(leaseMs: number) {
   return sql`now() + ${leaseMs}::integer * interval '1 millisecond'`;
 }
 
-// The Turn is not waiting for a retry backoff.
+// A time `ms` after now, on the database clock.
+function afterMs(ms: number) {
+  return sql`now() + ${Math.ceil(ms)}::integer * interval '1 millisecond'`;
+}
+
+// The Turn is not waiting for a start delay or a retry backoff.
 function pastNotBefore() {
   return or(
     isNull(juniorTurns.notBefore),
@@ -103,21 +108,31 @@ function leaseFence(lease: TurnLease) {
 }
 
 /**
- * Inserts a queued Turn. It sends no wake: the caller publishes the
- * Turn after its transaction commits, so a worker can claim it.
+ * Inserts a queued Turn, which no claim takes before `startDelayMs` ends. It
+ * sends no wake: the caller publishes the Turn after its transaction
+ * commits, so a worker can claim it.
  */
 export async function createTurn(
   { executor }: Pick<EngineContext, "executor">,
-  args: {
+  {
+    startDelayMs,
+    ...args
+  }: {
     conversationId: string;
     priority: number;
+    startDelayMs?: number | undefined;
   },
 ): Promise<Turn> {
   const turnId = randomUUID();
   await executor
     .db()
     .insert(juniorTurns)
-    .values({ ...args, id: turnId, state: "queued" });
+    .values({
+      ...args,
+      id: turnId,
+      state: "queued",
+      notBefore: startDelayMs ? afterMs(startDelayMs) : null,
+    });
   return { turnId, state: "queued" };
 }
 
@@ -763,9 +778,7 @@ export async function releaseTurn(
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         leaseOwner: null,
         leaseExpiresAt: null,
-        notBefore: delayMs
-          ? sql`now() + ${Math.ceil(delayMs)}::integer * interval '1 millisecond'`
-          : null,
+        notBefore: delayMs ? afterMs(delayMs) : null,
         updatedAt: sql`now()`,
       };
       const rows = await executor

@@ -260,7 +260,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     expect(publishes).toHaveLength(1);
   });
 
-  it("holds a new Turn for its start delay, also on a redelivery, so an input in that time joins it", async () => {
+  it("holds a new Turn for its start delay, also on a redelivery, so an input in that time joins it and no early wake claims it", async () => {
     const first = await scheduleInput(engineCtx, {
       ...keyed(input("event-1")),
       startDelayMs: 30_000,
@@ -285,6 +285,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       delayedStep,
       delayedStep,
     ]);
+    // A wake for other work, such as the sweep's, comes before the delay.
+    await expect(claimTurn(engineCtx, first.turnId)).resolves.toBeUndefined();
   });
 
   it("joins an interrupt from the same Actor and Source to the started Turn", async () => {

@@ -238,7 +238,8 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await expect(
       readInputs(engine.engineCtx, CONVERSATION_ID),
     ).resolves.toEqual(inputs);
-    expect(engine.sentWakes()).toBe(1);
+    // One pass sends no wake: its loop goes on to the queued Turn.
+    expect(engine.sentWakes()).toBe(0);
 
     // The new Turn's attempt claims the moved input, so its failure drops it.
     // Injected fault: the model provider rejects the request.

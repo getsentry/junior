@@ -30,6 +30,7 @@ import {
   type AdvanceTurnOptions,
 } from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
+import type { PlacementRules } from "@/core/turn/place";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   juniorConversations,
@@ -62,11 +63,20 @@ export const MODEL: ModelSettings = {
   privacy: "private",
 };
 
+/** Placement rules that place every waiting input at once. */
+export const PLACE_EVERY_INPUT: PlacementRules = {
+  decide: async (_conversationId, inputs) => ({
+    decisions: new Map(
+      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+    ),
+  }),
+};
+
 /**
- * What a test step runs with: the model client, the prompt layout picker, the
- * model settings and the tools. Each one that a test leaves out has a
- * default: no model reply, `testPrompt()` for every Turn, `MODEL` and no
- * tools.
+ * What a test step runs with: the placement rules, the model client, the
+ * prompt layout picker, the model settings and the tools. Each one that a
+ * test leaves out has a default: `PLACE_EVERY_INPUT`, no model reply,
+ * `testPrompt()` for every Turn, `MODEL` and no tools.
  */
 export type Step = Partial<
   Omit<AdvanceTurnOptions, "maxAttempts" | "tools">
@@ -178,6 +188,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
 
   function options(step: Step): AdvanceTurnOptions {
     return {
+      placement: step.placement ?? PLACE_EVERY_INPUT,
       client: step.client ?? replyingClient([]),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),

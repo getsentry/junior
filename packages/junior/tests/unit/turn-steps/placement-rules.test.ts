@@ -1,0 +1,126 @@
+import { createEventSource, type Source } from "@sentry/junior-plugin-api";
+import { describe, expect, it } from "vitest";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
+import type { WaitingInput } from "@/core/turn/place";
+import { decidePlacement } from "@/turn-steps/placement-rules";
+
+const T0 = Date.UTC(2026, 10, 28, 8, 0, 0);
+
+const PERSON: Source = {
+  kind: "web",
+  visibility: "private",
+  conversationId: "web:conversation-1",
+};
+const EVENT = createEventSource({
+  eventKey: "event-key",
+  eventType: "pull_request.merged",
+  identifier: "getsentry/junior#1",
+  namespace: "github",
+});
+const PARENT: Source = { kind: "parent_message" };
+
+function input(inputId: string, source: Source, sentAtMs: number) {
+  return {
+    inputId,
+    groupKey: source.kind,
+    delivery: "defer",
+    source,
+    sentAt: new Date(sentAtMs),
+    heldAt: null,
+  } satisfies WaitingInput;
+}
+
+describe("decidePlacement", () => {
+  it("places a person's input first and automated input after it", () => {
+    const decided = decidePlacement({
+      inputs: [input("parent", PARENT, T0), input("person", PERSON, T0 + 1)],
+      stoppedAtMs: undefined,
+      nowMs: T0 + 2,
+    });
+
+    expect(decided).toEqual({
+      decisions: new Map([
+        ["parent", { kind: "place", rank: 1 }],
+        ["person", { kind: "place", rank: 0 }],
+      ]),
+      carry: [],
+    });
+  });
+
+  it("holds Events until the batching window of the oldest one ends, then places them", () => {
+    const waiting = [
+      input("first", EVENT, T0),
+      input("second", EVENT, T0 + 10_000),
+    ];
+    const windowEndMs = T0 + EVENT_WAIT_MS;
+
+    const during = decidePlacement({
+      inputs: waiting,
+      stoppedAtMs: undefined,
+      nowMs: T0 + 20_000,
+    });
+    const after = decidePlacement({
+      inputs: waiting,
+      stoppedAtMs: undefined,
+      nowMs: windowEndMs,
+    });
+
+    expect(during.decisions).toEqual(
+      new Map([
+        ["first", { kind: "hold", until: windowEndMs }],
+        ["second", { kind: "hold", until: windowEndMs }],
+      ]),
+    );
+    expect(after.decisions).toEqual(
+      new Map([
+        ["first", { kind: "place", rank: 1 }],
+        ["second", { kind: "place", rank: 1 }],
+      ]),
+    );
+  });
+
+  it("drops a person's input sent by the stop and holds Events while stopped", () => {
+    const decided = decidePlacement({
+      inputs: [
+        input("before", PERSON, T0),
+        input("event", EVENT, T0 + 2),
+        input("parent", PARENT, T0 + 3),
+      ],
+      stoppedAtMs: T0 + 1,
+      nowMs: T0 + EVENT_WAIT_MS * 2,
+    });
+
+    expect(decided).toEqual({
+      decisions: new Map([
+        ["before", { kind: "drop" }],
+        ["event", { kind: "hold" }],
+        ["parent", { kind: "place", rank: 1 }],
+      ]),
+      carry: [],
+    });
+  });
+
+  it("ends the stop for a person's input sent after it, and carries the held Events into its Turn", () => {
+    const decided = decidePlacement({
+      inputs: [
+        input("before", PERSON, T0),
+        input("event", EVENT, T0 + 2),
+        input("after", PERSON, T0 + 3),
+        input("latest", PERSON, T0 + 4),
+      ],
+      stoppedAtMs: T0 + 1,
+      nowMs: T0 + 5,
+    });
+
+    expect(decided).toEqual({
+      decisions: new Map([
+        ["before", { kind: "drop" }],
+        ["event", { kind: "place", rank: 1 }],
+        ["after", { kind: "place", rank: 0 }],
+        ["latest", { kind: "place", rank: 0 }],
+      ]),
+      carry: ["event"],
+      resumeAtMs: T0 + 4,
+    });
+  });
+});

@@ -15,6 +15,7 @@ import {
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
+import { turnPlacementRules } from "./placement-rules";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
@@ -67,6 +68,7 @@ export async function turnWakeConsumer(
         deliveryCount: metadata.deliveryCount,
       },
       {
+        placement: turnPlacementRules,
         client,
         prompt,
         modelSettings,

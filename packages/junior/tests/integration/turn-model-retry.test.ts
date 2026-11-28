@@ -221,7 +221,7 @@ describe("advanceTurn after a failed model request", () => {
     expect(pendingWakes()).toBe(0);
   });
 
-  it("ends a superseded Turn at its retryable failure, and sends no retry", async () => {
+  it("ends a superseded Turn at its retryable failure, and runs the Turn ahead in the same wake", async () => {
     // Injected fault: the model provider is overloaded.
     await setModelReplies([modelOverloaded()]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -242,16 +242,21 @@ describe("advanceTurn after a failed model request", () => {
       state: "cancelled",
       endReason: "superseded",
     });
-    // Only the wake for the Turn ahead, with no backoff.
-    expect(wakeDelays()).toEqual([0]);
+    // No retry, and the loop claims the Turn ahead with no wake of its own.
+    // That Turn has no input, so it fails.
+    expect(wakeDelays()).toEqual([]);
     await expect(harness.turn(aheadId)).resolves.toMatchObject({
-      state: "queued",
+      state: "failed",
+      attempts: 1,
     });
     expect(
       harness.queue
         .pending(TURN_ENDED_TOPIC)
         .map((message) => [messageTurnId(message.payload), message.due]),
-    ).toEqual([[turnId, true]]);
+    ).toEqual([
+      [turnId, true],
+      [aheadId, true],
+    ]);
   });
 
   it("waits the Retry-After of a rate limit, up to a minute", async () => {

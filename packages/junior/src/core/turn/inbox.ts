@@ -2,8 +2,9 @@
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
 import type { Source } from "@sentry/junior-plugin-api";
-import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import type { WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
 import {
   juniorConversationEvents,
@@ -68,6 +69,40 @@ export async function findInputTurn(
       ),
     );
   return turn;
+}
+
+/**
+ * Finds the inputs of a Conversation that wait for a Turn and did not drop,
+ * held ones too, in sent order. The idempotency key breaks ties, as main's
+ * message order does.
+ */
+export async function findWaitingInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<WaitingInput[]> {
+  return executor
+    .db()
+    .select({
+      inputId: juniorTurnInbox.id,
+      groupKey: juniorTurnInbox.groupKey,
+      delivery: juniorTurnInbox.delivery,
+      source: juniorTurnInbox.source,
+      sentAt: juniorTurnInbox.sentAt,
+      heldAt: juniorTurnInbox.heldAt,
+    })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.turnId),
+        isNull(juniorTurnInbox.droppedAt),
+      ),
+    )
+    .orderBy(
+      asc(juniorTurnInbox.sentAt),
+      asc(juniorTurnInbox.createdAt),
+      asc(juniorTurnInbox.idempotencyKey),
+    );
 }
 
 /**
