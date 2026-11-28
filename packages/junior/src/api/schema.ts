@@ -19,8 +19,9 @@ export {
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
+  userInputQuestionText,
 } from "../chat/inbox-items/user-input-request";
-export { inboxItemQuestion } from "../chat/inbox-items/request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
 export type {
   UserInputAnswer,
   UserInputField,
@@ -544,6 +545,7 @@ export type {
   InboxSnoozeSubjectBody,
   InboxSnoozeTrigger,
   InboxSnoozeWake,
+  InboxViewerSnooze,
 } from "./schema/inbox-snooze";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {

@@ -1,15 +1,34 @@
 import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { getChatConfig } from "@/chat/config";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
   getDb,
+  getSqlExecutor,
 } from "@/chat/db";
+import {
+  startLocalVercelQueueServer,
+  type LocalVercelQueueServer,
+} from "@/chat/queue/local-server";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { juniorIdentities } from "@/db/schema";
+import { claimTurn } from "@/core/turn/state";
+import { juniorIdentities, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { authTestOk } from "../../fixtures/slack/factories/api";
 import {
@@ -22,6 +41,7 @@ import {
   createConversationWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
+  deferred,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
@@ -498,5 +518,312 @@ describe("Slack webhook persistence contract", () => {
 
     expect(retriedResponse.status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(1);
+  });
+});
+
+/** Read the core Turns and inputs of a Conversation. */
+async function coreRows(conversationId: string) {
+  const [turns, inputs] = await Promise.all([
+    getDb()
+      .select({ id: juniorTurns.id, state: juniorTurns.state })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.conversationId, conversationId)),
+    getDb()
+      .select()
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, conversationId)),
+  ]);
+  return { turns, inputs };
+}
+
+describe("Slack webhook Turn engine switch", () => {
+  const conversationId = "slack:C123:1712345.0001";
+  const mention = slackEnvelope({
+    text: `<@${SLACK_BOT_USER_ID}> deploy status`,
+  });
+  // Core publishes each Turn message to Vercel Queues. The server keeps them
+  // with no consumer, so a test reads only the stored Turn.
+  let queueServer: LocalVercelQueueServer;
+
+  beforeAll(async () => {
+    queueServer = await startLocalVercelQueueServer({ consumers: [] });
+  });
+
+  afterAll(async () => {
+    await queueServer.close();
+  });
+
+  afterEach(async () => {
+    await disconnectStateAdapter();
+    await closeDb();
+  });
+
+  async function sendSlack(
+    envelope: unknown,
+    queue = createConversationWorkQueueTestAdapter(),
+  ) {
+    const state = getStateAdapter();
+    await state.connect();
+    const slackAdapter = createSlackAdapterFixture();
+    const response = await handleSlackWebhookAndFlush({
+      request: slackWebhookRequest(envelope),
+      services: {
+        getSlackAdapter: () => slackAdapter,
+        queue,
+        runtime: createNoopSlackWebhookRuntime(),
+        state,
+      },
+    });
+    expect(response.status).toBe(200);
+    return { queue, state };
+  }
+
+  function useCoreEngine() {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+  }
+
+  it("sends a mention to main's mailbox by default", async () => {
+    const { queue, state } = await sendSlack(mention);
+
+    expect(queue.queuedMessages()).toEqual([
+      expect.objectContaining({ conversationId }),
+    ]);
+    const work = await getConversationWorkState({ conversationId, state });
+    expect(work?.execution.pendingMessages).toEqual([
+      expect.objectContaining({
+        input: expect.objectContaining({
+          text: expect.stringContaining("deploy status"),
+        }),
+      }),
+    ]);
+    await expect(coreRows(conversationId)).resolves.toEqual({
+      turns: [],
+      inputs: [],
+    });
+  });
+
+  it("schedules a mention as one core input on the core Turn engine", async () => {
+    useCoreEngine();
+
+    const { queue, state } = await sendSlack(mention);
+    // Slack sends the event again.
+    await sendSlack(mention, queue);
+
+    expect(queue.queuedMessages()).toEqual([]);
+    await expect(
+      getConversationWorkState({ conversationId, state }),
+    ).resolves.toBeUndefined();
+    const { turns, inputs } = await coreRows(conversationId);
+    expect(turns).toEqual([{ id: expect.any(String), state: "queued" }]);
+    expect(inputs).toEqual([
+      expect.objectContaining({
+        turnId: turns[0]!.id,
+        actorIdentityId: await slackIdentityId("U123"),
+        idempotencyKey: `slack:T123:${conversationId}:1712345.0001`,
+        payload: {
+          text: `@${SLACK_BOT_USER_ID} deploy status`,
+          actor: { platform: "slack", teamId: "T123", userId: "U123" },
+        },
+        destination: {
+          platform: "slack",
+          teamId: "T123",
+          channelId: "C123",
+          threadTs: "1712345.0001",
+        },
+        source: {
+          kind: "slack",
+          teamId: "T123",
+          channelId: "C123",
+          messageTs: "1712345.0001",
+          threadTs: "1712345.0001",
+          visibility: "private",
+        },
+        // The Slack ts, in seconds.
+        sentAt: new Date(1_712_345_000),
+      }),
+    ]);
+  });
+
+  it("cancels the running core Turn when the thread stops on the core Turn engine", async () => {
+    useCoreEngine();
+    const { queue } = await sendSlack(mention);
+    const [turn] = (await coreRows(conversationId)).turns;
+    await claimTurn(createEngineContext(getChatConfig()), turn!.id);
+
+    await sendSlack(
+      slackEnvelope({
+        text: `<@${SLACK_BOT_USER_ID}> stop`,
+        threadTs: "1712345.0001",
+        ts: "1712345.0002",
+      }),
+      queue,
+    );
+
+    await expect(coreRows(conversationId)).resolves.toMatchObject({
+      turns: [{ id: turn!.id, state: "cancelled" }],
+    });
+    expect(queue.queuedMessages()).toEqual([]);
+  });
+
+  it("stops core Turns by sent time on the core Turn engine, and drops a mention sent before the stop", async () => {
+    useCoreEngine();
+    const threadMessage = (text: string, ts: string) =>
+      slackEnvelope({
+        text: `<@${SLACK_BOT_USER_ID}> ${text}`,
+        threadTs: "1712345.0001",
+        ts,
+      });
+    const inputTurns = async () =>
+      Object.fromEntries(
+        (await coreRows(conversationId)).inputs.map((input) => [
+          input.idempotencyKey.split(":").at(-1),
+          input.turnId,
+        ]),
+      );
+    const stateOf = async (turnId: string | undefined) =>
+      (await coreRows(conversationId)).turns.find((turn) => turn.id === turnId)
+        ?.state;
+    const { queue } = await sendSlack(mention);
+    const [first] = (await coreRows(conversationId)).turns;
+    await claimTurn(createEngineContext(getChatConfig()), first!.id);
+    await sendSlack(threadMessage("and the canary", "1712345.0030"), queue);
+
+    // Slack delivers the stop, sent between the two mentions, after both.
+    await sendSlack(threadMessage("stop", "1712345.0020"), queue);
+
+    // The mention sent before the stop drops with its Turn. The later one
+    // waits in a new Turn and ends the stop.
+    let turns = await inputTurns();
+    expect(turns["1712345.0001"]).toBe(first!.id);
+    await expect(stateOf(first!.id)).resolves.toBe("cancelled");
+    expect(turns["1712345.0030"]).not.toBe(first!.id);
+    await expect(stateOf(turns["1712345.0030"])).resolves.toBe("queued");
+    await expect(
+      getConversationStoppedAtMs(conversationId),
+    ).resolves.toBeUndefined();
+
+    await sendSlack(threadMessage("stop", "1712345.0040"), queue);
+    await expect(stateOf(turns["1712345.0030"])).resolves.toBe("cancelled");
+    // A mention sent before this stop but delivered after it starts no Turn
+    // and leaves the Conversation stopped.
+    await sendSlack(threadMessage("check the deploy", "1712345.0035"), queue);
+    expect(Object.keys(await inputTurns())).not.toContain("1712345.0035");
+    expect(
+      (await coreRows(conversationId)).turns.filter(
+        (turn) => turn.state === "queued",
+      ),
+    ).toEqual([]);
+    await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
+      1_712_345_004,
+    );
+
+    // A mention sent after the stop runs and ends it.
+    await sendSlack(
+      threadMessage("check the next deploy", "1712345.0050"),
+      queue,
+    );
+    turns = await inputTurns();
+    await expect(stateOf(turns["1712345.0050"])).resolves.toBe("queued");
+    await expect(
+      getConversationStoppedAtMs(conversationId),
+    ).resolves.toBeUndefined();
+  });
+
+  it("drops a mention sent before a stop that saves while core intake waits for the Conversation lock", async () => {
+    useCoreEngine();
+    const { queue } = await sendSlack(mention);
+    const stopping = deferred();
+    const locked = deferred();
+    // The test holds the lock that core intake waits for, and stops the
+    // Conversation under it. So the stop saves after intake starts, and
+    // before intake schedules.
+    const stop = withConversationEventLock(
+      getSqlExecutor(),
+      conversationId,
+      async () => {
+        locked.resolve();
+        await stopping.promise;
+        await stopConversationTree([conversationId], {
+          sentAtOrBeforeMs: 1_712_345_002,
+          stoppedAtMs: 1_712_345_002,
+        });
+      },
+    );
+    await locked.promise;
+    const sending = sendSlack(
+      slackEnvelope({
+        text: `<@${SLACK_BOT_USER_ID}> check the deploy`,
+        threadTs: "1712345.0001",
+        ts: "1712345.0015",
+      }),
+      queue,
+    );
+    // Time for intake to reach the lock. A read of the stop before the lock
+    // would miss it then.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    stopping.resolve();
+    await stop;
+    await sending;
+
+    const { turns, inputs } = await coreRows(conversationId);
+    expect(inputs.map((input) => input.idempotencyKey)).not.toContainEqual(
+      expect.stringContaining("1712345.0015"),
+    );
+    expect(turns.map((turn) => turn.state)).toEqual(["cancelled"]);
+    await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
+      1_712_345_002,
+    );
+  });
+
+  it("keeps a mention that core intake admits after a stop with no cutoff saves", async () => {
+    useCoreEngine();
+    const { queue } = await sendSlack(mention);
+    const locked = deferred();
+    const release = deferred();
+    // The test holds the Conversation lock. Intake waits for it first, then
+    // the stop saves and waits behind intake to cancel the Turns.
+    const holder = withConversationEventLock(
+      getSqlExecutor(),
+      conversationId,
+      async () => {
+        locked.resolve();
+        await release.promise;
+      },
+    );
+    await locked.promise;
+    const sending = sendSlack(
+      slackEnvelope({
+        text: `<@${SLACK_BOT_USER_ID}> check the canary`,
+        threadTs: "1712345.0001",
+        ts: "1712345.0030",
+      }),
+      queue,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const stopping = stopConversationTree([conversationId], {
+      stoppedAtMs: 1_712_345_002,
+    });
+    await vi.waitFor(async () => {
+      expect(await getConversationStoppedAtMs(conversationId)).toBe(
+        1_712_345_002,
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release.resolve();
+    await Promise.all([holder, sending, stopping]);
+
+    const { turns, inputs } = await coreRows(conversationId);
+    const later = inputs.find((input) =>
+      input.idempotencyKey.endsWith("1712345.0030"),
+    );
+    expect(turns.find((turn) => turn.id === later?.turnId)?.state).toBe(
+      "queued",
+    );
+    await expect(
+      getConversationStoppedAtMs(conversationId),
+    ).resolves.toBeUndefined();
   });
 });

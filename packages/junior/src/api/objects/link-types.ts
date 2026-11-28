@@ -14,8 +14,12 @@ import {
  * entry served after its TTL was stored.
  */
 export interface ObjectLinkRead {
+  /** Read only cached state, with no provider call. */
+  cacheOnly?: true;
   now?: true;
   onStale?(storedAtMs: number): void;
+  /** Ends every provider call of the card read, its access check included. */
+  signal?: AbortSignal;
 }
 
 /** One link type of core or a plugin, with the viewer-scoped resolver. */
@@ -25,6 +29,8 @@ export interface ObjectLinkType {
    * for each viewer and URL.
    */
   cacheCards?: true;
+  /** True when `canView` and `resolve` honor `read.cacheOnly`. */
+  cacheOnlyReads?: true;
   /**
    * Whether the viewer may see the object. Called before `resolve`, with
    * the URL's prefetch outcome in a page read.
