@@ -84,6 +84,8 @@ const acpRequestReceiptSchema = z
   })
   .strict();
 
+const streamDeliveriesSchema = z.record(z.string(), z.string());
+
 const acpStreamCursorSchema = z.object({ itemId: z.string().min(1) }).strict();
 
 export type AcpConnection = z.output<typeof acpConnectionSchema>;
@@ -131,6 +133,11 @@ function streamCursorKey(route: AcpStreamRoute): string {
   return `${streamKey(route)}:cursor`;
 }
 
+// Each later delivery of an output, keyed by its own item id.
+function streamDeliveriesKey(route: AcpStreamRoute): string {
+  return `${streamKey(route)}:deliveries`;
+}
+
 function streamLockKey(route: AcpStreamRoute): string {
   return `${streamKey(route)}:subscriber`;
 }
@@ -156,6 +163,16 @@ async function readStreamItems(
   route: AcpStreamRoute,
 ): Promise<StoredAcpStreamItem[]> {
   return (await state.getList(streamListKey(route))).map(parseStreamItem);
+}
+
+async function readStreamDeliveries(
+  state: AcpState,
+  route: AcpStreamRoute,
+): Promise<Record<string, string>> {
+  const value = await state.get(streamDeliveriesKey(route));
+  return value === null || value === undefined
+    ? {}
+    : streamDeliveriesSchema.parse(value);
 }
 
 async function readStreamCursor(
@@ -256,6 +273,7 @@ export async function bindAcpConnectionUser(args: {
 }
 
 interface PreparedStreamAppend {
+  deliveries: Record<string, string>;
   existingIds: Set<string>;
   retainedIds: Set<string>;
 }
@@ -268,6 +286,7 @@ async function prepareStreamAppend(args: {
   state: AcpState;
 }): Promise<PreparedStreamAppend> {
   const existing = await readStreamItems(args.state, args.route);
+  const deliveries = await readStreamDeliveries(args.state, args.route);
   const cursor = await readStreamCursor(args.state, args.route);
   const cursorIndex = cursor
     ? existing.findIndex((item) => item.id === cursor)
@@ -277,7 +296,7 @@ async function prepareStreamAppend(args: {
   const pendingIds = new Set<string>();
   for (const id of args.ids) {
     const matches = (item: StoredAcpStreamItem): boolean =>
-      item.id === id || item.id.startsWith(`${id}:delivery:`);
+      item.id === id || deliveries[item.id] === id;
     if (existing.some(matches)) presentIds.add(id);
     if (pending.some(matches)) pendingIds.add(id);
   }
@@ -291,6 +310,7 @@ async function prepareStreamAppend(args: {
     existing.length + missingCount <= MAX_STREAM_ITEMS
   ) {
     return {
+      deliveries,
       existingIds: new Set(existing.map((item) => item.id)),
       retainedIds,
     };
@@ -302,11 +322,13 @@ async function prepareStreamAppend(args: {
   await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
   await args.state.delete(streamListKey(args.route));
   await args.state.delete(streamCursorKey(args.route));
-  return { existingIds: new Set(), retainedIds: new Set() };
+  await args.state.delete(streamDeliveriesKey(args.route));
+  return { deliveries: {}, existingIds: new Set(), retainedIds: new Set() };
 }
 
 /** Append one pre-admitted output while holding its stream mutation lock. */
 async function appendStreamOutputWithLock(args: {
+  deliveries: Record<string, string>;
   existingIds: Set<string>;
   id: string;
   lock: AcpLock;
@@ -323,6 +345,14 @@ async function appendStreamOutputWithLock(args: {
   await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
+  }
+  if (id !== args.id) {
+    args.deliveries[id] = args.id;
+    await args.state.set(
+      streamDeliveriesKey(route),
+      args.deliveries,
+      ACP_STATE_TTL_MS,
+    );
   }
   await args.state.appendToList(
     streamListKey(route),
@@ -399,6 +429,7 @@ async function queueReceipt(args: {
       if (!id || prepared.retainedIds.has(id)) continue;
       // oxlint-disable-next-line no-await-in-loop -- Append outputs in stream order.
       await appendStreamOutputWithLock({
+        deliveries: prepared.deliveries,
         existingIds: prepared.existingIds,
         id,
         lock,
