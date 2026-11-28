@@ -3,7 +3,7 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { reconcileConversationStatuses } from "@/chat/conversations/status-reconcile";
+import { runConversationStatusHeartbeat } from "@/chat/conversations/status-heartbeat";
 import { runSavingsRefillSlice } from "@/chat/cache-warming/savings-refill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { getDb } from "@/chat/db";
@@ -223,10 +223,10 @@ export async function runHeartbeat(args: {
     logException(error, "automation_alerts.heartbeat.failed");
   }
   try {
-    await reconcileConversationStatuses(db, args.nowMs);
+    await runConversationStatusHeartbeat(db, args.nowMs);
   } catch (error) {
     // A later heartbeat reads the same rows again.
-    logException(error, "conversation_status.reconcile.failed");
+    logException(error, "conversation_status.heartbeat.failed");
   }
   try {
     await runTimerWatchHeartbeat({ nowMs: args.nowMs, queue });

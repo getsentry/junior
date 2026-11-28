@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bb00b3de-56e6-4fac-ac06-0e3ac470c180",
+  "prevIds": ["d984f3f9-ce26-4729-ab9a-f8767982d27e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_conversations", "status"],
+      "writes": [
+        "s|col|public.junior_conversations.status",
+        "n|col|public.junior_conversations.status",
+        "e|col|public.junior_conversations.status"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversations",
+        "watch_expires_at"
+      ],
+      "writes": [
+        "s|col|public.junior_conversations.watch_expires_at",
+        "n|col|public.junior_conversations.watch_expires_at",
+        "e|col|public.junior_conversations.watch_expires_at"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversations",
+        "status_expires_at"
+      ],
+      "writes": [
+        "s|col|public.junior_conversations.status_expires_at",
+        "n|col|public.junior_conversations.status_expires_at",
+        "e|col|public.junior_conversations.status_expires_at"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_conversations"],
+      "writes": [
+        "s|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|ck|public.junior_conversations.junior_conversations_status_check",
+        "e|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|con|public.junior_conversations.junior_conversations_status_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "'idle'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "watch_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "status_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_status_check",
+        "value": "\"status\" is null or \"status\" in ('working', 'needs_input', 'failed', 'stopped', 'idle', 'done')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

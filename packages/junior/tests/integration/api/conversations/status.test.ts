@@ -16,7 +16,7 @@ import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
-import { reconcileConversationStatuses } from "@/chat/conversations/status-reconcile";
+import { runConversationStatusHeartbeat } from "@/chat/conversations/status-heartbeat";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
   spawnChildAgent,
@@ -273,13 +273,13 @@ describe("conversation status", () => {
       toFake: ["Date"],
     });
     try {
-      // No write ends the wait, so the reconciler does. The Turn that
+      // No write ends the wait, so the status heartbeat does. The Turn that
       // started before the request never ended.
       await expect(fixture.statuses(conversationId)).resolves.toEqual({
         derived: "done",
         stored: "needs_input",
       });
-      await reconcileConversationStatuses(getDb(), Date.now());
+      await runConversationStatusHeartbeat(getDb(), Date.now());
       await expect(storedStatus(conversationId)).resolves.toBe("idle");
     } finally {
       vi.useRealTimers();
@@ -339,7 +339,7 @@ describe("conversation status", () => {
     await cancelWatch({ conversationId, id: watch.id });
     await expect(storedStatus(conversationId)).resolves.toBe("done");
 
-    // No write sees a Watch expire, so the reconciler does. It also fills
+    // No write sees a Watch expire, so the status heartbeat does. It fills
     // a row from before the column, after it copies the row's Watches: a
     // write leaves that row alone.
     await watchDeployment(conversationId);
@@ -350,14 +350,14 @@ describe("conversation status", () => {
     await recordTurnStart(conversationId, "status-before-column");
     await recordTurnCompletion(conversationId, "status-before-column");
     await expect(storedStatus(conversationId)).resolves.toBeNull();
-    await reconcileConversationStatuses(getDb(), Date.now());
+    await runConversationStatusHeartbeat(getDb(), Date.now());
     await expect(storedStatus(conversationId)).resolves.toBe("idle");
     vi.useFakeTimers({
       now: Date.now() + 3_600_000 + 1_000,
       toFake: ["Date"],
     });
     try {
-      await reconcileConversationStatuses(getDb(), Date.now());
+      await runConversationStatusHeartbeat(getDb(), Date.now());
       await expect(storedStatus(conversationId)).resolves.toBe("done");
     } finally {
       vi.useRealTimers();

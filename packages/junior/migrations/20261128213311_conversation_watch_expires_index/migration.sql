@@ -1,1 +1,0 @@
-CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversations_watch_expires_idx" ON "junior_conversations" ("watch_expires_at") WHERE "watch_expires_at" is not null;

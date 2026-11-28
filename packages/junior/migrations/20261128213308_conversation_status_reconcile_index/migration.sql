@@ -1,1 +1,0 @@
-CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversations_status_reconcile_idx" ON "junior_conversations" ("status") WHERE "status" is null or "status" in ('working', 'needs_input');

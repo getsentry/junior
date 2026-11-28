@@ -841,7 +841,7 @@ export async function deliverWatch(input: {
 /**
  * Store when the last live Watch of a Conversation expires, from its Watches
  * now, so its status can see a live Watch. Every Watch write calls it, and
- * the status reconciler calls it when the stored time passes.
+ * the status heartbeat calls it when the stored time passes.
  */
 export async function syncWatchExpiry(
   conversationId: string,

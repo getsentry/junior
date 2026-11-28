@@ -144,12 +144,15 @@ export const juniorConversations = pgTable(
     deliveryPausedAt: timestamptz("delivery_paused_at"),
     // The Conversation status (`design/conversation-status.md`), written
     // only by `refreshConversationStatus`. A new row starts `idle`. A row
-    // from before the column is null until the reconciler fills it. No
+    // from before the column is null until the backfill fills it. No
     // reader uses it yet.
     status: text("status").$type<StoredConversationStatus>().default("idle"),
     // When the last live Watch or Timer of this Conversation expires. Null
     // when it has none. Watches live in Redis, so status reads this copy.
     watchExpiresAt: timestamptz("watch_expires_at"),
+    // When the status can next change with no write: a Watch or a sign-in
+    // wait ends. The status heartbeat writes the new status then.
+    statusExpiresAt: timestamptz("status_expires_at"),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
@@ -201,15 +204,14 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
     ),
     index("junior_conversations_parent_idx").on(table.parentConversationId),
-    // The rows that the status reconciler reads each run.
-    index("junior_conversations_status_reconcile_idx")
-      .on(table.status)
-      .where(
-        sql`${table.status} is null or ${table.status} in ('working', 'needs_input')`,
-      ),
-    index("junior_conversations_watch_expires_idx")
-      .on(table.watchExpiresAt)
-      .where(sql`${table.watchExpiresAt} is not null`),
+    // The rows that the status backfill has not filled yet.
+    index("junior_conversations_status_unset_idx")
+      .on(table.conversationId)
+      .where(sql`${table.status} is null`),
+    // The rows whose status the status heartbeat writes when a time passes.
+    index("junior_conversations_status_expires_idx")
+      .on(table.statusExpiresAt)
+      .where(sql`${table.statusExpiresAt} is not null`),
     // The Conversation list of one Space, by activity.
     index("junior_conversations_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())

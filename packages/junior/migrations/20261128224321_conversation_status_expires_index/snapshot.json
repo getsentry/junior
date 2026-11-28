@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "a3ab2b73-4b73-46b2-93ee-e04dd60223f6",
-  "prevIds": ["0c066f70-c4b9-4a04-a7f5-47e77fc75b58"],
+  "id": "63e0d963-ee49-45c9-9dd0-53bbb2d0c018",
+  "prevIds": ["acf12d4e-d0c6-4e15-8fcd-4d45404315da"],
   "footprints": [
     {
       "statementType": "create_index",
@@ -11,18 +11,18 @@
         "index",
         "public",
         "junior_conversations",
-        "junior_conversations_watch_expires_idx"
+        "junior_conversations_status_expires_idx"
       ],
       "writes": [
-        "s|idx|public.junior_conversations_watch_expires_idx",
-        "n|idx|public.junior_conversations_watch_expires_idx",
-        "e|idx|public.junior_conversations_watch_expires_idx",
-        "n|rel|public.junior_conversations_watch_expires_idx"
+        "s|idx|public.junior_conversations_status_expires_idx",
+        "n|idx|public.junior_conversations_status_expires_idx",
+        "e|idx|public.junior_conversations_status_expires_idx",
+        "n|rel|public.junior_conversations_status_expires_idx"
       ],
       "reads": [
         "n|tbl|public.junior_conversations",
         "n|sch|public",
-        "n|col|public.junior_conversations.watch_expires_at"
+        "n|col|public.junior_conversations.status_expires_at"
       ]
     }
   ],
@@ -32,11 +32,11 @@
       "row": {
         "schema": "public",
         "table": "junior_conversations",
-        "name": "junior_conversations_watch_expires_idx",
+        "name": "junior_conversations_status_expires_idx",
         "nameExplicit": true,
         "columns": [
           {
-            "value": "watch_expires_at",
+            "value": "status_expires_at",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,
@@ -44,7 +44,7 @@
           }
         ],
         "isUnique": false,
-        "where": "\"watch_expires_at\" is not null",
+        "where": "\"status_expires_at\" is not null",
         "with": "",
         "method": "btree",
         "entityType": "indexes"

@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "0c066f70-c4b9-4a04-a7f5-47e77fc75b58",
-  "prevIds": ["92b7a29d-01d0-431a-ad1f-3b40fa06a200"],
+  "id": "acf12d4e-d0c6-4e15-8fcd-4d45404315da",
+  "prevIds": ["4b38fbfc-8f0f-4f97-bf7f-70ad084b8545"],
   "footprints": [
     {
       "statementType": "create_index",
@@ -11,18 +11,18 @@
         "index",
         "public",
         "junior_conversations",
-        "junior_conversations_status_reconcile_idx"
+        "junior_conversations_status_unset_idx"
       ],
       "writes": [
-        "s|idx|public.junior_conversations_status_reconcile_idx",
-        "n|idx|public.junior_conversations_status_reconcile_idx",
-        "e|idx|public.junior_conversations_status_reconcile_idx",
-        "n|rel|public.junior_conversations_status_reconcile_idx"
+        "s|idx|public.junior_conversations_status_unset_idx",
+        "n|idx|public.junior_conversations_status_unset_idx",
+        "e|idx|public.junior_conversations_status_unset_idx",
+        "n|rel|public.junior_conversations_status_unset_idx"
       ],
       "reads": [
         "n|tbl|public.junior_conversations",
         "n|sch|public",
-        "n|col|public.junior_conversations.status"
+        "n|col|public.junior_conversations.conversation_id"
       ]
     }
   ],
@@ -32,11 +32,11 @@
       "row": {
         "schema": "public",
         "table": "junior_conversations",
-        "name": "junior_conversations_status_reconcile_idx",
+        "name": "junior_conversations_status_unset_idx",
         "nameExplicit": true,
         "columns": [
           {
-            "value": "status",
+            "value": "conversation_id",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,
@@ -44,7 +44,7 @@
           }
         ],
         "isUnique": false,
-        "where": "\"status\" is null or \"status\" in ('working', 'needs_input')",
+        "where": "\"status\" is null",
         "with": "",
         "method": "btree",
         "entityType": "indexes"

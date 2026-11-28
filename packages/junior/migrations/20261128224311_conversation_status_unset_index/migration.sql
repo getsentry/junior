@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_conversations_status_unset_idx" ON "junior_conversations" ("conversation_id") WHERE "status" is null;

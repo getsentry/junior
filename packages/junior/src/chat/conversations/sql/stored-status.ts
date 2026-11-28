@@ -1,6 +1,6 @@
 // The stored Conversation status (`design/conversation-status.md`). One
-// function recomputes it from the row's stored facts, and every write of one
-// of those facts calls it. `status-reconcile.ts` fixes what no write changes.
+// function sets it from the row's stored facts, and every write of one of
+// those facts calls it. `status-heartbeat.ts` sets it when a time passes.
 import {
   and,
   eq,
@@ -15,7 +15,10 @@ import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { awaitsAuthorization } from "./authorization-wait";
+import {
+  authorizationWaitEndsAt,
+  awaitsAuthorization,
+} from "./authorization-wait";
 import { nextDetailVersion } from "./detail-version";
 import { conversationIsActiveSql } from "./status";
 
@@ -110,11 +113,25 @@ function storedStatusSql(): SQL<StoredConversationStatus> {
 }
 
 /**
- * Recompute the stored status of each Conversation from its stored facts.
- * Call it after every write of a fact that the status reads, in the same
- * transaction when there is one. It writes only a status that changed. It
- * skips a row with no status, from before the column, until the reconciler
- * copies its Watches and fills it with `fill`.
+ * SQL: the next time when the status of the row in scope can change with
+ * no write: its last Watch or its sign-in wait ends. Null when no such time
+ * is ahead. A time that passes with no change costs one no-op recompute.
+ */
+function statusExpiresAtSql(): SQL<Date | null> {
+  const conversation = juniorConversations;
+  const now = new Date().toISOString();
+  return sql<Date | null>`least(
+    case when ${conversation.watchExpiresAt} > ${now}::timestamptz then ${conversation.watchExpiresAt} end,
+    ${authorizationWaitEndsAt(conversation.conversationId)}
+  )`;
+}
+
+/**
+ * Set the stored status of each Conversation to what its stored facts say
+ * now, with the time when it can next change on its own. Call it after
+ * every write of a fact that the status reads, in the same transaction when
+ * there is one. It writes only a value that changed. It skips a row with no
+ * status, from before the column, until the backfill fills it with `fill`.
  */
 export async function refreshConversationStatus(
   db: JuniorDatabase,
@@ -123,50 +140,26 @@ export async function refreshConversationStatus(
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const next = storedStatusSql();
-  const { status } = juniorConversations;
+  const nextExpiresAt = statusExpiresAtSql();
+  const { status, statusExpiresAt } = juniorConversations;
   await db
     .update(juniorConversations)
-    .set({ status: next, detailVersion: nextDetailVersion })
+    .set({
+      status: next,
+      statusExpiresAt: nextExpiresAt,
+      detailVersion: nextDetailVersion,
+    })
     .where(
       and(
         inArray(juniorConversations.conversationId, [...conversationIds]),
         options.fill
           ? isNull(status)
-          : and(isNotNull(status), sql`${status} is distinct from ${next}`),
+          : and(
+              isNotNull(status),
+              sql`(${status}, ${statusExpiresAt}) is distinct from (${next}, ${nextExpiresAt})`,
+            ),
       ),
     );
-}
-
-/**
- * Return the rows of `candidates` whose stored status differs from the one
- * their facts give now, with both values.
- */
-export async function readStatusDrift(
-  db: JuniorDatabase,
-  candidates: SQL,
-  limit: number,
-): Promise<
-  Array<{
-    conversationId: string;
-    next: StoredConversationStatus;
-    stored: StoredConversationStatus | null;
-  }>
-> {
-  const next = storedStatusSql();
-  return await db
-    .select({
-      conversationId: juniorConversations.conversationId,
-      next,
-      stored: juniorConversations.status,
-    })
-    .from(juniorConversations)
-    .where(
-      and(
-        candidates,
-        sql`${juniorConversations.status} is distinct from ${next}`,
-      ),
-    )
-    .limit(limit);
 }
 
 /**
