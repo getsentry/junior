@@ -179,5 +179,3 @@ end-of-Turn contract. A person can see and steer each agent.
 - `auto-restore`: a parent's message does not restore an archived child,
   and an archived child does not count in its tree's roll-up, so a child
   that needs a person can stay hidden.
-- `archive-stops`: `archiveAgent` refuses a working Thread, and the
-  dashboard archives a working Conversation and leaves it running.

@@ -67,7 +67,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 311,
+        "line": 322,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -79,18 +79,18 @@
     "id": "agent-teams:archiveagent-idle-only",
     "domain": "agent-teams",
     "area": "archive",
-    "behavior": "archiveAgent archives an idle child of this Conversation for everyone; it refuses a child that is pending, running, or paused, a non-child, or a child with new activity since the read, and returns the existing time for an already archived child.",
+    "behavior": "archiveAgent archives a child of this Conversation for everyone and stops it and every child agent below it, with no result to the parent; it refuses a non-child or a child with new activity since the read, and returns the existing time for an already archived child after it stops what still runs.",
     "sources": [
       "src/chat/tools/runtime/archive-agent.ts:createArchiveAgentTool",
-      "design/agent-teams.md Gaps archive-stops \"archiveAgent refuses a working Thread\""
+      "design/agent-teams.md Rules archive-stops \"Archiving a Conversation stops it and its child agents.\""
     ],
     "entryPoints": ["archiveAgent tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 245,
-        "name": "archives only an idle child agent of this conversation",
+        "line": 261,
+        "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
       {
