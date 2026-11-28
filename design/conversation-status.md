@@ -94,7 +94,9 @@ failed, or still runs, without opening each Conversation.
 - `one-status`, `own-order`: a status is only `needs_input`, `working`, or
   `done`. A failed Turn shows `needs_input`, or `done` in a Task, and a
   stop or a live Watch shows `done`.
-- `done`: Junior cannot yet mark an agent's work as done by itself.
+- `done`: `done` assumes an agent that promises to come back creates a
+  Watch or Timer. Without one, nothing wakes it and the reply reads `done`.
+  The prompt and an eval need to enforce this.
 - `needs-input`: an unread reply shows `needs_input`.
 - `turn-limit`: the automated-turn limit stops the Conversation tree and
   posts a notice, so the tree shows `done`, and only a person's message
