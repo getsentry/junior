@@ -1,4 +1,5 @@
 import { getAppContext } from "@/app/context";
+import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,7 +7,6 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { getConversationStore, getDb } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -16,23 +16,6 @@ import {
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
-
-/** A person signed in to the dashboard, linked to Slack workspace T123. */
-async function user(email: string): Promise<User> {
-  const resolved = await resolveViewerUserFromSql(getDb(), email);
-  if (!resolved) throw new Error(`no user for ${email}`);
-  return {
-    ...resolved,
-    identities: [
-      {
-        id: `identity:slack:${email}`,
-        provider: "slack",
-        providerSubjectId: `U-${email}`,
-        providerTenantId: "T123",
-      },
-    ],
-  };
-}
 
 function api(fixture: ConversationFixture, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();

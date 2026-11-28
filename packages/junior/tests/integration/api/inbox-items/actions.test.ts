@@ -1,4 +1,5 @@
 import { getAppContext } from "@/app/context";
+import { user } from "../../../fixtures/slack-viewer";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
@@ -17,7 +18,6 @@ import {
   getConversationStore,
   getDb,
 } from "@/chat/db";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
 import {
   closeInboxItem,
@@ -51,23 +51,6 @@ const REQUEST: UserInputRequest = {
     { id: "reason", kind: "text", label: "Reason" },
   ],
 };
-
-/** A person signed in to the dashboard, linked to Slack workspace T123. */
-async function user(email: string): Promise<User> {
-  const resolved = await resolveViewerUserFromSql(getDb(), email);
-  if (!resolved) throw new Error(`no user for ${email}`);
-  return {
-    ...resolved,
-    identities: [
-      {
-        id: `identity:slack:${email}`,
-        provider: "slack",
-        providerSubjectId: `U-${email}`,
-        providerTenantId: "T123",
-      },
-    ],
-  };
-}
 
 async function slackConversation(conversationId: string): Promise<void> {
   await getConversationStore().recordActivity({
