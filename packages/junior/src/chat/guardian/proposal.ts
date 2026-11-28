@@ -53,12 +53,6 @@ export interface ToolActionEvidence {
   omittedEntries: number;
 }
 
-/**
- * Every line break that can start a new visible line. Guardian puts a label on
- * each line, so the root read and the prompt split on all of them.
- */
-export const ROOT_LINE_BREAK = /\r\n|[\n\r\u2028\u2029\u0085]/;
-
 /** One root Conversation message, labeled with its real author. */
 export interface RootConversationMessage {
   /**

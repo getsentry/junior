@@ -11,10 +11,38 @@
  *   `"`.
  * - The body of a person's text or untrusted text: `&`, `<`, and `>`. This
  *   also turns copies of our tags into plain text. Quotes stay as written.
- * - A JSON body: `<`, `>`, and `&` as `\u003c`, `\u003e`, and `\u0026`.
+ * - A JSON body: `<`, `>`, `&`, and raw line breaks, as `\u` escapes.
  * - Raw text, such as the system prompt, a skill, or `AGENTS.md`: only its
  *   closing tag.
  */
+
+/**
+ * Every character that a reader can take as a line break, as Unicode and
+ * Python's `splitlines` do: CR LF, LF, VT, FF, CR, the file, group, and
+ * record separators, NEL, and the line and paragraph separators.
+ */
+// oxlint-disable-next-line no-control-regex -- these control characters are line breaks.
+export const LINE_BREAK = /\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/;
+
+/**
+ * Split text at every `LINE_BREAK` and put the label on each line, so the
+ * text cannot start a line with another label.
+ */
+export function labelLines(label: string, text: string): string[] {
+  return text.split(LINE_BREAK).map((line) => `${label}${line}`);
+}
+
+/**
+ * Escape the line breaks that `JSON.stringify` keeps raw (NEL and the line
+ * and paragraph separators), so a JSON string cannot start a visible line.
+ * The JSON keeps the same values.
+ */
+export function escapeJsonLineBreaks(json: string): string {
+  return json
+    .replaceAll("\x85", "\\u0085")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+}
 
 /** Attribute values of one tag. An undefined or empty value is left out. */
 export type PromptTagAttributes = Record<string, string | number | undefined>;
@@ -88,7 +116,7 @@ export function unescapeClosingTag(value: string, name: string): string {
  * valid with the same values, and it cannot close the tag around it.
  */
 export function tagJson(value: unknown): string {
-  return JSON.stringify(value)
+  return escapeJsonLineBreaks(JSON.stringify(value))
     .replaceAll("&", "\\u0026")
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e");

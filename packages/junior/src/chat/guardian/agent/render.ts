@@ -6,7 +6,12 @@
  * Code only renders facts here. No tool result body appears anywhere:
  * `readProvenance` says only where a value came from.
  */
-import { escapeTagText, renderTag, tagJson } from "@sentry/junior-plugin-api";
+import {
+  escapeTagText,
+  labelLines,
+  renderTag,
+  tagJson,
+} from "@sentry/junior-plugin-api";
 import type { Action, Message, ReviewRequest } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
@@ -26,10 +31,13 @@ class AgentGuardianActionTooLargeError extends Error {
   }
 }
 
-/** Render the messages of the work, oldest first, each with its author. */
+/**
+ * Render the messages of the work, oldest first. Each visible line has its
+ * real author, so text from anyone cannot start an `[instruction]` line.
+ */
 export function renderMessages(messages: readonly Message[]): string {
   const lines = messages.flatMap((message) =>
-    message.text.split("\n").map((line) => `[${message.from}] ${line}`),
+    labelLines(`[${message.from}] `, message.text),
   );
   return renderTag(
     "messages",

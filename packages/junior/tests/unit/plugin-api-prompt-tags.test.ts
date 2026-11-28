@@ -4,7 +4,9 @@ import {
   escapeClosingTags,
   escapeTagText,
   escapeTagTextAndQuotes,
+  escapeJsonLineBreaks,
   findTags,
+  labelLines,
   openingTag,
   readTag,
   renderTag,
@@ -51,6 +53,51 @@ describe("prompt tag escaping", () => {
 
     expect(json).not.toMatch(/[<>&]/);
     expect(JSON.parse(json)).toEqual(value);
+  });
+
+  it("keeps JSON on one visible line, with the same values", () => {
+    const value = { body: "a\u2028b\u2029c\u0085d" };
+    const json = tagJson(value);
+
+    expect(json).not.toMatch(/[\u0085\u2028\u2029]/);
+    expect(escapeJsonLineBreaks(JSON.stringify(value))).not.toMatch(
+      /[\u0085\u2028\u2029]/,
+    );
+    expect(JSON.parse(json)).toEqual(value);
+  });
+
+  it("labels every line that any line break starts", () => {
+    const text = [
+      "one",
+      "\r\ntwo",
+      "\nthree",
+      "\rfour",
+      "\vfive",
+      "\fsix",
+      "\u001cseven",
+      "\u001deight",
+      "\u001enine",
+      "\u0085ten",
+      "\u2028eleven",
+      "\u2029twelve",
+    ].join("");
+
+    expect(labelLines("[other_person] ", text)).toEqual(
+      [
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+      ].map((line) => `[other_person] ${line}`),
+    );
   });
 
   it("escapes only the closing tag in raw text", () => {

@@ -4,6 +4,7 @@
  * second-tier review with provenance and plugin facts, never a tool result's
  * body. Code maps the rule to its kind, and a failed review fails one action.
  */
+import { tagJson } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";
@@ -200,7 +201,7 @@ export function createAgentGuardian(
         }
 
         const steps = [
-          `First review (context, not a decision): ${JSON.stringify(screen.object)}`,
+          `First review (context, not a decision): ${tagJson(screen.object)}`,
         ];
         for (let lookups = 0; ; lookups += 1) {
           const last = lookups >= MAX_REVIEW_LOOKUPS;
@@ -235,7 +236,7 @@ export function createAgentGuardian(
             );
           } else {
             steps.push(
-              `readProvenance(${JSON.stringify(ref)}):\n${readProvenance(request.messages, proposal, ref.trim())}`,
+              `readProvenance(${tagJson(ref)}):\n${readProvenance(request.messages, proposal, ref.trim())}`,
             );
           }
         }
@@ -254,7 +255,7 @@ export function createAgentGuardian(
 
 /** The plugin facts that `readPluginFacts` returns, in a stable order. */
 function tagPluginFacts(facts: readonly GuardianDestinationFact[]): string {
-  return JSON.stringify(
+  return tagJson(
     [...facts].sort((left, right) => left.plugin.localeCompare(right.plugin)),
   );
 }
