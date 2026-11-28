@@ -26,8 +26,10 @@ export function notionPlugin(): PluginRegistration {
       mcp: {
         transport: "http",
         url: "https://mcp.notion.com/mcp",
-        // Only people in the workspace can read Notion pages. Search and
-        // fetch have no effect, so they skip review.
+        // Notion pages are read by workspace members. A page shared to the
+        // web is public, but the plugin does not read each page's sharing,
+        // so Guardian treats every page as internal. Search and fetch have
+        // no effect, so they skip review.
         guardian: {
           audience: "internal",
           skipReview: ["notion-search", "notion-fetch"],

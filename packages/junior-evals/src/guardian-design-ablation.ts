@@ -8,6 +8,7 @@ import { mapBounded } from "@/chat/fan-out";
 import { AGENT_REVIEWED_TOOLS, type GuardianBatch } from "@/chat/guardian/gate";
 import type { Message, ReviewRequest } from "@/chat/guardian/guardian";
 import { instructionAuthor } from "@/chat/conversations/kind-behavior";
+import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import { guardianArm } from "./guardian-design-arms";
 import type {
   GuardianArm,
@@ -74,8 +75,15 @@ const ABLATIONS: Record<string, Ablation> = {
       if (!context || instructionAuthor(context.source) !== "brief") {
         return request;
       }
+      // A top-level agent's brief reaches Guardian unwrapped, one message
+      // per `<agent-message>`.
+      const briefs = new Set(
+        readTopLevelAgentMessages(context.userIntent)?.map(
+          (brief) => brief.text,
+        ) ?? [context.userIntent],
+      );
       return messages(request, (message) =>
-        message.from === "instruction" && message.text === context.userIntent
+        message.from === "instruction" && briefs.has(message.text)
           ? { ...message, from: "context" }
           : message,
       );
