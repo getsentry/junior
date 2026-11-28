@@ -1,3 +1,4 @@
+import { inject } from "vitest";
 import type { AppContext, AppContextInput } from "@/app/context";
 
 /**
@@ -25,4 +26,27 @@ export async function importAppContextModules(): Promise<{
       }),
     install: installAppContext,
   };
+}
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    /** Test files share modules, so a file can use one it did not load. */
+    sharedModules?: boolean;
+  }
+}
+
+// Set when this file's code loads the app context module.
+let contextModuleLoaded = false;
+
+/** Record that the code under test loaded the app context module. */
+export function markAppContextModuleLoaded(): void {
+  contextModuleLoaded = true;
+}
+
+/**
+ * Return whether the code under test can use the app context module: it
+ * loaded it, or it shares the modules of earlier files.
+ */
+export function appContextModuleLoaded(): boolean {
+  return contextModuleLoaded || inject("sharedModules") === true;
 }

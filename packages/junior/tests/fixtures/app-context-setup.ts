@@ -1,6 +1,20 @@
-import { afterAll, beforeEach, onTestFinished } from "vitest";
+import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { importAppContextModules } from "./app-context-modules";
+import {
+  appContextModuleLoaded,
+  importAppContextModules,
+  markAppContextModuleLoaded,
+} from "./app-context-modules";
+
+// A file of pure logic never loads the app context module, so it gets no
+// context and does not load the app. This mock only records the first load
+// and returns the real module. Vitest keeps a mocked module across a module
+// reset, so it unmocks: a reset then loads a new copy.
+vi.mock("@/app/context", async (importOriginal) => {
+  markAppContextModuleLoaded();
+  vi.doUnmock("@/app/context");
+  return await importOriginal();
+});
 
 // Each test gets its own context unless its file installed one, such as with
 // createApp in `beforeAll`. It builds on its first read, after the env that a
@@ -16,6 +30,7 @@ let installable = false;
 beforeEach(async () => {
   testContext = undefined;
   built = undefined;
+  if (!appContextModuleLoaded()) return;
   // A file whose mocks leave out a module of the context gets no context, and
   // `getAppContext()` then fails in its tests.
   const modules = await importAppContextModules().catch(() => undefined);
