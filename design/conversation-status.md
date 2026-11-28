@@ -87,6 +87,12 @@ failed, or still runs, without opening each Conversation.
 - To-dos do not change a status. Only a live Watch keeps work queued for a
   later Turn.
 
+## Open questions
+
+- How does Junior tell, with no person, that an agent's work is done? A
+  delivered result with no live Watch can still be an interim reply. Other
+  agent products need research before people choose.
+
 ## Gaps
 
 - `current`: Junior derives each status on every read, so a list of
