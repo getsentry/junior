@@ -55,7 +55,7 @@ export const juniorTurnInbox = pgTable(
     traceContext: jsonb("trace_context").$type<TurnInputTraceContext>(),
     // Null while the input waits for a Turn.
     turnId: uuid("turn_id").references(() => juniorTurns.id),
-    // How the input treats a Turn that runs when it arrives.
+    // How the input treats a Turn that is running when the input is placed.
     delivery: text("delivery").$type<MailboxDelivery>().notNull(),
     // The time the source gives for the input, such as a Slack message ts.
     sentAt: timestamptz("sent_at").notNull(),
