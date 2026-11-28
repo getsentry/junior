@@ -73,9 +73,12 @@ describe("junior admin CLI", () => {
       expect(error).toHaveBeenLastCalledWith(
         'No User has the email "nobody@example.com".',
       );
+      // Bad arguments print usage before the CLI loads any config.
+      vi.stubEnv("DATABASE_URL", "");
       await expect(runAdmin(["grant"])).resolves.toBe(1);
       expect(error).toHaveBeenLastCalledWith(CLI_USAGE);
     } finally {
+      vi.unstubAllEnvs();
       await fixture.close();
     }
   });
