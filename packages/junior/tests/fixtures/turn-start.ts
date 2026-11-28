@@ -26,7 +26,11 @@ async function recordTurnEnd(
   conversationId: string,
   turnId: string,
   data:
-    | { type: "turn_completed"; outcome: "no_reply" }
+    | {
+        type: "turn_completed";
+        outcome: "no_reply" | "blocked";
+        awaitingAnswer?: true;
+      }
     | { type: "turn_failed"; failureCode: "model_execution_failed" },
 ): Promise<void> {
   await getConversationEventStore().append(conversationId, [
@@ -38,14 +42,19 @@ async function recordTurnEnd(
   ]);
 }
 
-/** Record the `turn_completed` event of a Turn that posted no reply. */
+/**
+ * Record the `turn_completed` event of a Turn that posted no reply, by
+ * default with no question open.
+ */
 export async function recordTurnCompletion(
   conversationId: string,
   turnId: string,
+  end: { awaitingAnswer?: true; outcome?: "no_reply" | "blocked" } = {},
 ): Promise<void> {
   await recordTurnEnd(conversationId, turnId, {
     type: "turn_completed",
-    outcome: "no_reply",
+    outcome: end.outcome ?? "no_reply",
+    ...(end.awaitingAnswer ? { awaitingAnswer: true } : undefined),
   });
 }
 

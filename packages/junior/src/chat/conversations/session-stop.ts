@@ -29,6 +29,7 @@ import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { refreshConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
@@ -142,6 +143,7 @@ export async function stopConversationTree(
           ),
         ),
       );
+    await refreshConversationStatus(tx, conversationIds);
     // A Conversation that was running reports this stop. A retry of a stop
     // that failed before its report finds its own stop time and reports it
     // again; the Event key holds the stop time, so it delivers once. A later

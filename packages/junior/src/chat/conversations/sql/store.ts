@@ -53,6 +53,7 @@ import {
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
+import { refreshConversationStatus } from "./stored-status";
 import {
   destinationFromRow,
   executionStatusFromValue,
@@ -913,6 +914,7 @@ export class SqlStore implements ConversationStore {
         `Conversation parent changed for ${conversation.conversationId}`,
       );
     }
+    await refreshConversationStatus(db, [conversation.conversationId]);
     // The root Actor is a Participant before they author a message. Only the
     // write that sets the Actor adds them, so a later Turn does not undo
     // their Leave.

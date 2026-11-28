@@ -41,6 +41,8 @@ export interface CompleteConversationTurnInput {
   answer?: TurnAnswerText | undefined;
   /** `blocked` means a child agent stopped and reported what it needs. */
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
+  /** The Turn asked a person and ended waiting on their answer. */
+  awaitingAnswer?: true | undefined;
   /**
    * The Actor that the starter's Turn for this Turn's update runs as, by
    * default the Event system Actor.
@@ -158,6 +160,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
           type: "turn_completed",
           turnId: input.turnId,
           outcome: input.outcome,
+          ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
         },
       },
     ]);

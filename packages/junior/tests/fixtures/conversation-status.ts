@@ -157,6 +157,11 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     detail,
     status: async (conversationId: string) =>
       (await detail(conversationId)).status,
+    /** The derived status that readers show, and the stored status. */
+    statuses: async (conversationId: string) => ({
+      derived: (await detail(conversationId)).status,
+      stored: await storedStatus(conversationId),
+    }),
     feedTurnActive: async (conversationId: string) => {
       const response = await request("/api/conversations");
       return conversationFeedSchema
@@ -191,6 +196,15 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
         );
     },
   };
+}
+
+/** The stored status of a Conversation, null before its first write. */
+export async function storedStatus(conversationId: string) {
+  const [row] = await getDb()
+    .select({ status: juniorConversations.status })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return row?.status ?? null;
 }
 
 /** Record an idle public Slack Conversation that the web test viewer is in. */

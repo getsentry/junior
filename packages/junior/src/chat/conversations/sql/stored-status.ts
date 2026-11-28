@@ -1,0 +1,157 @@
+// The stored Conversation status (`design/conversation-status.md`). One
+// function recomputes it from the row's stored facts, and every write of one
+// of those facts calls it. `status-reconcile.ts` fixes what no write changes.
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+// ast-grep-ignore: no-host-globals -- Watch writes have no app context; the Watch store reads its state adapter the same way.
+import { getDb } from "@/chat/db";
+import type { JuniorDatabase } from "@/db/db";
+import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { awaitsAuthorization } from "./authorization-wait";
+import { nextDetailVersion } from "./detail-version";
+import { conversationIsActiveSql } from "./status";
+
+/** What one Conversation's own work needs. */
+export type StoredConversationStatus =
+  | "working"
+  | "needs_input"
+  | "failed"
+  | "stopped"
+  | "idle"
+  | "done";
+
+/**
+ * The event types whose insert can change a status: the Turn lifecycle,
+ * and the start and end of a sign-in wait.
+ */
+const STATUS_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "turn_started",
+  "turn_completed",
+  "turn_failed",
+  "authorization_requested",
+  "authorization_completed",
+]);
+
+/** Whether an inserted event of this type can change a status. */
+export function eventChangesStatus(type: string): boolean {
+  return STATUS_EVENT_TYPES.has(type);
+}
+
+/**
+ * SQL: the status of the `junior_conversations` row in scope. When more than
+ * one applies, the first wins (`own-order`): `stopped`, `working`,
+ * `needs_input`, `failed`, `idle`, `done`. Build it for each query: it binds
+ * the app clock.
+ */
+function storedStatusSql(): SQL<StoredConversationStatus> {
+  const conversation = juniorConversations;
+  const events = juniorConversationEvents;
+  const latest = sql.identifier("status_latest_turn");
+  // The newest Turn lifecycle event: how the latest Turn ended, or
+  // `turn_started` while it has not. It is read once, by name, so Postgres
+  // reads one end of `junior_conversation_events_type_idx` per type.
+  const latestTurn = sql`(select case
+      when ${events.type} <> 'turn_completed' then ${events.type}
+      when ${events.payload}->>'awaitingAnswer' = 'true' then 'awaiting_answer'
+      when ${events.payload}->>'outcome' in ('success', 'no_reply') then 'result'
+      else ${events.payload}->>'outcome'
+    end
+    from ${events}
+    where ${and(
+      eq(events.conversationId, conversation.conversationId),
+      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
+    )}
+    order by ${events.seq} desc
+    limit 1)`;
+  const turn = sql`${latest}.turn`;
+  const now = new Date().toISOString();
+  // A result for the latest input with no live Watch is done, for every
+  // kind. TODO(dcramer): For a child agent, ask the classifier whether its
+  // result completes the parent's task (`done`), and read `idle` if not.
+  return sql<StoredConversationStatus>`(select case
+      when ${conversation.stoppedAt} is not null then 'stopped'
+      when ${conversationIsActiveSql(conversation)} then 'working'
+      when ${awaitsAuthorization(conversation.conversationId)} or ${turn} = 'awaiting_answer' then 'needs_input'
+      when ${conversation.executionStatus} = 'failed' or ${turn} = 'turn_failed' then 'failed'
+      when ${conversation.watchExpiresAt} > ${now}::timestamptz then 'idle'
+      when ${turn} = 'result' then 'done'
+      else 'idle'
+    end
+    from (select ${latestTurn} as turn offset 0) as ${latest})`;
+}
+
+/**
+ * Recompute the stored status of each Conversation from its stored facts.
+ * Call it after every write of a fact that the status reads, in the same
+ * transaction when there is one. It writes only a status that changed.
+ */
+export async function refreshConversationStatus(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<void> {
+  if (conversationIds.length === 0) return;
+  const next = storedStatusSql();
+  await db
+    .update(juniorConversations)
+    .set({ status: next, detailVersion: nextDetailVersion })
+    .where(
+      and(
+        inArray(juniorConversations.conversationId, [...conversationIds]),
+        sql`${juniorConversations.status} is distinct from ${next}`,
+      ),
+    );
+}
+
+/**
+ * Return the rows of `candidates` whose stored status differs from the one
+ * their facts give now, with both values.
+ */
+export async function readStatusDrift(
+  db: JuniorDatabase,
+  candidates: SQL,
+  limit: number,
+): Promise<
+  Array<{
+    conversationId: string;
+    next: StoredConversationStatus;
+    stored: StoredConversationStatus | null;
+  }>
+> {
+  const next = storedStatusSql();
+  return await db
+    .select({
+      conversationId: juniorConversations.conversationId,
+      next,
+      stored: juniorConversations.status,
+    })
+    .from(juniorConversations)
+    .where(
+      and(
+        candidates,
+        sql`${juniorConversations.status} is distinct from ${next}`,
+      ),
+    )
+    .limit(limit);
+}
+
+/**
+ * Store when the last live Watch of a Conversation expires, and recompute
+ * its status. `expiresAtMs` is undefined when it has no live Watch.
+ */
+export async function storeWatchExpiry(
+  conversationId: string,
+  expiresAtMs: number | undefined,
+): Promise<void> {
+  // ast-grep-ignore: no-host-globals -- See the import.
+  const db = getDb();
+  const expiresAt = expiresAtMs === undefined ? null : new Date(expiresAtMs);
+  await db
+    .update(juniorConversations)
+    .set({ watchExpiresAt: expiresAt, detailVersion: nextDetailVersion })
+    .where(
+      and(
+        eq(juniorConversations.conversationId, conversationId),
+        sql`${juniorConversations.watchExpiresAt} is distinct from ${expiresAt?.toISOString() ?? null}::timestamptz`,
+      ),
+    );
+  await refreshConversationStatus(db, [conversationId]);
+}

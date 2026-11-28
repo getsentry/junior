@@ -297,6 +297,8 @@ const turnCompletedEventDataSchema = z
     type: z.literal("turn_completed"),
     turnId: z.string().min(1),
     outcome: z.enum(["success", "no_reply", "cancelled", "blocked"]),
+    /** The Turn asked a person and ended waiting on their answer. */
+    awaitingAnswer: z.literal(true).optional(),
   })
   .strict();
 

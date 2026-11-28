@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a3ab2b73-4b73-46b2-93ee-e04dd60223f6",
+  "prevIds": ["0c066f70-c4b9-4a04-a7f5-47e77fc75b58"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_conversations",
+        "junior_conversations_watch_expires_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_watch_expires_idx",
+        "n|idx|public.junior_conversations_watch_expires_idx",
+        "e|idx|public.junior_conversations_watch_expires_idx",
+        "n|rel|public.junior_conversations_watch_expires_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.watch_expires_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_watch_expires_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "watch_expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"watch_expires_at\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

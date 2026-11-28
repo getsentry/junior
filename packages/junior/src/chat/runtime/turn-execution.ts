@@ -65,7 +65,7 @@ export async function executeTurn(
   }
 
   const saved = await saveResult(outcome.result);
-  await finishTurn(lifecycle, run, saved);
+  await finishTurn(lifecycle, run, saved, outcome.result);
   return { status: "completed" };
 }
 
@@ -75,6 +75,7 @@ async function finishTurn(
   lifecycle: ConversationTurnLifecycle,
   run: AgentRun,
   saved: SavedTurnResult,
+  result: AgentRunResult,
 ): Promise<void> {
   const common = {
     conversationId: run.conversationId,
@@ -98,6 +99,9 @@ async function finishTurn(
     await lifecycle.complete({
       ...common,
       ...(saved.answer ? { answer: saved.answer } : undefined),
+      ...(result.awaitingAnswer && saved.outcome !== "blocked"
+        ? { awaitingAnswer: true }
+        : undefined),
       outcome: saved.outcome,
     });
   }

@@ -360,6 +360,39 @@ describe("buildTurnResult", () => {
     expect(reply.diagnostics.outcome).toBe("success");
   });
 
+  it("ends waiting on an answer when a tool asked a person", () => {
+    const asked = {
+      role: "toolResult",
+      toolName: "askUserQuestion",
+      isError: false,
+      content: [{ type: "text", text: "{}" }],
+      details: { awaits_answer: true, item: { id: "item-1" } },
+    };
+    const noReply = {
+      role: "toolResult",
+      toolName: "noReply",
+      isError: false,
+      content: [{ type: "text", text: "{}" }],
+      details: {},
+    };
+    const result = (newMessages: unknown[]) =>
+      buildTurnResult({
+        newMessages,
+        userInput: "Ship it?",
+        toolCalls: ["askUserQuestion", "noReply"],
+        generatedFileCount: 0,
+        shouldTrace: false,
+        modelId: "test-model",
+        reasoningLevel: "medium",
+      });
+
+    expect(result([asked, noReply]).awaitingAnswer).toBe(true);
+    expect(
+      result([{ ...asked, isError: true }, noReply]).awaitingAnswer,
+    ).toBeUndefined();
+    expect(result([noReply]).awaitingAnswer).toBeUndefined();
+  });
+
   it("keeps a legacy marker reply silent when side-effect tools also ran", () => {
     const reply = buildTurnResult({
       newMessages: [

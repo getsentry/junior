@@ -1,4 +1,5 @@
 import { isRetryableAssistantError } from "@earendil-works/pi-ai";
+import * as z from "zod";
 import { logInfo, logWarn, summarizeMessageText } from "@/chat/logging";
 import {
   isLegacyNoReplyMarker,
@@ -58,6 +59,8 @@ export interface AgentRunResult {
   blocked?: BlockedReport;
   /** Set when the run ended with no reply. */
   noReply?: NoReply;
+  /** A tool asked a person, so the Turn ends waiting on their answer. */
+  awaitingAnswer?: true;
   sandboxRef?: SandboxRef | undefined;
   piMessages?: PiMessage[] | undefined;
   diagnostics: AgentTurnDiagnostics;
@@ -103,6 +106,18 @@ export function isCutOffStopReason(
   stopReason: string | undefined,
 ): stopReason is CutOffStopReason {
   return stopReason === "length" || stopReason === "aborted";
+}
+
+const awaitsAnswerSchema = z.looseObject({ awaits_answer: z.literal(true) });
+
+/** Whether a tool result of the Turn says that it asked a person. */
+function asksPerson(messages: readonly unknown[]): boolean {
+  return messages.some(
+    (message) =>
+      isToolResultMessage(message) &&
+      !isToolResultError(message) &&
+      awaitsAnswerSchema.safeParse(message.details).success,
+  );
 }
 
 /** Process raw agent messages into a structured AgentRunResult. */
@@ -227,6 +242,7 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
     text: primaryText,
     ...(blocked ? { blocked } : undefined),
     ...(noReply ? { noReply } : undefined),
+    ...(asksPerson(newMessages) ? { awaitingAnswer: true } : undefined),
     sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {
@@ -338,6 +354,7 @@ function buildGatedTurnResult(
     ...(answered && "blocked" in answer
       ? { blocked: answer.blocked }
       : undefined),
+    ...(asksPerson(input.newMessages) ? { awaitingAnswer: true } : undefined),
     sandboxRef: input.sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {

@@ -11,10 +11,12 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { cancelWatch } from "@/chat/events/store";
 import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
+import { reconcileConversationStatuses } from "@/chat/conversations/status-reconcile";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
   spawnChildAgent,
@@ -35,6 +37,8 @@ import {
   recordDashboardRoot,
   recordAnswer,
   addItem,
+  storedStatus,
+  watchDeployment,
 } from "../../../fixtures/conversation-status";
 import {
   recordTurnCompletion,
@@ -42,6 +46,10 @@ import {
   recordTurnStart,
 } from "../../../fixtures/turn-start";
 
+// Each check pairs the derived status with the stored one. They differ where
+// the stored one follows design/conversation-status.md: a failed Turn, a
+// stop, a Watch, and a Turn with no result have their own statuses, and an
+// Inbox item alone or an unread reply is not `needs_input`.
 describe("conversation status", () => {
   afterEach(async () => {
     await closeConversationFixture();
@@ -50,10 +58,16 @@ describe("conversation status", () => {
   it("works while input waits, needs input after its Turn fails, and works again for new input", async () => {
     const fixture = await createStatusFixture(failingAgentRunner);
     const conversationId = await fixture.start("status-failed");
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "working",
+      stored: "working",
+    });
 
     await fixture.drain();
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "failed",
+    });
     // The feed reads the same status as the detail, and says the Turn
     // failed.
     await expect(fixture.feedRow(conversationId)).resolves.toMatchObject({
@@ -65,7 +79,10 @@ describe("conversation status", () => {
     await expect(
       fixture.send(conversationId, "status-failed-retry"),
     ).resolves.toMatchObject({ status: "accepted" });
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "working",
+      stored: "working",
+    });
   });
 
   it("needs input while an open action item that it added is open", async () => {
@@ -86,7 +103,10 @@ describe("conversation status", () => {
       nowMs: Date.now(),
       title: "Release shipped",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     const before = await fixture.request(detailPath(conversationId));
     const version = before.headers.get(CONVERSATION_DETAIL_VERSION_HEADER);
     expect(version).toBeTruthy();
@@ -119,22 +139,34 @@ describe("conversation status", () => {
       nowMs: Date.now(),
       status: "dismissed",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
 
     const everyone = await addItem(conversationId, {
       ...ACTION_ITEM,
       assignees: ["everyone"],
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
     await closeInboxItem(getDb(), {
       id: everyone,
       nowMs: Date.now(),
       status: "dismissed",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
 
     const assigned = await addItem(conversationId, ACTION_ITEM);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
     // The person's answer is input for a new Turn.
     const answered = await fixture.request(
       `/api/inbox-items/${assigned}/actions`,
@@ -148,7 +180,10 @@ describe("conversation status", () => {
       },
     );
     expect(answered.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "working",
+      stored: "working",
+    });
   });
 
   it("needs input while a Turn waits on a person to sign in", async () => {
@@ -157,7 +192,10 @@ describe("conversation status", () => {
       fixture.conversationStore,
       "1700000000.000150",
     );
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     await recordAuthorizationRequested({
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "status-sign-in",
@@ -166,7 +204,10 @@ describe("conversation status", () => {
       kind: "mcp",
       provider: "notion",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "needs_input",
+    });
 
     // A connection or a later Turn ends the wait. Only the newest request
     // can wait again.
@@ -178,14 +219,23 @@ describe("conversation status", () => {
       provider: "notion",
     });
     await recordAuthorizationCompleted(signIn("status-sign-in"));
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     await recordAuthorizationRequested({
       ...signIn("status-sign-in-again"),
       delivery: "private_link_reused",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "needs_input",
+    });
     await recordTurnStart(conversationId, "status-sign-in-resumed");
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     // A Turn that ends, or fails, after the request also ends the wait. A
     // failed Turn still needs input, so the feed's wait flag shows the end.
     const awaitsSignIn = async () =>
@@ -197,7 +247,10 @@ describe("conversation status", () => {
     await expect(awaitsSignIn()).resolves.toBe(true);
     await recordTurnCompletion(conversationId, "status-sign-in-resumed");
     await expect(awaitsSignIn()).resolves.toBe(false);
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "done",
+    });
     await recordAuthorizationRequested({
       ...signIn("status-sign-in-failed"),
       delivery: "private_link_sent",
@@ -210,14 +263,83 @@ describe("conversation status", () => {
       ...signIn("status-sign-in-expires"),
       delivery: "private_link_sent",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "needs_input",
+    });
     // A request waits for one day.
     vi.useFakeTimers({
       now: Date.now() + 24 * 60 * 60 * 1000 + 1_000,
       toFake: ["Date"],
     });
     try {
-      await expect(fixture.status(conversationId)).resolves.toBe("done");
+      // No write ends the wait, so the reconciler does. The Turn that
+      // started before the request never ended.
+      await expect(fixture.statuses(conversationId)).resolves.toEqual({
+        derived: "done",
+        stored: "needs_input",
+      });
+      await reconcileConversationStatuses(getDb(), Date.now());
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stores a result as done, a question as needs_input, and a Watch as idle", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.000160",
+    );
+    await recordTurnStart(conversationId, "status-result");
+    await recordTurnCompletion(conversationId, "status-result");
+    await expect(storedStatus(conversationId)).resolves.toBe("done");
+
+    // The Turn asked a person and ended waiting on the answer.
+    await recordTurnStart(conversationId, "status-asked");
+    await recordTurnCompletion(conversationId, "status-asked", {
+      awaitingAnswer: true,
+    });
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "needs_input",
+    });
+    // A blocked result is not done.
+    await recordTurnStart(conversationId, "status-blocked");
+    await recordTurnCompletion(conversationId, "status-blocked", {
+      outcome: "blocked",
+    });
+    await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    await recordTurnStart(conversationId, "status-watched");
+    await recordTurnCompletion(conversationId, "status-watched");
+    await expect(storedStatus(conversationId)).resolves.toBe("done");
+
+    // A result that it delivers while a Watch is live is interim.
+    const watch = await watchDeployment(conversationId);
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
+    await cancelWatch({ conversationId, id: watch.id });
+    await expect(storedStatus(conversationId)).resolves.toBe("done");
+
+    // No write sees a Watch expire, so the reconciler does. It also fills
+    // a row that has no status yet.
+    await watchDeployment(conversationId);
+    await getDb()
+      .update(juniorConversations)
+      .set({ status: null })
+      .where(eq(juniorConversations.conversationId, conversationId));
+    await reconcileConversationStatuses(getDb(), Date.now());
+    await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    vi.useFakeTimers({
+      now: Date.now() + 3_600_000 + 1_000,
+      toFake: ["Date"],
+    });
+    try {
+      await reconcileConversationStatuses(getDb(), Date.now());
+      await expect(storedStatus(conversationId)).resolves.toBe("done");
     } finally {
       vi.useRealTimers();
     }
@@ -244,7 +366,10 @@ describe("conversation status", () => {
         kind: "mcp",
         provider: "notion",
       });
-      await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+      await expect(fixture.statuses(conversationId)).resolves.toEqual({
+        derived: "needs_input",
+        stored: "needs_input",
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -265,7 +390,10 @@ describe("conversation status", () => {
       nowMs: Date.now(),
       status: "dismissed",
     });
-    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "working",
+      stored: "working",
+    });
 
     await fixture.drain();
     await expect(fixture.detail(conversationId)).resolves.toMatchObject({
@@ -280,7 +408,10 @@ describe("conversation status", () => {
       },
     );
     expect(stopped.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "stopped",
+    });
   });
 
   it("waits on the starter until they read an answer", async () => {
@@ -289,10 +420,16 @@ describe("conversation status", () => {
       fixture.conversationStore,
       "local:web:status-answer",
     );
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     await recordAnswer(conversationId, 1);
     // A dashboard answer waits until the starter reads it.
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
     const before = await fixture.request(detailPath(conversationId));
     const version = before.headers.get(CONVERSATION_DETAIL_VERSION_HEADER);
     expect(version).toBeTruthy();
@@ -316,9 +453,15 @@ describe("conversation status", () => {
 
     // A later Message from the starter also reads it.
     await recordAnswer(conversationId, 2);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
     await recordStarterMessage(conversationId);
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
   });
 
   it("finds the latest answer by transcript order, not by time", async () => {
@@ -340,7 +483,10 @@ describe("conversation status", () => {
       },
     );
     expect(read.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
   });
 
   it("counts an answer that Slack accepted as read", async () => {
@@ -350,10 +496,16 @@ describe("conversation status", () => {
       "1700000000.000250",
     );
     await recordAnswer(conversationId, 1, Date.now(), "slack");
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     // A paused root keeps its reply out of Slack, so the starter must read it.
     await recordAnswer(conversationId, 2);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
   });
 
   it("counts an old answer with no source as sent to Slack", async () => {
@@ -368,7 +520,10 @@ describe("conversation status", () => {
       1,
       Date.parse("2026-08-01T00:00:00.000Z"),
     );
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
   });
 
   it("waits on the person who started Space work, not the Space's creator", async () => {
@@ -396,12 +551,18 @@ describe("conversation status", () => {
       undefined,
     );
     await recordAnswer(dashboard, 1);
-    await expect(fixture.status(dashboard)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(dashboard)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
     await expect(fixture.tree(dashboard)).resolves.toMatchObject({
       treeState: "needs_you",
     });
     await recordStarterMessage(dashboard);
-    await expect(fixture.status(dashboard)).resolves.toBe("done");
+    await expect(fixture.statuses(dashboard)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
 
     // Its Thread's answer waits on the same starter.
     const thread = `${dashboard}:thread`;
@@ -425,7 +586,10 @@ describe("conversation status", () => {
       undefined,
     );
     await recordAnswer(slack, 1, Date.now(), "slack");
-    await expect(fixture.status(slack)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(slack)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "idle",
+    });
   });
 
   it("does not wait on a read when the root has no starter", async () => {
@@ -439,7 +603,10 @@ describe("conversation status", () => {
       .set({ actorIdentityId: null })
       .where(eq(juniorConversations.conversationId, conversationId));
     await recordAnswer(conversationId, 1);
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
   });
 
   it("covers only the Conversation's own work, not its child agents", async () => {
@@ -466,12 +633,15 @@ describe("conversation status", () => {
     fixture.queue.takeMessageFor(asking.childConversationId);
     await addItem(asking.childConversationId, ACTION_ITEM);
 
-    await expect(fixture.status(conversationId)).resolves.toBe("done");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "idle",
+    });
     await expect(
-      fixture.status(running.child.childConversationId),
-    ).resolves.toBe("working");
-    await expect(fixture.status(asking.childConversationId)).resolves.toBe(
-      "needs_input",
+      fixture.statuses(running.child.childConversationId),
+    ).resolves.toEqual({ derived: "working", stored: "working" });
+    await expect(fixture.statuses(asking.childConversationId)).resolves.toEqual(
+      { derived: "needs_input", stored: "working" },
     );
     // A Task returns its answer to its parent, so nobody reads it.
     const answered = await spawnChildAgent({
@@ -486,9 +656,9 @@ describe("conversation status", () => {
         eq(juniorConversations.conversationId, answered.childConversationId),
       );
     await recordAnswer(answered.childConversationId, 1);
-    await expect(fixture.status(answered.childConversationId)).resolves.toBe(
-      "done",
-    );
+    await expect(
+      fixture.statuses(answered.childConversationId),
+    ).resolves.toEqual({ derived: "done", stored: "working" });
     // A Task stored before `kind` existed is still a Task.
     await getDb()
       .update(juniorConversations)
@@ -496,9 +666,9 @@ describe("conversation status", () => {
       .where(
         eq(juniorConversations.conversationId, answered.childConversationId),
       );
-    await expect(fixture.status(answered.childConversationId)).resolves.toBe(
-      "done",
-    );
+    await expect(
+      fixture.statuses(answered.childConversationId),
+    ).resolves.toEqual({ derived: "done", stored: "working" });
   });
 
   it("keeps the status of an archived Conversation", async () => {
@@ -521,7 +691,10 @@ describe("conversation status", () => {
       },
     );
     expect(archived.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "stopped",
+    });
     const [item] = await getDb()
       .select({ status: juniorInboxItems.status })
       .from(juniorInboxItems)

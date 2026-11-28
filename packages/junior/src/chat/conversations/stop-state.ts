@@ -4,6 +4,7 @@
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { refreshConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
@@ -68,6 +69,10 @@ export async function resumeConversationTree(
             lte(juniorConversations.stoppedAt, stoppedAt),
           ),
         );
+      await refreshConversationStatus(
+        tx,
+        rows.map((row) => row.conversationId),
+      );
     }),
   );
 }
