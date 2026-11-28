@@ -7,7 +7,7 @@ permissions:
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, guardian/agent-review]
     types: [opened, reopened, synchronize, labeled]
 
 concurrency:
@@ -99,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         # One Guardian arm per job, so each arm gets its own score.
-        arm: [current, agent]
+        arm: [agent]
     permissions:
       contents: read
       pull-requests: read
@@ -124,7 +124,12 @@ jobs:
           VITEST_EVALS_REPORT_LEVEL: info
           # The write token of Roach. With it, the run records new requests.
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:guardian
+          ROACH_MODE: "off"
+          BASELINE_USAGE_FILE: ${{ github.workspace }}/packages/junior-evals/guardian-usage.jsonl
+        # Temporary evidence experiment: agent arm fully live, 3 samples per case.
+        # With Roach off, model calls go direct, which the network jail
+        # blocks, so this step runs outside it.
+        run: node packages/junior-evals/scripts/baseline-live.mjs
       - name: Require Guardian eval results
         id: results
         if: steps.run.conclusion != 'skipped'
@@ -154,12 +159,14 @@ jobs:
         with:
           name: guardian-evals-${{ matrix.arm }}
           path: |
-            packages/junior-evals/guardian-results.json
+            packages/junior-evals/guardian-results*.json
+            packages/junior-evals/guardian-usage.jsonl
             packages/junior-evals/guardian-cases.tsv
           if-no-files-found: error
           retention-days: 7
       - name: Report evals to Sentry Evals
-        if: ${{ !cancelled() && steps.results.outcome == 'success' }}
+        # Off for the temporary evidence experiment, so it does not report as the agent arm.
+        if: false
         env:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
         run: node packages/junior-evals/scripts/report.mjs ${{ matrix.arm == 'current' && 'guardian' || format('guardian-{0}', matrix.arm) }} packages/junior-evals/guardian-results.json
