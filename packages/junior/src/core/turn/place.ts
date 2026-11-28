@@ -40,14 +40,15 @@ export type PlacementDecision =
 /**
  * Facts that only the host knows, such as a stop or an Event batching
  * window. Core calls `decide` under the Conversation lock with every waiting
- * input, held ones too, in sent order. `carry` inputs join the Turn of the
- * first input that this placement places, whatever their group key, so that
- * Turn reads them before its own inputs.
+ * input in sent order and the database's time. `carry` inputs join the Turn
+ * of the first input this placement places, whatever their group key, so
+ * that Turn reads them before its own inputs.
  */
 export type PlacementRules = {
   decide(
     conversationId: string,
     inputs: WaitingInput[],
+    context: { nowMs: number },
   ): Promise<{
     decisions: Map<string, PlacementDecision>;
     carry?: string[] | undefined;

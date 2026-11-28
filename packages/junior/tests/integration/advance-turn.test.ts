@@ -284,53 +284,45 @@ describe("advanceTurn", () => {
   });
 
   it("waits out the Event batching window, then runs the Events sent in it in one Turn", async () => {
-    // The window starts when the database writes an Event and ends on the
-    // host clock, so the faked host clock starts at the database's.
-    const [clock] = await harness.engineCtx.executor
+    const event = (eventKey: string) =>
+      createEventSource({
+        eventKey,
+        eventType: "issue.created",
+        identifier: "getsentry/junior",
+        namespace: "github",
+      });
+    const first = await harness.append({
+      text: "Event one",
+      source: event("event-1"),
+    });
+    await harness.runUntilIdle();
+    const second = await harness.append({
+      text: "Event two",
+      source: event("event-2"),
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.inputTurn(first)).resolves.toBeUndefined();
+    await expect(harness.inputTurn(second)).resolves.toBeUndefined();
+    await expect(modelCalls()).resolves.toEqual([]);
+
+    // Placement reads the window on the database clock, so the Events
+    // arrive a window earlier, and the queue delivers the hold's wake.
+    await harness.engineCtx.executor
       .db()
-      .select({
-        nowMs: sql`extract(epoch from now()) * 1000`.mapWith(Number),
+      .update(juniorTurnInbox)
+      .set({
+        createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, harness.conversationId));
-    vi.useFakeTimers({ toFake: ["Date"], now: clock!.nowMs });
-    try {
-      const event = (eventKey: string) =>
-        createEventSource({
-          eventKey,
-          eventType: "issue.created",
-          identifier: "getsentry/junior",
-          namespace: "github",
-        });
-      const first = await harness.append({
-        text: "Event one",
-        source: event("event-1"),
-      });
-      await harness.runUntilIdle();
-      const second = await harness.append({
-        text: "Event two",
-        source: event("event-2"),
-      });
-      await harness.runUntilIdle();
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    await harness.advanceTime(EVENT_WAIT_MS / 1000);
+    await harness.runUntilIdle();
 
-      await expect(harness.inputTurn(first)).resolves.toBeUndefined();
-      await expect(harness.inputTurn(second)).resolves.toBeUndefined();
-      await expect(modelCalls()).resolves.toEqual([]);
-
-      // Real time passes while the database writes the Events.
-      const pastWindowMs = EVENT_WAIT_MS + 5_000;
-      vi.setSystemTime(Date.now() + pastWindowMs);
-      await harness.advanceTime(pastWindowMs / 1000);
-      await harness.runUntilIdle();
-
-      const turnId = await harness.inputTurn(first);
-      await expect(harness.inputTurn(second)).resolves.toBe(turnId);
-      await expect(harness.turn(turnId!)).resolves.toMatchObject({
-        state: "completed",
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    const turnId = await harness.inputTurn(first);
+    await expect(harness.inputTurn(second)).resolves.toBe(turnId);
+    await expect(harness.turn(turnId!)).resolves.toMatchObject({
+      state: "completed",
+    });
   });
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {

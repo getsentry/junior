@@ -1,5 +1,5 @@
 import { createEventSource, type Source } from "@sentry/junior-plugin-api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { WaitingInput } from "@/core/turn/place";
 import { decidePlacement } from "@/turn-steps/placement-rules";
@@ -98,6 +98,24 @@ describe("decidePlacement", () => {
     expect(decided.decisions).toEqual(
       new Map([["late", { kind: "hold", until: T0 + 60_000 + EVENT_WAIT_MS }]]),
     );
+  });
+
+  it("ends the batching window by the time it is given, not the host clock", () => {
+    // The host clock lags the database's, which set `receivedAt`.
+    vi.useFakeTimers({ toFake: ["Date"], now: T0 });
+    try {
+      const decided = decidePlacement({
+        inputs: [input("event", EVENT, T0, T0)],
+        stoppedAtMs: undefined,
+        nowMs: T0 + EVENT_WAIT_MS,
+      });
+
+      expect(decided.decisions).toEqual(
+        new Map([["event", { kind: "place", rank: 1 }]]),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drops a person's input sent by the stop and holds Events while stopped", () => {

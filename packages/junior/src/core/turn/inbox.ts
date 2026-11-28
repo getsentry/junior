@@ -104,15 +104,19 @@ export async function hasInput(
 /**
  * Finds the inputs of a Conversation that wait for a Turn and did not drop,
  * held ones too, in sent order. The idempotency key breaks ties, as main's
- * message order does.
+ * message order does. `nowMs` is the database's time of the read, so the
+ * time an input arrived and the time placement decides share one clock.
  */
 export async function findWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
   conversationId: string,
-): Promise<WaitingInput[]> {
-  return executor
+): Promise<{ inputs: WaitingInput[]; nowMs: number }> {
+  const rows = await executor
     .db()
     .select({
+      nowMs: sql`extract(epoch from statement_timestamp()) * 1000`.mapWith(
+        Number,
+      ),
       inputId: juniorTurnInbox.id,
       groupKey: juniorTurnInbox.groupKey,
       delivery: juniorTurnInbox.delivery,
@@ -134,6 +138,19 @@ export async function findWaitingInputs(
       asc(juniorTurnInbox.createdAt),
       asc(juniorTurnInbox.idempotencyKey),
     );
+  return {
+    inputs: rows.map((row) => ({
+      inputId: row.inputId,
+      groupKey: row.groupKey,
+      delivery: row.delivery,
+      source: row.source,
+      sentAt: row.sentAt,
+      receivedAt: row.receivedAt,
+      heldAt: row.heldAt,
+    })),
+    // With no inputs, placement decides nothing, so no clock matters.
+    nowMs: rows[0]?.nowMs ?? Date.now(),
+  };
 }
 
 /**

@@ -112,11 +112,11 @@ export function decidePlacement({
 
 /** The placement rules that the host gives core. */
 export const turnPlacementRules: PlacementRules = {
-  async decide(conversationId, inputs) {
+  async decide(conversationId, inputs, { nowMs }) {
     const { resumeAtMs, ...decided } = decidePlacement({
       inputs,
       stoppedAtMs: await getConversationStoppedAtMs(conversationId),
-      nowMs: Date.now(),
+      nowMs,
     });
     if (resumeAtMs !== undefined) {
       // Core holds the Conversation lock, and the resume takes it first, so
