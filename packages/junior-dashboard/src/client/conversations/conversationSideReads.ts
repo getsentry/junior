@@ -5,12 +5,7 @@ import {
   inboxItemListQueryKey,
 } from "../inbox/queries";
 
-const CONVERSATION_SIDE_READS = [
-  "agents",
-  "memories",
-  "todos",
-  "watches",
-] as const;
+const CONVERSATION_SIDE_READS = ["agents", "memories", "todos"] as const;
 
 /**
  * Key a read that shows beside the detail report, such as in the details
