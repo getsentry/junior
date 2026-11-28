@@ -45,13 +45,11 @@ failed, or still runs, without opening each Conversation.
 - `stopped` When a person or the parent stops a Conversation, the status is
   `stopped`. It does not resume by itself: only a person's input or new work
   from its parent ends the stop.
-- `idle` When the latest Turn ended and a Watch on this Conversation is
-  live, the status is `idle`. A new, cancelled, or expired Watch changes the
-  status.
-- `done` When the latest Turn ended and nothing on this Conversation is
-  pending, the status is `done`. This is the same for every kind of
-  Conversation, so a root is done when it answered the person and nothing
-  waits.
+- `idle` When the latest Turn ended and the work is not known to be done,
+  the status is `idle`. Work with a live Watch is not done.
+- `done` When the Conversation's work is done, the status is `done`. A child
+  agent's work is done when it delivered a result for the latest task from
+  its parent and has no live Watch. A blocked result is not done.
 - `own-order` When more than one status applies, the first of these wins:
   `stopped`, `working`, `needs_input`, `failed`, `idle`, `done`. So an agent
   that keeps working while its question is open shows `working`.
@@ -81,6 +79,12 @@ failed, or still runs, without opening each Conversation.
 ## Non-goals
 
 - Unread is not a status. Whether a person read a reply is their own state.
+
+## Open questions
+
+- When is the work of a Conversation with no task from a parent done, such
+  as a root or an Automation run? Until people decide, it is `idle` after
+  its Turn ends.
 
 ## Gaps
 
