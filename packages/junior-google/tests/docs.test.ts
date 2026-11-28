@@ -550,6 +550,16 @@ describe("Google Docs write tools for Guardian", () => {
     ).toBe("world");
   });
 
+  it("counts a Doc shared with a Google Group as world, even in the company's domain", async () => {
+    expect(
+      (
+        await audience(
+          permissions({ type: "group", emailAddress: "team@example.com" }),
+        )
+      ).audience,
+    ).toBe("world");
+  });
+
   it("counts a reference that is not a Google file as world", async () => {
     const tool = googlePlugin().hooks!.tools!()["insertGoogleDocContent"]!;
     await expect(

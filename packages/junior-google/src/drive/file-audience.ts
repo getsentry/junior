@@ -33,7 +33,9 @@ function sharedOutside(
   permission: z.infer<typeof permissionsSchema>["permissions"][number],
   allowedDomains: readonly string[],
 ): boolean {
-  if (permission.type === "anyone") return true;
+  // Junior's account can't see who is in a Google Group, and a group in the
+  // company's domain can have outside members, so a group share is outside.
+  if (permission.type === "anyone" || permission.type === "group") return true;
   const domain =
     permission.type === "domain"
       ? permission.domain?.toLowerCase()
