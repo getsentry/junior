@@ -84,12 +84,8 @@ failed, or still runs, without opening each Conversation.
 ## Non-goals
 
 - Unread is not a status. Whether a person read a reply is their own state.
-
-## Open questions
-
-- Is the work done while the Conversation has an open To-do for its own
-  agent? A To-do says that work waits for a later Turn, but `done` does not
-  read To-dos.
+- To-dos do not change a status. Only a live Watch keeps work queued for a
+  later Turn.
 
 ## Gaps
 
