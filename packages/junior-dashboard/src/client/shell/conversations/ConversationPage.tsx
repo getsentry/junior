@@ -31,10 +31,7 @@ import { useLeaveConversation } from "../../conversations/useLeaveConversation";
 import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
-import {
-  conversationShowsThinking,
-  isChildConversation,
-} from "../../conversations/transcript";
+import { conversationShowsThinking } from "../../conversations/transcript";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -58,7 +55,9 @@ import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
 import { leadMenuState } from "../../spaces/leadMenuState";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
-import { SpaceChip } from "../../spaces/SpaceTile";
+import { SpaceChip } from "../../spaces/SpaceChip";
+import { ConversationIcon } from "../../conversations/ConversationIcon";
+import { conversationIconId } from "../../conversations/conversationIconMark";
 import { ConversationDetailsPanel } from "./ConversationDetailsPanel";
 import { ConversationDock } from "./ConversationDock";
 import { useConversationDetailsOpen } from "./useConversationDetailsOpen";
@@ -85,11 +84,10 @@ import {
 } from "../../conversations/TranscriptTurnContextView";
 import { DashboardApiError } from "../../http";
 import { ConversationForkLinks } from "../../conversations/ConversationForkLinks";
-import { ChildPageStatusPill } from "../../conversations/ChildConversationStatus";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../../conversations/ConversationStateIcon";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../../conversations/StatusIndicator";
 import { useInboxItemData } from "../../inbox/queries";
 import {
   itemConversationId,
@@ -396,8 +394,8 @@ export function ConversationPage(props: {
     { conversation, detail: conversationDetail },
     lead ? leadSpace : undefined,
   );
-  const displayState = conversation
-    ? conversationDisplayState(conversation)
+  const indicatorState = conversation
+    ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
   // A Lead's title is its Space's name, which a rename sets at once.
@@ -718,6 +716,17 @@ export function ConversationPage(props: {
                   openDetails();
                 }
               }}
+              icon={
+                // A Lead shows the icon that its Space shows elsewhere. No
+                // other Conversation shows its icon yet.
+                lead && detail.data ? (
+                  <ConversationIcon
+                    iconId={conversationIconId(detail.data)}
+                    name={title}
+                    size="md"
+                  />
+                ) : null
+              }
               forks={
                 detail.data?.forkedFromConversationId ||
                 detail.data?.forks?.length ? (
@@ -797,13 +806,8 @@ export function ConversationPage(props: {
                 ) : null
               }
               state={
-                displayState ? (
-                  <ConversationStateIcon state={displayState} />
-                ) : null
-              }
-              status={
-                isChildConversation(conversationDetail) && conversation ? (
-                  <ChildPageStatusPill conversation={conversation} />
+                indicatorState ? (
+                  <StatusIndicator state={indicatorState} />
                 ) : null
               }
               title={title}
