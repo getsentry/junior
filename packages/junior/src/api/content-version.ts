@@ -58,6 +58,7 @@ export const REVALIDATED_READ_PATHS = [
   "/api/cache-warming/savings/refill",
   "/api/conversations/:conversationId/agents",
   "/api/conversations/:conversationId/todos",
+  "/api/conversations/:conversationId/watches",
   // The list. `/:id` also matches an item, `count`, and
   // `waiting-conversations`.
   "/api/inbox-items",

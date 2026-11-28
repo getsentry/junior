@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { getDb } from "@/chat/db";
 import { setSentryUser } from "@/chat/logging";
 import { contentVersion, contentVersionHeaders } from "../content-version";
-import { jsonResponse, throwApiError } from "../http";
+import { emptyResponse, jsonResponse, throwApiError } from "../http";
 import { CONTENT_VERSION_HEADER } from "../schema/response";
 import type { WaitUntilFn } from "@/handlers/types";
 import type { JuniorApiEnv } from "../route";
@@ -73,7 +73,10 @@ import {
   continueConversationInSlackResponseSchema,
 } from "../schema/conversation-continue-in-slack";
 import { conversationChildAgentsReportSchema } from "../schema/child-agent";
-import { conversationWatchesReportSchema } from "../schema/watch";
+import {
+  conversationWatchesReportSchema,
+  watchParamsSchema,
+} from "../schema/watch";
 import {
   conversationTodoSchema,
   conversationTodosReportSchema,
@@ -123,7 +126,10 @@ import { readConversationOutline } from "./outline";
 import { steerConversationPendingMessagesForViewer } from "./steer-pending-messages";
 import { requireConversationPendingMessages } from "./pending-messages";
 import { readConversationStats } from "./stats";
-import { requireConversationWatches } from "./watches";
+import {
+  cancelConversationWatchForViewer,
+  requireConversationWatches,
+} from "./watches";
 import { requireConversationTodos, setConversationTodoStatus } from "./todos";
 
 /** Create the HTTP routes owned by the conversations API. */
@@ -625,6 +631,21 @@ export function createConversationRoutes(
         conversationWatchesReportSchema,
         await requireConversationWatches(conversationId, { viewer }),
       );
+    },
+  );
+
+  app.delete(
+    "/:conversationId/watches/:watchId",
+    requireViewer,
+    validateRequest("param", watchParamsSchema, "Invalid route parameters."),
+    async (context) => {
+      const { conversationId, watchId } = context.req.valid("param");
+      await cancelConversationWatchForViewer(
+        context.get("viewer"),
+        conversationId,
+        watchId,
+      );
+      return emptyResponse();
     },
   );
 
