@@ -192,7 +192,6 @@ async function conversationRows(
     query,
     querySubjects = [],
     space,
-    spaces = false,
     status,
     waitingForUserId,
   }: {
@@ -213,8 +212,6 @@ async function conversationRows(
     querySubjects?: readonly InboxItemSubject[];
     /** Read only the roots of this Space, in place of membership. */
     space?: { id: string; viewerUserId?: string };
-    /** With `query`, also find the Leads that the viewer may read. */
-    spaces?: boolean;
     status: "active" | "archived" | "all";
     /** Read only the root conversations that wait on this user. */
     waitingForUserId?: string;
@@ -246,22 +243,15 @@ async function conversationRows(
     .where(
       and(
         // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead.
+        // Every other feed lists roots that are not a Lead, and a search
+        // also finds the Lead of each Space that the person is a member of.
         space
           ? conversationSpaceFilter(space.id, status, space.viewerUserId)
-          : or(
-              and(
-                listedConversation(),
-                conversationFeedMembershipFilter(status, filter),
-              ),
-              // The viewer's search also finds each Space that they may
-              // read, by its Lead, whose title is the Space's name.
-              spaces && query && filter?.kind === "viewer"
-                ? and(
-                    eq(juniorConversations.kind, "lead"),
-                    rootVisibleToViewer(filter.userId),
-                  )
-                : undefined,
+          : and(
+              query
+                ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+                : listedConversation(),
+              conversationFeedMembershipFilter(status, filter),
             ),
         conversationIds
           ? inArray(juniorConversations.conversationId, conversationIds)
@@ -558,8 +548,6 @@ export async function readConversationFeedFromSql(
     onWaitingRows?: (count: number) => void;
     q?: string | undefined;
     spaceId?: string | undefined;
-    /** A search also finds the Spaces that the viewer may read. */
-    spaces?: boolean;
     status?: "active" | "archived";
     viewer?: User;
   } = {},
@@ -613,7 +601,6 @@ export async function readConversationFeedFromSql(
     includePrivateMatches: filter?.kind === "viewer",
     query,
     querySubjects,
-    spaces: options.spaces,
     status,
   };
   const firstPage = pinsFirst && !cursor;
@@ -936,10 +923,10 @@ export async function readConversationFeedFromSql(
 /**
  * Load a bounded feed with an optional viewer-primary linked-user filter.
  *
- * With `viewer` and without `codeRepositoryId`, the feed holds only roots
- * that the viewer started or takes part in, or with `spaces` a Lead that
- * they may read, for every `q` and `status`. `actorEmail` and
- * `codeRepositoryId` are no such authorization boundary.
+ * With `viewer` and without `codeRepositoryId`, the feed holds only root
+ * Conversations that the viewer started or takes part in, for every `q` and
+ * `status`. The `actorEmail` filter and `codeRepositoryId` give no such
+ * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
   options: {
@@ -950,7 +937,6 @@ export async function readConversationFeed(
     onWaitingRows?: (count: number) => void;
     q?: string | undefined;
     spaceId?: string | undefined;
-    spaces?: boolean;
     status?: "active" | "archived";
     viewer?: User;
   } = {},

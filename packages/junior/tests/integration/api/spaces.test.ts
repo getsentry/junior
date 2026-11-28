@@ -183,8 +183,9 @@ describe("Spaces API", () => {
     expect(await listNames(bo, "?membership=all")).toContain(
       "Billing migration",
     );
-    // Search finds a public Space for anyone, by its name.
-    expect(await searchedSpaces(bo, "billing")).toEqual(["Billing migration"]);
+    // Search finds a Space by its name, for its members.
+    expect(await searchedSpaces(ana, "billing")).toEqual(["Billing migration"]);
+    expect(await searchedSpaces(bo, "billing")).toEqual([]);
 
     const read = spaceSchema.parse(
       await (await send(bo, "GET", `/${space.id}`)).json(),

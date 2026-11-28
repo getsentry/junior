@@ -210,13 +210,13 @@ export function withMockSpaces(feed: ConversationFeed): ConversationFeed {
 }
 
 /**
- * The Leads that a search may find: those of the Spaces that the viewer may
- * read, labeled with their Space, as in the API.
+ * The Leads that a search may find: those of the Spaces that the viewer is a
+ * member of, labeled with their Space, as in the API.
  */
 export function readMockSearchedLeads(): ConversationFeedItem[] {
   return readMockLeadFeedRows().flatMap((row) => {
     const space = readMockSpace(mockLeadSpaceId(row.conversationId) ?? "");
-    return space
+    return space?.viewerMember
       ? [
           {
             ...row,
