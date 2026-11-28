@@ -136,7 +136,6 @@ export async function setConversationSpace(
         const own = await upsertDestination(
           executor,
           destinationUpsertFromDestination({
-            conversationId,
             destination: ownLocalDestination(conversationId),
             visibility: "public",
           }),

@@ -7,6 +7,7 @@
  * The Turn has no Destination, so the history is the only place that has
  * the reply.
  */
+import { CLI_LOCAL_TENANT_ID } from "@/chat/local/conversation";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
@@ -172,6 +173,7 @@ export async function runCoreEnginePrompt(args: {
       destination: localDestinationSchema.parse({
         platform: "local",
         conversationId: args.conversationId,
+        tenantId: CLI_LOCAL_TENANT_ID,
       }),
       nowMs: Date.now(),
       source: "local",

@@ -174,6 +174,7 @@ export function createAcpConversations(
         conversationStore: options.conversationStore,
         nowMs: Date.now(),
         rootSource: "api",
+        rootTenantId: "acp",
         rootVisibility: "private",
       });
     },

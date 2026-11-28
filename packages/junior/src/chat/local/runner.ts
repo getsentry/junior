@@ -6,6 +6,7 @@
  * a local destination, and only commits assistant delivery after the CLI sink
  * accepts each completed tool-free assistant message.
  */
+import { CLI_LOCAL_TENANT_ID } from "@/chat/local/conversation";
 import { messageCardText } from "@/chat/conversations/cards";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import type { AgentRunResult } from "@/chat/services/turn-result";
@@ -113,6 +114,7 @@ function localDestination(conversationId: string): LocalDestination {
   const parsed = localDestinationSchema.safeParse({
     platform: "local",
     conversationId,
+    tenantId: CLI_LOCAL_TENANT_ID,
   });
   if (!parsed.success) {
     throw new Error("Invalid local conversation id");

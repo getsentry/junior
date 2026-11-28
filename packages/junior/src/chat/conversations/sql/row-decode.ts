@@ -73,6 +73,9 @@ export function destinationFromRow(
         ? {
             platform: "local",
             conversationId: destination.providerDestinationId,
+            ...(destination.providerTenantId
+              ? { tenantId: destination.providerTenantId }
+              : undefined),
           }
         : undefined;
   return parseDestination(value);

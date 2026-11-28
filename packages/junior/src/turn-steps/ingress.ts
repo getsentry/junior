@@ -13,7 +13,7 @@ import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
 import {
-  getDispatchIdForConversation,
+  agentDispatchMailboxMetadataSchema,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { isPersonInput, isTopLevel } from "@/chat/conversations/kind-behavior";
@@ -135,8 +135,10 @@ function eventFacts(message: InboundMessage): InputFacts {
 // A dispatch message only names its dispatch, and the dispatch record has
 // the request.
 async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
-  const dispatchId = await getDispatchIdForConversation(message.conversationId);
-  const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
+  const metadata = agentDispatchMailboxMetadataSchema.parse(
+    message.input.metadata,
+  );
+  const dispatch = await getDispatchRecord(metadata.dispatchId);
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);
   }

@@ -219,21 +219,16 @@ export async function getDispatchIdForConversation(
   const state = getStateAdapter();
   await state.connect();
   const stored = await state.get(dispatchConversationKey(conversationId));
-  if (typeof stored === "string" && stored) return stored;
-  return legacyDispatchIdFromConversationId(conversationId);
+  return typeof stored === "string" && stored ? stored : undefined;
 }
 
-/**
- * Read the dispatch id out of the Conversation id of a record that was saved
- * before records stored their Conversation. Remove it once those records
- * expire, `JUNIOR_THREAD_STATE_TTL_MS` after the release that stores them.
- */
-function legacyDispatchIdFromConversationId(
-  conversationId: string,
-): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
-}
+/** Mailbox metadata that names the dispatch a mailbox message advances. */
+export const agentDispatchMailboxMetadataSchema = z
+  .object({
+    dispatchId: z.string().min(1),
+    kind: z.literal("agent_dispatch"),
+  })
+  .strict();
 
 /** Return the stable turn id used by every run of one dispatch. */
 export function getDispatchTurnId(dispatchId: string): string {

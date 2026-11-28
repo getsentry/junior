@@ -742,7 +742,6 @@ export class SqlStore implements ConversationStore {
       this.executor,
       destinationUpsertFromDestination({
         channelName: conversation.channelName,
-        conversationId: conversation.conversationId,
         destination: conversation.destination,
         ...(conversation.visibility
           ? { visibility: conversation.visibility }

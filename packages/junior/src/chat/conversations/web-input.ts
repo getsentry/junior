@@ -33,7 +33,10 @@ import {
   type InboundMessageDelivery,
 } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { resolveConversationDestination } from "@/chat/conversations/destination";
+import {
+  resolveConversationDestination,
+  WEB_LOCAL_TENANT_ID,
+} from "@/chat/conversations/destination";
 import { sameDestination } from "@/chat/destination";
 import { webMessageId } from "./web-message-id";
 import {
@@ -269,6 +272,8 @@ export async function recordWebConversationActivity(args: {
    * `web`, a dashboard Conversation. An API client, such as ACP, sets `api`.
    */
   rootSource?: Extract<ConversationSource, "api" | "web">;
+  /** Local tenant of a new root's Destination. Default the dashboard's. */
+  rootTenantId?: string;
   /**
    * Applied only when this call creates the Conversation: it starts as a
    * child of this Lead, in the Lead's Space, with the Lead's Location.
@@ -291,6 +296,7 @@ export async function recordWebConversationActivity(args: {
   const destination = resolveConversationDestination({
     conversationId: args.conversationId,
     existing: existing?.destination,
+    tenantId: args.rootTenantId ?? WEB_LOCAL_TENANT_ID,
   });
   const isNewRoot = !existing;
   const visibility = args.rootVisibility === "private" ? "private" : "public";

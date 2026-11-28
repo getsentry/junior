@@ -6,7 +6,6 @@
  * leases, retries, continuation, delivery, and recovery.
  */
 import type { StateAdapter } from "chat";
-import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
@@ -37,6 +36,7 @@ import type {
   ConversationWorkerResult,
 } from "@/chat/task-execution/worker";
 import {
+  agentDispatchMailboxMetadataSchema,
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
   getDispatchConversationId,
@@ -56,13 +56,6 @@ import type {
   DispatchTurnContext,
   DispatchTurnResult,
 } from "./types";
-
-const agentDispatchMailboxMetadataSchema = z
-  .object({
-    dispatchId: z.string().min(1),
-    kind: z.literal("agent_dispatch"),
-  })
-  .strict();
 
 export const AGENT_DISPATCH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 

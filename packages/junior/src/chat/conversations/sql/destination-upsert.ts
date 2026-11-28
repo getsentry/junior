@@ -19,17 +19,9 @@ export interface DestinationUpsert {
   visibility: JuniorDestinationVisibility;
 }
 
-function localWorkspaceFromConversationId(
-  conversationId: string,
-): string | undefined {
-  const match = /^local:([^:]+):/.exec(conversationId);
-  return match?.[1];
-}
-
 /** Build the Destination row of a Conversation's Destination, if it has one. */
 export function destinationUpsertFromDestination(args: {
   channelName?: string | undefined;
-  conversationId?: string;
   destination: Destination | undefined;
   /** Confirmed destination visibility; omit when unavailable. */
   visibility?: ConversationPrivacy;
@@ -59,9 +51,7 @@ export function destinationUpsertFromDestination(args: {
   return {
     kind: "local_conversation",
     provider: "local",
-    providerTenantId:
-      localWorkspaceFromConversationId(destination.conversationId) ??
-      localWorkspaceFromConversationId(args.conversationId ?? ""),
+    providerTenantId: destination.tenantId,
     providerDestinationId: destination.conversationId,
     // Match Slack: only refresh when a live visibility signal is present so
     // execution-metadata writes cannot clobber public dashboard roots.

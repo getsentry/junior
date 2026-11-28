@@ -2,9 +2,6 @@ import * as z from "zod";
 
 const slackTeamIdSchema = z.string().regex(/^T[A-Z0-9]+$/);
 const slackConversationIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
-const localConversationIdSchema = z
-  .string()
-  .regex(/^local:[a-z0-9_-]+:[a-z0-9][a-z0-9_-]*$/);
 /** Exact non-blank actor user id that rejects the sentinel "unknown". */
 export const actorUserIdSchema = z
   .string()
@@ -70,7 +67,9 @@ export const slackDestinationSchema = slackAddressSchema;
 export const localDestinationSchema = z
   .object({
     platform: z.literal("local"),
-    conversationId: localConversationIdSchema,
+    conversationId: exactNonBlankStringSchema,
+    /** Local tenant, such as the dashboard. It scopes Inbox items and links. */
+    tenantId: exactNonBlankStringSchema.optional(),
   })
   .strict();
 
@@ -105,7 +104,7 @@ export const localSourceSchema = z
   .object({
     kind: z.literal("local"),
     visibility: z.literal("private"),
-    conversationId: localConversationIdSchema,
+    conversationId: exactNonBlankStringSchema,
   })
   .strict();
 
