@@ -317,6 +317,17 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     });
     expect(deferred.turnId).not.toBe(first.turnId);
     expect(publishes).toEqual([]);
+    await expect(
+      fixture.sql
+        .db()
+        .select({ delivery: juniorTurnInbox.delivery })
+        .from(juniorTurnInbox)
+        .orderBy(juniorTurnInbox.createdAt),
+    ).resolves.toEqual([
+      { delivery: "interrupt" },
+      { delivery: "defer" },
+      { delivery: "defer" },
+    ]);
   });
 
   it("queues an input from another Actor or Source in its own Turn, so A1 B1 A2 makes A2 wait", async () => {
@@ -718,7 +729,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       idempotencyKey: "event-1",
     });
     // Inputs of two group keys cannot share a Turn, so each gets its own.
-    const [next, after] = [inputs[1]!.turnId, inputs[2]!.turnId];
+    const [next, after] = [inputs[1]!.turnId!, inputs[2]!.turnId!];
     expect(new Set([running.turnId, queued.turnId, next, after]).size).toBe(4);
     await expect(readEnd(next)).resolves.toMatchObject({ state: "queued" });
     await expect(readEnd(after)).resolves.toMatchObject({ state: "queued" });

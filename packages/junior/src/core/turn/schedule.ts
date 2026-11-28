@@ -58,7 +58,7 @@ type Placement = ScheduleResult & {
 // written under the Conversation lock.
 async function addInput(
   { executor }: Pick<EngineContext, "executor">,
-  input: TurnInput & { turnId: string },
+  input: TurnInput & { delivery: MailboxDelivery; turnId: string },
 ): Promise<void> {
   await executor
     .db()
@@ -103,7 +103,7 @@ function assignTurn(
 
 async function placeInput(
   { executor }: Pick<EngineContext, "executor">,
-  { delivery, ...input }: TurnInput & { delivery: MailboxDelivery },
+  input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<Placement> {
   const existing = await findInputTurn({ executor }, input);
   if (existing) {
@@ -118,7 +118,7 @@ async function placeInput(
     };
   }
   const openTurns = await findOpenTurns({ executor }, input.conversationId);
-  const choice = assignTurn({ ...input, delivery }, openTurns);
+  const choice = assignTurn(input, openTurns);
   if ("join" in choice) {
     const { turnId } = choice.join;
     await addInput({ executor }, { ...input, turnId });

@@ -109,6 +109,7 @@ describe("Turn state", () => {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
