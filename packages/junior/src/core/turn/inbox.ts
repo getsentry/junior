@@ -2,7 +2,17 @@
 // written, and its idempotency key is unique in the Conversation. An input is
 // read once the Conversation history has its event, keyed `inbox:<row id>`.
 import type { Source } from "@sentry/junior-plugin-api";
-import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  min,
+  notExists,
+  sql,
+} from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import type { WaitingInput } from "@/core/turn/place";
 import type { Turn } from "@/core/turn/state";
@@ -112,6 +122,53 @@ const firstPlacedInput = [
   asc(juniorTurnInbox.createdAt),
   asc(juniorTurnInbox.id),
 ];
+
+/**
+ * Finds Conversations with an input that waited `staleMs` with no Turn and no
+ * hold, while no Turn is open to place it when the Turn ends. A wake for such
+ * a Conversation was lost.
+ */
+export async function findUnplacedConversations(
+  { executor }: Pick<EngineContext, "executor">,
+  { staleMs, limit }: { staleMs: number; limit: number },
+): Promise<Array<{ conversationId: string; stalledMs: number }>> {
+  const db = executor.db();
+  const rows = await db
+    .select({
+      conversationId: juniorTurnInbox.conversationId,
+      oldest: min(juniorTurnInbox.createdAt),
+    })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        isNull(juniorTurnInbox.turnId),
+        isNull(juniorTurnInbox.droppedAt),
+        isNull(juniorTurnInbox.heldAt),
+        lt(
+          juniorTurnInbox.createdAt,
+          sql`now() - make_interval(secs => ${staleMs / 1000})`,
+        ),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(juniorTurns)
+            .where(
+              and(
+                eq(juniorTurns.conversationId, juniorTurnInbox.conversationId),
+                inArray(juniorTurns.state, ["queued", "running"]),
+              ),
+            ),
+        ),
+      ),
+    )
+    .groupBy(juniorTurnInbox.conversationId)
+    .limit(limit);
+  const nowMs = Date.now();
+  return rows.map((row) => ({
+    conversationId: row.conversationId,
+    stalledMs: row.oldest ? Math.max(0, nowMs - row.oldest.getTime()) : 0,
+  }));
+}
 
 /**
  * Finds where a Turn's answer goes: the Destination of its first input that

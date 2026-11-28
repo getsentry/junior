@@ -371,7 +371,6 @@
     "packages/junior/src/core/telemetry.ts": 1,
     "packages/junior/src/core/turn/advance.ts": 10,
     "packages/junior/src/core/turn/schedule.ts": 7,
-    "packages/junior/src/core/turn/sweep.ts": 1,
     "packages/junior/src/db/embeddings.ts": 2,
     "packages/junior/src/db/migrate.ts": 5,
     "packages/junior/src/db/neon.ts": 3,

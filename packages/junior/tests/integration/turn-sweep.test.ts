@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -6,7 +7,7 @@ import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { messageTurnId } from "../fixtures/turn-engine";
@@ -138,6 +139,72 @@ describe("Turn sweep", () => {
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
     return turnId;
   }
+
+  /** Sends an input and answers it, so no Turn stays open. */
+  async function answerOne() {
+    const { inputId } = await harness.send({ text: "How many Turns?" });
+    await harness.runUntilIdle();
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Still three." }),
+    ]);
+    return inputId;
+  }
+
+  /**
+   * Copies an input into a second one that waits with no Turn, as a lost
+   * wake leaves it, `minutes` old. `held` holds it with no end time.
+   */
+  async function waitUnplaced(inputId: string, minutes: number, held = false) {
+    const [answered] = await db()
+      .select()
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    const ago = sql`now() - make_interval(mins => ${minutes})`;
+    await db()
+      .insert(juniorTurnInbox)
+      .values({
+        ...answered!,
+        id: randomUUID(),
+        payload: { ...answered!.payload, text: "And now?" },
+        idempotencyKey: `slack-event:${randomUUID()}`,
+        turnId: null,
+        attemptedAt: null,
+        heldAt: held ? ago : null,
+        sentAt: new Date(),
+        createdAt: ago,
+      });
+  }
+
+  it("places an input whose wake was lost, once it stayed unplaced", async () => {
+    await waitUnplaced(await answerOne(), 1);
+    await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
+
+    await db()
+      .update(juniorTurnInbox)
+      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    await expect(sweep([])).resolves.toEqual({ wakes: 1, deliveries: [] });
+    await harness.runUntilIdle();
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+      { text: "Still three.", destination: harness.destination },
+    ]);
+  });
+
+  it("sends nothing for a held input, which waits for a person's input", async () => {
+    await waitUnplaced(await answerOne(), 10, true);
+
+    await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
+  });
+
+  it("sends nothing for an input that waits behind an open Turn", async () => {
+    // The open Turn's end places the input, so no wake is lost.
+    const { inputId } = await harness.send({ text: "How many Turns?" });
+    await waitUnplaced(inputId, 10);
+
+    await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
+  });
 
   it("runs a queued Turn whose wake was lost, once it stayed stalled", async () => {
     // Injected fault: the process dies after scheduleInput commits, before
