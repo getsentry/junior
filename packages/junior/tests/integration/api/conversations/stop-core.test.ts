@@ -36,7 +36,6 @@ import {
   createConversationFixture,
   stoppedConversationMessageTexts,
 } from "../../../fixtures/conversation";
-import { installTestAppContext } from "../../../fixtures/app-context";
 import { patchConfig } from "../../../fixtures/config";
 import { fakeModelClient } from "../../../fixtures/model-stream";
 import { staticTools } from "../../../fixtures/turn-engine";
@@ -65,8 +64,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
@@ -117,8 +114,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs each wake itself
@@ -231,8 +226,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
@@ -276,8 +269,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
@@ -323,8 +314,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
@@ -371,8 +360,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
@@ -426,8 +413,6 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
-    // The app context builds its queue client from this config.
-    installTestAppContext({ config: getChatConfig() });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs the wake itself

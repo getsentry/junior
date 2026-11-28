@@ -6,7 +6,7 @@ import { createTools } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { SUITE_EXPERIMENTAL } from "../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
 
 const rootTurnTools = turnBehavior({

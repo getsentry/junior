@@ -59,7 +59,12 @@ import type {
   SandboxCommandInput,
   SandboxSession,
 } from "@/chat/sandbox/workspace";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",

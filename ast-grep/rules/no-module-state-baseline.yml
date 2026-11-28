@@ -21,7 +21,6 @@ ignores:
   - packages/junior/src/chat/agent/skills.ts
   - packages/junior/src/chat/app/production.ts
   - packages/junior/src/chat/capabilities/factory.ts
-  - packages/junior/src/chat/config.ts
   - packages/junior/src/chat/gateway-providers/routing.ts
   - packages/junior/src/chat/inbox-items/message-change.ts
   - packages/junior/src/chat/logging.ts
@@ -40,7 +39,6 @@ metadata:
     packages/junior/src/chat/agent/skills.ts: 1
     packages/junior/src/chat/app/production.ts: 1
     packages/junior/src/chat/capabilities/factory.ts: 1
-    packages/junior/src/chat/config.ts: 1
     packages/junior/src/chat/gateway-providers/routing.ts: 1
     packages/junior/src/chat/inbox-items/message-change.ts: 1
     packages/junior/src/chat/logging.ts: 4

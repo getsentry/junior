@@ -60,23 +60,6 @@ function oauthPlugin(
   };
 }
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    JUNIOR_BASE_URL: BASE_URL,
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: {
-      ...memoryConfig.bot,
-      userName: "junior",
-    },
-    getChatConfig: () => memoryConfig,
-  };
-});
-
 vi.mock("@/chat/slack/user", () => ({
   lookupSlackActor: lookupSlackActorMock,
 }));
@@ -108,6 +91,11 @@ let catalog: AppContext["catalog"];
 beforeEach(async () => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
   ({ catalog } = installTestAppContext({
+    env: {
+      JUNIOR_BASE_URL: BASE_URL,
+      JUNIOR_BOT_NAME: "junior",
+      JUNIOR_STATE_ADAPTER: "memory",
+    },
     pluginConfig: {
       inlineManifests: [
         oauthPlugin("sentry", "Sentry", "sentry.io", SENTRY_OAUTH_CONFIG),

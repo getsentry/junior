@@ -16,7 +16,7 @@ import {
   slackWebhookRequest,
 } from "../../fixtures/conversation-work";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
-import { SUITE_EXPERIMENTAL } from "../../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../../fixtures/suite-experimental";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";

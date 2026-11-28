@@ -41,7 +41,6 @@ function successReply(text: string): AgentRunResult {
 
 describe("local chat CLI composition", () => {
   beforeEach(() => {
-    vi.resetModules();
     executeAgentRunMock.mockReset();
     vi.stubGlobal(
       "fetch",
@@ -56,7 +55,6 @@ describe("local chat CLI composition", () => {
     restoreEnv("JUNIOR_STATE_ADAPTER", ORIGINAL_STATE_ADAPTER);
     restoreEnv("REDIS_URL", ORIGINAL_REDIS_URL);
     vi.unstubAllGlobals();
-    vi.resetModules();
   });
 
   it("loads app plugins and applies the local memory default before runtime config", async () => {

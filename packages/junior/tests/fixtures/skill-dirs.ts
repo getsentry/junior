@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { getChatConfig, installChatConfig } from "@/chat/config";
+import { getAppContext, installAppContext } from "@/app/context";
 
 type TestSkill = {
   name: string;
@@ -12,8 +12,8 @@ type TestSkill = {
 
 /**
  * Install skills in a temporary skill root, set as the only configured skill
- * dir. The returned function restores the previous config and removes the
- * root.
+ * dir of the installed context. The returned function restores the
+ * context and removes the root.
  */
 export async function installTestSkills(
   skills: TestSkill[],
@@ -38,10 +38,15 @@ export async function installTestSkills(
       ].join("\n"),
     );
   }
-  const config = getChatConfig();
-  const previous = installChatConfig({ ...config, skills: { dirs: [root] } });
+  const previous = getAppContext();
+  installAppContext({
+    ...previous,
+    config: { ...previous.config, skills: { dirs: [root] } },
+    // The previous context owns the services and closes them.
+    close: async () => {},
+  });
   return async () => {
-    installChatConfig(previous);
+    installAppContext(previous);
     await fs.rm(root, { recursive: true, force: true });
   };
 }

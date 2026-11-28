@@ -31,6 +31,9 @@ vi.mock("@/chat/logging", async (importOriginal) => {
 });
 
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("createPiAgentTools telemetry", () => {
   beforeEach(() => {

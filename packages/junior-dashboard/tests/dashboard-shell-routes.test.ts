@@ -7,6 +7,11 @@ import {
   embeddedBootstrap,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
   () => ({

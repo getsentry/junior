@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { patchConfig } from "../../fixtures/config";
 const {
   continueTraceMock,
   issueProviderCredentialLeaseMock,
@@ -24,18 +25,7 @@ const {
   ),
 }));
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: vi.fn(() => memoryConfig),
-  };
-});
+useAppContext({ env: { JUNIOR_STATE_ADAPTER: "memory" } });
 
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: () => ({ kind: "user-token-store" }),
@@ -71,7 +61,10 @@ import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 const EGRESS_ID = "junior-sbx";
 const ACTOR_ID = "U123";
@@ -326,8 +319,7 @@ describe("sandbox egress proxy composition", () => {
 
   it("does not reuse Slack signing secret for sandbox egress tokens", () => {
     const config = getChatConfig();
-    vi.mocked(getChatConfig).mockReturnValueOnce({
-      ...config,
+    patchConfig({
       secrets: { ...config.secrets, juniorSecret: undefined },
       slack: { ...config.slack, signingSecret: "test-slack-signing-secret" },
     });

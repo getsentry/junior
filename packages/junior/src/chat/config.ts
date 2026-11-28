@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { loadConfig, type JuniorConfig } from "@/config";
 
 export interface BotModelConfig {
@@ -66,28 +67,14 @@ export interface RuntimeLimits {
   turnTimeoutMs?: number;
 }
 
-let installed: ChatConfig | undefined;
-
-/**
- * Return the config that createApp installed. Without one, such as in the
- * CLI, load it from `process.env` on the first read and keep it.
- */
+/** Return the config of the app context that the composition root installed. */
 export function getChatConfig(): ChatConfig {
-  installed ??= loadConfig({ env: process.env });
-  return installed;
+  return getAppContext().config;
 }
 
-/**
- * Install the config that createApp resolved. Returns the previous config,
- * so a failed startup can install it again. `undefined` loads from env again
- * on the next read.
- */
-export function installChatConfig(
-  config: ChatConfig | undefined,
-): ChatConfig | undefined {
-  const previous = installed;
-  installed = config;
-  return previous;
+// The Proxy traps below all read the bot settings of the installed config.
+function currentBot(): BotConfig {
+  return getChatConfig().bot;
 }
 
 function isBotConfigKey(
@@ -101,22 +88,23 @@ function isBotConfigKey(
  * Bot settings of the current config. Readers keep this object, so it
  * forwards every read and write to `getChatConfig().bot`.
  *
- * Temporary: callers read `botConfig` as a plain property, so lazy loading
- * needs a read trap. Remove this Proxy once config is passed in explicitly.
+ * Temporary: callers read `botConfig` as a plain property, so reading the
+ * installed context needs a read trap. Remove this Proxy once config is
+ * passed in explicitly.
  */
 export const botConfig: BotConfig = new Proxy({} as BotConfig, {
   defineProperty: (_, key, descriptor) =>
-    Reflect.defineProperty(getChatConfig().bot, key, descriptor),
-  deleteProperty: (_, key) => Reflect.deleteProperty(getChatConfig().bot, key),
+    Reflect.defineProperty(currentBot(), key, descriptor),
+  deleteProperty: (_, key) => Reflect.deleteProperty(currentBot(), key),
   get: (_, key) => {
-    const bot = getChatConfig().bot;
+    const bot = currentBot();
     return isBotConfigKey(bot, key) ? bot[key] : undefined;
   },
   getOwnPropertyDescriptor: (_, key) =>
-    Reflect.getOwnPropertyDescriptor(getChatConfig().bot, key),
-  has: (_, key) => Reflect.has(getChatConfig().bot, key),
-  ownKeys: () => Reflect.ownKeys(getChatConfig().bot),
-  set: (_, key, value) => Reflect.set(getChatConfig().bot, key, value),
+    Reflect.getOwnPropertyDescriptor(currentBot(), key),
+  has: (_, key) => Reflect.has(currentBot(), key),
+  ownKeys: () => Reflect.ownKeys(currentBot()),
+  set: (_, key, value) => Reflect.set(currentBot(), key, value),
 });
 
 export function getSlackBotToken(): string | undefined {

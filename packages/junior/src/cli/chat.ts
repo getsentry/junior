@@ -14,7 +14,6 @@ import { randomUUID } from "node:crypto";
 import * as readline from "node:readline/promises";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
-import { installChatConfig } from "@/chat/config";
 import type { ConfigInput } from "@/config";
 import { normalizeLocalConversationId } from "@/chat/local/conversation";
 import type {
@@ -161,19 +160,14 @@ async function withLocalChatContext<T>(
   return await withCliAppContext(
     { config, pluginSet: resolvedPluginSet },
     async (context) => {
-      const previousChatConfig = installChatConfig(context.config);
-      try {
-        if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
-          const registrations = resolvedPluginSet?.registrations ?? [];
-          context.catalog.getSignature();
-          validatePluginRegistrations(context.catalog, registrations);
-          validatePluginEgressCredentialHooks(context.catalog, registrations);
-        }
-        context.sql.db();
-        return await run(context);
-      } finally {
-        installChatConfig(previousChatConfig);
+      if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
+        const registrations = resolvedPluginSet?.registrations ?? [];
+        context.catalog.getSignature();
+        validatePluginRegistrations(context.catalog, registrations);
+        validatePluginEgressCredentialHooks(context.catalog, registrations);
       }
+      context.sql.db();
+      return await run(context);
     },
   );
 }

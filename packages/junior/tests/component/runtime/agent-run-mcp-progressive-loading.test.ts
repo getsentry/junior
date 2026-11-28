@@ -539,19 +539,7 @@ vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,
 }));
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
-});
+useAppContext({ env: { JUNIOR_STATE_ADAPTER: "memory" } });
 
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: () => ({
@@ -677,7 +665,10 @@ import {
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { recordTurnStart } from "../../fixtures/turn-start";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 // The mocked core blocks. No core registration adds system prompt guidance.
 const CORE_SYSTEM_PROMPT = "System prompt";

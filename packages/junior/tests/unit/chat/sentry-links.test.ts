@@ -23,6 +23,9 @@ import {
   formatSentryEventReference,
 } from "@/chat/sentry-links";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function mockSentryClient(dsn: MockDsn) {
   sentryDsn.current = dsn;

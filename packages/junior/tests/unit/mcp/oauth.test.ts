@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import { useConfig } from "../../fixtures/config";
+
+useAppContext();
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const { closeMock, finishAuthMock, transportOptions } = vi.hoisted(() => ({

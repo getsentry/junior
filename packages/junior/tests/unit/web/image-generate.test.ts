@@ -19,6 +19,9 @@ vi.mock("@/chat/prompt", () => ({
 import { completeText } from "@/chat/pi/client";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mockCompleteText = vi.mocked(completeText);
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);

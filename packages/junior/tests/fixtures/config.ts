@@ -1,40 +1,56 @@
 import { onTestFinished } from "vitest";
 import {
-  getChatConfig,
-  installChatConfig,
-  type ChatConfig,
-} from "@/chat/config";
+  getAppContext,
+  installAppContext,
+  type AppContext,
+} from "@/app/context";
+import type { ChatConfig } from "@/chat/config";
+import { createQueueProvider } from "@/chat/queue/provider";
 import { loadConfig, type ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
-import { SUITE_EXPERIMENTAL } from "./experimental-setup";
+import { SUITE_EXPERIMENTAL } from "./suite-experimental";
 
 /**
- * Install config for the current test, resolved like createApp does: options
- * over `process.env` over defaults. The previous config comes back when the
- * test ends, so tests set config without writing env or mutating `botConfig`.
- * `env` sets or unsets vars over `process.env`, for tests of env parsing.
- * Experimental features default to the suite's.
+ * Give the installed context new config for the current test, resolved like
+ * createApp does: options over `process.env` over defaults. `env` sets or
+ * unsets vars over `process.env`, for tests of env parsing. Experimental
+ * features default to the suite's. The context keeps its plugins, database,
+ * and state, so a test can set config after it stored data or built an app.
  */
-export function useConfig(options: ConfigInput = {}, env: Env = {}): void {
-  const previous = installChatConfig(
+export function useConfig(
+  options: ConfigInput = {},
+  env: Env = {},
+): AppContext {
+  return installConfig(
     loadConfig({
       env: { ...process.env, ...env },
       options: { experimental: SUITE_EXPERIMENTAL, ...options },
     }),
   );
-  onTestFinished(() => {
-    installChatConfig(previous);
-  });
 }
 
 /**
- * Replace groups of the installed config for the current test, for example
- * after createApp installed its own. The previous config comes back when the
- * test ends.
+ * Replace groups of the installed context's config for the current test,
+ * for example after createApp built its context.
  */
-export function patchConfig(patch: Partial<ChatConfig>): void {
-  const previous = installChatConfig({ ...getChatConfig(), ...patch });
+export function patchConfig(patch: Partial<ChatConfig>): AppContext {
+  return installConfig({ ...getAppContext().config, ...patch });
+}
+
+// The config comes back when the test ends. The queue provider holds no
+// connection, so it follows the new config.
+function installConfig(config: ChatConfig): AppContext {
+  const current = getAppContext();
+  const configured: AppContext = {
+    ...current,
+    config,
+    queue: createQueueProvider(config),
+    // The context that this one configures owns its services and closes them.
+    close: async () => {},
+  };
+  installAppContext(configured);
   onTestFinished(() => {
-    installChatConfig(previous);
+    installAppContext(current);
   });
+  return configured;
 }

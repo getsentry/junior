@@ -9,7 +9,7 @@ import {
 import { Type } from "@sinclair/typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAgentModelRequest } from "@/chat/agent/context-summary";
-import { botConfig } from "@/chat/config";
+import { readChatConfig } from "@/chat/config";
 import { getConversationEventStore } from "@/chat/db";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
@@ -172,7 +172,7 @@ describe("background compaction events", () => {
   });
 });
 
-const MODEL_ID = botConfig.modelId;
+const MODEL_ID = readChatConfig(process.env).bot.modelId;
 
 function assistant(text: string, input = 0, costUsd = 0): AssistantMessage {
   return {

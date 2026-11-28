@@ -23,6 +23,7 @@ import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { useConfig } from "../fixtures/config";
 import { installTestSkills } from "../fixtures/skill-dirs";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -147,9 +148,14 @@ describe("scheduled automation heartbeat", () => {
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
-    process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
-    process.env["JUNIOR_SECRET"] = "dispatch-secret";
+    useConfig(
+      {},
+      {
+        JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        JUNIOR_SECRET: "dispatch-secret",
+      },
+    );
     await disconnectStateAdapter();
     creatorIdentityId = (
       await upsertIdentity(getSqlExecutor(), {
@@ -164,10 +170,6 @@ describe("scheduled automation heartbeat", () => {
   afterEach(async () => {
     global.fetch = originalFetch;
     await disconnectStateAdapter();
-    delete process.env["JUNIOR_SCHEDULER_SECRET"];
-    delete process.env["CRON_SECRET"];
-    delete process.env["JUNIOR_BASE_URL"];
-    delete process.env["JUNIOR_SECRET"];
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
