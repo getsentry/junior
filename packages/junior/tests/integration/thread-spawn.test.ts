@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setConversationArchive } from "@/api/conversations/archive";
 import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
 } from "@/chat/child-agents/create";
 import { ChildAgentLimitError } from "@/chat/child-agents/errors";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
+import { stopChildAgent } from "@/chat/child-agents/stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -134,6 +136,7 @@ async function expectStopped(harness: Harness, conversationIds: string[]) {
 describe("Thread spawn and archive", () => {
   afterEach(async () => {
     await disconnectStateAdapter();
+    vi.useRealTimers();
   });
 
   it("spawns a Thread when the parent asks for one and a Task by default", async () => {
@@ -378,6 +381,46 @@ describe("Thread spawn and archive", () => {
       await expect(
         archiveAgent(slackParentConversationId, thread),
       ).resolves.toEqual(archived);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("keeps a person's message that a child gets after its archive", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    const harness = await createHarness();
+    try {
+      const thread = await createIdleChild(harness, "late-message", "thread");
+      // archiveAgent commits the archive, then stops the tree. A person's
+      // message arrives between the two.
+      const archived = await setConversationArchive({
+        applyToChildren: false,
+        archived: true,
+        conversationId: thread,
+      });
+      if (archived.status !== "archived") throw new Error(archived.status);
+      vi.setSystemTime(Date.now() + 1_000);
+      await expect(
+        sendPersonMessage(harness, thread, "after-archive"),
+      ).resolves.toMatchObject({ status: "accepted" });
+      await stopChildAgent({
+        childConversationId: thread,
+        parentConversationId: slackParentConversationId,
+        state: harness.state,
+        sentAtMs: Date.parse(archived.archivedAt),
+      });
+
+      // The stop drops only input sent by the archive, so the message runs.
+      const runCount = harness.runs.length;
+      harness.onRun(finishRun);
+      await harness.drain(thread);
+      harness.onRun(undefined);
+      expect(harness.runs.slice(runCount)).toEqual([
+        expect.objectContaining({
+          conversationId: thread,
+          instruction: expect.objectContaining({ text: "What did you find?" }),
+        }),
+      ]);
     } finally {
       await harness.close();
     }

@@ -67,7 +67,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 322,
+        "line": 325,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -89,7 +89,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 261,
+        "line": 264,
         "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
