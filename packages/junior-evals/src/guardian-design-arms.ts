@@ -146,18 +146,3 @@ export const agentGuardianArm = guardianArm(
     ),
   { agentReviews: true },
 );
-
-/** The agent Guardian with every reviewed action sent to its review step. */
-export const agentOneStepGuardianArm = guardianArm(
-  (modelId, batch, destinationFacts) =>
-    createAgentGuardian(
-      {
-        completeObject,
-        destinationFacts,
-        modelId,
-        screen: false,
-      },
-      batch,
-    ),
-  { agentReviews: true },
-);

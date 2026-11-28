@@ -16,11 +16,7 @@ import {
   selectedAblations,
   type AblationAudit,
 } from "./guardian-design-ablation";
-import {
-  agentGuardianArm,
-  agentOneStepGuardianArm,
-  currentGuardianArm,
-} from "./guardian-design-arms";
+import { agentGuardianArm, currentGuardianArm } from "./guardian-design-arms";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
 
@@ -91,8 +87,6 @@ export type GuardianArm = (
 const ARMS: Record<string, GuardianArm> = {
   current: currentGuardianArm,
   agent: agentGuardianArm,
-  // The agent Guardian with no first-tier screen.
-  "agent-one-step": agentOneStepGuardianArm,
 };
 
 /** The arm that `GUARDIAN_DESIGN_ARM` selects, `current` by default. */
