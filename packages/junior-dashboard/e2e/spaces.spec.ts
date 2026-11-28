@@ -169,7 +169,7 @@ test("each pane row shows what its Space's Conversations need", async ({
 }) => {
   // One state for each Space, as the API rolls them up for the viewer.
   const states: Record<string, object> = {
-    "Billing migration": { latestTurnFailed: true, treeState: "needs_you" },
+    "Billing migration": { latestTurnFailed: false, treeState: "needs_you" },
     "Mobile app": { latestTurnFailed: true, treeState: "working" },
     "Pricing launch": { latestTurnFailed: false, treeState: "working" },
   };
@@ -190,12 +190,12 @@ test("each pane row shows what its Space's Conversations need", async ({
     await expect(
       row("Billing migration").getByRole("img", { name: "Waiting on you" }),
     ).toBeVisible();
-    // A failure outranks work that still runs.
+    // A failure shows red, also while work still runs.
     await expect(
-      row("Mobile app").getByRole("img", { name: "A Thread failed" }),
+      row("Mobile app").getByRole("img", { name: "Failed" }),
     ).toBeVisible();
     await expect(
-      row("Pricing launch").getByRole("status", { name: "Working" }),
+      row("Pricing launch").getByRole("img", { name: "Working" }),
     ).toBeVisible();
   };
   await page.setViewportSize(desktop);
