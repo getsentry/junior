@@ -769,7 +769,7 @@ metadata:
     packages/junior/src/chat/task-execution/turn-cursor.ts: 17
     packages/junior/src/chat/task-execution/turn-wake.ts: 4
     packages/junior/src/chat/task-execution/vercel-callback.ts: 7
-    packages/junior/src/chat/task-execution/vercel-queue.ts: 6
+    packages/junior/src/chat/task-execution/vercel-queue.ts: 5
     packages/junior/src/chat/task-execution/worker.ts: 2
     packages/junior/src/chat/todos/parent-agent.ts: 2
     packages/junior/src/chat/todos/registration.ts: 3
