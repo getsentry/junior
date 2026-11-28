@@ -34,19 +34,25 @@ const endedMessageSchema = z.looseObject({ turnId: z.string() });
 // Rules that give each input the decision a test names, and carry the ids
 // it names.
 function rules(
-  decisions: Record<string, PlacementDecision>,
+  decisions:
+    | Record<string, PlacementDecision>
+    | ((nowMs: number) => Record<string, PlacementDecision>),
   carry?: string[],
 ): PlacementRules {
   return {
-    decide: async (_conversationId, inputs) => ({
-      decisions: new Map(
-        inputs.map((input) => [
-          input.inputId,
-          decisions[input.inputId] ?? { kind: "place" },
-        ]),
-      ),
-      carry,
-    }),
+    decide: async (_conversationId, inputs, { nowMs }) => {
+      const decided =
+        typeof decisions === "function" ? decisions(nowMs) : decisions;
+      return {
+        decisions: new Map(
+          inputs.map((input) => [
+            input.inputId,
+            decided[input.inputId] ?? { kind: "place" },
+          ]),
+        ),
+        carry,
+      };
+    },
   };
 }
 
@@ -143,7 +149,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   }
 
   it("drops, holds, places and carries in one commit, and wakes when the hold ends", async () => {
-    const untilMs = Date.now() + 30_000;
     const goneId = await wait("person", 0);
     const eventId = await wait("event", 1);
     await wait("person", 2);
@@ -153,11 +158,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       engineCtx,
       CONVERSATION_ID,
       rules(
-        {
+        (nowMs) => ({
           [goneId]: { kind: "drop" },
           [eventId]: { kind: "place", rank: 1 },
-          [laterId]: { kind: "hold", until: untilMs },
-        },
+          [laterId]: { kind: "hold", until: nowMs + 30_000 },
+        }),
         [eventId],
       ),
     );
@@ -180,7 +185,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     expect(sent).toEqual([
       expect.objectContaining({
         topic: TURN_WAKE_TOPIC,
-        delaySeconds: expect.any(Number),
+        delaySeconds: 30,
       }),
     ]);
   });
@@ -237,7 +242,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await placeInputs(
       engineCtx,
       CONVERSATION_ID,
-      rules({ [eventId]: { kind: "hold", until: Date.now() + 30_000 } }),
+      rules((nowMs) => ({
+        [eventId]: { kind: "hold", until: nowMs + 30_000 },
+      })),
     );
 
     await expect(readInputs()).resolves.toEqual([
@@ -246,7 +253,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     expect(sent).toEqual([
       expect.objectContaining({
         topic: TURN_WAKE_TOPIC,
-        delaySeconds: expect.any(Number),
+        delaySeconds: 30,
       }),
     ]);
   });
