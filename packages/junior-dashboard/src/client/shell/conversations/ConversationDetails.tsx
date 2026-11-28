@@ -275,9 +275,11 @@ export function ConversationDetails(props: {
 }
 
 function ViewButton(props: { children: ReactNode; onClick(): void }) {
+  // Browsers reset buttons to `text-rendering: auto`, which puts the baseline
+  // a pixel off the cost's on high-density screens.
   return (
     <Button
-      className="rounded-md px-1.5 py-0.5 text-xs text-dashboard-text-muted hover:text-dashboard-text"
+      className="rounded-md px-1.5 py-0.5 text-xs text-dashboard-text-muted [text-rendering:inherit] hover:text-dashboard-text"
       onClick={props.onClick}
       size="bare"
       variant="ghost"
