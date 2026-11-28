@@ -164,14 +164,10 @@ function reportMessageActorIdentity(
  */
 export function reportParentAgentInput(message: {
   agentInvocationId: unknown;
-  authorUserId: unknown;
   fromParentAgent: unknown;
 }): { fromParentAgent: true } | undefined {
   return typeof message.agentInvocationId === "string" ||
-    isSavedParentMessage({
-      author: { userId: message.authorUserId },
-      meta: { fromParentAgent: message.fromParentAgent },
-    })
+    isSavedParentMessage(message)
     ? { fromParentAgent: true }
     : undefined;
 }
@@ -390,9 +386,6 @@ function reportEventData(args: {
         : undefined;
       const parentInput = reportParentAgentInput({
         agentInvocationId: data.meta?.["agentInvocationId"],
-        authorUserId: reportingMessageAuthorSchema.safeParse(
-          data.meta?.["author"],
-        ).data?.userId,
         fromParentAgent: data.meta?.["fromParentAgent"],
       });
       return {

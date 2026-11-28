@@ -98,10 +98,7 @@ function messageLabel(
   // In a Run that an agent started, a parent message is the instruction.
   if (
     !actor &&
-    isSavedParentMessage({
-      author: messageAuthorSchema.safeParse(data.meta?.["author"]).data,
-      meta: { fromParentAgent: data.meta?.["fromParentAgent"] },
-    })
+    isSavedParentMessage({ fromParentAgent: data.meta?.["fromParentAgent"] })
   ) {
     return "user";
   }

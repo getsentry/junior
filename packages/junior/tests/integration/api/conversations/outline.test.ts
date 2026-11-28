@@ -82,10 +82,6 @@ describe("conversation outline API", () => {
       }),
       message("answer", "assistant", "  done  "),
       message("parent", "user", "check the deploy", { fromParentAgent: true }),
-      // A parent message saved before `fromParentAgent`.
-      message("legacy-parent", "user", "check the logs", {
-        author: { isBot: true, userId: "parent-agent:parent-1" },
-      }),
       message("long", "user", long),
       message("link", "user", `<${link}>`),
     ]);
@@ -97,7 +93,6 @@ describe("conversation outline API", () => {
       ["first question", "reply 199"],
       ["hi <@U1>", "done"],
       ["check the deploy", undefined],
-      ["check the logs", undefined],
       ["a".repeat(195), undefined],
       [link.slice(0, 199), undefined],
     ]);
@@ -106,7 +101,6 @@ describe("conversation outline API", () => {
     expect(outline.items[0]?.actorIdentityId).toBe(askerIdentityId);
     expect(outline.items.map((item) => item.fromParentAgent)).toEqual([
       undefined,
-      true,
       true,
       true,
       undefined,

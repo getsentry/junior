@@ -39,28 +39,12 @@ export const EVENT_SYSTEM_ACTOR = {
  * deployed Turn cursors all store Source and Actor.
  */
 export function isEventConversationMessage(message: {
-  author?: { userId?: string };
   meta?: { eventType?: string };
 }): boolean {
-  return (
-    Boolean(message.meta?.eventType) ||
-    legacyIsEventAuthorId(message.author?.userId)
-  );
+  return Boolean(message.meta?.eventType);
 }
 
 /** Author id of an Event Message by a listed bot, which has no Identity. */
 export function eventBotAuthorId(provider: string, handle: string): string {
   return `${EVENT_AUTHOR_ID}:${provider}:${handle.toLowerCase()}`;
-}
-
-/**
- * Read an Event Message saved without `eventType` by its author id.
- *
- * TODO(dcramer): Delete once no saved Message or open Turn has an Event
- * author id without `eventType`.
- */
-export function legacyIsEventAuthorId(id: string | undefined): boolean {
-  return (
-    id === EVENT_AUTHOR_ID || Boolean(id?.startsWith(`${EVENT_AUTHOR_ID}:`))
-  );
 }
