@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { pluginsSchema } from "@/api/schema";
@@ -20,7 +21,7 @@ describe("plugins API route", () => {
       },
     });
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/plugins",
     );
 

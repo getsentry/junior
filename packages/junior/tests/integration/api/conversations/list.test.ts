@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -83,7 +84,7 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ archivedAt: new Date(2_000) })
         .where(eq(juniorConversations.conversationId, archivedId));
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
 
       const response = await app.request(
         "http://localhost/api/conversations?actorEmail=viewer%40example.com",

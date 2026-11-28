@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -91,7 +92,7 @@ describe("code API", () => {
         repositoryId: repositories[0]?.id,
       });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/code",
       );
       expect(response.status).toBe(200);
@@ -221,7 +222,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi();
+      const api = createJuniorApi({ app: getAppContext() });
 
       const report = codeRepositoryReportSchema.parse(
         await (
@@ -382,7 +383,7 @@ describe("code API", () => {
         .select()
         .from(juniorCodeRepositories)
         .where(eq(juniorCodeRepositories.providerId, "repository-1"));
-      const api = createJuniorApi();
+      const api = createJuniorApi({ app: getAppContext() });
 
       const response = await api.request(
         `http://localhost/api/code/repositories/${repository!.id}`,

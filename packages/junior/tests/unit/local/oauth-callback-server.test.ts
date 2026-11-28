@@ -19,9 +19,7 @@ describe("local OAuth callback server", () => {
   let close: (() => Promise<void>) | undefined;
 
   async function startCallback() {
-    const callback = await startLocalOAuthCallbackServer(
-      getAppContext().catalog,
-    );
+    const callback = await startLocalOAuthCallbackServer(getAppContext());
     close = callback.close;
     return callback;
   }

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -21,7 +22,10 @@ export function apiFor(email?: string): Hono<JuniorApiEnv> {
     if (email) context.set("viewer", await signedInViewer(email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: queue }));
+  app.route(
+    "/",
+    createJuniorApi({ app: getAppContext(), conversationWorkQueue: queue }),
+  );
   return app;
 }
 

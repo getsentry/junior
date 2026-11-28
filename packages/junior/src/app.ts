@@ -799,6 +799,7 @@ async function mountApp({
     app.on(["GET", "POST", "DELETE"], MCP_ROUTE_PATHS, (c) => {
       handleMcpRequest ??= createMcpHttpHandler({
         allowedDomains,
+        app: context,
         baseURL: getChatConfig().deployment.baseUrl,
         attachmentStorage,
         queue: conversationWorkQueue,
@@ -812,6 +813,7 @@ async function mountApp({
     app,
     await createDashboardRouteRegistrations({
       allowedDomains,
+      app: context,
       auth: signInAuth,
       authenticatedRoutes,
       conversationWorkQueue,
@@ -838,12 +840,14 @@ async function mountApp({
   // because Hono matches routes top-down and `:provider` would swallow `mcp/`.
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
+      botName: context.config.bot.userName,
       conversationWorkQueue,
     });
   });
 
   app.get("/api/oauth/callback/:provider", (c) => {
     return oauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
+      botName: context.config.bot.userName,
       catalog: context.catalog,
       conversationWorkQueue,
     });
@@ -874,6 +878,7 @@ async function mountApp({
   const turnEnds = turnEndedConsumer(
     engineCtx,
     createDeploymentDelivery({ getSlackAdapter: getProductionSlackAdapter }),
+    chatConfig.bot.userName,
   );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(

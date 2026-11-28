@@ -5,7 +5,6 @@ import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { botConfig } from "@/chat/config";
 
 /**
  * Resolve the Junior User of the person who clicked a Slack control. The
@@ -14,6 +13,8 @@ import { botConfig } from "@/chat/config";
  * a note to sign in.
  */
 export async function resolveSlackActingUser(args: {
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   payload: SlackInteractivePayload;
   state: StateAdapter;
@@ -42,7 +43,7 @@ export async function resolveSlackActingUser(args: {
   if (!user) {
     await args.tell(
       slackUserId,
-      `${botConfig.userName} does not know your account yet. Sign in to the dashboard, then try again.`,
+      `${args.botName} does not know your account yet. Sign in to the dashboard, then try again.`,
     );
     return undefined;
   }

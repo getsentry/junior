@@ -204,6 +204,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       sourceChannelId,
     }) => {
       await initializeAssistantThreadImpl({
+        assistantName: bot.userName,
         channelId,
         threadTs,
         sourceChannelId,

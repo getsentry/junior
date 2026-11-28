@@ -497,7 +497,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       // A page reads only the caches. The next-action read of the review
       // webhook wrote the approval into the card, before its patch runs.
       const outbound = recordOutboundRequests();
@@ -694,7 +694,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       const dismiss = async () =>
         await api.request(
           `http://localhost/api/inbox-items/${review!.id}/actions`,
@@ -950,7 +950,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       const listed = (await (
         await api.request("http://localhost/api/inbox-items?for=viewer")
       ).json()) as { items: InboxItemPayload[] };

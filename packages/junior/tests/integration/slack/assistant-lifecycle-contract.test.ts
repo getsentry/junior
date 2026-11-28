@@ -10,7 +10,6 @@ import {
 } from "../../fixtures/conversation-work";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSlackRuntime } from "@/chat/app/factory";
-import { botConfig } from "@/chat/config";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import {
   getCapturedSlackApiCalls,
@@ -53,7 +52,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
         params: expect.objectContaining({
           channel_id: DM_CHANNEL_ID,
           thread_ts: DM_THREAD_TS,
-          title: botConfig.userName,
+          title: getAppContext().config.bot.userName,
         }),
       }),
     ]);

@@ -213,7 +213,7 @@ async function setDelivery(
     context.set("viewer", ana);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const response = await app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
     {

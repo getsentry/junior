@@ -832,6 +832,7 @@ export async function handleSlackWebhook(args: {
     return await handleSlackForm({
       adapter,
       body,
+      botName: args.services.app.config.bot.userName,
       getUserTokenStore: () => getUserTokenStore(args.services),
       isAuthorAllowed: (userId, installation) =>
         isTrustedSlackAuthor({

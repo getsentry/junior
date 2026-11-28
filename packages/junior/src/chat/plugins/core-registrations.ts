@@ -5,7 +5,7 @@
  */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
+import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
 import {
   createMemoryRegistration,
   memoryRegistration,
@@ -20,7 +20,7 @@ import { todosRegistration } from "@/chat/todos/registration";
 // ready while this module loads.
 function allCoreRegistrations(): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration({ embedEvents: false }),
+    eventSearchTaskRegistration({ embeddingModelId: undefined }),
     createMemoryRegistration(),
     notificationsTaskRegistration,
     relatedConversationsRegistration,
@@ -59,7 +59,7 @@ export function apiRoutePrefix(name: string): string {
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration({ embedEvents: isEventEmbeddingsEnabled() }),
+    eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
     memoryRegistration(),
     relatedConversationsRegistration,
     todosRegistration,

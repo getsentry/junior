@@ -156,7 +156,10 @@ describe("Thread spawn and archive", () => {
           queue: harness.queue,
           state: harness.state,
         })!,
-        { owner: "none" },
+        {
+          cost: { owner: "none" },
+          modelId: getAppContext().config.bot.fastModelId,
+        },
       );
       const thread = await tool.execute!(
         tool.prepareArguments({

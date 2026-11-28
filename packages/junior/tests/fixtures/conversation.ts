@@ -184,7 +184,7 @@ export async function createConversationWebHarness(
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
 
   return {
     actor,

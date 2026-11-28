@@ -7,7 +7,6 @@ import {
   loadTurnCheckpoint,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -244,7 +243,7 @@ describe("agent resume", () => {
       reason: "auth",
       conversationId,
       turnId,
-      sliceId: botConfig.maxSlicesPerTurn - 1,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn - 1,
       messages: [message("authorize")],
       surface: "internal",
     });

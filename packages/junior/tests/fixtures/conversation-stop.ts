@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import { getAppContext } from "@/app/context";
 import type { ConversationFixture } from "./conversation";
 import { signedInViewer } from "./user";
 
@@ -14,7 +15,13 @@ export function stopRequest(
     context.set("viewer", await signedInViewer(email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/stop`,
     { method: "POST" },

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { avatarPath } from "../../fixtures/avatar";
 import { Hono } from "hono";
@@ -39,13 +40,13 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
 describe("Automations API", () => {
   test("requires an authenticated viewer", async () => {
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/automations",
     );
     expect(response.status).toBe(401);

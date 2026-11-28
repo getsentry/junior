@@ -279,6 +279,7 @@ export function inboxItemCardHarness(
     app.route(
       "/api/conversations",
       createConversationRoutes({
+        app: getAppContext(),
         attachmentStorage: createMemoryAttachmentStorage(),
         queue,
         waitUntil: () => undefined,

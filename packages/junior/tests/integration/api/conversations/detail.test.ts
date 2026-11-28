@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
@@ -55,7 +56,7 @@ describe("conversation detail API", () => {
       summary: "The public summary is visible without transcript access.",
     });
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await expectSqlBudget(
       () => app.request(`http://localhost/api/conversations/${conversationId}`),
       { statements: 15, serialRounds: 3 },
@@ -196,7 +197,7 @@ describe("conversation detail API", () => {
           },
         },
       ]);
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const read = async (query = "") =>
       conversationDetailReportSchema.parse(
         await (
@@ -260,7 +261,7 @@ describe("conversation detail API", () => {
       title: "Revalidated conversation",
       visibility: "public",
     });
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const poll = (etag?: string) =>
       app.request(`http://localhost/api/conversations/${conversationId}`, {
         headers: etag ? { [CONVERSATION_DETAIL_VERSION_HEADER]: etag } : {},

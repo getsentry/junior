@@ -276,7 +276,7 @@ async function prepareLocalChatRun(io: ChatIo, context: AppContext) {
         queue: localConversationWork.queue,
       }),
   });
-  const oauthCallback = await startLocalOAuthCallbackServer(context.catalog);
+  const oauthCallback = await startLocalOAuthCallbackServer(context);
   const deps: LocalAgentTurnDeps = {
     agentRunner,
     app: context,

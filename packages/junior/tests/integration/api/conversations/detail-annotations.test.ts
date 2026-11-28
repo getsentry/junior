@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { encodeObjectImageRef } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
@@ -482,7 +483,7 @@ async function annotatedPullRequestPage(number: number) {
     context.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi());
+  api.route("/", createJuniorApi({ app: getAppContext() }));
   return {
     poll: (etag: string) =>
       api.request(`http://localhost/api/conversations/${conversationId}`, {

@@ -61,6 +61,7 @@ async function person(name: string, teamId = "T1") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );

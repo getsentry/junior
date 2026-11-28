@@ -256,6 +256,7 @@ export async function runHeartbeat(args: {
         // One batch embeds the metadata of many Conversations, so no one
         // Conversation pays. The cost stays on the span.
         cost: { owner: "none" },
+        modelId: args.app.config.bot.embeddingModelId,
         operation: "conversation_embedding",
       }),
     );
@@ -270,6 +271,7 @@ export async function runHeartbeat(args: {
             embedder: createConversationEmbedder({
               // The cost stays on the span, like the embedding backfill above.
               cost: { owner: "none" },
+              modelId: args.app.config.bot.embeddingModelId,
               operation: "conversation_embedding",
             }),
           }

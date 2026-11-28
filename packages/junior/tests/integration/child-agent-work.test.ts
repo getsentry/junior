@@ -293,7 +293,7 @@ describe("child agent task work", () => {
       ]);
       // The dashboard shows the task as parent agent input, not as the
       // person who started the root, with the final text as its answer.
-      const api = createJuniorApi();
+      const api = createJuniorApi({ app: getAppContext() });
       const childPath = `http://localhost/api/conversations/${encodeURIComponent(childConversationId)}`;
       const outline = conversationOutlineSchema.parse(
         await (await api.request(`${childPath}/outline`)).json(),
@@ -704,7 +704,7 @@ describe("child agent task work", () => {
         expect(agents).toEqual([expect.objectContaining({ status: "idle" })]);
         expect(agents[0]!.last_result).toBe(lastResult);
         // The dashboard lists the child with its last result.
-        const report = await createJuniorApi().request(
+        const report = await createJuniorApi({ app: getAppContext() }).request(
           `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
         );
         expect(

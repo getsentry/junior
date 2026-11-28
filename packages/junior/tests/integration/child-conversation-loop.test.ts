@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { listUnreportedSiblingAgents } from "@/chat/child-agents/list";
@@ -6,7 +7,6 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import type { ChildAgentSender } from "@/chat/child-agents/types";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { getConversationEventStore, getDb } from "@/chat/db";
-import { botConfig } from "@/chat/config";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -877,7 +877,7 @@ describe("child Turns on the Conversation loop", () => {
         },
         { state: harness.state },
       );
-      const maxTurns = botConfig.maxConsecutiveAutomatedTurns;
+      const maxTurns = getAppContext().config.bot.maxConsecutiveAutomatedTurns;
       // The Turn that reached the limit stops the child's tree. A child has
       // no Location, so no notice is posted.
       await stopAtAutomatedTurnLimit({

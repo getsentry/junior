@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -154,7 +155,13 @@ function api(fixture: ConversationFixture, viewer: User) {
     request.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return (path: string) =>
     app.request(`http://localhost/api/inbox-items${path}`);
 }

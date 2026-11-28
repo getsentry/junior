@@ -373,6 +373,7 @@ export async function startDashboardE2eServer(
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
   const app = createDashboardApp({
     agentName: "Junior",
+    app: context,
     allowedDomains: ["example.com"],
     auth: {
       async getSession() {

@@ -15,7 +15,6 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
-import { botConfig } from "@/chat/config";
 import { writeConversationMetadata } from "@/chat/conversations/metadata/store";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -281,7 +280,7 @@ describe("Conversation metadata task", () => {
       metadataThroughSeq: firstTurn.throughSeq,
       summary: "Metadata summary 1.",
     });
-    expect(TEST.calls[0]?.modelId).toBe(botConfig.fastModelId);
+    expect(TEST.calls[0]?.modelId).toBe(getAppContext().config.bot.fastModelId);
     // The embedded document is the title and the summary.
     expect(TEST.embedCalls).toEqual([
       { inputType: "document", texts: ["Metadata task\nMetadata summary 1."] },
@@ -289,7 +288,7 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toEqual([
       {
         conversationId,
-        model: botConfig.embeddingModelId,
+        model: getAppContext().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
     ]);

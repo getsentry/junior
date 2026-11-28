@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -65,6 +66,7 @@ afterEach(() => {
 function dashboard() {
   return withLivePreview(
     createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: [],
       authRequired: false,

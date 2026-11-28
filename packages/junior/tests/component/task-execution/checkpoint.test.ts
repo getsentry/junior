@@ -1279,7 +1279,6 @@ describe("turn checkpoint", () => {
   it("fails timeout sessions instead of scheduling beyond the execution limit", async () => {
     const { saveTurnCheckpoint } =
       await import("@/chat/task-execution/checkpoint");
-    const { botConfig } = await import("@/chat/config");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
 
@@ -1294,7 +1293,7 @@ describe("turn checkpoint", () => {
     await upsertTurnRecord({
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: app.config.bot.maxSlicesPerTurn,
       state: "paused",
       piMessages,
       resumeReason: "timeout",
@@ -1308,7 +1307,7 @@ describe("turn checkpoint", () => {
         reason: "timeout",
         conversationId: "conversation-timeout-cap",
         turnId: "turn-timeout-cap",
-        sliceId: botConfig.maxSlicesPerTurn,
+        sliceId: app.config.bot.maxSlicesPerTurn,
         durationMs: 3_000,
         messages: piMessages,
         errorMessage: "timed out again",
@@ -1319,7 +1318,7 @@ describe("turn checkpoint", () => {
       getTurnRecord("conversation-timeout-cap", "turn-timeout-cap"),
     ).resolves.toMatchObject({
       state: "failed",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: app.config.bot.maxSlicesPerTurn,
       cumulativeDurationMs: 15_000,
       errorMessage: expect.stringContaining("execution limit"),
       piMessages,

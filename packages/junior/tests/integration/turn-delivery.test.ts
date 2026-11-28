@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
@@ -624,7 +625,11 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(engine.engineCtx, recording.delivery),
+      turnEndedConsumer(
+        engine.engineCtx,
+        recording.delivery,
+        getAppContext().config.bot.userName,
+      ),
     );
   });
 

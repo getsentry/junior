@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -72,6 +73,7 @@ describe("dashboard client API", () => {
 
   it("seeds core data from the page shell once, then reads the API", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -249,6 +251,7 @@ describe("dashboard client API", () => {
       user: { email: "dev@example.com", emailVerified: true },
     });
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,

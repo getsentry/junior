@@ -2,6 +2,7 @@
  * Object link API helpers: a signed-in viewer's card reads, and a GitHub App
  * with webhooks for `getsentry/junior`.
  */
+import { getAppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Hono } from "hono";
@@ -29,7 +30,7 @@ export async function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return async (...urls: string[]) => {
     const query = new URLSearchParams(urls.map((url) => ["url", url]));
     const response = await app.request(`http://localhost/api/objects?${query}`);

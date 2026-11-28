@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -18,7 +19,7 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -27,7 +28,9 @@ describe("people plugin reports API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const unauthenticated = await createJuniorApi().request(
+      const unauthenticated = await createJuniorApi({
+        app: getAppContext(),
+      }).request(
         "http://localhost/api/people/alice@example.com/plugin-reports",
       );
       expect(unauthenticated.status).toBe(401);

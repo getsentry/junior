@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
   fallbackShortTitle,
@@ -43,6 +44,7 @@ describe("generateShortTitle", () => {
       generateShortTitle({
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: getAppContext().config.bot.fastModelId,
         kind: "task",
         sourceText: "Send the weekly project summary every Monday",
       }),
@@ -63,6 +65,7 @@ describe("generateShortTitle", () => {
       resolveTaskTitle({
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: getAppContext().config.bot.fastModelId,
         instruction: "Post a digest",
         signal: controller.signal,
       }),
@@ -78,6 +81,7 @@ describe("generateShortTitle", () => {
       generateShortTitle({
         completeText: completeText,
         cost: { owner: "none" },
+        modelId: getAppContext().config.bot.fastModelId,
         kind: "conversation",
         sourceText: "Help me debug this incident",
       }),
@@ -95,6 +99,7 @@ describe("resolveTaskTitle", () => {
       resolveTaskTitle({
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: getAppContext().config.bot.fastModelId,
         instruction: "Send the weekly project summary",
         title: "  Weekly ops digest  ",
       }),
@@ -111,6 +116,7 @@ describe("resolveTaskTitle", () => {
       resolveTaskTitle({
         completeText: completeText as never,
         cost: { owner: "none" },
+        modelId: getAppContext().config.bot.fastModelId,
         instruction: "Send the weekly project summary",
       }),
     ).resolves.toBe("Weekly project summary");

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@sentry/junior";
 import { createDashboardApp } from "../src/app";
@@ -22,6 +23,7 @@ afterEach(() => {
 
 it("forwards every dashboard route through the Junior app", async () => {
   const registeredDashboard = createDashboardApp({
+    app: getAppContext(),
     agentName: "Junior",
     authRequired: false,
   });

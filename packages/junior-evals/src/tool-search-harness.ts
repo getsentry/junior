@@ -6,6 +6,7 @@
  * matches call the configured fast model. It does not run the agent, Slack,
  * Postgres, or Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -20,7 +21,6 @@ import {
 } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig } from "@/chat/config";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
@@ -184,7 +184,7 @@ export const toolSearchHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: botConfig.fastModelId,
+        model: getAppContext().config.bot.fastModelId,
       },
     };
   },

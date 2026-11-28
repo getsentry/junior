@@ -242,9 +242,7 @@ describe("local agent runner", () => {
           { type: "text", text: "Eval Auth is connected." },
         ]);
       });
-      oauthCallback = await startLocalOAuthCallbackServer(
-        getAppContext().catalog,
-      );
+      oauthCallback = await startLocalOAuthCallbackServer(getAppContext());
       const completeAuthorization = async (authorizationUrl: string) => {
         const providerResponse = await fetch(authorizationUrl, {
           redirect: "manual",

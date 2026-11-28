@@ -656,7 +656,6 @@ vi.mock("@/chat/mcp/client", () => {
 
 import { executeAgentRun } from "@/chat/agent";
 import type { AgentRun } from "@/chat/agent/types";
-import { botConfig } from "@/chat/config";
 import { recordMcpProviderConnected } from "@/chat/conversations/projection";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
 import {
@@ -1224,7 +1223,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       conversationId,
       piMessages: priorMessages,
       resumeReason: "auth",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       state: "paused",
       turnId,
     });

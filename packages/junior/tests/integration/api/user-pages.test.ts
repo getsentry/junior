@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import {
@@ -80,7 +81,7 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -88,7 +89,7 @@ describe("plugin user page API", () => {
   test("discovers registered pages without exposing their reader", async () => {
     installTestAppContext({ plugins: [plugin()] });
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/user-pages",
     );
 
@@ -110,7 +111,7 @@ describe("plugin user page API", () => {
   test("requires an authenticated viewer to read a page", async () => {
     installTestAppContext({ plugins: [plugin()] });
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/user-pages/notes/memories",
     );
 

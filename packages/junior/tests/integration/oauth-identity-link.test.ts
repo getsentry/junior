@@ -60,7 +60,10 @@ describe("oauth identity link", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      { catalog: getAppContext().catalog },
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
 
     expect(response.status).toBe(200);
@@ -103,7 +106,10 @@ describe("oauth identity link", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      { catalog: getAppContext().catalog },
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
 
     expect(response.status).toBe(200);
@@ -185,7 +191,10 @@ describe("oauth identity link", () => {
       ),
       "google",
       testWaitUntil,
-      { catalog: getAppContext().catalog },
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
 
     expect(response.status).toBe(200);

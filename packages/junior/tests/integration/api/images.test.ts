@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -44,7 +45,7 @@ function signedInApi(viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -161,7 +162,7 @@ describe("image API", () => {
       const avatar = (identityId: string) =>
         `/api/people/avatars/${encodeURIComponent(identityId)}`;
 
-      const signedOut = await createJuniorApi().request(
+      const signedOut = await createJuniorApi({ app: getAppContext() }).request(
         `http://localhost${avatar("U-PHOTO")}`,
       );
       expect(signedOut.status).toBe(401);

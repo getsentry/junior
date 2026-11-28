@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { createDashboardApp } from "../src/app";
@@ -60,6 +61,7 @@ vi.mock("@sentry/junior/api", async (importOriginal) => ({
 
 function dashboard(session: DashboardSession | null) {
   return createDashboardApp({
+    app: getAppContext(),
     agentName: "Junior",
     allowedDomains: ["sentry.io"],
     auth: auth(session),
@@ -127,6 +129,7 @@ describe("dashboard routes", () => {
   it("uses the requested dashboard path as the Google sign-in callback", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -159,6 +162,7 @@ describe("dashboard routes", () => {
       },
     ];
     const unauthenticatedApp = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authenticatedRoutes,
       allowedDomains: ["sentry.io"],
@@ -179,6 +183,7 @@ describe("dashboard routes", () => {
     expect(handle).not.toHaveBeenCalled();
 
     const authenticatedApp = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authenticatedRoutes,
       allowedDomains: ["sentry.io"],
@@ -201,6 +206,7 @@ describe("dashboard routes", () => {
   it("rejects disallowed users on authenticated host routes", async () => {
     const handle = vi.fn(() => new Response("authenticated route"));
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authenticatedRoutes: [
         {
@@ -231,6 +237,7 @@ describe("dashboard routes", () => {
     let callbackURL: string | undefined;
     let errorCallbackURL: string | undefined;
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value, errorValue) => {
@@ -278,6 +285,7 @@ describe("dashboard routes", () => {
   it("preserves non-root dashboard base paths through Google sign-in", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -305,6 +313,7 @@ describe("dashboard routes", () => {
 
   it("starts sign-in when the auth prefix overlaps the login route", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -324,6 +333,7 @@ describe("dashboard routes", () => {
   it("falls back to the dashboard root for unsafe login return paths", async () => {
     let callbackURL: string | undefined;
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null, (value) => {
@@ -344,6 +354,7 @@ describe("dashboard routes", () => {
   it("does not restart Google sign-in for an already authorized session", async () => {
     let startedGoogleSignIn = false;
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(
@@ -374,6 +385,7 @@ describe("dashboard routes", () => {
 
   it("can explicitly disable dashboard auth for local development", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -585,6 +597,7 @@ describe("dashboard routes", () => {
 
   it("keeps mock profile edits process-local", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -730,6 +743,7 @@ describe("dashboard routes", () => {
     process.env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] = "true";
 
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io", "example.com"],
       auth: auth({
