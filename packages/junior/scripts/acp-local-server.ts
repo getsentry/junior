@@ -12,10 +12,7 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createAppContext, installAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { loadConfig } from "@/config";
-import {
-  closeConversationFixture,
-  createConversationWebHarness,
-} from "../tests/fixtures/conversation";
+import { createConversationWebHarness } from "../tests/fixtures/conversation";
 import { streamScript } from "../tests/fixtures/conversation-work";
 
 const DEFAULT_PORT = 3099;
@@ -47,7 +44,7 @@ const harness = await createConversationWebHarness(
 delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
-const { app } = await createApp({
+const { app, context } = await createApp({
   conversationWork: harness.conversationWork,
   dashboard: { authRequired: false },
 });
@@ -84,7 +81,7 @@ console.log(`Local ACP URL: ${url}`);
 let smoke: ReturnType<typeof spawn> | undefined;
 let shutdownPromise: Promise<void> | undefined;
 
-/** Stop the HTTP client and server, then close test adapters. */
+/** Stop the HTTP client and server, then close both app contexts. */
 function shutdown(): Promise<void> {
   shutdownPromise ??= (async () => {
     clearInterval(drainTimer);
@@ -93,7 +90,7 @@ function shutdown(): Promise<void> {
     }
     server.close();
     await once(server, "close");
-    await closeConversationFixture();
+    await Promise.all([context.close(), harnessContext.close()]);
   })();
   return shutdownPromise;
 }

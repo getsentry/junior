@@ -15,7 +15,8 @@ import {
 /**
  * Run one CLI command with its own app context: config from `process.env`
  * and `config`, plugins from the app plugin set. Module getters read the
- * context while the command runs. The context closes when it ends.
+ * context while the command runs. The context closes when it ends, after
+ * its background work.
  */
 export async function withCliAppContext<T>(
   args: {
@@ -37,7 +38,8 @@ export async function withCliAppContext<T>(
   try {
     return await run(context);
   } finally {
-    installAppContext(previous);
+    // Background work, such as title generation, still reads the context.
     await context.close();
+    installAppContext(previous);
   }
 }

@@ -34,24 +34,23 @@ beforeEach(async () => {
 });
 
 // Close the context of the test and any context that the test installed,
-// such as with createApp, and put back the file's context. It runs after
+// such as with createApp, then put back the file's context. It runs after
 // fixture teardown, which can still use the context that its fixture built.
-// Title work runs in the background and writes its Conversation, so it ends
-// in the test that started it.
+// A context closes while installed, because its background work, such as
+// title generation, reads it, and that work ends in the test that started it.
 async function releaseTestContexts() {
   const { installAppContext } = await import("@/app/context");
-  const current = installAppContext(fileContext);
+  // Read the installed context and leave it installed.
+  const current = installAppContext(undefined);
+  installAppContext(current);
   const contexts = new Set([
     current === testContext || current === fileContext ? undefined : current,
     built,
   ]);
+  for (const context of contexts) await context?.close();
   testContext = undefined;
   built = undefined;
-  for (const context of contexts) {
-    if (!context) continue;
-    await Promise.allSettled(context.conversationTitles.values());
-    await context.close();
-  }
+  installAppContext(fileContext);
 }
 
 // Release the file's context. Files in a worker can share modules, so the

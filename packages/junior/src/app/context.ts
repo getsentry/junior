@@ -22,7 +22,8 @@ export interface AppContextInput {
 
 /**
  * Build the app services from resolved config and plugin wiring. The SQL
- * pool and the state connection open on first use. `close()` releases them.
+ * pool and the state connection open on first use. `close()` waits for
+ * background title work, then releases them.
  */
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];
@@ -32,6 +33,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
+  const conversationTitles = new Map<string, Promise<string | undefined>>();
   return {
     config: input.config,
     env: input.env,
@@ -48,8 +50,10 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
-    conversationTitles: new Map(),
+    conversationTitles,
     close: async () => {
+      // Title work runs in the background and writes with this pool.
+      await Promise.allSettled(conversationTitles.values());
       await Promise.all([state.close(), sql.close()]);
     },
   };

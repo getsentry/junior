@@ -24,9 +24,10 @@ export function useAppContext(
     ...input,
   });
   const previous = installAppContext(context);
+  // It closes while installed, because its background work reads it.
   onTestFinished(async () => {
-    installAppContext(previous);
     await context.close();
+    installAppContext(previous);
   });
   return context;
 }
@@ -43,8 +44,8 @@ export async function useFreshAppContext(
   const context = build(input);
   const previous = install(context);
   onTestFinished(async () => {
-    install(previous);
     await context.close();
+    install(previous);
   });
   return context;
 }
