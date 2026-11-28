@@ -96,6 +96,10 @@ export default defineConfig({
             { label: "Execution Model", link: "/concepts/execution-model/" },
             { label: "Conversations", link: "/concepts/conversations/" },
             {
+              label: "Conversation Status",
+              link: "/concepts/conversation-status/",
+            },
+            {
               label: "Skills & Plugins",
               link: "/concepts/skills-and-plugins/",
             },

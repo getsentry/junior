@@ -1,0 +1,53 @@
+---
+/**
+ * A product screenshot in a hairline frame, with a caption. It links to the
+ * full-size image. The image is not re-encoded, so an animated GIF animates.
+ */
+import type { ImageMetadata } from "astro";
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  caption: string;
+  /** Caps the shown width, such as "36rem", for a small image. */
+  maxWidth?: string;
+}
+
+const { src, alt, caption, maxWidth } = Astro.props;
+const style = maxWidth ? `max-width: ${maxWidth}` : undefined;
+---
+
+<figure class="jr-screenshot not-content">
+  <a class="jr-screenshot__frame" href={src.src} style={style}>
+    <img src={src.src} width={src.width} height={src.height} alt={alt} loading="lazy" />
+  </a>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+  .jr-screenshot {
+    display: grid;
+    gap: 0.5rem;
+    margin-block: 1.5rem;
+  }
+
+  .jr-screenshot__frame {
+    display: block;
+    padding: 0.75rem;
+    background: var(--ve-surface);
+    border: 1px solid var(--ve-line);
+    border-radius: 8px;
+  }
+
+  .jr-screenshot__frame :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+
+  .jr-screenshot figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--ve-text-tertiary);
+  }
+</style>
