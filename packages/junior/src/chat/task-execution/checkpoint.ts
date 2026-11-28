@@ -10,6 +10,7 @@
  * - `saveTurnCheckpoint({ mode, conversationId, turnId, messages, ... })`
  * - fail / abandon / summary helpers for terminal and recovery edges
  */
+import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { Destination, Actor, Source } from "@sentry/junior-plugin-api";
 import {
@@ -94,6 +95,7 @@ interface TurnCheckpointWrite {
   actor?: Actor | undefined;
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
+  watch?: TurnWatch | undefined;
   destination?: Destination | undefined;
   destinationVisibility?: ConversationPrivacy | undefined;
   dispatchId?: string | undefined;
@@ -229,6 +231,7 @@ function sharedWrite(
       actor: args.actor,
       channelName: args.channelName ?? latest?.channelName,
       credentialSubject: args.credentialSubject,
+      watch: args.watch,
       destination: args.destination,
       destinationVisibility: args.destinationVisibility,
       dispatchId: args.dispatchId ?? latest?.dispatchId,

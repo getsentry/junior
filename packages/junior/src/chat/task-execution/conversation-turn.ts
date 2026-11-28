@@ -354,11 +354,14 @@ export function createConversationTurnWorker(
               fromParent,
             );
     }
-    // A Turn of Watch Events serves the instruction that set the Watch.
+    // A Turn of Watch Events serves the instruction that set the Watch. A
+    // resumed Turn has no mailbox batch, so it reads the saved Watch.
     const turnWatch =
-      actor.platform === "system" && resolved.kind === "mailbox"
-        ? readTurnWatch(resolved.batch.map((entry) => entry.message))
-        : undefined;
+      actor.platform !== "system"
+        ? undefined
+        : resolved.kind === "mailbox"
+          ? readTurnWatch(resolved.batch.map((entry) => entry.message))
+          : savedTurn?.watch;
     const source = sourceFromTurnInput({
       conversationId: context.conversationId,
       source: turnInputFacts.source,

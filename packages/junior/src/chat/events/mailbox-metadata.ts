@@ -1,6 +1,6 @@
 import { objectTypeSchema, type ObjectType } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { EventTaskFacts } from "@/chat/events/notification";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
 
 // Keep this module light: a module that only reads mailbox metadata imports
 // it, not the Event delivery code and what that loads.

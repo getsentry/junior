@@ -1,5 +1,8 @@
 import type { ObjectType } from "@sentry/junior-plugin-api";
-import * as z from "zod";
+import {
+  eventTaskFactsSchema,
+  type EventTaskFacts,
+} from "@/chat/events/watch-creator";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import {
   renderTaskBatchInput,
@@ -52,33 +55,6 @@ export interface EventNotification {
   data?: Record<string, unknown>;
   untrustedText?: string;
 }
-
-const eventTaskFactsSchema = z.object({
-  about: z.string().optional(),
-  instructions: z.string().min(1),
-  guidance: z.string().optional(),
-  people: z.array(z.string()).optional(),
-  trustedSummary: z.string().optional(),
-  verifiedDetails: z.record(z.string(), z.unknown()).optional(),
-  externalText: z.string().optional(),
-  doneBy: z
-    .object({ mention: z.string(), handle: z.string().optional() })
-    .optional(),
-  /** The Event author's own text and who wrote it. It is context. */
-  authorText: z
-    .object({
-      text: z.string().min(1),
-      authorId: z.string().optional(),
-      authorName: z.string().optional(),
-      verified: z.boolean(),
-    })
-    .optional(),
-  /** The Event author's linked account is the Watch creator's. */
-  authorIsCreator: z.literal(true).optional(),
-});
-
-/** Facts for one Watch Event, saved so several Events can share one message. */
-export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;
 
 /**
  * Collect the task facts for one subscribed Event.

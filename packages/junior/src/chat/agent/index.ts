@@ -599,6 +599,7 @@ async function executeAgentRunInPrivacyContext(
       routing.credentialContext.subject
         ? { credentialSubject: routing.credentialContext.subject }
         : undefined),
+      ...(run.instruction.watch ? { watch: run.instruction.watch } : undefined),
       destination: routing.destination,
       ...(routing.dispatch?.id
         ? { dispatchId: routing.dispatch.id }
