@@ -1,3 +1,4 @@
+import { anyStatus } from "./inbox-fixture";
 import type { Locator, Page, Request } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { screenshot } from "../screenshot";
@@ -72,7 +73,7 @@ test.describe("new UI", () => {
     await work.getByRole("button", { name: "Show finished" }).click();
     // It shows no status.
     await expect(archived).toBeVisible();
-    await expect(archived.getByRole("img", { name: "Done" })).toHaveCount(0);
+    await expect(archived.getByRole("img", { name: anyStatus })).toHaveCount(0);
     await work.getByRole("button", { name: "Hide finished" }).click();
     await expect(archived).toHaveCount(0);
   });
@@ -359,7 +360,10 @@ test.describe("new UI", () => {
       "href",
       `/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
-    await expect(threadCard.getByRole("img", { name: "Done" })).toBeVisible();
+    // A done Thread's card shows no status.
+    await expect(threadCard.getByRole("img", { name: anyStatus })).toHaveCount(
+      0,
+    );
     // The feed leaves out an archived Thread, so its card shows no status.
     const archivedCard = transcript.getByRole("link", {
       name: /Compare sidebar badges/,
@@ -496,11 +500,9 @@ test.describe("new UI", () => {
     await expect(
       breadcrumb.getByRole("link", { name: "Dashboard QA edge cases" }),
     ).toHaveAttribute("href", `/conversations/${encodeURIComponent(ROOT_ID)}`);
-    // The indicator shows the status that the API derives from runtime state.
+    // The status comes from runtime state. A done Thread shows none.
     const header = page.locator("header").filter({ has: breadcrumb });
-    await expect(
-      header.getByRole("img", { name: "Done" }).filter({ visible: true }),
-    ).toBeVisible();
+    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
 
     // The parent agent started the first Turn; a person started the next.
     const transcript = page.getByLabel("Conversation transcript");
@@ -543,10 +545,9 @@ test.describe("new UI", () => {
     await expect(
       breadcrumb.getByRole("heading", { name: "Review the dashboard plan" }),
     ).toBeVisible();
+    // A done Task shows no status.
     const header = page.locator("header").filter({ has: breadcrumb });
-    await expect(
-      header.getByRole("img", { name: "Done" }).filter({ visible: true }),
-    ).toBeVisible();
+    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
 });

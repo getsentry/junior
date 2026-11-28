@@ -1,5 +1,5 @@
 import { conversationMenuRow } from "./conversationMenu";
-import { openRow } from "./inbox-fixture";
+import { anyStatus, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
 
@@ -419,9 +419,11 @@ test.describe("new UI", () => {
     const menu = child.getByRole("button", {
       name: "Change Recheck pin order in Safari",
     });
-    // The child's run is done, so it waits behind "Show finished".
+    // The child's run is done, so it waits behind "Show finished" and shows
+    // no status.
     await agents.getByRole("button", { name: "Show finished" }).click();
-    await expect(child.getByRole("img", { name: "Done" })).toBeVisible();
+    await expect(child).toBeVisible();
+    await expect(child.getByRole("img", { name: anyStatus })).toHaveCount(0);
 
     // Only the child cancels its own Watch, so the cancel goes to its route.
     await menu.click();
@@ -466,7 +468,7 @@ test.describe("new UI", () => {
     // status.
     await expect(menu).toHaveCount(0);
     await expect(child).toBeVisible();
-    await expect(child.getByRole("img", { name: "Done" })).toHaveCount(0);
+    await expect(child.getByRole("img", { name: anyStatus })).toHaveCount(0);
   });
 
   test("Needs you lists a child's Inbox items on its parent", async ({
@@ -657,7 +659,7 @@ test.describe("new UI", () => {
     // A Task opens over the details, and Back goes back to them.
     const reviewerRow = details
       .getByRole("region", { exact: true, name: "Agents" })
-      .getByRole("button", { name: /^Done reviewer/ });
+      .getByRole("button", { name: /^reviewer/ });
     await reviewerRow.click();
     const reviewer = page.getByRole("dialog", { name: "reviewer" });
     await expect(

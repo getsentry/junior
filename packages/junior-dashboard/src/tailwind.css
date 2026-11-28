@@ -99,7 +99,7 @@
   /*
    * Status indicator: needs-you is the amber dot of a Conversation that waits
    * on the viewer and failed is the red dot of a failed Turn, each with a halo
-   * and a glow. Done and working use text-faint.
+   * and a glow. The working ring uses text-muted.
    */
   --color-dashboard-needs-you: #f6b62b;
   --color-dashboard-needs-you-halo: rgb(246 182 43 / 0.2);

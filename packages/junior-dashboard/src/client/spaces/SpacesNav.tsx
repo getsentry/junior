@@ -11,7 +11,7 @@ import {
 } from "../components/ui/context-menu";
 import {
   StatusIndicator,
-  spaceIndicatorState,
+  statusIndicatorState,
 } from "../conversations/StatusIndicator";
 import { paneEntryClass } from "../inbox/PaneDestinations";
 import { cn } from "../styles";
@@ -66,7 +66,7 @@ function SpaceNavRow(props: {
           <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>
             {space.name}
           </span>
-          <StatusIndicator state={spaceIndicatorState(space)} />
+          <StatusIndicator state={statusIndicatorState(space)} />
         </Link>
       </ContextMenuTrigger>
       <ContextMenuContent>{actions.rows}</ContextMenuContent>

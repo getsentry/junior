@@ -1,4 +1,4 @@
-import { mockInboxItems } from "./inbox-fixture";
+import { anyStatus, mockInboxItems } from "./inbox-fixture";
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { mockConversationDetail, mockFeedPage } from "../mock-reports";
@@ -57,10 +57,13 @@ test.describe("new UI", () => {
       }),
     ).toBeVisible();
     // A done tree that watches for an Event or a Timer is in flight, and
-    // shows that it is done.
+    // shows no status.
+    await expect(flightRow(/Dashboard QA edge cases/)).toBeVisible();
     await expect(
-      flightRow(/Dashboard QA edge cases/).getByRole("img", { name: "Done" }),
-    ).toBeVisible();
+      flightRow(/Dashboard QA edge cases/).getByRole("img", {
+        name: anyStatus,
+      }),
+    ).toHaveCount(0);
     // A pinned done tree is in flight too, and shows no pin.
     // The Inbox lists only what needs the viewer, so pin from Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
@@ -77,9 +80,10 @@ test.describe("new UI", () => {
     await list
       .getByRole("button", { name: "Unpin Roll out payments-v42" })
       .blur();
+    await expect(flightRow(/Roll out payments-v42/)).toBeVisible();
     await expect(
-      flightRow(/Roll out payments-v42/).getByRole("img", { name: "Done" }),
-    ).toBeVisible();
+      flightRow(/Roll out payments-v42/).getByRole("img", { name: anyStatus }),
+    ).toHaveCount(0);
     // A done tree that is not pinned is not in flight.
     await expect(inFlight.getByRole("listitem")).toHaveCount(5);
     await screenshot(page, "inbox-tree-state", { lightTheme: true });
