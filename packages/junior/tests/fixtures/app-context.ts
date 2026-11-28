@@ -78,23 +78,44 @@ function installForTest(
 }
 
 // A context closes while it is installed, because its background work, such
-// as title generation, reads it. A test that builds an app with createApp
-// leaves that app's context installed over this one, so it closes first.
-// The previous context comes back also when a close fails.
+// as title generation, reads it. Contexts that a test built with createApp
+// sit above this one and close first, each putting back the one below it.
 async function release(
   install: typeof installAppContext,
   context: AppContext,
   previous: AppContext | undefined,
 ): Promise<void> {
-  const current = install(undefined);
   try {
-    if (current && current !== context && current !== previous) {
-      install(current);
-      await current.close();
-    }
-    install(context);
-    await context.close();
+    await closeContextsAbove(install, context, previous);
   } finally {
-    install(previous);
+    try {
+      install(context);
+      await context.close();
+    } finally {
+      install(previous);
+    }
   }
+}
+
+async function closeContextsAbove(
+  install: typeof installAppContext,
+  context: AppContext,
+  previous: AppContext | undefined,
+): Promise<void> {
+  let current = installedContext(install);
+  while (current && current !== context && current !== previous) {
+    await current.close();
+    const next = installedContext(install);
+    // A context that does not put back the one below it ends the walk.
+    if (next === current) return;
+    current = next;
+  }
+}
+
+function installedContext(
+  install: typeof installAppContext,
+): AppContext | undefined {
+  const current = install(undefined);
+  install(current);
+  return current;
 }

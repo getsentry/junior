@@ -472,7 +472,10 @@ function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
 /** A Junior app: its routes, and the app context that it owns. */
 export interface JuniorApp {
   app: Hono;
-  /** The app services. `context.close()` releases them. */
+  /**
+   * The app services. `context.close()` releases them and puts back the
+   * context and config that the app replaced.
+   */
   context: AppContext;
 }
 
@@ -507,13 +510,34 @@ export async function createApp(
     env: process.env,
     options: appConfigInput(options, virtualConfig),
   });
-  const context = createAppContext({
+  const services = createAppContext({
     config,
     env: process.env,
     paths: resolveAppPaths(),
     plugins,
     pluginConfig,
   });
+  const restorePrevious = () => {
+    installAppContext(previousAppContext);
+    installChatConfig(previousChatConfig);
+  };
+  const context: AppContext = {
+    ...services,
+    // Closing the app puts back the context and config that it replaced,
+    // unless a later context replaced this one.
+    close: async () => {
+      try {
+        await services.close();
+      } finally {
+        const installed = installAppContext(undefined);
+        if (installed === context) {
+          restorePrevious();
+        } else {
+          installAppContext(installed);
+        }
+      }
+    },
+  };
   // Module getters read these until callers take the context.
   const previousAppContext = installAppContext(context);
   const previousChatConfig = installChatConfig(config);
@@ -530,8 +554,7 @@ export async function createApp(
       virtualConfig,
     });
   } catch (error) {
-    installAppContext(previousAppContext);
-    installChatConfig(previousChatConfig);
+    restorePrevious();
     // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;
@@ -572,7 +595,7 @@ async function mountApp({
   warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
   // One domain list for Slack authors and dashboard sign-ins.
   assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
-  const allowedDomains = getChatConfig().trust.allowedDomains;
+  const allowedDomains = context.config.trust.allowedDomains;
   if (allowedDomains.length === 0) {
     logWarn("app.allowed_domains.unset", {
       "app.reason":
@@ -847,7 +870,7 @@ async function mountApp({
     | undefined;
   // Built after createApp installs the config, so the lease and the queue visibility
   // timeout use this app's functionMaxDurationSeconds.
-  const chatConfig = getChatConfig();
+  const chatConfig = context.config;
   const engineCtx = createEngineContext(chatConfig);
   const turnEnds = turnEndedConsumer(
     engineCtx,
