@@ -253,7 +253,7 @@ export function inConversationState(
     ? "needs_you"
     : shown === "working"
       ? "working"
-      : conversation?.watching
+      : shown === "done" && conversation?.watching
         ? "watching"
         : "done";
   return current === state;
