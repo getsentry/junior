@@ -184,20 +184,23 @@ export function ConversationDetails(props: {
             detail={detail}
             participants={props.participants}
             trailing={
-              // The negative margin lines the last label up with the body edge.
+              // Memories load last, so they come first and push nothing when
+              // they arrive.
               <div className="-mr-1.5 flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
-                {props.cost ? (
-                  <span className="px-1.5">{props.cost}</span>
+                {hasMemories ? (
+                  <ViewButton onClick={() => setView("memories")}>
+                    Memories
+                  </ViewButton>
                 ) : null}
                 {props.usage ? (
                   <ViewButton onClick={() => setView("usage")}>
                     Usage
                   </ViewButton>
                 ) : null}
-                {hasMemories ? (
-                  <ViewButton onClick={() => setView("memories")}>
-                    Memories
-                  </ViewButton>
+                {props.cost ? (
+                  // The top padding balances the dotted underline, so the
+                  // cost text centers with the labels.
+                  <span className="flex px-1.5 pt-px">{props.cost}</span>
                 ) : null}
               </div>
             }

@@ -11,6 +11,7 @@ import {
 import { ParticipantAvatarStack } from "../components/ParticipantAvatarStack";
 import { Button } from "../components/ui/button";
 import { post } from "../http";
+import { cn } from "../styles";
 import { conversationDetailQueryKey } from "./queries";
 
 // The picker opens only after a click, so it loads with the first open
@@ -55,7 +56,14 @@ export function ConversationParticipants(props: {
   return (
     <section aria-label="Participants" className="grid min-w-0 gap-3">
       <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            // The margin puts the circle inside the avatar's 2px stacking
+            // ring on the body edge.
+            props.participants.length > 0 && "-ml-0.5",
+          )}
+        >
           {props.participants.length > 0 ? (
             <ParticipantAvatarStack
               participants={props.participants}
