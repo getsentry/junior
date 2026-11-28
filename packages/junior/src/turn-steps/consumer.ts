@@ -54,7 +54,10 @@ export async function turnWakeConsumer(
     tools: AdvanceTurnOptions["tools"];
   },
 ): Promise<QueueConsumer> {
-  const prompt = turnPromptLayout(engineCtx, await buildTurnPromptLayouts());
+  const prompt = turnPromptLayout(
+    engineCtx,
+    await buildTurnPromptLayouts(bot.userName),
+  );
   const modelSettings = turnModelSettings({
     executor: engineCtx.executor,
     bot,

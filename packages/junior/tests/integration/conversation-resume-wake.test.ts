@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
@@ -91,6 +92,7 @@ describe("Conversation resume wake routing", () => {
       conversationId: accepted.conversationId,
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId: accepted.conversationId,
       turnId,
@@ -132,6 +134,7 @@ describe("Conversation resume wake routing", () => {
       channelId: "C123",
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
       turnId,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -49,6 +50,7 @@ function testHeartbeat(
 ) {
   const queue = options.conversationWorkQueue ?? conversationWorkQueue;
   return heartbeat(request, waitUntil, {
+    app: getAppContext(),
     conversationWorkQueue: queue,
     sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
     dispatchForIdentity:

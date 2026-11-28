@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import * as Sentry from "@/chat/sentry";
@@ -59,7 +60,7 @@ describe("executeAgentRun error path", () => {
   });
 
   it("preserves sandbox dependency hash on non-retryable failures", async () => {
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-sandbox-failure",
       instruction: { text: "hello" },
@@ -96,7 +97,7 @@ describe("executeAgentRun error path", () => {
 
     let outcome: AgentRunOutcome;
     try {
-      outcome = await executeAgentRun({
+      outcome = await executeAgentRun(getAppContext(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-context-failure",
         runId: "run-context-failure",
@@ -143,7 +144,7 @@ describe("executeAgentRun error path", () => {
   });
 
   it("preserves configured reasoning in failure diagnostics", async () => {
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-reasoning-failure",
       instruction: { text: "hello" },
@@ -160,7 +161,7 @@ describe("executeAgentRun error path", () => {
 
   it("propagates pre-commit failures when durable input commit is required", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(getAppContext(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-input-failure",
         instruction: { text: "hello" },
@@ -177,17 +178,17 @@ describe("executeAgentRun error path", () => {
 
   it("hard-fails missing destinations", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(getAppContext(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-missing-destination",
         instruction: { text: "hello" },
-      } as Parameters<typeof executeAgentRun>[0]),
+      } as Parameters<typeof executeAgentRun>[1]),
     ).rejects.toThrow("Assistant reply generation requires a destination");
   });
 
   it("hard-fails Actor platform and Source kind mismatches", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(getAppContext(), {
         conversationId: LOCAL_DESTINATION.conversationId,
         turnId: "turn-actor-mismatch",
         instruction: { text: "hello" },
@@ -206,7 +207,7 @@ describe("executeAgentRun error path", () => {
 
   it("hard-fails conflicting local conversation identities", async () => {
     await expect(
-      executeAgentRun({
+      executeAgentRun(getAppContext(), {
         conversationId: "local:test:different-conversation",
         turnId: "turn-conversation-mismatch",
         instruction: { text: "hello" },

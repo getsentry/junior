@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -36,7 +37,11 @@ const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 // The mark reads the config of the test's app context.
-const markTokens = () => getAgentBackgroundCompactionMarkTokens(model.id);
+const markTokens = () =>
+  getAgentBackgroundCompactionMarkTokens(
+    model.id,
+    getAppContext().config.bot.contextWindowTokens,
+  );
 const context: Context = {
   systemPrompt: "Answer the person.",
   messages: [{ role: "user", content: "Hi.", timestamp: 1 }],

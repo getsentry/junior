@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
@@ -326,7 +327,9 @@ describe("advanceTurn", () => {
   });
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
-    const layouts = await buildTurnPromptLayouts();
+    const layouts = await buildTurnPromptLayouts(
+      getAppContext().config.bot.userName,
+    );
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -340,7 +343,9 @@ describe("advanceTurn", () => {
   });
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
-    const layouts = await buildTurnPromptLayouts();
+    const layouts = await buildTurnPromptLayouts(
+      getAppContext().config.bot.userName,
+    );
     await harness.engineCtx.executor
       .db()
       .update(juniorConversations)

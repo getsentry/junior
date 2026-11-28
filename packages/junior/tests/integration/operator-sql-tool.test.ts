@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -21,6 +22,7 @@ function context(
   conversationPrivacy: ToolRuntimeContext["conversationPrivacy"],
 ): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     conversationPrivacy,

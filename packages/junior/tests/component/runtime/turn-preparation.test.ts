@@ -1,3 +1,4 @@
+import { readChatConfig } from "@/chat/config";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Message } from "chat";
 import { persistConversationMessages } from "@/chat/conversations/messages";
@@ -19,6 +20,7 @@ useAppContext();
 const prepareTurnState = createPrepareTurnState({
   hydrateConversationVisionContext: async () => {},
   resolveBackfillMessageActors: async () => {},
+  bot: readChatConfig().bot,
 });
 
 async function prepare(thread: TestThread, message: Message) {

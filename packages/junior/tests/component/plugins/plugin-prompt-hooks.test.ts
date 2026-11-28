@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -198,7 +199,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("renders prompt messages from plugin hooks", async () => {
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-hooks",
       instruction: {
@@ -262,7 +263,7 @@ describe("plugin prompt hook composition", () => {
     });
 
     const turnId = "turn-plugin-structured-context";
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId,
       instruction: { text: "hello" },
@@ -352,7 +353,7 @@ describe("plugin prompt hook composition", () => {
     };
     await recordTurnStart(request.conversationId, turnId);
     await expect(
-      executeAgentRun({
+      executeAgentRun(getAppContext(), {
         ...request,
         durability: {
           onInputCommitted() {
@@ -362,7 +363,7 @@ describe("plugin prompt hook composition", () => {
       }),
     ).rejects.toBeInstanceOf(TurnInputCommitLostError);
 
-    await executeAgentRun(request);
+    await executeAgentRun(getAppContext(), request);
 
     expect(recallCount).toBe(1);
     expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
@@ -384,7 +385,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("runs user prompt hooks for non-bootstrap follow-up prompts", async () => {
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-1",
       instruction: {
@@ -397,7 +398,7 @@ describe("plugin prompt hook composition", () => {
     captured.promptContextMessages = [];
     captured.promptMessages = [];
 
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-follow-up-2",
       instruction: {
@@ -422,7 +423,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("does not run user prompt hooks for steering messages", async () => {
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-steering",
       instruction: {
@@ -460,7 +461,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "authorization required",
     });
 
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
       instruction: {
@@ -498,7 +499,7 @@ describe("plugin prompt hook composition", () => {
       errorMessage: "timed out",
     });
 
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
       instruction: {

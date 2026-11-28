@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import {
@@ -187,6 +188,7 @@ describe("conversation work telemetry", () => {
             }),
           ),
           services: {
+            app: getAppContext(),
             getSlackAdapter: () => adapter,
             queue,
             runtime: createNoopSlackWebhookRuntime(),
@@ -254,7 +256,10 @@ describe("conversation work telemetry", () => {
           ),
       ),
     );
-    const worker = createConversationTurnWorker(doneAgentRunner);
+    const worker = createConversationTurnWorker(
+      getAppContext(),
+      doneAgentRunner,
+    );
     await consumeConversationQueueMessage(queue.takeMessage(), {
       messageId: "msg_1",
       queue,
@@ -316,7 +321,12 @@ describe("conversation work telemetry", () => {
     );
     // A later save from another trace, such as lost-worker recovery.
     await Sentry.startNewTrace(() =>
-      saveTurnCheckpoint({ ...checkpoint, mode: "paused", reason: "yield" }),
+      saveTurnCheckpoint({
+        maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+        ...checkpoint,
+        mode: "paused",
+        reason: "yield",
+      }),
     );
     await persistThreadStateById(conversationId, {
       conversation: {
@@ -340,6 +350,7 @@ describe("conversation work telemetry", () => {
         { name: "conversation.work.process", op: "queue.process" },
         () =>
           runNextPausedTurn(conversationId, {
+            app: getAppContext(),
             agentRunner: doneAgentRunner,
             pausedTurns: createPausedTurns(),
             sendPluginTask: sendVercelPluginTask,

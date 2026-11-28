@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -79,10 +80,14 @@ function agentTools(
 ) {
   const tools = createPiAgentTools(toolDefinitions, new SkillSandbox([], []), {
     spanContext: {},
-    searchToolsCost: { owner: "none" },
+    searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
     conversationPrivacy: "private",
     actionReview: allowAll,
-    codeMode: { countToolCall: () => 1, workspace: { writeFiles } },
+    codeMode: {
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+      countToolCall: () => 1,
+      workspace: { writeFiles },
+    },
   });
   return (name: string) => {
     const found = tools.find((candidate) => candidate.name === name);

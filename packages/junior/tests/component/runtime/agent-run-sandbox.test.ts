@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -518,7 +519,7 @@ async function generateLocalReply(
   } = {},
 ) {
   const { instruction: instructionOverrides, ...rest } = context;
-  const outcome = await executeAgentRun({
+  const outcome = await executeAgentRun(getAppContext(), {
     conversationId: context.conversationId ?? LOCAL_DESTINATION.conversationId,
     turnId: context.turnId ?? "turn-agent-run-sandbox",
     instruction: {

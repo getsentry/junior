@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -79,6 +80,7 @@ describe("Slack webhook auth boundary", () => {
       });
       Object.assign(envelope.event, fields);
       const services = {
+        app: getAppContext(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -132,6 +134,7 @@ describe("Slack webhook auth boundary", () => {
     const threadId = `slack:C123:${threadTs}`;
     await state.subscribe(threadId);
     const services = {
+      app: getAppContext(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -186,6 +189,7 @@ describe("Slack webhook auth boundary", () => {
     const adapter = createSlackAdapterFixture();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
+      app: getAppContext(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -352,6 +356,7 @@ describe("Slack webhook auth boundary", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -413,6 +418,7 @@ describe("Slack webhook auth boundary", () => {
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest({ ...envelope, event }),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -455,6 +461,7 @@ describe("Slack webhook auth boundary", () => {
       request: client.invalidSignature({ type: "event_callback" }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => adapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

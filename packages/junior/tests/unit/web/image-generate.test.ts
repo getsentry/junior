@@ -34,7 +34,11 @@ function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
   };
 }
 
+// Tests mock the enrichment call, so any model id works.
+const TEST_ENRICHMENT_MODEL_ID = "test-fast-model";
+
 const defaultImageOptions = {
+  enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
   modelId: "openai/gpt-image-2",
   modelCost: { owner: "none" } as const,
   sandbox: sandbox(),
@@ -161,6 +165,7 @@ describe("createImageGenerateTool", () => {
     const tool = createImageGenerateTool(
       { writeGeneratedFiles },
       {
+        enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
         modelId: "google/gemini-3-pro-image",
         modelCost: { owner: "none" },
         sandbox: sandbox(),

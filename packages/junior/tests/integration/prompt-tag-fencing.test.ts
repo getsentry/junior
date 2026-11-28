@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { findTags } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { buildPromptInput, instructionForInputs } from "@/chat/agent/prompt";
@@ -115,6 +116,7 @@ describe("prompt tag fencing", () => {
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
+          { assistantName: getAppContext().config.bot.userName },
         ).text!,
       ],
       [

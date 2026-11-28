@@ -31,7 +31,7 @@ import {
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import { turnTools } from "@/turn-steps/tools";
+import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
@@ -138,7 +138,7 @@ export async function runCoreEnginePrompt(
     await turnWakeConsumer(engineCtx, {
       client: createGatewayModelClient(),
       bot: config.bot,
-      tools: turnTools,
+      tools: createTurnTools(config.bot),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -107,6 +108,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -148,6 +150,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -210,6 +213,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -273,6 +277,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: createSlackAdapter,
         queue: createConversationWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
@@ -343,6 +348,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: createSlackAdapter,
         queue: createConversationWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
@@ -390,6 +396,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -431,6 +438,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -40,6 +41,7 @@ async function createPreviewAs(
     [],
     {},
     {
+      app: getAppContext(),
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
       egress: {

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
@@ -57,6 +58,7 @@ function ctx(
 ): ToolRuntimeContext {
   if (!channelId) {
     return {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "local:test:tool-registration",
       destination: {
@@ -70,6 +72,7 @@ function ctx(
   }
 
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
@@ -377,6 +380,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId: "local:test:run-test",
         destination: {
@@ -459,9 +463,9 @@ describe("agent tool binding", () => {
       await createApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
-      expect(bindAgentTools(run, agents)).toEqual(
-        spawns ? { spawnAgent, messageAgent } : { messageAgent },
-      );
+      expect(
+        bindAgentTools(run, agents, getAppContext().config.bot.maxAgentDepth),
+      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
       expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
     },
   );

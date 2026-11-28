@@ -217,10 +217,7 @@ function localDevServerUrl(): string {
 }
 
 /** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
-async function prepareLocalChatRun(
-  io: ChatIo,
-  context: Pick<AppContext, "catalog">,
-) {
+async function prepareLocalChatRun(io: ChatIo, context: AppContext) {
   const { runLocalAgentTurn } = await import("@/chat/local/runner");
   const { startLocalOAuthCallbackServer } =
     await import("@/chat/local/oauth-callback-server");
@@ -244,9 +241,14 @@ async function prepareLocalChatRun(
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
-    const runTurn = createConversationTurnWorker(agentRunner, undefined, {
-      queue: localConversationWork.queue,
-    });
+    const runTurn = createConversationTurnWorker(
+      context,
+      agentRunner,
+      undefined,
+      {
+        queue: localConversationWork.queue,
+      },
+    );
     await processConversationWork(message, {
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
@@ -260,6 +262,7 @@ async function prepareLocalChatRun(
     });
   });
   agentRunner = createAgentRunner(executeAgentRun, {
+    app: context,
     // The local CLI does not send child results or messages back to the
     // root Conversation, so a Turn that can message its parent gets no
     // messageAgent here.
@@ -268,11 +271,15 @@ async function prepareLocalChatRun(
         ? undefined
         : bindMessageAgent(request, { queue: localConversationWork.queue }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, { queue: localConversationWork.queue }),
+      bindSpawnAgent(request, {
+        maxAgentDepth: context.config.bot.maxAgentDepth,
+        queue: localConversationWork.queue,
+      }),
   });
   const oauthCallback = await startLocalOAuthCallbackServer(context.catalog);
   const deps: LocalAgentTurnDeps = {
     agentRunner,
+    app: context,
     authorization: {
       cancel: oauthCallback.cancelAuthorization,
       createState: async () => await createLocalOAuthState(oauthCallback.port),

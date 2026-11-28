@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
@@ -60,6 +61,7 @@ describe("createPluginModel", () => {
     const onCost = vi.fn(async () => undefined);
 
     const result = await createPluginModel(
+      getAppContext().config.bot,
       "test-plugin",
       {},
       { onCost },
@@ -83,7 +85,7 @@ describe("createPluginModel", () => {
   it("uses the host default model when requested", async () => {
     const { createPluginModel } = await import("@/chat/plugins/model");
 
-    await createPluginModel("test-plugin", {
+    await createPluginModel(getAppContext().config.bot, "test-plugin", {
       structuredModel: "default",
     }).completeObject({
       prompt: "extract",
@@ -101,7 +103,7 @@ describe("createPluginModel", () => {
     const { createPluginEmbedder } = await import("@/chat/plugins/model");
     const controller = new AbortController();
 
-    await createPluginEmbedder("test-plugin", {
+    await createPluginEmbedder(getAppContext().config.bot, "test-plugin", {
       signal: controller.signal,
     }).embedTexts({ texts: ["remember this"] });
 
@@ -117,7 +119,11 @@ describe("createPluginModel", () => {
 
     const onCost = vi.fn(async () => undefined);
 
-    const result = await createPluginDecider("test-plugin", { onCost }).decide({
+    const result = await createPluginDecider(
+      getAppContext().config.bot,
+      "test-plugin",
+      { onCost },
+    ).decide({
       criteria: { allow: "Safe change.", block: "Risky change." },
       instructions: "Judge the eval change.",
       state: "+ expect(reply).toBe('done')",

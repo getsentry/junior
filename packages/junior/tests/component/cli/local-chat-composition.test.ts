@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -82,12 +83,10 @@ export const plugins = {
     process.chdir(tempDir);
     let stateAdapter: string | undefined;
     let pluginNames: string[] = [];
-    executeAgentRunMock.mockImplementation(async (request) => {
-      const { getChatConfig } = await import("@/chat/config");
-      const { getAppContext } = await import("@/app/context");
-      stateAdapter = getChatConfig().state.adapter;
-      pluginNames = getAppContext()
-        .catalog.getProviders()
+    executeAgentRunMock.mockImplementation(async (app: AppContext, request) => {
+      stateAdapter = app.config.state.adapter;
+      pluginNames = app.catalog
+        .getProviders()
         .map((plugin) => plugin.manifest.name);
       await deliverAssistantMessagesForTest(request, [{ text: "hello local" }]);
       return completedAgentRun(successReply("hello local"));
@@ -110,6 +109,7 @@ export const plugins = {
       expect(stateAdapter).toBe("memory");
       expect(pluginNames).toContain("local-chat-plugin");
       expect(executeAgentRunMock).toHaveBeenCalledWith(
+        expect.objectContaining({ config: expect.any(Object) }),
         expect.objectContaining({
           authorization: expect.objectContaining({
             createState: expect.any(Function),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
@@ -143,6 +144,7 @@ describe("context compaction projection reset", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         modelId: "openai/gpt-5.4",
         pendingMessages: [
@@ -196,6 +198,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",
@@ -338,6 +341,7 @@ describe("context compaction projection reset", () => {
     const compact = (currentContext: PiMessage) =>
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",
@@ -413,6 +417,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",

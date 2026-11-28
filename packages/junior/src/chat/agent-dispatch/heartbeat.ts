@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
@@ -63,6 +64,7 @@ async function runWithTimeout<T>(
 
 /** Run plugin heartbeat hooks with bounded per-invocation work. */
 async function runPluginHeartbeats(args: {
+  app: AppContext;
   conversationWorkQueue: ConversationWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
@@ -88,6 +90,7 @@ async function runPluginHeartbeats(args: {
         Promise.resolve(
           heartbeat(
             createHeartbeatContext({
+              app: args.app,
               conversationWorkQueue: args.conversationWorkQueue,
               dispatchForIdentity: args.dispatchForIdentity,
               events: createPluginEventPublisher(plugin, args.events),
@@ -163,6 +166,7 @@ export async function recoverPendingDispatchMailboxAppends(args: {
 
 /** Run the core heartbeat phases. */
 export async function runHeartbeat(args: {
+  app: AppContext;
   conversationWorkQueue?: ConversationWorkQueue | undefined;
   dispatchForIdentity: IdentityDispatcher;
   /** The app's event publisher. */
@@ -227,6 +231,7 @@ export async function runHeartbeat(args: {
     logException(error, "watches.timer.heartbeat.failed");
   }
   await runPluginHeartbeats({
+    app: args.app,
     conversationWorkQueue: queue,
     dispatchForIdentity: args.dispatchForIdentity,
     events: args.events,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
@@ -60,6 +61,7 @@ describe("active context compaction instruction recovery", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",

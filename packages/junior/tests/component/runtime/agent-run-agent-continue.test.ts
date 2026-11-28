@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -314,7 +315,7 @@ describe("paused turn composition", () => {
   });
 
   it("stores the last safe boundary and returns a timed-out outcome", async () => {
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-1",
       turnId: "turn-1",
       instruction: {
@@ -372,7 +373,7 @@ describe("paused turn composition", () => {
       resumeReason: "timeout",
     });
 
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
       instruction: {
@@ -407,7 +408,7 @@ describe("paused turn composition", () => {
 
   it("records the effective request deadline timeout budget", async () => {
     const startedAtMs = Date.now();
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-short-deadline",
       turnId: "turn-short-deadline",
       instruction: {
@@ -435,7 +436,7 @@ describe("paused turn composition", () => {
   });
 
   it("persists omitted-image context in the session-recorded Pi user message", async () => {
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-2",
       turnId: "turn-2",
       instruction: {
@@ -474,7 +475,7 @@ describe("paused turn composition", () => {
 
   it("persists paused turn state when abort does not settle the agent run", async () => {
     promptMode.value = "hangsAfterAbort";
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-hung",
       turnId: "turn-hung",
       instruction: {
@@ -517,7 +518,7 @@ describe("paused turn composition", () => {
 
   it("uses one wall-clock timeout budget across provider retries", async () => {
     promptMode.value = "providerRetryThenHangs";
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-retry",
       turnId: "turn-retry",
       instruction: {

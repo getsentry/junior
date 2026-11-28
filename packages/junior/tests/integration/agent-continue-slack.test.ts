@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
@@ -78,6 +79,7 @@ function continueAgentRun(args: {
         turnId: args.sessionId,
       },
       {
+        app: getAppContext(),
         agentRunner,
         pausedTurns: turnWakeModule.createPausedTurns({ queue }),
         sendPluginTask: sendVercelPluginTask,

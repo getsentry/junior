@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq } from "drizzle-orm";
@@ -311,7 +312,7 @@ async function completeDashboardTurn(
       // The Conversation metadata task is out of scope here.
       if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
-      await processPluginTask(message);
+      await processPluginTask(message, { app: getAppContext() });
     },
   );
   return scheduled;

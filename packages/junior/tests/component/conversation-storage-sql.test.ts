@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
@@ -981,12 +982,20 @@ INSERT INTO junior_conversation_events (
     // The next thread context delta needs Messages after the cursor.
     const cursor = conversation.messages[99]!.seq;
     expect(
-      await trimConversationMessages(conversation, async () => cursor),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => cursor,
+      ),
     ).toBe(true);
     expect(conversation.messages[0]?.id).toBe("message-100");
 
     expect(
-      await trimConversationMessages(conversation, async () => undefined),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => undefined,
+      ),
     ).toBe(true);
     const kept = conversation.messages.map((message) => message.id);
     expect(kept.length).toBeLessThan(2_000 - 864);

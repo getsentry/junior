@@ -113,6 +113,7 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
+        app: getAppContext(),
         deliverReply: async (reply) => {
           delivered.push(reply);
         },
@@ -278,6 +279,7 @@ describe("local agent runner", () => {
           message: "connect eval-auth",
         },
         {
+          app: getAppContext(),
           agentRunner,
           authorization: {
             cancel: oauthCallback.cancelAuthorization,
@@ -352,6 +354,7 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "react only" },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunnerForRun(() =>
           createModelStream([
             { type: "toolCall", name: "noReply", arguments: {} },
@@ -396,6 +399,7 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "please try" },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunnerForRun(() =>
           createModelStream([{ type: "error", errorMessage: rawError }]),
         ),
@@ -448,6 +452,7 @@ describe("local agent runner", () => {
       runLocalAgentTurn(
         { conversationId: conversationId!, message: "please try" },
         {
+          app: getAppContext(),
           authorization: {
             cancel: cancelAuthorization,
             createState: vi.fn(async () => "local-oauth-state"),
@@ -493,6 +498,7 @@ describe("local agent runner", () => {
         message: "check the current time",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
         onToolInvocation: async (invocation) => {
@@ -559,6 +565,7 @@ describe("local agent runner", () => {
         message: "capture this local turn",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner: createModelAgentRunnerForRun(() =>
           createModelStream([{ type: "text", text: "captured" }]),
@@ -634,6 +641,7 @@ describe("local agent runner", () => {
         message: "first question",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -644,6 +652,7 @@ describe("local agent runner", () => {
         message: "second question",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -679,6 +688,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
+          app: getAppContext(),
           deliverReply: async () => undefined,
           agentRunner: neverRunAgentRunner(),
         },
@@ -703,6 +713,7 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner: firstAgentRunner,
       },
@@ -742,6 +753,7 @@ describe("local agent runner", () => {
         message: "follow up",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner: followUpAgentRunner,
       },
@@ -786,6 +798,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
+          app: getAppContext(),
           deliverReply: async (reply) => {
             delivered.push(reply);
           },
@@ -831,6 +844,7 @@ describe("local agent runner", () => {
         message: "follow up",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -867,6 +881,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
+          app: getAppContext(),
           deliverReply: async () => {
             throw new Error(rawDeliveryError);
           },

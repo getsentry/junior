@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createLocalSource,
@@ -232,6 +233,7 @@ describe("Workspace tools", () => {
         message: "List the available Workspaces.",
       },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunner(
           createModelStream([
             {
@@ -353,6 +355,7 @@ describe("Workspace tools", () => {
       });
       const switchWorkspace = vi.fn().mockResolvedValue(undefined);
       const context = {
+        app: getAppContext(),
         conversationId: "local:test:workspace-stats",
         destination: {
           platform: "local",
@@ -429,6 +432,7 @@ describe("Workspace tools", () => {
       });
       const conversationId = "local:test:workspace-missing-snapshot";
       const context = {
+        app: getAppContext(),
         conversationId,
         destination: { platform: "local", conversationId },
         source: createLocalSource(conversationId),
@@ -494,6 +498,7 @@ describe("Workspace tools", () => {
     );
     const conversationId = "local:test:workspace-retry-snapshot";
     const context = {
+      app: getAppContext(),
       conversationId,
       destination: { platform: "local", conversationId },
       source: createLocalSource(conversationId),
@@ -545,6 +550,7 @@ describe("Workspace tools", () => {
     const switchWorkspace = vi.fn();
     const conversationId = "slack:CWORKSPACE:1700000000.100000";
     const context = {
+      app: getAppContext(),
       conversationId,
       destination: {
         platform: "slack",

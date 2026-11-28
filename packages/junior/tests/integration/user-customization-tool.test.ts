@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -36,6 +37,7 @@ function context(
       hasParent: false,
       personInput: true,
     }).tools,
+    app: getAppContext(),
     ...overrides,
   } as ToolRuntimeContext;
 }

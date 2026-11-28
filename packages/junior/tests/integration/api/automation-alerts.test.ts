@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
@@ -159,6 +160,7 @@ describe("Automation alerts", () => {
   let fixture: ConversationFixture;
   const heartbeat = () =>
     runHeartbeat({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher({

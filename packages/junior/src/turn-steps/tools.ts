@@ -30,6 +30,7 @@ import type {
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { turnInputPayloadSchema } from "./input-payload";
+import type { TurnLimits } from "./limits";
 import { turnToolHooks } from "./tool-hooks";
 
 // The history stores a tool's details as JSON text, which drops undefined
@@ -121,15 +122,23 @@ const SANDBOX_TOOLS = {
   editFile: createEditFileTool,
 };
 
+/** Builds the step tools of core Turns that stop at `limits`. */
+export function createTurnTools(
+  limits: TurnLimits,
+): (turn: ClaimedTurn, inputs: TurnInputRecord[]) => Promise<StepTools> {
+  return (turn, inputs) => turnTools(turn, inputs, limits);
+}
+
 /**
  * Builds the tools of one step of a core Turn. Every input of a Turn has the
  * same Actor, so the latest input's Actor gives the sandbox its credentials.
  * The sandbox reference is kept where main keeps it, so a later step, and
  * main's engine, reopen the same sandbox.
  */
-export async function turnTools(
+async function turnTools(
   turn: ClaimedTurn,
   inputs: TurnInputRecord[],
+  limits: TurnLimits,
 ): Promise<StepTools> {
   const latest = inputs.at(-1);
   if (!latest) {
@@ -177,6 +186,7 @@ export async function turnTools(
     ],
     hooks: turnToolHooks({
       ctx: { executor: getSqlExecutor() },
+      limits,
       turnId: turn.turnId,
       tools: new Map<string, AnyToolDefinition>([
         ["systemTime", systemTime],

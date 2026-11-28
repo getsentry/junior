@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createEventSource,
   createLocalSource,
@@ -86,6 +87,7 @@ function fullContext(
   };
   if (platform === "local") {
     return {
+      app: getAppContext(),
       ...base,
       conversationId: "local:registry",
       destination: { platform, conversationId: "local:registry" },
@@ -94,6 +96,7 @@ function fullContext(
   }
   const address = { teamId: "T0", channelId: "C0" };
   return {
+    app: getAppContext(),
     ...base,
     actor: { platform, teamId: "T0", userId: "U0" },
     conversationId: "slack:T0:C0:1.0",
@@ -161,7 +164,7 @@ async function sentTurn(
     {
       ...fullContext("slack", behavior.promptMode),
       // No Turn here is a Lead's child.
-      ...bindTurnTools(run, behavior),
+      ...bindTurnTools(run, behavior, getAppContext().config.bot.maxAgentDepth),
     },
   );
   return {
@@ -169,13 +172,17 @@ async function sentTurn(
     messageAgent,
     piTools: createPiAgentTools(tools, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     }),
     sender: behavior.sender!,
     spawnAgent,
     systemPrompt: await buildDeploymentSystemPrompt(
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
+      getAppContext().config.bot.userName,
     ),
     tools,
   };

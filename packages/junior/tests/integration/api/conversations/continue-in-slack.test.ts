@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -207,6 +208,7 @@ describe("continue a dashboard conversation in Slack", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue: fixture.queue,
         runtime: createNoopSlackWebhookRuntime(),

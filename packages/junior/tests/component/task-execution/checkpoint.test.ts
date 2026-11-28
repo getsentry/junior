@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSlackSource,
@@ -84,10 +85,12 @@ function failingConversationStore(): ConversationStore {
 }
 
 describe("turn checkpoint", () => {
+  let app: AppContext;
+
   // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
   beforeEach(async () => {
     vi.resetModules();
-    await installFreshAppContext({
+    app = await installFreshAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },
@@ -274,6 +277,7 @@ describe("turn checkpoint", () => {
     });
 
     const authSessionRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-1",
@@ -1232,6 +1236,7 @@ describe("turn checkpoint", () => {
     });
 
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "timeout",
       conversationId: "conversation-1",
@@ -1298,6 +1303,7 @@ describe("turn checkpoint", () => {
 
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-timeout-cap",
@@ -1343,6 +1349,7 @@ describe("turn checkpoint", () => {
     });
 
     const authSessionRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-auth-tail",
@@ -1401,6 +1408,7 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/turn-cursor");
 
     const authRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-auth-empty",
@@ -1442,6 +1450,7 @@ describe("turn checkpoint", () => {
     });
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "auth",
         conversationId: "conversation-auth-history",
@@ -1459,6 +1468,7 @@ describe("turn checkpoint", () => {
 
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-timeout-empty",
@@ -1859,6 +1869,7 @@ describe("turn checkpoint", () => {
     ).resolves.toBeUndefined();
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-late-worker",
@@ -1964,6 +1975,7 @@ describe("turn checkpoint", () => {
     });
 
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "timeout",
       conversationId: "conversation-1",

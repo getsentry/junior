@@ -11,7 +11,7 @@
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
-import { botConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
   extractGenAiUsageSummary,
@@ -238,11 +238,12 @@ function waitForAbortSettlement(
 /**
  * Run a full agent turn, optionally using a caller-provided model stream.
  *
- * Prefer binding `streamFn` through `createAgentRunner`. The stream changes
- * model output only; prompt assembly, persistence, tools, delivery, and
- * completion still use the normal agent runtime.
+ * Prefer binding `app` and `streamFn` through `createAgentRunner`. The
+ * stream changes model output only; prompt assembly, persistence, tools,
+ * delivery, and completion still use the normal agent runtime.
  */
 export async function executeAgentRun(
+  app: AppContext,
   run: AgentRun,
   streamFn?: AgentRequestStreamFn,
 ): Promise<AgentRunOutcome> {
@@ -288,12 +289,13 @@ export async function executeAgentRun(
           : run.conversationId),
     ...actorLogContext(actor, run.credentialContext),
     runId: run.runId,
-    assistantUserName: botConfig.userName,
+    assistantUserName: app.config.bot.userName,
   };
   return withLogContext(runLogContext, () =>
     runWithConversationPrivacy(conversationPrivacy, async () =>
       reportFailedRun(
         await executeAgentRunInPrivacyContext(
+          app,
           run,
           {
             // TODO(dcramer): Remove the `thread` case one release after #3060
@@ -335,6 +337,7 @@ function reportFailedRun(
 }
 
 async function executeAgentRunInPrivacyContext(
+  app: AppContext,
   run: AgentRun,
   storedConversation: {
     kind: ConversationKind;
@@ -345,6 +348,7 @@ async function executeAgentRunInPrivacyContext(
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
+  const bot = app.config.bot;
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const conversationKind = storedConversation.kind;
@@ -425,7 +429,7 @@ async function executeAgentRunInPrivacyContext(
   assertRunConsistency(run, storedConversation);
 
   const replyStartedAtMs = Date.now();
-  const configuredTurnDeadlineAtMs = replyStartedAtMs + botConfig.turnTimeoutMs;
+  const configuredTurnDeadlineAtMs = replyStartedAtMs + bot.turnTimeoutMs;
   const policyTurnDeadlineAtMs =
     typeof policy.turnDeadlineAtMs === "number" &&
     Number.isFinite(policy.turnDeadlineAtMs)
@@ -454,10 +458,10 @@ async function executeAgentRunInPrivacyContext(
   const toolCalls: string[] = [];
   let shouldTrace = false;
   let getSandboxRef: (() => typeof state.sandboxRef) | undefined;
-  const reasoningLevel = policy.reasoningLevel ?? botConfig.reasoningLevel;
+  const reasoningLevel = policy.reasoningLevel ?? bot.reasoningLevel;
   // A refusal fallback replaces this for the rest of the run slice, so
   // compaction limits and input support follow the model that runs.
-  let activeModelId = botConfig.modelId;
+  let activeModelId = bot.modelId;
   const actor = actorFromRun(run);
   const surface = surfaceFromRun(run);
   const runSource = routing.source;
@@ -614,6 +618,7 @@ async function executeAgentRunInPrivacyContext(
       surface,
       turnStart,
       historySeqs: run.history?.seqs ?? [],
+      maxSlicesPerTurn: bot.maxSlicesPerTurn,
     });
     const runResume = resume;
     const recordParentToolExecutionStart = async (event: {
@@ -684,6 +689,7 @@ async function executeAgentRunInPrivacyContext(
     // Sandbox setup and prompt Turn context such as memory recall do not
     // read one another's results, so they run at the same time.
     const runSandbox = await createRunSandbox({
+      app,
       availableSkills,
       configurationValues,
       currentActor: actor,
@@ -705,7 +711,7 @@ async function executeAgentRunInPrivacyContext(
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
     const promptTurnContextPromise = loadPromptTurnContext({
-      context: createPromptHookContext({ actor, run }),
+      context: createPromptHookContext({ actor, app, run }),
       currentActor: actor,
       existingTurnMessages: currentTurnMessages,
       priorPiMessages,
@@ -759,6 +765,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Tool wiring ──────────────────────────────────────────────────
     const wiring = await wireAgentTools({
       abortAgent: () => agent?.abort(),
+      app,
       behavior,
       currentActor: actor,
       currentAgentMessages,
@@ -834,6 +841,7 @@ async function executeAgentRunInPrivacyContext(
       userContentParts: promptUserContentParts,
     } = await assemblePrompt({
       activeMcpCatalogs: wiring.activeMcpCatalogs,
+      botName: bot.userName,
       promptMode: behavior.promptMode,
       sender: behavior.sender,
       currentActor: actor,
@@ -903,6 +911,7 @@ async function executeAgentRunInPrivacyContext(
         {
           conversationId,
           modelId: activeModelId,
+          contextWindowTokens: bot.contextWindowTokens,
           onCompactionStart: () =>
             observers.onStatus?.({ text: "Compacting context" }),
           pendingMessages,
@@ -958,7 +967,10 @@ async function executeAgentRunInPrivacyContext(
       await runResume.requireDurableInputCheckpoint(replacement);
       nextInputAfterReplacement.replaced(
         mode,
-        getAgentContextCompactionTriggerTokens(activeModelId),
+        getAgentContextCompactionTriggerTokens(
+          activeModelId,
+          bot.contextWindowTokens,
+        ),
       );
       runResume.setBeforeMessageCount(replacement.length);
       if (clearSteeringQueueOnCommit && pendingMessages?.length) {
@@ -977,6 +989,7 @@ async function executeAgentRunInPrivacyContext(
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
+        contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
       });
     // ── Agent execution ──────────────────────────────────────────────
@@ -1236,9 +1249,8 @@ async function executeAgentRunInPrivacyContext(
               usageSinceCurrentBoundary(currentAgentMessages()),
             ),
           ) ?? 0;
-        const overBudget = turnCostUsd >= botConfig.maxTurnCostUsd;
-        const overLimit =
-          overBudget || toolCallCount > botConfig.maxToolCallsPerTurn;
+        const overBudget = turnCostUsd >= bot.maxTurnCostUsd;
+        const overLimit = overBudget || toolCallCount > bot.maxToolCallsPerTurn;
         // A gated Turn must answer, so its answer tool runs past a limit.
         if (behavior.gated && isAnswerToolName(toolCall.name)) {
           if (overLimit || runResume.turnLimitWrappedUp) {
@@ -1265,9 +1277,9 @@ async function executeAgentRunInPrivacyContext(
         }
         // The tool-call total only grows, so a stop under it came from spend.
         const limitError =
-          toolCallCount > botConfig.maxToolCallsPerTurn && !overBudget
-            ? new TurnToolCallLimitExceededError(botConfig.maxToolCallsPerTurn)
-            : new TurnBudgetExceededError(botConfig.maxTurnCostUsd);
+          toolCallCount > bot.maxToolCallsPerTurn && !overBudget
+            ? new TurnToolCallLimitExceededError(bot.maxToolCallsPerTurn)
+            : new TurnBudgetExceededError(bot.maxTurnCostUsd);
         pendingPiHookError ??= limitError;
         terminatingToolCallIds.add(toolCall.id);
         return {
@@ -1396,7 +1408,7 @@ async function executeAgentRunInPrivacyContext(
       runResume.setBeforeMessageCount(currentAgentMessages().length);
 
       const authPauseOutcome = await withSpan(
-        `invoke_agent ${botConfig.userName}`,
+        `invoke_agent ${bot.userName}`,
         "gen_ai.invoke_agent",
         spanContext,
         async (setInvokeAgentSpanAttributes) => {
@@ -1693,7 +1705,7 @@ async function executeAgentRunInPrivacyContext(
                   ? undefined
                   : nextRefusalFallback({
                       failure: lastAssistant,
-                      fallbackModelId: botConfig.refusalFallbackModelId,
+                      fallbackModelId: bot.refusalFallbackModelId,
                       messages: currentAgentMessages(),
                     });
                 if (!refusalFallback) {
@@ -1783,7 +1795,7 @@ async function executeAgentRunInPrivacyContext(
       shouldTrace,
       usage: turnUsage,
       reasoningLevel,
-      assistantUserName: botConfig.userName,
+      assistantUserName: bot.userName,
       modelId: activeModelId,
       ...(behavior.gated
         ? {
@@ -1850,7 +1862,7 @@ async function executeAgentRunInPrivacyContext(
           shouldTrace,
           usage: turnUsage,
           reasoningLevel,
-          assistantUserName: botConfig.userName,
+          assistantUserName: bot.userName,
           modelId: activeModelId,
         }),
       };

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
@@ -6,7 +7,7 @@ import { withConversationEventLock } from "@/conversation-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { appendAgentHistory } from "@/core/history/write";
 import { juniorTurns } from "@/db/schema";
-import { turnTools } from "@/turn-steps/tools";
+import { createTurnTools } from "@/turn-steps/tools";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -24,7 +25,10 @@ import { storedReply } from "../fixtures/turn-engine";
  * `ONE_STEP_LEASE_MS`, each wake runs one step.
  */
 async function startHarness(leaseMs?: number): Promise<TurnHarness> {
-  const harness = await createTurnHarness({ tools: turnTools, leaseMs });
+  const harness = await createTurnHarness({
+    tools: createTurnTools(getAppContext().config.bot),
+    leaseMs,
+  });
   onTestFinished(() => harness.close());
   return harness;
 }
