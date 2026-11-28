@@ -124,7 +124,7 @@ describe("decidePlacement", () => {
     });
   });
 
-  it("keeps Events held after the stop until a person's input waits, then carries them", () => {
+  it("keeps Events held after the stop until another input is placed, then carries them", () => {
     const held = { ...input("held", EVENT, T0), heldAt: new Date(T0) };
     const fresh = input("fresh", EVENT, T0 + 1);
 
@@ -152,6 +152,33 @@ describe("decidePlacement", () => {
         ["held", { kind: "hold" }],
         ["fresh", { kind: "hold", until: T0 + 1 + EVENT_WAIT_MS }],
         ["person", { kind: "place", rank: 0 }],
+      ]),
+      carry: ["held"],
+    });
+    // A parent's message, or an Event past its window, takes them too.
+    expect(
+      decidePlacement({
+        inputs: [held, input("parent", PARENT, T0 + 2)],
+        stoppedAtMs: undefined,
+        nowMs: T0 + 3,
+      }),
+    ).toEqual({
+      decisions: new Map([
+        ["held", { kind: "hold" }],
+        ["parent", { kind: "place", rank: 1 }],
+      ]),
+      carry: ["held"],
+    });
+    expect(
+      decidePlacement({
+        inputs: [held, fresh],
+        stoppedAtMs: undefined,
+        nowMs: T0 + 1 + EVENT_WAIT_MS,
+      }),
+    ).toEqual({
+      decisions: new Map([
+        ["held", { kind: "hold" }],
+        ["fresh", { kind: "place", rank: 1 }],
       ]),
       carry: ["held"],
     });

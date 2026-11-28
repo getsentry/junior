@@ -1,8 +1,8 @@
 // The host's placement rules for core Turns: a person's input runs before
 // automated input, and Events wait out a batching window. A stopped
 // Conversation drops a person's input sent by the stop, and holds Events
-// as main's `enqueueAutomatedInput` does, until a person's input takes them
-// into its Turn, as main's `withHeldInput` does.
+// as main's `enqueueAutomatedInput` does. After the stop, the next Turn
+// that placement makes takes them, as main's `withHeldInput` does.
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import {
   getConversationStoppedAtMs,
@@ -99,10 +99,13 @@ export function decidePlacement({
       place(input);
     }
   }
-  const personWaits = inputs.some((input) => isPersonSource(input.source));
+  // Whatever ended the stop, held Events join the first input placed.
+  const placesAny = [...decisions.values()].some(
+    (decision) => decision.kind === "place",
+  );
   return {
     decisions,
-    carry: personWaits ? held.map((input) => input.inputId) : [],
+    carry: placesAny ? held.map((input) => input.inputId) : [],
   };
 }
 
