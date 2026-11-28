@@ -6,21 +6,12 @@
  */
 import type { InboxItemDismissedHookContext } from "@sentry/junior-plugin-api";
 import { GITHUB_INBOX_SUBJECTS } from "./inbox-subjects.js";
+import { htmlUrlLink } from "./issue-links.js";
 import {
   removeIssueAssignees,
   removeRequestedReviewer,
 } from "./webhooks/dismiss-requests.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
-
-/** Split an Annotation key, such as `getsentry/junior#12`. */
-function parseObjectKey(
-  key: string,
-): { number: number; repositoryFullName: string } | undefined {
-  const match = /^([^/#\s]+\/[^/#\s]+)#(\d+)$/.exec(key);
-  return match
-    ? { number: Number(match[2]), repositoryFullName: match[1]! }
-    : undefined;
-}
 
 /** Unassign the person who dismissed an issue item from the issue. */
 async function unassignFromIssue(
@@ -29,7 +20,7 @@ async function unassignFromIssue(
   login: string,
 ): Promise<void> {
   // The owner Conversation saved the issue's card when it created it. The
-  // card's key holds the name of the issue then. GitHub answers a renamed
+  // card's GitHub URL names the issue then. GitHub answers a renamed
   // repository's old name with a redirect.
   const card = (await ctx.annotations.list()).find(
     (annotation) =>
@@ -37,13 +28,17 @@ async function unassignFromIssue(
       annotation.subject?.kind === ctx.subject.kind &&
       annotation.subject.id === ctx.subject.id,
   );
-  const ref = card ? parseObjectKey(card.key) : undefined;
-  if (!ref) {
+  const link = card?.url ? htmlUrlLink(card.url) : undefined;
+  if (!link) {
     throw new Error(
       `GitHub issue ${ctx.subject.id} has no card in Conversation ${ctx.conversationId}`,
     );
   }
-  await removeIssueAssignees(env, { ...ref, assignees: [login] });
+  await removeIssueAssignees(env, {
+    assignees: [login],
+    number: Number(link.number),
+    repositoryFullName: `${link.owner}/${link.name}`,
+  });
 }
 
 /**

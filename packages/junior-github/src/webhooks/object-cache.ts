@@ -19,7 +19,10 @@ import {
 } from "../object-cache.js";
 import { GITHUB_INBOX_SUBJECTS } from "../inbox-subjects.js";
 import { markGitHubConflict } from "../merge-conflict-checks/resolved.js";
-import { startGitHubPullRequestPatch } from "../pull-request-patches.js";
+import {
+  type PatchedPullRequest,
+  startGitHubPullRequestPatch,
+} from "../pull-request-patches.js";
 
 const repositorySchema = z.object({ full_name: z.string().min(1) });
 const issueEventSchema = z.object({
@@ -164,8 +167,11 @@ async function refreshPullRequest(
   const sha = payload.head?.sha;
   if (sha && (patch || reviewChanged)) {
     await startGitHubPullRequestPatch({
-      key,
       nowMs: args.nowMs,
+      pullRequest: {
+        number: payload.number,
+        repositoryFullName: repository.full_name,
+      },
       sha,
       tasks: args.tasks,
     });
@@ -177,10 +183,10 @@ async function refreshPullRequest(
 // patch that stores its card.
 async function refreshChecks(
   args: RefreshArgs,
-  pulls: Array<{ key: string; subject?: ObjectSubject }>,
+  pulls: CheckedPullRequest[],
   sha: string,
 ): Promise<void> {
-  for (const { key, subject } of pulls) {
+  for (const { key, pullRequest, subject } of pulls) {
     let patch = false;
     let changed = false;
     // oxlint-disable-next-line no-await-in-loop -- A check event names one or a few pull requests.
@@ -206,8 +212,8 @@ async function refreshChecks(
     if (patch) {
       // oxlint-disable-next-line no-await-in-loop -- A check event names one or a few pull requests.
       await startGitHubPullRequestPatch({
-        key,
         nowMs: args.nowMs,
+        pullRequest,
         sha,
         tasks: args.tasks,
       });
@@ -215,12 +221,16 @@ async function refreshChecks(
   }
 }
 
+interface CheckedPullRequest {
+  key: string;
+  pullRequest: PatchedPullRequest;
+  subject?: ObjectSubject;
+}
+
 function checkEventTarget(
   body: unknown,
   eventName: string,
-):
-  | { pulls: Array<{ key: string; subject?: ObjectSubject }>; sha: string }
-  | undefined {
+): { pulls: CheckedPullRequest[]; sha: string } | undefined {
   const event =
     eventName === "check_suite"
       ? checkSuiteEventSchema.safeParse(body)
@@ -234,6 +244,10 @@ function checkEventTarget(
   return {
     pulls: check.pull_requests.map((pull) => ({
       key: githubObjectCacheKey("pulls", repository.full_name, pull.number),
+      pullRequest: {
+        number: pull.number,
+        repositoryFullName: repository.full_name,
+      },
       ...(pull.id && {
         subject: {
           id: String(pull.id),
@@ -288,8 +302,11 @@ export async function refreshGitHubObjectCache(
     if (changed && subject) await args.objectChanged(subject);
     if (sha) {
       await startGitHubPullRequestPatch({
-        key,
         nowMs: args.nowMs,
+        pullRequest: {
+          number: event.data.pull_request.number,
+          repositoryFullName: event.data.repository.full_name,
+        },
         sha,
         tasks: args.tasks,
       });

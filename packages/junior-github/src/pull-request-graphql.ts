@@ -20,18 +20,6 @@ export interface PullRequestRef {
   owner: string;
 }
 
-/**
- * The pull request of a `pulls:owner/repo#N` cache key, or undefined for
- * any other key.
- */
-export function pullRequestRefFromCacheKey(
-  key: string,
-): PullRequestRef | undefined {
-  const match = /^pulls:([^/#]+)\/([^/#]+)#(\d+)$/.exec(key);
-  if (!match?.[1] || !match[2] || !match[3]) return undefined;
-  return { name: match[2], number: Number(match[3]), owner: match[1] };
-}
-
 /** Split pull requests into the chunks that one query reads each. */
 export function pullRequestChunks<T>(items: T[]): T[][] {
   const chunks: T[][] = [];

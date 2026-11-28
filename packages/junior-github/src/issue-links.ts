@@ -91,7 +91,7 @@ function parseLink(url: URL): GitHubObjectLink | undefined {
 }
 
 /** Parse the object link of an API `html_url`. */
-function htmlUrlLink(htmlUrl: string): GitHubObjectLink | undefined {
+export function htmlUrlLink(htmlUrl: string): GitHubObjectLink | undefined {
   const url = URL.parse(htmlUrl);
   return url?.host === "github.com" ? parseLink(url) : undefined;
 }

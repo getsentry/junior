@@ -9,7 +9,7 @@
  * task that starts 5 s after its event, so the wait survives the end of
  * the webhook request. Events for one head commit inside one 5 s window
  * share one task. A patch names its pull request by the repository and
- * number of its cache key, and reads like the cards of a page
+ * number of its webhook, and reads like the cards of a page
  * (`pull-request-prefetch.ts`).
  */
 import type {
@@ -26,6 +26,7 @@ import {
   clearGitHubReviewAfterRead,
   GITHUB_PULL_REQUEST_CACHE,
   GITHUB_PULL_REQUEST_PENDING_CACHE,
+  githubObjectCacheKey,
   type GitHubPullRequestFields,
   isOlderGitHubObject,
   storeGitHubPullRequestFields,
@@ -46,7 +47,6 @@ import {
   pullRequestCardNodeSchema,
   pullRequestHeadFactsNodeSchema,
   type PullRequestRef,
-  pullRequestRefFromCacheKey,
 } from "./pull-request-graphql.js";
 
 export const GITHUB_PULL_REQUEST_PATCH_TASK = "patchPullRequest";
@@ -56,8 +56,9 @@ const PATCH_DELAY_SECONDS = 5;
 
 const payloadSchema = z
   .object({
-    /** Cache entry `pulls:owner/repo#N`. */
-    key: z.string().min(1),
+    number: z.number().int().positive(),
+    /** GitHub's `owner/name` of the repository. */
+    repositoryFullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
     /** Head commit of the event. */
     sha: z.string().min(1),
   })
@@ -74,24 +75,32 @@ class GitHubPullRequestPatchPendingError extends Error {
   }
 }
 
+/** A pull request that a webhook names. */
+export interface PatchedPullRequest {
+  number: number;
+  repositoryFullName: string;
+}
+
 /**
- * Start the patch of the pull request in cache entry `key`. A second event
+ * Start the patch of a pull request. A second event
  * for the same head commit in the same 5 s window does nothing, so a burst
  * makes one query. A later event starts a new patch with its own retries,
  * because each event can start a new computation.
  */
 export async function startGitHubPullRequestPatch(args: {
-  key: string;
   nowMs: number;
+  pullRequest: PatchedPullRequest;
   sha: string;
   tasks: PluginTaskStarter;
 }): Promise<void> {
+  const { number, repositoryFullName } = args.pullRequest;
+  const key = githubObjectCacheKey("pulls", repositoryFullName, number);
   const window = Math.floor(args.nowMs / (PATCH_DELAY_SECONDS * 1000));
   await args.tasks.start({
     delaySeconds: PATCH_DELAY_SECONDS,
-    key: `${args.key}:${args.sha}:${window}`,
+    key: `${key}:${args.sha}:${window}`,
     name: GITHUB_PULL_REQUEST_PATCH_TASK,
-    payload: { key: args.key, sha: args.sha },
+    payload: { number, repositoryFullName, sha: args.sha },
   });
 }
 
@@ -205,6 +214,7 @@ async function expirePending(cache: PluginCache, key: string): Promise<void> {
 // card. A failure throws, and the queue delivers the task again.
 async function storeCard(
   ctx: PluginStartedTaskContext<z.output<typeof payloadSchema>>,
+  key: string,
   ref: PullRequestRef,
   loadCards: (refs: PullRequestRef[]) => Promise<unknown>,
 ): Promise<void> {
@@ -217,7 +227,7 @@ async function storeCard(
   if (!node) return;
   const { changed, stored } = await storeGitHubPullRequestFields(
     ctx.cache,
-    ctx.payload.key,
+    key,
     githubPullRequestFieldsFromNode(node),
     startedAtMs,
   );
@@ -247,15 +257,15 @@ export function githubPullRequestPatchTask(loaders: {
   return {
     payload: payloadSchema,
     async run(ctx) {
-      const { key, sha } = ctx.payload;
-      const ref = pullRequestRefFromCacheKey(key);
-      if (!ref)
-        throw new Error(`GitHub patch key ${key} names no pull request`);
+      const { number, repositoryFullName, sha } = ctx.payload;
+      const key = githubObjectCacheKey("pulls", repositoryFullName, number);
+      const [owner = "", name = ""] = repositoryFullName.split("/");
+      const ref = { name, number, owner };
       const cached = await ctx.cache.get<GitHubPullRequestFields | null>(key, {
         stale: true,
       });
       if (cached === undefined) {
-        await storeCard(ctx, ref, loaders.loadCards);
+        await storeCard(ctx, key, ref, loaders.loadCards);
         return;
       }
       // A push since this task started has its own task, which owns the

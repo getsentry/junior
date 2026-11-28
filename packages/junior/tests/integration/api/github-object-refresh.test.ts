@@ -566,7 +566,11 @@ describe("GitHub pull request cache refresh", () => {
     }
     const patch = {
       delaySeconds: 5,
-      payload: { key: "pulls:getsentry/junior#34", sha: "aaa111" },
+      payload: {
+        number: 34,
+        repositoryFullName: "getsentry/junior",
+        sha: "aaa111",
+      },
     };
     expect(
       tasks.sent().map(({ message, options }) => ({
