@@ -184,7 +184,8 @@ export function ConversationDetails(props: {
             detail={detail}
             participants={props.participants}
             trailing={
-              <div className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
+              // The negative margin lines the last label up with the body edge.
+              <div className="-mr-1.5 flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
                 {props.cost ? (
                   <span className="px-1.5">{props.cost}</span>
                 ) : null}
