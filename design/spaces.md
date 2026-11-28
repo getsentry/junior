@@ -87,8 +87,6 @@ Only these sit on top of the tree:
 
 ## Gaps
 
-- The public MCP server does not show a Conversation's Space, so the iOS app
-  cannot show it. This breaks "every Conversation knows its Space".
 - No Conversation can move into a private Space, and private work cannot
   move. So a person cannot put private work in the Space they choose. This
   breaks "a Conversation joins a Space only when a person puts it there".
