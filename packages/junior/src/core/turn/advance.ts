@@ -2,7 +2,7 @@
 // step on the stored history, then commit it and send the next step, or end
 // the Turn. A write that loses its lease changes nothing, so the invocation
 // stops and the new lease holder owns the Turn. While the step runs, the
-// invocation checks its lease and aborts the step when the lease is lost.
+// invocation aborts it when its lease is lost or at its deadline.
 // When the invocation throws, it queues the Turn again for the queue's retry.
 // A model request that fails in a way that can work later queues the Turn
 // again too, with a step message after a backoff. Both count toward
@@ -17,7 +17,11 @@ import {
   logException,
   logWarn,
 } from "@/chat/logging";
-import { agentTurnCostUsd, agentTurnTotalTokens } from "@/chat/usage";
+import {
+  agentTurnCostUsd,
+  agentTurnTotalTokens,
+  type AgentTurnUsage,
+} from "@/chat/usage";
 import type { EngineContext } from "@/core/engine-context";
 import { loadAgentHistory } from "@/core/history/read";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -49,11 +53,19 @@ import {
   type TurnFailure,
   type TurnLease,
 } from "@/core/turn/state";
-import { runStep } from "@/core/turn/step";
+import { runStep, StepDeadlineError } from "@/core/turn/step";
 
 // How often a running step checks that its lease still holds. A cancel or a
 // takeover stops the step's model request and tools within this time.
 const LEASE_CHECK_INTERVAL_MS = 1_000;
+
+/**
+ * How long before its lease ends an invocation stops its step: the time it
+ * keeps to commit what the step has and send the next message before the
+ * host stops it. It is main's `FUNCTION_TIMEOUT_BUFFER_SECONDS`, the time
+ * main keeps for the same work: abort, save, and schedule the continuation.
+ */
+export const STEP_DEADLINE_BUFFER_MS = 20_000;
 
 /** What the host gives `advanceTurn` to run a step. */
 export type AdvanceTurnOptions = {
@@ -104,6 +116,7 @@ export async function advanceTurn(
   message: { turnId: string },
   options: AdvanceTurnOptions,
 ): Promise<void> {
+  const deadlineAtMs = Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS;
   const claim = await claimTurn({ executor, owner, leaseMs }, message.turnId);
   if (!claim) {
     // A crash after a commit can lose what follows it. It is safe to repeat.
@@ -132,7 +145,12 @@ export async function advanceTurn(
       }
       return;
     }
-    await runClaimedStep({ executor, queue }, claim, unread, options);
+    await runClaimedStep(
+      { executor, queue },
+      claim,
+      { unread, deadlineAtMs },
+      options,
+    );
   } catch (error) {
     // The queue retries the message. With a live lease, the retry would claim
     // nothing and the Turn would stay running.
@@ -152,7 +170,7 @@ export async function advanceTurn(
 async function runClaimedStep(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
   claim: ClaimedTurn,
-  unread: UnreadInput[],
+  { unread, deadlineAtMs }: { unread: UnreadInput[]; deadlineAtMs: number },
   {
     client,
     prompt,
@@ -178,7 +196,7 @@ async function runClaimedStep(
         claim,
         await findTurnInputs({ executor }, claim.turnId),
       );
-      return whileLeased({ executor }, claim, (signal) =>
+      return whileLeased({ executor }, claim, deadlineAtMs, (signal) =>
         runStep({
           history,
           // Only a model request picks and builds the prompt and reads the
@@ -203,14 +221,22 @@ async function runClaimedStep(
           // Turn.
           skipDanglingToolCalls: claim.stepSeq === 0,
           signal,
+          deadlineAtMs,
         }),
       ).finally(() => stepTools.close());
     },
   );
-  if (!step) {
+  if (!step || "stopped" in step) {
+    // A model request that the deadline cut off is not the model's failure,
+    // so it runs again with no backoff. Each try counts toward
+    // `maxAttempts`, so a request that never fits in an invocation fails the
+    // Turn instead of running without end.
+    if (step?.stopped === "deadline") {
+      await retryStep({ executor, queue }, claim);
+    }
     return;
   }
-  const { result, newMessages } = step;
+  const { result, newMessages } = step.value;
   switch (result.outcome) {
     case "continue":
     case "completed": {
@@ -235,19 +261,12 @@ async function runClaimedStep(
         maxAttempts,
       );
       if (delayMs !== undefined) {
-        // A crash between the release and the publish leaves the Turn queued
-        // with no message, and the sweep sends it again. A superseded Turn
-        // ends at the release, so it gets no retry.
-        const released = await releaseTurn({ executor }, claim, discarded);
-        if (released === "queued") {
-          await publishTurnStep({ queue }, claim.turnId, { delayMs });
+        if (await retryStep({ executor, queue }, claim, delayMs, discarded)) {
           logWarn("agent.turn.provider.retrying", {
             ...modelFailureAttributes(result.failure),
             "app.ai.provider_error.retry_attempt": claim.attempts,
             "app.turn.id": claim.turnId,
           });
-        } else if (released) {
-          await reconcileTurn({ executor, queue }, claim.turnId);
         }
         return;
       }
@@ -272,6 +291,29 @@ async function runClaimedStep(
       throw new Error(`Unhandled step result: ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * Queues the Turn again and sends its step after `delayMs`. True when it did.
+ * A crash between the release and the publish leaves the Turn queued with no
+ * message, and the sweep sends it again. A superseded Turn ends at the
+ * release, so it gets no retry.
+ */
+async function retryStep(
+  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  claim: ClaimedTurn,
+  delayMs?: number,
+  discarded?: AgentTurnUsage,
+): Promise<boolean> {
+  const released = await releaseTurn({ executor }, claim, discarded);
+  if (released === "queued") {
+    await publishTurnStep({ queue }, claim.turnId, { delayMs });
+    return true;
+  }
+  if (released) {
+    await reconcileTurn({ executor, queue }, claim.turnId);
+  }
+  return false;
 }
 
 /**
@@ -369,15 +411,16 @@ function captureModelFailure(failure: ModelFailure): TurnFailure {
 
 /**
  * Runs `run`, the step and the prompt it builds, and aborts its signal when a
- * check finds that the lease is lost. Undefined when it stopped for that
- * reason: the new lease holder or the cancel owns the Turn, so this
- * invocation writes nothing.
+ * check finds that the lease is lost, or at `deadlineAtMs`. `stopped` says
+ * why `run` threw its abort reason. After `lease_lost` the new lease holder
+ * or the cancel owns the Turn, so this invocation writes nothing.
  */
 async function whileLeased<T>(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
+  deadlineAtMs: number,
   run: (signal: AbortSignal) => Promise<T>,
-): Promise<T | undefined> {
+): Promise<{ value: T } | { stopped: "lease_lost" | "deadline" }> {
   const abort = new AbortController();
   let checking = false;
   let failureLogged = false;
@@ -405,22 +448,40 @@ async function whileLeased<T>(
   };
   const timer = setInterval(() => void check(), LEASE_CHECK_INTERVAL_MS);
   timer.unref?.();
+  const deadline = setTimeout(
+    () => {
+      if (!abort.signal.aborted) {
+        logWarn("turn.step.deadline_reached", { "app.turn.id": lease.turnId });
+        abort.abort(
+          new StepDeadlineError("The invocation reached its deadline"),
+        );
+      }
+    },
+    Math.max(0, deadlineAtMs - Date.now()),
+  );
+  deadline.unref?.();
   try {
-    return await run(abort.signal);
+    return { value: await run(abort.signal) };
   } catch (error) {
     // runStep and assemblePrompt throw the abort reason when their signal
-    // aborts. Another error after an abort may be a bug, but the lease is
-    // lost, so it is only logged.
+    // aborts. Another error after an abort may be a bug, but the step stops
+    // anyway, so it is only logged.
     if (abort.signal.aborted) {
       if (error !== abort.signal.reason) {
         logException(error, "turn.step.error_after_abort", {
           "app.turn.id": lease.turnId,
         });
       }
-      return undefined;
+      return {
+        stopped:
+          abort.signal.reason instanceof StepDeadlineError
+            ? "deadline"
+            : "lease_lost",
+      };
     }
     throw error;
   } finally {
     clearInterval(timer);
+    clearTimeout(deadline);
   }
 }

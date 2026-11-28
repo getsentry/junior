@@ -38,6 +38,11 @@ export type ToolExecutionContext = {
   /** The model's id for this call. */
   callId: string;
   signal: AbortSignal;
+  /**
+   * When the step stops waiting for the call, in epoch milliseconds. The
+   * call then gets a timeout result, so a tool that waits should end first.
+   */
+  deadlineAtMs: number;
 };
 
 /**

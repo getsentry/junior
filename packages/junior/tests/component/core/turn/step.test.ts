@@ -2,7 +2,7 @@ import type { AssistantMessage, Context, Message } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import type { ModelSettings } from "@/core/model/client";
 import type { ToolDefinition } from "@/core/tool";
-import { runStep, type StepInput } from "@/core/turn/step";
+import { runStep, StepDeadlineError, type StepInput } from "@/core/turn/step";
 import {
   createAssistantMessage,
   fakeModelClient,
@@ -46,6 +46,7 @@ function stepInput(
     replay: false,
     skipDanglingToolCalls: false,
     signal: new AbortController().signal,
+    deadlineAtMs: Number.MAX_SAFE_INTEGER,
     ...overrides,
   };
 }
@@ -589,5 +590,55 @@ describe("runStep", () => {
     expect(reached).toEqual([]);
     await expect(stopDuring("beforeBatch")).rejects.toBe(stopped);
     expect(reached).toEqual(["beforeBatch"]);
+  });
+
+  it("ends every call with a result that says it did not start when the deadline comes during a before hook", async () => {
+    const reached: string[] = [];
+    const send = tool("send", {
+      replay: "never",
+      execute: () => {
+        reached.push("send");
+        return Promise.resolve({ content: [] });
+      },
+    });
+    const controller = new AbortController();
+
+    const { result } = await runStep(
+      stepInput({
+        history: [user, replyWithCalls("send", "missing")],
+        tools: [send],
+        signal: controller.signal,
+        hooks: {
+          // The review hangs past the deadline.
+          beforeBatch: () => {
+            controller.abort(new StepDeadlineError("deadline"));
+            return new Promise(() => {});
+          },
+        },
+      }),
+    );
+
+    expect(reached).toEqual([]);
+    expect(result).toEqual({
+      outcome: "continue",
+      messages: [
+        expect.objectContaining({
+          toolCallId: "call-send",
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: 'Tool call "send" did not start before the invocation limit. Call it again in a later step.',
+            },
+          ],
+        }),
+        // A call that core's checks ended keeps its result.
+        expect.objectContaining({
+          toolCallId: "call-missing",
+          isError: true,
+          content: [{ type: "text", text: "Tool missing not found" }],
+        }),
+      ],
+    });
   });
 });

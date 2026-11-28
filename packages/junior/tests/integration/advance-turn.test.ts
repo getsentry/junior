@@ -93,6 +93,20 @@ function interruptedStep(interrupt: () => Promise<unknown>): Step {
   };
 }
 
+/**
+ * Injected fault: ends the lease of the step that runs now, as the host does
+ * when it stops an invocation at its max duration. A lease short enough to
+ * end during the step would also put the step past its deadline, so the
+ * test ends it by hand.
+ */
+async function expireLease(forTurnId: string) {
+  await fixture.sql
+    .db()
+    .update(juniorTurns)
+    .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+    .where(eq(juniorTurns.id, forTurnId));
+}
+
 /** Waits until a lease check that started after `after` waits on a lock. */
 async function blockedLeaseCheck(after?: string) {
   const deadline = Date.now() + 10_000;
@@ -783,12 +797,13 @@ describe("advanceTurn with a test step", () => {
   });
 
   it("stops the step when another invocation takes over the Turn during it, and writes nothing", async () => {
-    // The lease of this invocation has expired, so a redelivery claims it.
-    const step = interruptedStep(() =>
-      claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId),
-    );
+    // The lease of this invocation expires, so a redelivery claims it.
+    const step = interruptedStep(async () => {
+      await expireLease(turnId);
+      return claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId);
+    });
 
-    await engine.advance(step, EXPIRED_LEASE_MS);
+    await engine.advance(step);
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "running",
@@ -929,7 +944,11 @@ describe("advanceTurn with a test step", () => {
     ["cancelled", () => stopTurns(engine.engineCtx, CONVERSATION_ID)],
     [
       "taken over",
-      () => claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId),
+      async () => {
+        // The lease of this invocation expires, so a redelivery can claim it.
+        await expireLease(turnId);
+        return claimTurn({ ...engine.engineCtx, owner: "worker-b" }, turnId);
+      },
     ],
   ])(
     "leaves a Turn that was %s alone when the invocation throws",
@@ -942,10 +961,7 @@ describe("advanceTurn with a test step", () => {
         throw failure;
       };
 
-      // The lease of this invocation has expired, so a redelivery can claim it.
-      await expect(
-        engine.advance({ modelSettings }, EXPIRED_LEASE_MS),
-      ).rejects.toBe(failure);
+      await expect(engine.advance({ modelSettings })).rejects.toBe(failure);
 
       await expect(engine.readTurn()).resolves.toEqual(changed);
       await expect(engine.loadHistory()).resolves.toEqual([]);
