@@ -135,7 +135,7 @@ function eventFacts(message: InboundMessage): InputFacts {
 // A dispatch message only names its dispatch, and the dispatch record has
 // the request.
 async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
-  const dispatchId = getDispatchIdForConversation(message.conversationId);
+  const dispatchId = await getDispatchIdForConversation(message.conversationId);
   const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);

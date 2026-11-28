@@ -14,8 +14,6 @@ import { createWatch, listWatches } from "@/chat/events/store";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
 import { createEventInboundMessage } from "@/chat/events/notification";
-import { turnStartedKey } from "@/chat/conversations/turn-lifecycle";
-import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversations } from "@/db/schema";
@@ -375,16 +373,9 @@ describe("child Turns on the Conversation loop", () => {
     { watchLeft: false, eventWaits: false, acked: false, updates: 1 },
     { watchLeft: true, eventWaits: false, acked: true, updates: 1 },
     { watchLeft: false, eventWaits: true, acked: true, updates: 2 },
-    {
-      watchLeft: false,
-      eventWaits: false,
-      acked: true,
-      updates: 1,
-      legacyStart: true,
-    },
   ])(
-    "wakes the parent when a Thread's Watch Turn ends (Watch left: $watchLeft, Event waits: $eventWaits, acked: $acked, legacy start: $legacyStart)",
-    async ({ watchLeft, eventWaits, acked, updates, legacyStart }) => {
+    "wakes the parent when a Thread's Watch Turn ends (Watch left: $watchLeft, Event waits: $eventWaits, acked: $acked)",
+    async ({ watchLeft, eventWaits, acked, updates }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
       const harness = await createHarness();
       try {
@@ -419,23 +410,6 @@ describe("child Turns on the Conversation loop", () => {
             subscription: { conversationId: childId, id: "watch-1" },
             text: "Deploy failed.",
           });
-        if (legacyStart) {
-          // The start that a release before `watchEventsOnly` wrote.
-          const { inboundMessageId } = eventMessage("deploy-1");
-          const turnId = buildDeterministicTurnId(inboundMessageId);
-          await getConversationEventStore().append(childId, [
-            {
-              idempotencyKey: turnStartedKey(turnId),
-              createdAtMs: Date.now(),
-              data: {
-                type: "turn_started",
-                turnId,
-                inputMessageIds: [inboundMessageId],
-                surface: "api",
-              },
-            },
-          ]);
-        }
         const sendEvent = (eventKey: string) =>
           appendAndEnqueueInboundMessage({
             message: eventMessage(eventKey),

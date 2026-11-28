@@ -7,7 +7,6 @@ import type {
 } from "./history";
 import { getConversationEventStore } from "@/chat/db";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { legacyStartedByWatchEventsOnly } from "@/chat/events/inbound-message-id";
 import {
   failedTurnUpdate,
   readTurnUpdate,
@@ -234,11 +233,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
     // A Turn that only Watch Events started, such as GitHub feedback.
     const startedByWatchEventsOnly = async () => {
       const start = (await loadStart())?.data;
-      return (
-        start?.type === "turn_started" &&
-        (start.watchEventsOnly === true ||
-          legacyStartedByWatchEventsOnly(start.inputMessageIds))
-      );
+      return start?.type === "turn_started" && start.watchEventsOnly === true;
     };
     await publishAgentUpdate(
       input.conversationId,

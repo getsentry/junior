@@ -24,9 +24,11 @@ export function isTurnReply(
   return legacyAssistantMessageTurnId(message.id) === turnId;
 }
 
-// Assistant messages saved before `meta.turnId` carry their Turn only in the
-// id. Keep this until no Turn that started before then can still resume,
-// retry, or report.
+// Messages saved before `meta.turnId` keep their Turn only in the id. Callers
+// ask only about open or just-ended Turns. Delete this when no `turn_started`
+// older than the release lacks a `turn_completed` or `turn_failed` with its
+// `turnId` while its Conversation has events from the last day. A dead Turn
+// writes no end, but its cursor expires a day after its last write.
 function legacyAssistantMessageTurnId(messageId: string): string | undefined {
   const index = messageId.lastIndexOf(":assistant:");
   return index > 0 ? messageId.slice(0, index) : undefined;
