@@ -115,12 +115,45 @@ describe("decidePlacement", () => {
     expect(decided).toEqual({
       decisions: new Map([
         ["before", { kind: "drop" }],
-        ["event", { kind: "place", rank: 1 }],
+        ["event", { kind: "hold" }],
         ["after", { kind: "place", rank: 0 }],
         ["latest", { kind: "place", rank: 0 }],
       ]),
       carry: ["event"],
       resumeAtMs: T0 + 4,
+    });
+  });
+
+  it("keeps Events held after the stop until a person's input waits, then carries them", () => {
+    const held = { ...input("held", EVENT, T0), heldAt: new Date(T0) };
+    const fresh = input("fresh", EVENT, T0 + 1);
+
+    // A stop that ended while the person's input waited behind a Turn.
+    const alone = decidePlacement({
+      inputs: [held, fresh],
+      stoppedAtMs: undefined,
+      nowMs: T0 + 2,
+    });
+    const withPerson = decidePlacement({
+      inputs: [held, fresh, input("person", PERSON, T0 + 2)],
+      stoppedAtMs: undefined,
+      nowMs: T0 + 3,
+    });
+
+    expect(alone).toEqual({
+      decisions: new Map([
+        ["held", { kind: "hold" }],
+        ["fresh", { kind: "hold", until: T0 + 1 + EVENT_WAIT_MS }],
+      ]),
+      carry: [],
+    });
+    expect(withPerson).toEqual({
+      decisions: new Map([
+        ["held", { kind: "hold" }],
+        ["fresh", { kind: "hold", until: T0 + 1 + EVENT_WAIT_MS }],
+        ["person", { kind: "place", rank: 0 }],
+      ]),
+      carry: ["held"],
     });
   });
 });

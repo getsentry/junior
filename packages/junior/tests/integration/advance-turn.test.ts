@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
@@ -27,6 +28,7 @@ import {
 import {
   ACTOR,
   createTurnHarness,
+  ONE_STEP_LEASE_MS,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import {
@@ -231,6 +233,47 @@ describe("advanceTurn", () => {
     });
     expect(harness.queue.delivered(TURN_WAKE_TOPIC)).toHaveLength(1);
     expect(pendingWakes()).toBe(0);
+  });
+
+  it("wakes again when it yields after a Turn ends, so the inputs behind it get placed", async () => {
+    await harness.close();
+    harness = await createTurnHarness({ leaseMs: ONE_STEP_LEASE_MS });
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Three." }),
+      createAssistantMessage({ type: "text", text: "Four." }),
+    ]);
+    const { turnId: firstId, inputId } = await harness.send({
+      text: "How many Turns?",
+    });
+    const db = harness.engineCtx.executor.db();
+    const [sent] = await db
+      .select()
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.id, inputId));
+    // Another group's input waits with no Turn. Placement leaves it behind
+    // the open Turn, and the Turn's end is the last step this wake runs.
+    await db.insert(juniorTurnInbox).values({
+      ...sent!,
+      id: randomUUID(),
+      groupKey: `${sent!.groupKey}:other`,
+      payload: { ...sent!.payload, text: "And now?" },
+      idempotencyKey: `slack-event:${randomUUID()}`,
+      turnId: null,
+      sentAt: new Date(),
+      createdAt: new Date(),
+    });
+
+    await harness.runWake();
+    await expect(harness.turn(firstId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(pendingWakes()).toBe(1);
+    await harness.runUntilIdle();
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+      { text: "Four.", destination: harness.destination },
+    ]);
   });
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {

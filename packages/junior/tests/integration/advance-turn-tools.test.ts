@@ -287,7 +287,9 @@ describe("advanceTurn with tools", () => {
       expect.objectContaining({ deliveryCount: 2 }),
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
-    expect(pendingWakes()).toBe(0);
+    // The last step ended the Turn with no budget left, so it woke the
+    // Conversation again to place any input behind the Turn.
+    expect(pendingWakes()).toBe(1);
   });
 
   it("reads no inputs in a tool step", async () => {

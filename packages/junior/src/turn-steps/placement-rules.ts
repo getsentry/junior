@@ -1,8 +1,8 @@
 // The host's placement rules for core Turns: a person's input runs before
 // automated input, and Events wait out a batching window. A stopped
 // Conversation drops a person's input sent by the stop, and holds Events
-// until a person's later input ends it, as main's `enqueueAutomatedInput`
-// does; that Turn then reads them first, as main's `withHeldInput` does.
+// as main's `enqueueAutomatedInput` does, until a person's input takes them
+// into its Turn, as main's `withHeldInput` does.
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import {
   getConversationStoppedAtMs,
@@ -50,6 +50,8 @@ export function decidePlacement({
       kind: "place",
       rank: isPersonSource(input.source) ? PERSON_RANK : AUTOMATED_RANK,
     });
+  const hold = (input: WaitingInput) =>
+    decisions.set(input.inputId, { kind: "hold" });
   if (stoppedAtMs !== undefined) {
     const resumers = inputs.filter(
       (input) =>
@@ -58,8 +60,8 @@ export function decidePlacement({
     for (const input of inputs) {
       if (isPersonSource(input.source) && !resumers.includes(input)) {
         decisions.set(input.inputId, { kind: "drop" });
-      } else if (isEvent(input) && resumers.length === 0) {
-        decisions.set(input.inputId, { kind: "hold" });
+      } else if (isEvent(input)) {
+        hold(input);
       } else {
         place(input);
       }
@@ -67,26 +69,41 @@ export function decidePlacement({
     if (resumers.length === 0) {
       return { decisions, carry: [] };
     }
+    // Held Events stay held if the walk does not place the person's input
+    // yet, and a later pass carries them, though the stop has ended.
     return {
       decisions,
       carry: inputs.filter(isEvent).map((input) => input.inputId),
       resumeAtMs: Math.max(...resumers.map((input) => input.sentAt.getTime())),
     };
   }
-  const events = inputs.filter(isEvent);
+  const held = inputs.filter((input) => input.heldAt !== null);
+  for (const input of held) {
+    hold(input);
+  }
+  const events = inputs.filter(
+    (input) => isEvent(input) && input.heldAt === null,
+  );
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.sentAt.getTime())) +
         EVENT_WAIT_MS
       : undefined;
   for (const input of inputs) {
+    if (input.heldAt !== null) {
+      continue;
+    }
     if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
       decisions.set(input.inputId, { kind: "hold", until: windowEndMs });
     } else {
       place(input);
     }
   }
-  return { decisions, carry: [] };
+  const personWaits = inputs.some((input) => isPersonSource(input.source));
+  return {
+    decisions,
+    carry: personWaits ? held.map((input) => input.inputId) : [],
+  };
 }
 
 /** The placement rules that the host gives core. */

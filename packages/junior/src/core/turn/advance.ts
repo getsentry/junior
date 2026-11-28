@@ -163,13 +163,11 @@ export async function advanceConversation(
     return;
   }
   if ("ended" in next) {
-    // As `reconcileTurn` would: only a queued Turn needs the wake.
-    const open = await findOpenTurn(ctx, conversationId);
-    if (open?.state === "queued") {
-      await publishWake(ctx, conversationId, {
-        idempotencyKey: `yield:${next.ended}:ended`,
-      });
-    }
+    // The next pass places the inputs that waited behind the ended Turn, so
+    // the wake goes out even when no Turn is queued.
+    await publishWake(ctx, conversationId, {
+      idempotencyKey: `yield:${next.ended}:ended`,
+    });
     return;
   }
   // The lease epoch moves at each claim, so a step that runs again, such as
