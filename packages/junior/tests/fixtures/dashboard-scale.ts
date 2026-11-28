@@ -1,6 +1,5 @@
-import pg from "pg";
-import { onTestFinished } from "vitest";
 import { getSqlExecutor } from "@/chat/db";
+import { forgetStatisticsWhenTestEnds } from "./postgres/statistics";
 
 /** How many rows `seedDashboardScale` adds, by kind. */
 const SCALE = {
@@ -38,27 +37,6 @@ const SEEDED_TABLES = [
 ];
 
 /**
- * Remove the column statistics that `analyze` wrote. The shared setup
- * truncates the rows before the next test, but not their statistics, and
- * the plans of later tests would use them. It connects on its own, since
- * the test may have closed the product's database by now.
- */
-async function forgetStatistics(): Promise<void> {
-  const client = new pg.Client({
-    connectionString: process.env["DATABASE_URL"],
-  });
-  await client.connect();
-  try {
-    await client.query(
-      "delete from pg_statistic where starelid = any($1::regclass[])",
-      [SEEDED_TABLES],
-    );
-  } finally {
-    await client.end();
-  }
-}
-
-/**
  * Add rows of other people that the viewer's dashboard reads must skip:
  * private roots, Spaces, a deep tree, and Inbox items of each kind that a
  * Conversation owns. Then `analyze`, so a plan that reads them in full or
@@ -68,7 +46,7 @@ async function forgetStatistics(): Promise<void> {
 export async function seedDashboardScale(): Promise<void> {
   const db = getSqlExecutor();
   const scale = SCALE;
-  onTestFinished(forgetStatistics);
+  forgetStatisticsWhenTestEnds(SEEDED_TABLES);
   await db.transaction(async () => {
     await db.execute(
       `insert into junior_users

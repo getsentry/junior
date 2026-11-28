@@ -16,7 +16,7 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { refreshEmbeddings } from "@/db/embeddings";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, notExists, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEventEmbeddings,
@@ -34,10 +34,7 @@ import {
   seqIn,
   storeConversationEventLexemes,
 } from "./event-lexemes";
-import {
-  eventSearchTextSql,
-  SEARCHABLE_EVENT_TYPES,
-} from "./event-search-text";
+import { eventSearchTextSql } from "./event-search-text";
 
 // About 2,000 tokens. The rest of a long event stays in keyword search.
 const MAX_EMBEDDED_CHARS = 8_000;
@@ -58,8 +55,8 @@ export function eventIndexLockKey(conversationId: string): string {
 }
 
 /**
- * Embed the newest searchable events of one Conversation that have no
- * vector of the embedder's model. Return how many it stored.
+ * Embed the newest events of one Conversation that have lexemes with text and
+ * no vector of the embedder's model. Return how many it stored.
  */
 export async function embedConversationEvents(
   db: JuniorDatabase,
@@ -80,42 +77,33 @@ export async function embedConversationEvents(
     maxItems: limits.maxEvents ?? MAX_EVENTS_PER_RUN,
     listMissing: async ({ after, limit }) => {
       // Find the seqs first, so Postgres reads the text of only this page.
-      // In one query, it reads the text of every event in the Conversation,
-      // embedded or not, before it applies the limit.
+      // An event without text has empty lexemes and never gets a vector. The
+      // text condition is the predicate of a partial index, so Postgres
+      // reads no tsvector.
       const missing = await db
-        .select({ seq: events.seq })
-        .from(events)
-        .leftJoin(
-          embeddings,
-          and(
-            eq(embeddings.conversationId, events.conversationId),
-            eq(embeddings.seq, events.seq),
-            eq(embeddings.provider, embedder.provider),
-            eq(embeddings.model, embedder.model),
-          ),
-        )
-        .leftJoin(
-          lexemes,
-          and(
-            eq(lexemes.conversationId, events.conversationId),
-            eq(lexemes.seq, events.seq),
-          ),
-        )
+        .select({ seq: lexemes.seq })
+        .from(lexemes)
         .where(
           and(
-            eq(events.conversationId, conversationId),
-            inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
-            isNull(embeddings.seq),
-            // An event without text never gets a vector, so it would stay
-            // missing and be read again on every run. Its stored lexemes are
-            // empty, so skip it, as the heartbeat backfill does. Text of only
-            // stopwords also has empty lexemes and gets no vector. An event
-            // without stored lexemes yet is read until a run stores them.
-            or(isNull(lexemes.seq), sql`length(${lexemes.lexemes}) > 0`),
-            after ? lt(events.seq, after.seq) : undefined,
+            eq(lexemes.conversationId, conversationId),
+            sql`length(${lexemes.lexemes}) > 0`,
+            notExists(
+              db
+                .select({ seq: embeddings.seq })
+                .from(embeddings)
+                .where(
+                  and(
+                    eq(embeddings.conversationId, lexemes.conversationId),
+                    eq(embeddings.seq, lexemes.seq),
+                    eq(embeddings.provider, embedder.provider),
+                    eq(embeddings.model, embedder.model),
+                  ),
+                ),
+            ),
+            after ? lt(lexemes.seq, after.seq) : undefined,
           ),
         )
-        .orderBy(desc(events.seq))
+        .orderBy(desc(lexemes.seq))
         .limit(limit);
       if (missing.length === 0) return [];
       const texts = await db
@@ -188,37 +176,33 @@ export async function indexConversationEvents(args: {
           setSpanAttributes({
             "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
           });
-          // Wait for both before the lock is released, even when one fails.
-          const [lexemeResult, embeddingResult] = await Promise.allSettled([
-            storeConversationEventLexemes(getDb(), conversationId),
-            args.embedEvents
-              ? embedConversationEvents(
-                  getDb(),
-                  createConversationEmbedder({
-                    cost: { conversationId, turnId },
-                    operation: "conversation_embedding",
-                  }),
-                  conversationId,
-                )
-              : 0,
-          ]);
-          if (lexemeResult.status === "rejected") {
-            throw lexemeResult.reason;
-          }
-          if (embeddingResult.status === "rejected") {
-            throw embeddingResult.reason;
-          }
+          // Lexemes first: an event gets a vector after its lexemes show
+          // that it has text.
+          const lexemes = await storeConversationEventLexemes(
+            getDb(),
+            conversationId,
+          );
+          const embedded = args.embedEvents
+            ? await embedConversationEvents(
+                getDb(),
+                createConversationEmbedder({
+                  cost: { conversationId, turnId },
+                  operation: "conversation_embedding",
+                }),
+                conversationId,
+              )
+            : 0;
           setSpanAttributes({
-            "app.event_search.index.lexeme.count": lexemeResult.value,
-            "app.event_search.index.vector.count": embeddingResult.value,
+            "app.event_search.index.lexeme.count": lexemes,
+            "app.event_search.index.vector.count": embedded,
             "app.event_search.index.capped":
-              lexemeResult.value >= DEFAULT_MAX_LEXEME_EVENTS ||
-              embeddingResult.value >= MAX_EVENTS_PER_RUN,
+              lexemes >= DEFAULT_MAX_LEXEME_EVENTS ||
+              embedded >= MAX_EVENTS_PER_RUN,
           });
           logInfo("event_search.index.completed", {
             conversationId,
-            embedded: embeddingResult.value,
-            lexemes: lexemeResult.value,
+            embedded,
+            lexemes,
           });
         },
         // The heartbeat backfill holds the lock for at most its run budget.
