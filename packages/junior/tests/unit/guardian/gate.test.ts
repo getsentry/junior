@@ -18,6 +18,7 @@ import {
   LOCAL_SOURCE,
   reviewContext,
   reviewToolAction,
+  guardianAppDeps,
 } from "../../fixtures/guardian-gate";
 
 describe("tool action review", () => {
@@ -194,6 +195,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -225,6 +227,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
@@ -301,6 +304,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
@@ -347,6 +351,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
@@ -390,6 +395,7 @@ describe("tool action review", () => {
         context: {
           actor: { platform: "local", userId: "local-user" },
           conversationId: "local:approval-test",
+          ...guardianAppDeps("local:approval-test"),
           destination: LOCAL_DESTINATION,
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
@@ -426,6 +432,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
@@ -481,6 +488,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -566,6 +574,7 @@ describe("tool action review", () => {
       context: {
         actor: { platform: "local", userId: "local-user" },
         conversationId: "local:approval-test",
+        ...guardianAppDeps("local:approval-test"),
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Clean up the preview workspaces.",

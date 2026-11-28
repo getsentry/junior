@@ -151,9 +151,10 @@ export function getPluginTools(
             ...(credentialSubject ? { credentialSubject } : undefined),
           }
         : undefined;
+    const db = getDb();
     const annotations = createPluginAnnotations({
       conversationId: context.conversationId,
-      db: getDb(),
+      db,
       plugin: pluginName,
     });
     const mcp = pluginMcpContext(plugin, context);
@@ -206,7 +207,7 @@ export function getPluginTools(
           const actor = context.actor;
           const resolved = await resolveActor();
           return await resolveUserTimezone({
-            db: getDb(),
+            db,
             nowMs: Date.now(),
             ...(actor?.platform === "slack"
               ? { slack: { teamId: actor.teamId, userId: actor.userId } }
@@ -236,16 +237,16 @@ export function getPluginTools(
         async active() {
           const id = context.workspaces?.activeWorkspaceId();
           if (!id) return undefined;
-          const workspace = await getWorkspace(getDb(), id);
+          const workspace = await getWorkspace(db, id);
           return workspace ? { name: workspace.name } : {};
         },
         async findByRepository(input: { provider: string; repo: string }) {
-          return await listWorkspaceNamesByRepository(getDb(), input);
+          return await listWorkspaceNamesByRepository(db, input);
         },
       },
     };
     const conversationIds = async () =>
-      await readAncestorAndDescendantIds(getDb(), context.conversationId);
+      await readAncestorAndDescendantIds(db, context.conversationId);
     let pluginContext: ToolRegistrationHookContext;
     switch (context.source.kind) {
       case "slack":

@@ -1,5 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { getDb, getSqlExecutor } from "@/chat/db";
+import type { JuniorSqlDatabase } from "@/db/db";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
 import { ViewerTaskNotFoundError } from "@/chat/automations/read";
 import { logWarn } from "@/chat/logging";
@@ -152,6 +153,7 @@ export async function actOnInboxItem(args: {
   const { action, user } = args;
   const nowMs = args.nowMs ?? Date.now();
   const db = getDb();
+  const executor = getSqlExecutor();
   const item = await readInboxItemForUser(user, args.id);
   const todo = subjectTodo(item.subject);
   if (todo) {
@@ -161,7 +163,7 @@ export async function actOnInboxItem(args: {
         "A To-do item takes only Done or Dismiss.",
       );
     }
-    const closed = await closeTodoItem(item, user, nowMs, action);
+    const closed = await closeTodoItem(executor, item, user, nowMs, action);
     await closeHandledReplyNotices(db, {
       item: closed,
       nowMs,
@@ -278,6 +280,7 @@ export async function actOnInboxItem(args: {
     await runPluginInboxItemAction({
       action: pluginAction,
       delivery: args.delivery,
+      executor,
       item: closed,
       nowMs,
       user,
@@ -369,6 +372,7 @@ async function leavePluginItemOnDismiss(
  * after the item closed the same way by the same person succeeds.
  */
 async function closeTodoItem(
+  executor: JuniorSqlDatabase,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -382,7 +386,7 @@ async function closeTodoItem(
         "Only an assignee can act on this item.",
       );
     }
-    await setTodoStatusByUser(getSqlExecutor(), {
+    await setTodoStatusByUser(executor, {
       assignedOnly: true,
       conversationId: todo.conversationId,
       id: todo.id,

@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
+import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -21,6 +21,7 @@ import { ownerConversationId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(args: {
   action: string;
   delivery: InboxItemDelivery;
+  executor: JuniorSqlDatabase;
   item: InboxItem;
   nowMs: number;
   /** The person who answered. A Watch that the plugin sets serves them. */
@@ -41,7 +42,7 @@ export async function runPluginInboxItemAction(args: {
     email: args.user.email,
     userId: args.user.id,
   };
-  await resolveActorIdentityId(getSqlExecutor(), answerer);
+  await resolveActorIdentityId(args.executor, answerer);
   const events = createEventAppPublisher({
     conversationWork: () => ({ queue: args.delivery.queue }),
   });

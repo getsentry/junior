@@ -1,5 +1,8 @@
 /** Shared setup of the Guardian gate unit tests. */
 import { vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
+import { getDb } from "@/chat/db";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -33,6 +36,7 @@ export function reviewContext(
         name: "scheduler",
       },
       conversationId: "local:approval-test",
+      ...guardianAppDeps("local:approval-test"),
       credentialContext: {
         actor: {
           platform: "system",
@@ -96,5 +100,17 @@ export function definition(
     inputSchema: {},
     execute: async () => ({ ok: true }),
     ...overrides,
+  };
+}
+
+/** The plugins and Conversation tree that the gate reads, as in the app. */
+export function guardianAppDeps(
+  conversationId: string,
+): Pick<ToolActionReviewContext, "conversationIds" | "plugins"> {
+  const app = getAppContext();
+  return {
+    conversationIds: async () =>
+      await readAncestorAndDescendantIds(getDb(), conversationId),
+    plugins: { registrations: app.plugins, catalog: app.catalog },
   };
 }

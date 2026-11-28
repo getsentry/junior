@@ -36,7 +36,7 @@ import {
   createPluginHookRunner,
   type PluginHookRunner,
 } from "@/chat/plugins/hooks/runner";
-import { getAppContext } from "@/app/context";
+import { getAppContext, type AppContext } from "@/app/context";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   getMcpAwareTelemetryMessage,
@@ -57,7 +57,8 @@ import { planToolExposure } from "@/chat/tool-exposure";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getSqlExecutor } from "@/chat/db";
+import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
@@ -149,8 +150,9 @@ export async function createRunSandbox(
       }),
     },
   });
+  const sqlExecutor = getSqlExecutor();
   const workspace = args.state.sandboxRef?.workspaceId
-    ? await getWorkspace(getDb(), args.state.sandboxRef.workspaceId)
+    ? await getWorkspace(sqlExecutor.db(), args.state.sandboxRef.workspaceId)
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
   const agentSandbox = createAgentSandbox({
@@ -167,7 +169,7 @@ export async function createRunSandbox(
     artifacts: attachmentStorage
       ? createArtifactSync({
           conversationId: args.run.conversationId,
-          db: getSqlExecutor(),
+          db: sqlExecutor,
           storage: attachmentStorage,
         })
       : undefined,
@@ -249,17 +251,18 @@ interface ToolWiringArgs {
  * The Guardian that reviews tool actions. The `guardian-agent` experimental
  * feature selects the agent Guardian. The current Guardian is the default.
  */
-function selectedGuardian(): (batch: GuardianBatch) => Guardian {
+function selectedGuardian(
+  catalog: AppContext["catalog"],
+  agentGuardian: boolean,
+): (batch: GuardianBatch) => Guardian {
   const options = {
     completeObject,
     destinationFacts: guardianPluginFacts(
-      getAppContext()
-        .catalog.getProviders()
-        .map(({ manifest }) => manifest),
+      catalog.getProviders().map(({ manifest }) => manifest),
     ),
     modelId: botConfig.guardianModelId,
   };
-  if (isExperimentalFeatureEnabled("guardian-agent")) {
+  if (agentGuardian) {
     return (batch) => createAgentGuardian(options, batch);
   }
   const reviewer = createGuardianActionReviewer(options);
@@ -458,22 +461,23 @@ export async function wireAgentTools(
     authorization: args.authorization,
   });
 
-  const mcpToolManager = new McpToolManager(
-    getAppContext().catalog.getMcpProviders(),
-    {
-      auditAttributes: credentialAuditAttributes(auditSource),
-      authProviderFactory: mcpAuth.authProviderFactory,
-      serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-      onAuthorizationRequired: (provider, _error, context) =>
-        mcpAuth.onAuthorizationRequired(provider, context),
-      onToolSuccess: async (input) => {
-        return await pluginHooks.afterMcpTool({
-          ...input,
-          conversationId: args.run.conversationId,
-        });
-      },
+  const app = getAppContext();
+  const db = getSqlExecutor().db();
+  const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
+  const mcpToolManager = new McpToolManager(app.catalog.getMcpProviders(), {
+    registrations: app.plugins,
+    auditAttributes: credentialAuditAttributes(auditSource),
+    authProviderFactory: mcpAuth.authProviderFactory,
+    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
+    onToolSuccess: async (input) => {
+      return await pluginHooks.afterMcpTool({
+        ...input,
+        conversationId: args.run.conversationId,
+      });
     },
-  );
+  });
   const getPendingAuthPause = () =>
     pluginAuth.getPendingPause() ?? mcpAuth.getPendingPause();
 
@@ -546,13 +550,14 @@ export async function wireAgentTools(
       switch: agentSandbox.switchWorkspace,
     },
   } satisfies ToolRuntimeContext;
-  const agentWatch = isExperimentalFeatureEnabled("guardian-agent")
-    ? args.run.instruction.watch
-    : undefined;
+  const agentWatch = agentGuardian ? args.run.instruction.watch : undefined;
   const actionReview = createToolActionReview({
     context: {
       actor: args.currentActor,
       conversationId: args.run.conversationId,
+      conversationIds: async () =>
+        await readAncestorAndDescendantIds(db, args.run.conversationId),
+      plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext: args.run.credentialContext,
       destination: toolRoute.destination,
       lead: args.behavior.promptMode === "lead",
@@ -586,12 +591,12 @@ export async function wireAgentTools(
         : undefined),
       ...(agentWatch ? { watch: agentWatch } : undefined),
       // Only the agent Guardian reviews shell commands and Watches.
-      ...(isExperimentalFeatureEnabled("guardian-agent")
+      ...(agentGuardian
         ? {
             agentReviews: true,
             workspaceRepos: async () => {
               const id = agentSandbox.sandboxRef()?.workspaceId;
-              return id ? ((await getWorkspace(getDb(), id))?.repos ?? []) : [];
+              return id ? ((await getWorkspace(db, id))?.repos ?? []) : [];
             },
           }
         : undefined),
@@ -609,7 +614,7 @@ export async function wireAgentTools(
       }),
     onFatal: args.onFatalToolError,
     priorRejections: restoreToolActionRejections(args.currentTurnMessages),
-    guardian: selectedGuardian(),
+    guardian: selectedGuardian(app.catalog, agentGuardian),
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,

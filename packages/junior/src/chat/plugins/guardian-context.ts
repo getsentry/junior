@@ -2,12 +2,13 @@
  * The facts that plugins give Guardian about one call, through their
  * `guardian.context` hooks. Core shows them as one tagged context block.
  */
-import type {
-  GuardianFactsContext,
-  PluginGuardianCall,
+import {
+  LINE_BREAK,
+  type GuardianFactsContext,
+  type PluginGuardianCall,
+  type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { mapBounded } from "@/chat/fan-out";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 
 /** Most lines, and most characters in all lines, that one call gets. */
 const MAX_CONTEXT_LINES = 40;
@@ -19,11 +20,12 @@ const MAX_LINE_CHARS = 300;
  * prefixed with its plugin, within the line and length caps.
  */
 export async function pluginGuardianContext(args: {
+  plugins: readonly PluginRegistration[];
   call: PluginGuardianCall;
   /** What one plugin's hook may read. */
   ctxFor(plugin: string): GuardianFactsContext;
 }): Promise<string[]> {
-  const answers = await mapBounded(getPlugins(), async (plugin) => {
+  const answers = await mapBounded(args.plugins, async (plugin) => {
     const context = plugin.hooks?.guardian?.context;
     if (!context) return [];
     const ctx = args.ctxFor(plugin.manifest.name);
@@ -33,7 +35,7 @@ export async function pluginGuardianContext(args: {
     ];
     return lines.map(
       (line) =>
-        `[${plugin.manifest.name}] ${line.replace(/\s+/g, " ").trim().slice(0, MAX_LINE_CHARS)}`,
+        `[${plugin.manifest.name}] ${line.split(LINE_BREAK).join(" ").replace(/\s+/g, " ").trim().slice(0, MAX_LINE_CHARS)}`,
     );
   });
   const kept: string[] = [];

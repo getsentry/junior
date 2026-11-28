@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Type } from "@sinclair/typebox";
@@ -46,6 +47,7 @@ const allowAll = createToolActionReview({
   context: {
     actor: { platform: "local", userId: "local-user" },
     conversationId: CONVERSATION_ID,
+    ...guardianAppDeps(CONVERSATION_ID),
     destination: { platform: "local", conversationId: CONVERSATION_ID },
     source: createLocalSource(CONVERSATION_ID),
     userIntent: () => "Read the docs page.",

@@ -32,6 +32,7 @@ import type {
   AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
+import { getAppContext } from "@/app/context";
 
 /**
  * MCP tools come from the provider's server at run time. These are copies of
@@ -252,7 +253,14 @@ export async function agentActionFacts(
       name,
       await definition.resolveApprovalMetadata?.(input),
       input,
-      "guardian-eval",
+      {
+        // The evals have no database, so no Conversation tree.
+        conversationIds: async () => [],
+        plugins: {
+          registrations: getPlugins(),
+          catalog: getAppContext().catalog,
+        },
+      },
     ))
   );
 }

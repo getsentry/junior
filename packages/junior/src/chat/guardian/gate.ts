@@ -42,10 +42,10 @@ import {
 } from "@/chat/guardian/proposal-tool";
 import { guardianMessages } from "@/chat/guardian/request";
 import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
-import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { getDb } from "@/chat/db";
-import { mcpCallGuardian } from "@/chat/plugins/mcp-call-guardian";
+import {
+  mcpCallGuardian,
+  type GuardianPlugins,
+} from "@/chat/plugins/mcp-call-guardian";
 import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
@@ -57,6 +57,9 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 export interface ToolActionReviewContext {
   actor?: Actor | undefined;
   conversationId: string;
+  /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
+  conversationIds: () => Promise<string[]>;
+  plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
   destination: Destination;
   /** The Run is a Space's Lead. */
@@ -472,17 +475,17 @@ export async function undescribedAction(
   toolName: string,
   resolved: ToolApprovalResolution | undefined,
   input: Record<string, unknown>,
-  conversationId: string,
+  context: Pick<ToolActionReviewContext, "conversationIds" | "plugins">,
 ): Promise<ActionDescription> {
   const provider =
     toolName === "callMcpTool" ? resolved?.source?.id : undefined;
   return provider
     ? await mcpCallGuardian({
+        plugins: context.plugins,
         provider,
         toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
         input: input["arguments"],
-        conversationIds: async () =>
-          await readAncestorAndDescendantIds(getDb(), conversationId),
+        conversationIds: context.conversationIds,
       })
     : {};
 }
@@ -514,12 +517,12 @@ async function callContext(
       : action.input;
   const { workspaceRepos } = context;
   const lines = await pluginGuardianContext({
+    plugins: context.plugins.registrations,
     call: { tool, input },
     ctxFor: (plugin) => ({
       ...guardianContext({
         plugin,
-        conversationIds: async () =>
-          await readAncestorAndDescendantIds(getDb(), context.conversationId),
+        conversationIds: context.conversationIds,
       }),
       workspaceRepos,
     }),
@@ -590,12 +593,7 @@ async function prepareToolActionReview(
       tool: proposal.tool.name,
       input,
       ...(described ??
-        (await undescribedAction(
-          action.toolName,
-          resolved,
-          input,
-          context.conversationId,
-        ))),
+        (await undescribedAction(action.toolName, resolved, input, context))),
       summary: described?.summary ?? proposal.tool.name,
       ...(resolved?.serverHints
         ? { serverHints: resolved.serverHints }
@@ -722,7 +720,9 @@ export function createToolActionReview(options: {
       if (request.actions.some((action) => action.tool === "bash")) {
         request.sandbox = {
           placeholders: credentialPlaceholders(
-            getPlugins().map((plugin) => plugin.manifest),
+            options.context.plugins.registrations.map(
+              (plugin) => plugin.manifest,
+            ),
           ),
         };
       }

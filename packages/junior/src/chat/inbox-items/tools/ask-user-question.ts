@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { getDb } from "@/chat/db";
+import type { JuniorDatabase } from "@/db/db";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
@@ -51,6 +52,7 @@ const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The an
  * agent can still ask and any person in the thread can answer on the card.
  */
 async function defaultAssignees(
+  db: JuniorDatabase,
   scope: InboxItemAgentScope,
   conversationId: string,
   watchCreatorUserId: string | undefined,
@@ -58,11 +60,11 @@ async function defaultAssignees(
   const userId =
     scope.user?.id ??
     (scope.reader.automationId
-      ? await automationCreatorUserId(getDb(), scope.reader.automationId)
+      ? await automationCreatorUserId(db, scope.reader.automationId)
       : watchCreatorUserId);
   if (userId) return { everyone: false, userIds: [userId] };
   if (scope.actorIsPerson) return { everyone: false, userIds: [] };
-  const participants = await activeParticipantUserIds(getDb(), conversationId);
+  const participants = await activeParticipantUserIds(db, conversationId);
   return {
     everyone: false,
     userIds: participants.filter((id) => id !== scope.appUserId),
@@ -76,13 +78,14 @@ async function defaultAssignees(
  * content, and the item goes to the usual default assignees.
  */
 async function watchCreatorAssignee(
+  db: JuniorDatabase,
   userId: string | undefined,
   conversationId: string,
   visibility: InboxItemVisibility,
 ): Promise<string | undefined> {
   if (!userId || visibility === "public") return userId;
   const participants = await conversationParticipantUserIds(
-    getDb(),
+    db,
     [conversationId],
     [userId],
   );
@@ -138,6 +141,7 @@ export function createAskUserQuestionTool(
         : "public";
       const watchCreatorUserId = watchCreator
         ? await watchCreatorAssignee(
+            db,
             (await readActorIdentity(watchCreator))?.user?.id,
             context.conversationId,
             visibility,
@@ -159,6 +163,7 @@ export function createAskUserQuestionTool(
             services.findMentionedUserId,
           )
         : await defaultAssignees(
+            db,
             scope,
             context.conversationId,
             watchCreatorUserId,

@@ -52,6 +52,7 @@ async function designAction(
 ): Promise<Action> {
   const described = await agentActionFacts(proposal.tool, proposal.input, ctx);
   const context = await pluginGuardianContext({
+    plugins: getPlugins(),
     call: {
       tool: proposal.tool.name,
       input:

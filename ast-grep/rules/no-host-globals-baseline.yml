@@ -621,7 +621,7 @@ metadata:
     packages/junior/src/chat/inbox-items/search.ts: 2
     packages/junior/src/chat/inbox-items/subject-links.ts: 4
     packages/junior/src/chat/inbox-items/tool-support.ts: 2
-    packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: 4
+    packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: 2
     packages/junior/src/chat/inbox-items/tools/search.ts: 2
     packages/junior/src/chat/inbox-items/tools/update.ts: 2
     packages/junior/src/chat/inbox-snoozes/triggers.ts: 5
@@ -668,7 +668,7 @@ metadata:
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 7
     packages/junior/src/chat/plugins/hooks/runner.ts: 4
-    packages/junior/src/chat/plugins/hooks/tools.ts: 8
+    packages/junior/src/chat/plugins/hooks/tools.ts: 5
     packages/junior/src/chat/plugins/model-cost.ts: 2
     packages/junior/src/chat/plugins/model.ts: 7
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2

@@ -74,11 +74,12 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
  * MCP server lists. Such an entry never runs.
  */
 export function unlistedGuardianTools(
+  registrations: readonly PluginRegistration[],
   provider: string,
   listed: readonly string[],
 ): string[] {
   const names = new Set(listed);
-  const plugin = getPlugins().find(
+  const plugin = registrations.find(
     (candidate) => candidate.manifest.name === provider,
   );
   return Object.keys(plugin?.hooks?.guardian?.tools ?? {}).filter(
