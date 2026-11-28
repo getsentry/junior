@@ -14,11 +14,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import { getDb } from "@/chat/db";
 import { juniorUsers } from "@/db/schema";
 
-// User ids come from randomUUID(). Slack and local ids never match, so a
-// lookup for them does not read the database.
-const USER_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /** Return the legacy web Actor id for one email. */
 export function legacyWebActorUserId(email: string): string {
   const hash = createHash("sha256")
@@ -38,7 +33,6 @@ export function webActorUserIds(
 export async function findLegacyWebActorUserId(
   userId: string,
 ): Promise<string | undefined> {
-  if (!USER_ID_PATTERN.test(userId)) return undefined;
   const rows = await getDb()
     .select({ email: juniorUsers.primaryEmailNormalized })
     .from(juniorUsers)

@@ -471,6 +471,11 @@ export function startedInSlack(
   return conversation.source === "slack";
 }
 
+/** Return whether a person sent this input or Message from Slack. */
+export function isSlackInput(source: unknown): boolean {
+  return source === "slack";
+}
+
 /** Return whether a person sent input from this Source. */
 export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";

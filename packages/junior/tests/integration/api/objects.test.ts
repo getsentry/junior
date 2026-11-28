@@ -785,8 +785,8 @@ describe("object links API", () => {
           .sent()
           .map(({ message }) => ("payload" in message ? message.payload : {})),
       ).toEqual([
-        { key: "pulls:getsentry/junior#34", sha: "bbb222" },
-        { key: "pulls:getsentry/junior#90", sha: "aaa111" },
+        { number: 34, repositoryFullName: "getsentry/junior", sha: "bbb222" },
+        { number: 90, repositoryFullName: "getsentry/junior", sha: "aaa111" },
       ]);
     } finally {
       vi.unstubAllEnvs();

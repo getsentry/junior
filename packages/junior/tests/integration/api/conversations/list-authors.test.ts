@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { testViewer } from "../../../fixtures/user";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
-import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -16,7 +15,7 @@ import {
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 
 describe("conversation list authors", () => {
-  test("resolves dashboard author ids against junior email identities", async () => {
+  test("resolves web author emails against junior email identities", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
     const store = createSqlStore(fixture.sql);
     const eventStore = createSqlConversationEventStore(fixture.sql);
@@ -77,11 +76,9 @@ describe("conversation list authors", () => {
             messageId: "dashboard-msg-1",
             meta: {
               author: {
+                email: "dashboard-participant@example.com",
                 isBot: false,
-                // Web authors stored this id before they used the User id.
-                userId: legacyWebActorUserId(
-                  "dashboard-participant@example.com",
-                ),
+                userId: participantUserId,
               },
             },
             role: "user",
@@ -164,10 +161,9 @@ describe("conversation list authors", () => {
             messageId: "dashboard-msg-2",
             meta: {
               author: {
+                email: "dashboard-participant@example.com",
                 isBot: false,
-                userId: legacyWebActorUserId(
-                  "dashboard-participant@example.com",
-                ),
+                userId: participantUserId,
               },
             },
             role: "user",

@@ -1,7 +1,8 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
-import { isSlackUserId, parseActorUserId } from "@/chat/actor";
+import { parseActorUserId } from "@/chat/actor";
 import { parseSessionSource } from "@/chat/source";
+import { isSlackInput } from "@/chat/conversations/kind-behavior";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -110,73 +111,12 @@ async function findIdentityIdByProviderSubject(
   return rows[0]?.id;
 }
 
-async function findJuniorIdentityIdByEmail(
-  executor: JuniorSqlDatabase,
-  email: string,
-): Promise<string | undefined> {
-  const normalized = email.trim().toLowerCase();
-  if (!normalized) return undefined;
-  const rows = await executor
-    .db()
-    .select({ id: juniorIdentities.id })
-    .from(juniorIdentities)
-    .where(
-      and(
-        eq(juniorIdentities.provider, "junior"),
-        eq(juniorIdentities.kind, "user"),
-        or(
-          eq(juniorIdentities.providerSubjectId, normalized),
-          and(
-            eq(juniorIdentities.emailNormalized, normalized),
-            eq(juniorIdentities.emailVerified, true),
-          ),
-        ),
-      ),
-    )
-    .limit(1);
-  return rows[0]?.id;
-}
-
-/**
- * Resolve a legacy dashboard:<hash> author against junior identities keyed by
- * email. Web Actors stored dashboard:${sha256(email).slice(0,24)} before they
- * used the User id. This read-only fallback serves only those old events.
- *
- * TODO(dcramer): Delete with the guess in resolveEventActorIdentityId, after
- * every stored user Message event has its author Identity.
- */
-async function findJuniorIdentityIdByDashboardAuthorId(
-  executor: JuniorSqlDatabase,
-  dashboardAuthorId: string,
-): Promise<string | undefined> {
-  if (!dashboardAuthorId.startsWith("dashboard:")) {
-    return undefined;
-  }
-  const rows = await executor
-    .db()
-    .select({ id: juniorIdentities.id })
-    .from(juniorIdentities)
-    .where(
-      and(
-        eq(juniorIdentities.provider, "junior"),
-        eq(juniorIdentities.kind, "user"),
-        eq(juniorIdentities.emailVerified, true),
-        sql`${juniorIdentities.emailNormalized} is not null`,
-        // Match legacyWebActorUserId(): dashboard:${sha256(email).slice(0,24)}
-        sql`concat(
-          'dashboard:',
-          left(encode(digest(${juniorIdentities.emailNormalized}, 'sha256'), 'hex'), 24)
-        ) = ${dashboardAuthorId}`,
-      ),
-    )
-    .limit(1);
-  return rows[0]?.id;
-}
-
 /**
  * Resolve the durable actor identity for one event payload.
- * Ingress sets `authorIdentityId` on new user Messages. Legacy writes without
- * it still guess the author from its data, and a new Message logs the guess.
+ * Ingress sets `authorIdentityId` on new user Messages. A Slack Message that
+ * ingress did not see, such as thread history, has `meta.source` `slack`, so
+ * its author is a Slack user of the Conversation's workspace. Any other
+ * Message without an author Identity finds one only by its author email.
  */
 export async function resolveEventActorIdentityId(
   executor: JuniorSqlDatabase,
@@ -197,7 +137,6 @@ export async function resolveEventActorIdentityId(
     return undefined;
   }
   if (data.type === "message") {
-    // TODO(dcramer): Remove the guess after every ingress sets the author.
     logWarn("conversation.message.author_identity.missing", {
       "app.message.id": data.messageId,
     });
@@ -212,7 +151,7 @@ export async function resolveEventActorIdentityId(
     return undefined;
   }
 
-  if (isSlackUserId(userId)) {
+  if (isSlackInput(data.meta?.["source"])) {
     const tenantId = await loadConversationSlackTenantId(
       executor,
       args.conversationId,
@@ -239,32 +178,19 @@ export async function resolveEventActorIdentityId(
     );
   }
 
-  const email =
-    typeof author.email === "string" && author.email.includes("@")
-      ? author.email
-      : userId.includes("@")
-        ? userId
-        : undefined;
-  if (email) {
-    return await resolveActorIdentityId(
-      executor,
-      {
-        platform: "web",
-        userId,
-        email,
-        ...(author.fullName ? { fullName: author.fullName } : undefined),
-      },
-      args.nowMs,
-    );
+  if (typeof author.email !== "string" || !author.email.includes("@")) {
+    return undefined;
   }
-
-  // Legacy dashboard authors store dashboard:<hash> without email in meta.
-  // Junior identities stay keyed by verified email, so match its hash.
-  if (userId.startsWith("dashboard:")) {
-    return findJuniorIdentityIdByDashboardAuthorId(executor, userId);
-  }
-
-  return findJuniorIdentityIdByEmail(executor, userId);
+  return await resolveActorIdentityId(
+    executor,
+    {
+      platform: "web",
+      userId,
+      email: author.email,
+      ...(author.fullName ? { fullName: author.fullName } : undefined),
+    },
+    args.nowMs,
+  );
 }
 
 /** Drop payload-only authorIdentityId after lifting it onto the event column. */
