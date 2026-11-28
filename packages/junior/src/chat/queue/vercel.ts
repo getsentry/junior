@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { PollingQueueClient, QueueClient } from "@vercel/queue";
+import {
+  DuplicateMessageError,
+  PollingQueueClient,
+  QueueClient,
+} from "@vercel/queue";
 import { getAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
 import type {
@@ -110,12 +114,21 @@ export const vercelQueueProvider: QueueProvider = {
   // OpenTelemetry has no well-known `messaging.system` value for Vercel Queues.
   messagingSystem: "vercel_queue",
   send: async (topic, payload, options) => {
-    const { messageId } = await getVercelQueueClients().send(
-      topic,
-      payload,
-      withBoundedIdempotencyKey(options),
-    );
-    return messageId ? { messageId } : {};
+    try {
+      const { messageId } = await getVercelQueueClients().send(
+        topic,
+        payload,
+        withBoundedIdempotencyKey(options),
+      );
+      return messageId ? { messageId } : {};
+    } catch (error) {
+      // A known idempotency key means the queue holds the message already, so
+      // the send did its job, as the Queues docs and the local server say.
+      if (error instanceof DuplicateMessageError) {
+        return {};
+      }
+      throw error;
+    }
   },
   // Use a client with the options above. The SDK's top-level
   // `handleCallback` uses a default client that ignores them.

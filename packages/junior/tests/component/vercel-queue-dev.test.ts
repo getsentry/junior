@@ -34,7 +34,9 @@ const mocks = vi.hoisted(() => {
     ) => ({ messageId: "msg_1" }),
   );
   const handleCallback = vi.fn<QueueClient["handleCallback"]>();
+  class DuplicateMessageError extends Error {}
   return {
+    DuplicateMessageError,
     send,
     queueClient: { handleCallback, send },
     handleCallback,
@@ -44,6 +46,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@vercel/queue", () => ({
+  DuplicateMessageError: mocks.DuplicateMessageError,
   QueueClient: vi.fn(function QueueClientMock() {
     return mocks.queueClient;
   }),
@@ -118,6 +121,18 @@ describe("Vercel queue provider", () => {
     const maxKey = "k".repeat(256);
     await send(maxKey);
     expect(sentKey()).toBe(maxKey);
+  });
+
+  it("treats a duplicate idempotency key as sent, and throws other errors", async () => {
+    const send = () =>
+      getQueueProvider().send("topic", {}, { idempotencyKey: "wake:a:b" });
+    mocks.send.mockRejectedValueOnce(
+      new mocks.DuplicateMessageError("Duplicate idempotency key"),
+    );
+    await expect(send()).resolves.toEqual({});
+
+    mocks.send.mockRejectedValueOnce(new Error("queue unavailable"));
+    await expect(send()).rejects.toThrow("queue unavailable");
   });
 });
 
