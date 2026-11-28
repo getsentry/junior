@@ -785,6 +785,52 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(input?.droppedAt).toBeInstanceOf(Date);
   });
 
+  it("ends the stop for a person's input sent after its cutoff, when the stop finds nothing to cancel", async () => {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture();
+    const created = await createAndEnqueueConversation(
+      {
+        actor,
+        idempotencyKey: "core-stop-after-cutoff",
+        message: "Check the deploy.",
+      },
+      { conversationStore, queue, state },
+    );
+    // The input waits for placement with no Turn, as a returned input does.
+    await getDb()
+      .update(juniorTurnInbox)
+      .set({ turnId: null })
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    await getDb()
+      .delete(juniorTurns)
+      .where(eq(juniorTurns.conversationId, created.conversationId));
+    const [waiting] = await getDb()
+      .select({ sentAt: juniorTurnInbox.sentAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    const cutoffMs = waiting!.sentAt.getTime() - 1_000;
+
+    await expect(
+      stopConversationTree([created.conversationId], {
+        sentAtOrBeforeMs: cutoffMs,
+        stoppedAtMs: cutoffMs,
+      }),
+    ).resolves.toEqual([{ status: "no_work" }]);
+
+    await expect(
+      getConversationStoppedAtMs(created.conversationId),
+    ).resolves.toBeUndefined();
+    const [input] = await getDb()
+      .select({ droppedAt: juniorTurnInbox.droppedAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    expect(input?.droppedAt).toBeNull();
+  });
+
   it("does not return the input that the running core Turn already shows in the transcript", async () => {
     patchConfig({
       turnEngine: "core",

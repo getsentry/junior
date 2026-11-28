@@ -226,16 +226,18 @@ async function stopCoreTurns(
       canMove: (input) => isPersonInput(input.source.kind),
     },
   );
-  if (turnIds.length === 0 && dropped.length === 0) {
-    return { status: "no_work" };
-  }
-  options.onStopSaved?.();
+  // Person input sent after the cutoff ends the stop, also when the stop
+  // found nothing else to cancel.
   if (returned.length > 0) {
     await resumeConversationTree(
       conversationId,
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
   }
+  if (turnIds.length === 0 && dropped.length === 0) {
+    return { status: "no_work" };
+  }
+  options.onStopSaved?.();
   return {
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
