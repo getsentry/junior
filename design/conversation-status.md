@@ -25,20 +25,21 @@ failed, or still runs, without opening each Conversation.
 
 - `one-status` Each Conversation stores one status: `working`,
   `needs_input`, `failed`, `stopped`, `idle`, or `done`. It describes the
-  Conversation's own work, not the work of its child agents. A status never
-  comes from what the model says.
+  Conversation's own work, not the work of its child agents. A status comes
+  only from stored facts, except where `done` says otherwise. Feature
+  modules, such as the Inbox and To-dos, do not set it.
 - `working` While a Turn is queued or running, the status is `working`. New
   input that starts work makes it `working`.
 - `needs-input` The status is `needs_input` only while the work is blocked
-  on a person: an open action Inbox item that this Conversation added, or a
-  Turn that waits for a sign-in. An unread reply, a failed Turn, a notice,
-  a To-do, and an item that another Conversation added do not make it
-  `needs_input`.
-- `turn-limit` When automated input reaches the automated-turn limit, the
-  Conversation adds an action Inbox item that asks a person whether to
-  continue. Until a person answers it or sends input, or the parent gives
-  new work, automated input starts no Turn. The limit never stops a
-  Conversation.
+  on a person: a Turn waits for a sign-in, the latest Turn ended blocked, or
+  automated input reached the automated-turn limit. An unread reply, a
+  failed Turn, and a To-do do not make it `needs_input`.
+  - A Turn ended blocked when it ended waiting on a person's answer: the
+    agent asked and stopped. The agent sets that outcome when it ends the
+    Turn.
+- `turn-limit` When automated input reaches the automated-turn limit,
+  automated input starts no Turn until a person sends input or the parent
+  gives new work. The limit never stops a Conversation.
 - `failed` When the latest Turn failed and no later Turn started, the status
   is `failed`. A reply that says the agent could not do the task is not a
   failure.
@@ -49,12 +50,12 @@ failed, or still runs, without opening each Conversation.
   the status is `idle`. Work with a live Watch is not done. A result that
   it delivers while a Watch is live is interim: it stays `idle`, and its
   next result replaces that one.
-- `done` When the Conversation's work is done, the status is `done`. For
-  every kind, the work is done when the Conversation delivered a result for
-  its latest input and has no live Watch. A blocked result is not done.
-  - Example: for a child agent, the latest input is the task from its
-    parent. For a root or an Automation run, it is the latest person
-    message or trigger, and the result is the reply that answered it.
+- `done` When the Conversation's work is done, the status is `done`. For a
+  child agent, when a Turn ends and no Watch is live, a small model
+  classifies whether the result completes the parent's task: `done` if it
+  does, `idle` if not. A blocked result is not done. For a root or an
+  Automation run, the work is done when it delivered a reply to the latest
+  person message or trigger and has no live Watch.
 - `own-order` When more than one status applies, the first of these wins:
   `stopped`, `working`, `needs_input`, `failed`, `idle`, `done`. So an agent
   that keeps working while its question is open shows `working`.
@@ -94,9 +95,8 @@ failed, or still runs, without opening each Conversation.
 - `one-status`, `own-order`: a status is only `needs_input`, `working`, or
   `done`. A failed Turn shows `needs_input`, or `done` in a Task, and a
   stop or a live Watch shows `done`.
-- `done`: `done` assumes an agent that promises to come back creates a
-  Watch or Timer. Without one, nothing wakes it and the reply reads `done`.
-  The prompt and an eval need to enforce this.
+- `done`: a root that promises to come back without a Watch or a Timer
+  reads `done`. The prompt and an eval need to enforce this.
 - `needs-input`: an unread reply shows `needs_input`.
 - `turn-limit`: the automated-turn limit stops the Conversation tree and
   posts a notice, so the tree shows `done`, and only a person's message
