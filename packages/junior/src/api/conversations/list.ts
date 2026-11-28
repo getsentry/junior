@@ -19,6 +19,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
 import { spaceLeadIds } from "@/chat/spaces/tree-space";
+import { feedRowShowsThreads } from "@/chat/conversations/kind-behavior";
 import {
   juniorCodeChanges,
   juniorConversationAnnotations,
@@ -242,11 +243,16 @@ async function conversationRows(
     .where(
       and(
         // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead.
+        // Every other feed lists roots that are not a Lead. A search by
+        // membership also finds the Lead of each Space that the person is a
+        // member of. A repository's search has no membership, and its code
+        // changes resolve to their Lead, so it leaves Leads out.
         space
           ? conversationSpaceFilter(space.id, status, space.viewerUserId)
           : and(
-              listedConversation(),
+              query && filter
+                ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+                : listedConversation(),
               conversationFeedMembershipFilter(status, filter),
             ),
         conversationIds
@@ -726,7 +732,11 @@ export async function readConversationFeedFromSql(
     readFeedThreadRecords(
       db,
       conversations
-        .filter((conversation) => conversation.archivedAtMs === undefined)
+        .filter(
+          (conversation) =>
+            conversation.archivedAtMs === undefined &&
+            feedRowShowsThreads(conversation.kind),
+        )
         .map(({ conversationId }) => conversationId),
       options.viewer?.id,
     ),
