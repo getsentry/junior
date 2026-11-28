@@ -1,7 +1,6 @@
 import { SlackActionError } from "@/chat/slack/client";
 import { listChannelMessages } from "@/chat/slack/channel";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackChannelId } from "@/chat/slack/ids";
+import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import {
   parseSlackTimestampParam,
@@ -12,6 +11,7 @@ import {
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
 import {
+  readSlackConversationLocation,
   resolveOptionalSlackChannelRef,
   slackChannelRefParam,
 } from "@/chat/slack/tool-support/channel-target";
@@ -30,16 +30,16 @@ const booleanInput = (description: string) =>
     .describe(description);
 
 /**
- * Accept numeric Slack ts bounds and recover matching
- * `slack:<channel>:<ts>` references before Slack API calls.
+ * Accept numeric Slack ts bounds, or the Conversation id of a Slack thread in
+ * the target channel, which bounds at its stored thread ts.
  */
-function normalizeRangeTimestamp(
+async function normalizeRangeTimestamp(
   field: "oldest" | "latest",
   value: number | string | undefined,
-  targetChannelId: SlackChannelId,
-):
-  | { ok: true; value: SlackMessageTs | undefined }
-  | { ok: false; error: string } {
+  target: { channelId: SlackChannelId; teamId: SlackTeamId },
+): Promise<
+  { ok: true; value: SlackMessageTs | undefined } | { ok: false; error: string }
+> {
   if (value === undefined) {
     return { ok: true, value: undefined };
   }
@@ -54,15 +54,9 @@ function normalizeRangeTimestamp(
     return timestamp;
   }
 
-  // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const threadId = parseSlackThreadId(trimmed);
-  const threadTimestamp = threadId
-    ? parseSlackTimestampParam(field, threadId.threadTs)
-    : undefined;
-  if (threadId && threadTimestamp?.ok && threadTimestamp.value) {
-    if (threadId.channelId === targetChannelId) {
-      return threadTimestamp;
-    }
+  const location = await readSlackConversationLocation(trimmed, target.teamId);
+  if (location?.threadTs && location.channelId === target.channelId) {
+    return { ok: true, value: location.threadTs };
   }
 
   return timestamp;
@@ -157,18 +151,18 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
         throw new ToolInputError(access.error);
       }
 
-      const normalizedOldest = normalizeRangeTimestamp(
+      const normalizedOldest = await normalizeRangeTimestamp(
         "oldest",
         oldest ?? undefined,
-        targetChannelId,
+        { channelId: targetChannelId, teamId: context.teamId },
       );
       if (!normalizedOldest.ok) {
         throw new ToolInputError(normalizedOldest.error);
       }
-      const normalizedLatest = normalizeRangeTimestamp(
+      const normalizedLatest = await normalizeRangeTimestamp(
         "latest",
         latest ?? undefined,
-        targetChannelId,
+        { channelId: targetChannelId, teamId: context.teamId },
       );
       if (!normalizedLatest.ok) {
         throw new ToolInputError(normalizedLatest.error);

@@ -1,10 +1,14 @@
 import { getConversationStore } from "@/chat/db";
 import {
   parseSlackChannelId,
-  parseSlackChannelReferenceId,
+  parseSlackChannelIdOrMention,
   type SlackChannelId,
   type SlackTeamId,
 } from "@/chat/slack/ids";
+import {
+  parseSlackMessageTs,
+  type SlackMessageTs,
+} from "@/chat/slack/timestamp";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
@@ -24,8 +28,29 @@ export const slackChannelRefParam = z
   .min(1)
   .max(SLACK_CHANNEL_REF_MAX_LENGTH)
   .describe(
-    "Slack channel id (`C123`), mention (`<#C123>` / `<#C123|name>`), Slack reference (`slack:C123`), or a channel name you already know in this workspace.",
+    "Slack channel id (`C123`), mention (`<#C123>` / `<#C123|name>`), Conversation id of a Slack thread, or a channel name you already know in this workspace.",
   );
+
+/**
+ * Read the stored Slack Location of a Conversation in this workspace, such as
+ * a Conversation id that the model passes.
+ */
+export async function readSlackConversationLocation(
+  conversationId: string,
+  teamId: SlackTeamId,
+): Promise<
+  { channelId: SlackChannelId; threadTs?: SlackMessageTs } | undefined
+> {
+  const conversation = await getConversationStore().get({ conversationId });
+  const location = conversation?.location;
+  if (location?.provider !== "slack" || location.teamId !== teamId) {
+    return undefined;
+  }
+  const channelId = parseSlackChannelId(location.channelId);
+  if (!channelId) return undefined;
+  const threadTs = parseSlackMessageTs(location.threadTs);
+  return { channelId, ...(threadTs ? { threadTs } : undefined) };
+}
 
 /**
  * Resolve a channel reference from a tool param value.
@@ -41,11 +66,13 @@ export async function resolveSlackChannelRef(input: {
   const trimmed = input.value.trim();
   if (!trimmed) {
     throw new ToolInputError(
-      `Invalid \`${input.field}\`. Use a channel id (\`C123\`), a Slack mention (\`<#C123>\`), a Slack reference (\`slack:C123\`), or a channel name you already know.`,
+      `Invalid \`${input.field}\`. Use a channel id (\`C123\`), a Slack mention (\`<#C123>\`), a Conversation id, or a channel name you already know.`,
     );
   }
 
-  const channelId = parseSlackChannelReferenceId(trimmed);
+  const channelId =
+    parseSlackChannelIdOrMention(trimmed) ??
+    (await readSlackConversationLocation(trimmed, input.teamId))?.channelId;
   if (channelId) {
     return { channelId };
   }

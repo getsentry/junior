@@ -56,23 +56,32 @@ export function parseSlackChannelId(
   return parsed.success ? parsed.data : undefined;
 }
 
-/**
- * Parse a channel id from common tool/model reference forms.
- *
- * Accepts exact ids (`C123`), Slack mentions (`<#C123>` / `<#C123|name>`),
- * and Junior slack references (`slack:C123`, `slack:C123:ts`). Plain channel
- * names are not ids and are rejected here.
- */
-export function parseSlackChannelReferenceId(
+/** Parse an exact Slack channel id or a Slack channel mention (`<#C123|name>`). */
+export function parseSlackChannelIdOrMention(
   value: unknown,
 ): SlackChannelId | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   const mentionMatch = SLACK_CHANNEL_MENTION_RE.exec(trimmed);
-  if (mentionMatch?.[1]) {
-    return parseSlackChannelId(mentionMatch[1]);
-  }
-  return parseSlackChannelId(slackChannelReferenceCandidate(trimmed));
+  return parseSlackChannelId(mentionMatch?.[1] ?? trimmed);
+}
+
+/**
+ * Parse a channel id from Slack ids, mentions, and Chat SDK Slack ids.
+ *
+ * Accepts exact ids (`C123`), Slack mentions (`<#C123>` / `<#C123|name>`),
+ * and Chat SDK Slack channel and thread ids (`slack:C123`, `slack:C123:ts`),
+ * which the SDK mints. Model input uses `parseSlackChannelIdOrMention`.
+ * Plain channel names are not ids and are rejected here.
+ */
+export function parseSlackChannelReferenceId(
+  value: unknown,
+): SlackChannelId | undefined {
+  if (typeof value !== "string") return undefined;
+  return (
+    parseSlackChannelIdOrMention(value) ??
+    parseSlackChannelId(slackChannelReferenceCandidate(value.trim()))
+  );
 }
 
 /** Parse a Slack workspace/team ID from untrusted metadata. */
