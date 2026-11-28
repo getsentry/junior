@@ -8,6 +8,7 @@ import { sentryAgentMarkdown } from "@sentry/starlight-theme/agent-markdown";
 export default defineConfig({
   site: "https://junior.sentry.dev",
   redirects: {
+    "/concepts/conversation-status": "/concepts/conversations/lifecycle",
     "/extend/memory-plugin": "/operate/memory",
     "/get-started": "/start-here/quickstart",
     "/get-started/index": "/start-here/quickstart",
@@ -94,10 +95,15 @@ export default defineConfig({
           label: "Concepts",
           items: [
             { label: "Execution Model", link: "/concepts/execution-model/" },
-            { label: "Conversations", link: "/concepts/conversations/" },
             {
-              label: "Conversation Status",
-              link: "/concepts/conversation-status/",
+              label: "Conversations",
+              items: [
+                { label: "Overview", link: "/concepts/conversations/" },
+                {
+                  label: "Lifecycle",
+                  link: "/concepts/conversations/lifecycle/",
+                },
+              ],
             },
             {
               label: "Skills & Plugins",
