@@ -20,6 +20,7 @@ import {
   MEMORY_SOURCE_PLATFORMS,
   MEMORY_SUBJECT_TYPES,
   MEMORY_KINDS,
+  MEMORY_ORIGINS,
 } from "@/chat/memory/types";
 
 /**
@@ -54,6 +55,8 @@ export const juniorMemoryMemories = pgTable(
     /** Conversation where Junior learned the memory, when known. */
     conversationId: text("conversation_id"),
     idempotencyKey: text("idempotency_key"),
+    /** How Junior learned the memory. Null for other writers, such as tests. */
+    origin: text("origin", { enum: MEMORY_ORIGINS }),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
     expiresAtMs: bigint("expires_at_ms", { mode: "number" }),

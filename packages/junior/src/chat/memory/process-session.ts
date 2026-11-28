@@ -255,6 +255,7 @@ function passiveInput(
     content: memory.content,
     idempotencyKey: `session:${sourceKey}:${sessionId}:${memoryIdempotencySuffix(memory, target)}`,
     kind: memory.kind,
+    origin: "automatic",
     ...(memory.statesChange ? { statesChange: true } : undefined),
     ...(memory.expiresAtMs !== null
       ? { expiresAtMs: memory.expiresAtMs }

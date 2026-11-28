@@ -1034,6 +1034,7 @@ describe("memory plugin storage", () => {
             sourcePlatform: "slack",
             subjectType: "user",
             kind: "preference",
+            origin: "automatic",
           }),
           expect.objectContaining({
             content: "Deploy runbooks live in Notion.",
@@ -2431,13 +2432,15 @@ describe("memory plugin storage", () => {
       });
       const first = await firstStore.createMemory({
         content: "Prefers concise release notes.",
-        idempotencyKey: "tool:api:first",
+        idempotencyKey: "api:first",
         kind: "preference",
+        origin: "explicit",
       });
       const second = await secondStore.createMemory({
         content: "Deploy runbooks live in Notion.",
-        idempotencyKey: "session:api:second",
+        idempotencyKey: "api:second",
         kind: "knowledge",
+        origin: "automatic",
       });
       // Stored private rows, of another User and of the viewer, stay hidden.
       const hiddenId = await insertLegacyPrivateMemory(
@@ -2447,8 +2450,9 @@ describe("memory plugin storage", () => {
       const privateId = await insertLegacyPrivateMemory(fixture, "api-viewer");
       const publicMemory = await firstStore.createConversationMemory({
         content: "Public workspace memory.",
-        idempotencyKey: "session:api:public",
+        idempotencyKey: "api:public",
         kind: "knowledge",
+        origin: "automatic",
       });
       const api = createMemoryApi({
         conversationEvents: {
@@ -2710,6 +2714,7 @@ describe("memory plugin storage", () => {
       expect(memoryApiSchema.parse(await detailResponse.json())).toMatchObject({
         content: "Prefers concise release notes.",
         id: first.memory.id,
+        origin: "explicit",
       });
 
       const publicDetailResponse = await api.fetch(
@@ -2877,7 +2882,7 @@ describe("memory plugin storage", () => {
       await expect(
         firstStore.createConversationMemory({
           content: "Deploy runbooks live in Confluence.",
-          idempotencyKey: "session:api:second",
+          idempotencyKey: "api:second",
           kind: "knowledge",
         }),
       ).resolves.toMatchObject({
@@ -2888,12 +2893,12 @@ describe("memory plugin storage", () => {
       // can still hold the key.
       const holder = await firstStore.createConversationMemory({
         content: "Deploy runbooks live in Confluence.",
-        idempotencyKey: "session:api:holder",
+        idempotencyKey: "api:holder",
         kind: "knowledge",
       });
       await fixture.execute(`
 UPDATE junior_memory_memories
-SET idempotency_key = 'session:api:second'
+SET idempotency_key = 'api:second'
 WHERE id = '${holder.memory.id}'
 `);
       const conflictResponse = await restorePatch(second.memory.id, {
@@ -4010,6 +4015,7 @@ WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
         expect.objectContaining({
           scope: "public",
           kind: "preference",
+          origin: "explicit",
         }),
       ]);
       expect(reviewedRequests[0]).toMatchObject({

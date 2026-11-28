@@ -13,7 +13,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   or,
   sql,
@@ -25,7 +24,12 @@ import {
 } from "@/db/schema/memory";
 import { publicMemoryScope } from "./scope";
 import { parseMemoryRow, type MemoryDb, type MemoryRecord } from "./store";
-import { MEMORY_KINDS, type MemorySourcePlatform } from "./types";
+import {
+  MEMORY_KINDS,
+  MEMORY_ORIGINS,
+  type MemoryOrigin,
+  type MemorySourcePlatform,
+} from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const nonEmptyStringSchema = z.string().min(1);
@@ -35,7 +39,7 @@ const cursorSchema = z
     createdAtMs: z.number().finite(),
     id: nonEmptyStringSchema,
     kind: z.enum(MEMORY_KINDS).optional(),
-    origin: z.enum(["automatic", "explicit"]).optional(),
+    origin: z.enum(MEMORY_ORIGINS).optional(),
     query: z.string().max(200).optional(),
     version: z.literal(1),
   })
@@ -47,7 +51,7 @@ const pageInputSchema = z
     cursor: z.string().min(1).max(1_000).optional(),
     kind: z.enum(MEMORY_KINDS).optional(),
     limit: z.number().int().min(1).max(50),
-    origin: z.enum(["automatic", "explicit"]).optional(),
+    origin: z.enum(MEMORY_ORIGINS).optional(),
     query: z.string().max(200).optional(),
   })
   .strict();
@@ -55,7 +59,7 @@ const timelineDaysSchema = z.number().int().min(1).max(365);
 
 /** Memory fields returned to an authenticated User. */
 export type MemoryView = MemoryRecord & {
-  origin: "automatic" | "explicit" | "other";
+  origin: MemoryOrigin | "other";
   sourcePlatform: MemorySourcePlatform;
 };
 
@@ -149,18 +153,12 @@ function searchPredicate(query: string | undefined) {
   );
 }
 
-function memoryOrigin(idempotencyKey: string | null): MemoryView["origin"] {
-  if (idempotencyKey?.startsWith("session:")) return "automatic";
-  if (idempotencyKey?.startsWith("tool:")) return "explicit";
-  return "other";
-}
-
 function toMemoryView(
   row: typeof juniorMemoryMemories.$inferSelect,
 ): MemoryView {
   return {
     ...parseMemoryRow(row),
-    origin: memoryOrigin(row.idempotencyKey),
+    origin: row.origin ?? "other",
     sourcePlatform: row.sourcePlatform,
   };
 }
@@ -290,12 +288,9 @@ export async function listMemories(
   const kind = input.kind
     ? eq(juniorMemoryMemories.kind, input.kind)
     : undefined;
-  const origin =
-    input.origin === "automatic"
-      ? like(juniorMemoryMemories.idempotencyKey, "session:%")
-      : input.origin === "explicit"
-        ? like(juniorMemoryMemories.idempotencyKey, "tool:%")
-        : undefined;
+  const origin = input.origin
+    ? eq(juniorMemoryMemories.origin, input.origin)
+    : undefined;
   const rows = await db
     .select()
     .from(juniorMemoryMemories)
@@ -319,7 +314,7 @@ export async function getMemoryStats(db: MemoryDb) {
     .select({
       active: sql<number>`count(*)`.mapWith(Number),
       automatic:
-        sql<number>`count(*) filter (where ${juniorMemoryMemories.idempotencyKey} like 'session:%')`.mapWith(
+        sql<number>`count(*) filter (where ${juniorMemoryMemories.origin} = 'automatic')`.mapWith(
           Number,
         ),
       createdThirtyDays:
@@ -332,7 +327,7 @@ export async function getMemoryStats(db: MemoryDb) {
           Number,
         ),
       explicit:
-        sql<number>`count(*) filter (where ${juniorMemoryMemories.idempotencyKey} like 'tool:%')`.mapWith(
+        sql<number>`count(*) filter (where ${juniorMemoryMemories.origin} = 'explicit')`.mapWith(
           Number,
         ),
       knowledge:

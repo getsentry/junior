@@ -58,7 +58,9 @@ import {
   MEMORY_SOURCE_PLATFORMS,
   MEMORY_SUBJECT_TYPES,
   MEMORY_KINDS,
+  MEMORY_ORIGINS,
   memoryRuntimeContextSchema,
+  type MemoryOrigin,
   type MemorySignal,
   type MemoryRuntimeContext,
   type MemorySourcePlatform,
@@ -138,6 +140,7 @@ const createMemoryInputSchema = z
     expiresAtMs: numberSchema.optional(),
     idempotencyKey: nonEmptyStringSchema,
     kind: z.enum(MEMORY_KINDS),
+    origin: z.enum(MEMORY_ORIGINS).optional(),
     /**
      * Set by passive extraction when the Turn's evidence says the fact
      * changed. Only then may a knowledge or procedure memory replace an
@@ -198,6 +201,7 @@ const memoryRowSchema = z
     idempotencyKey: optionalStringSchema,
     locationId: optionalNonEmptyStringSchema,
     observedAtMs: z.coerce.number(),
+    origin: z.enum(MEMORY_ORIGINS).nullable().optional(),
     searchVector: z.string().optional(),
     scope: z.enum(MEMORY_SCOPES),
     scopeKey: z.string().min(1),
@@ -799,6 +803,7 @@ async function rememberDuplicateIdempotency(args: {
   duplicate: MemoryRecord;
   idempotencyKey?: string;
   nowMs: number;
+  origin?: MemoryOrigin;
   runtimeContext: MemoryRuntimeContext;
   scope: ResolvedMemoryScope;
   subject: ResolvedMemorySubject;
@@ -821,6 +826,7 @@ async function rememberDuplicateIdempotency(args: {
       idempotencyKey: args.idempotencyKey,
       locationId: args.runtimeContext.locationId,
       observedAtMs: args.nowMs,
+      origin: args.origin ?? null,
       scope: args.scope.scope,
       scopeKey: args.scope.scopeKey,
       sourceKey: sourceKey(args.runtimeContext),
@@ -1451,6 +1457,7 @@ export function createMemoryStore(
     duplicate: MemoryRecord;
     idempotencyKey: string;
     nowMs: number;
+    origin?: MemoryOrigin;
     scope: ResolvedMemoryScope;
     subject: ResolvedMemorySubject;
   }): Promise<CreateMemoryResult> {
@@ -1541,6 +1548,7 @@ export function createMemoryStore(
         duplicate: exactDuplicate,
         idempotencyKey: input.idempotencyKey,
         nowMs,
+        origin: input.origin,
         scope,
         subject,
       });
@@ -1590,6 +1598,7 @@ export function createMemoryStore(
           duplicate: adjudication.memory,
           idempotencyKey: input.idempotencyKey,
           nowMs,
+          origin: input.origin,
           scope,
           subject,
         });
@@ -1612,6 +1621,7 @@ export function createMemoryStore(
           idempotencyKey: input.idempotencyKey,
           locationId: runtimeContext.locationId,
           observedAtMs: nowMs,
+          origin: input.origin ?? null,
           scope: scope.scope,
           scopeKey: scope.scopeKey,
           sourceKey: sourceKey(runtimeContext),

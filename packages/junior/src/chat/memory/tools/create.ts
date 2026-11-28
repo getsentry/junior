@@ -179,6 +179,7 @@ function createInput(
     content: requireMemoryContent(input.content),
     idempotencyKey: `tool:${sourceIdempotencyKey(context)}:${toolCallId}`,
     kind: input.kind,
+    origin: "explicit",
     ...(input.expiresAtMs !== undefined
       ? { expiresAtMs: input.expiresAtMs }
       : undefined),
