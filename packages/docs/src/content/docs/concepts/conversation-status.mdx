@@ -1,0 +1,144 @@
+---
+title: Conversation Status
+description: The six statuses of a Junior conversation, how they change, and how lists and Spaces roll them up.
+type: conceptual
+summary: Read a conversation's status and its roll-up, so you open only the work that needs you.
+prerequisites:
+  - /concepts/conversations/
+related:
+  - /concepts/watches/
+  - /concepts/automations/
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import Diagram from "../../../components/Diagram.astro";
+import Screenshot from "../../../components/Screenshot.astro";
+import StatusBadge from "../../../components/StatusBadge.astro";
+import Tree from "../../../components/Tree.astro";
+import Walkthrough from "../../../components/Walkthrough.astro";
+import WalkthroughStep from "../../../components/WalkthroughStep.astro";
+import agentsShot from "../../../assets/conversation-status/agents.webp";
+import legendShot from "../../../assets/conversation-status/legend.webp";
+import workingShot from "../../../assets/conversation-status/working.gif";
+import { space } from "../../../data/conversation-status-example.ts";
+
+Each conversation has one status. It says what the conversation's own work needs, and every person sees the same status. Lists of conversations, the Space sidebar, and the Threads panel show the **roll-up** of a tree instead: the status of the conversation in it that needs the most attention.
+
+## Statuses
+
+| Status | Meaning | Indicator |
+| --- | --- | --- |
+| <StatusBadge status="working" /> | A turn runs or waits to start. | Animated gray ring |
+| <StatusBadge status="needs_input" /> | The work is blocked on a person: a sign-in, a question that the agent asked before it stopped, or the automated-turn limit. | Amber dot |
+| <StatusBadge status="failed" /> | The latest turn failed, and no later turn started. | Red dot |
+| <StatusBadge status="idle" /> | The latest turn ended, but the work is not known to be done, such as while a watch is live. | None |
+| <StatusBadge status="done" /> | The work is done, and no watch is live. | None |
+| <StatusBadge status="stopped" /> | A person or the parent agent stopped it. Only new input ends the stop. | None |
+
+A status describes only the conversation's own work, not the work of its child agents. A status never comes from the text of a reply. An unread reply, a To-do, and a reply that says the agent could not do the task do not change it.
+
+When more than one status applies, the first of these wins: `stopped`, `working`, `needs_input`, `failed`, `idle`, `done`. So an agent that keeps working while its question is open shows `working`.
+
+When automated input, such as Events and child results, reaches the automated-turn limit, the conversation shows `needs_input`. Automated input starts no turn until a person sends a message or the parent gives new work. The limit does not stop the conversation.
+
+## How a Status Changes
+
+<Diagram
+  label="How a conversation status changes"
+  caption="New input moves any status to working. A stop moves any status to stopped."
+  code={`%%{init: {"flowchart": {"nodeSpacing": 8, "padding": 6, "diagramPadding": 0}}}%%
+flowchart TB
+  input([New input]) --> working
+  working -->|blocked| needs_input
+  working -->|turn failed| failed
+  working -->|watch live| idle
+  working -->|finished| done
+  idle -->|last watch ends| done
+  idle -.->|watch fires| working
+  done ~~~ stop([A person or the parent stops]) --> stopped
+  classDef amber stroke:#fbbf24
+  classDef red stroke:#f87171
+  class needs_input amber
+  class failed red`}
+/>
+
+A reply that a conversation sends while a watch is live is an interim result. The conversation stays `idle`, and its next result replaces that one.
+
+How Junior decides that work is done depends on the kind of conversation:
+
+- **A child agent** is done when its result completes the task from its parent. When a turn ends with no live watch, or its last watch ends, a small model checks the latest result against the task. If the result does not complete the task, the child agent stays `idle`. A child agent that reports that it is blocked also stays `idle`, and its parent gets the blocked result.
+- **A conversation that a person or an Automation started** is done when it replied to the latest message or trigger and no watch is live.
+
+<Aside type="tip">
+  If an agent says it will check back later, it must create a watch or a timer. Without one, nothing wakes it, and its reply reads `done`.
+</Aside>
+
+## Roll-ups
+
+A conversation can start child agents, and they can start their own. The roll-up of a tree is the first of these that any conversation in the tree has: `needs_input`, `failed`, `working`, `idle`. If none has one of these, the roll-up is `stopped` when the top conversation is stopped, and `done` when it is not.
+
+- The roll-up of a Space is the roll-up of its Lead's tree.
+- A Thread with its own child agents rolls up its own tree in the Threads panel.
+- An archived conversation keeps its status, but it and its child agents do not count in any roll-up.
+- Roll-ups are the same for every person. What waits on you is in your Inbox.
+
+Step through one illustrative Space to see how its roll-up changes as its child agents work.
+
+<Walkthrough label="How one Space's roll-up changes">
+  <WalkthroughStep title="A child asks">
+    <p>The Connect Sentry Task waits for a person to sign in. `needs_input` wins over everything, so the Space shows amber.</p>
+    <Tree label="Space tree: a child asks" root={space({ lead: "idle", audit: "done", build: "working", buildTree: "failed", backfill: "failed", signIn: "needs_input" })} />
+    <p>The Space shows <StatusBadge status="needs_input" /></p>
+  </WalkthroughStep>
+  <WalkthroughStep title="Person signs in">
+    <p>Nothing waits on a person now. The failed backfill is next in line, so the Space turns red.</p>
+    <Tree label="Space tree: person signs in" root={space({ lead: "idle", audit: "done", build: "working", buildTree: "failed", backfill: "failed", signIn: "working" })} />
+    <p>The Space shows <StatusBadge status="failed" /></p>
+  </WalkthroughStep>
+  <WalkthroughStep title="Backfill retried">
+    <p>The retry runs, and nothing failed. The Space shows the working ring.</p>
+    <Tree label="Space tree: backfill retried" root={space({ lead: "idle", audit: "done", build: "working", buildTree: "working", backfill: "working", signIn: "done" })} />
+    <p>The Space shows <StatusBadge status="working" /></p>
+  </WalkthroughStep>
+  <WalkthroughStep title="Children finish">
+    <p>Every child agent is done. The Lead still watches CI, so the tree is `idle`, and the Space shows nothing.</p>
+    <Tree label="Space tree: children finish" root={space({ lead: "idle", audit: "done", build: "done", buildTree: "done", backfill: "done", signIn: "done" })} />
+    <p>The Space shows <StatusBadge status="idle" /></p>
+  </WalkthroughStep>
+  <WalkthroughStep title="CI passes">
+    <p>The watch fires, the Lead replies, and no watch is left. The tree is done.</p>
+    <Tree label="Space tree: CI passes" root={space({ lead: "done", audit: "done", build: "done", buildTree: "done", backfill: "done", signIn: "done" })} />
+    <p>The Space shows <StatusBadge status="done" /></p>
+  </WalkthroughStep>
+</Walkthrough>
+
+## In the Dashboard
+
+The dashboard shows one indicator for each roll-up or status. Only work that needs attention gets one.
+
+<Screenshot
+  src={legendShot}
+  alt="Indicator legend: amber for Needs you, red for Failed, a ring for Working, and nothing for idle, done, stopped, or archived"
+  caption="Amber for needs_input, red for failed, an animated ring for working, and nothing for idle, done, stopped, or archived."
+  maxWidth="36rem"
+/>
+
+<Screenshot
+  src={workingShot}
+  alt="Space rows and In flight rows with the animated working ring"
+  caption="The working ring animates. With reduced motion, it stays still."
+  maxWidth="40rem"
+/>
+
+<Screenshot
+  src={agentsShot}
+  alt="A conversation's Agents panel and the Space rows, each with its indicator"
+  caption="Left: the Agents panel shows each child agent's own status. Right: each Space row shows the roll-up of its Lead's tree."
+  maxWidth="40rem"
+/>
+
+For the rules behind these statuses, see [design/conversation-status.md](https://github.com/getsentry/junior/blob/main/design/conversation-status.md).
+
+## Next Step
+
+Read [Watches](/concepts/watches/) to see how a conversation waits for an event, which keeps it `idle` until the event arrives.
