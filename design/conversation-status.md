@@ -54,9 +54,9 @@ failed, or still runs, without opening each Conversation.
 - `done` When the Conversation's work is done, the status is `done`. For a
   child agent, when a Turn ends with no live Watch, or its last Watch ends,
   a small model classifies whether its latest result completes the parent's
-  task: `done` if it does, `idle` if not. A blocked result is not done. For a root or an
-  Automation run, the work is done when it delivered a reply to the latest
-  person message or trigger and has no live Watch.
+  task: `done` if it does, `idle` if not. A blocked result is not done. For
+  a root or an Automation run, the work is done when it delivered a reply to
+  the latest person message or trigger and has no live Watch.
 - `own-order` When more than one status applies, the first of these wins:
   `stopped`, `working`, `needs_input`, `failed`, `idle`, `done`. So an agent
   that keeps working while its question is open shows `working`.
