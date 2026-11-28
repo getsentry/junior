@@ -775,6 +775,48 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
   });
 
+  it("returns a carried input that no attempt claimed to wait held, and drops a claimed one", async () => {
+    const stopped = await place("event-1");
+    await place("event-2");
+    // Both were carried into the Turn; an attempt claimed only the first.
+    await fixture.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({ heldAt: new Date() })
+      .where(eq(juniorTurnInbox.turnId, stopped.turnId));
+    await fixture.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({ attemptedAt: new Date() })
+      .where(eq(juniorTurnInbox.idempotencyKey, "event-1"));
+
+    const result = await stopTurns(engineCtx, CONVERSATION_ID);
+
+    expect(result.dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+    ]);
+    expect(result.returned).toEqual([]);
+    const rows = await fixture.sql
+      .db()
+      .select({
+        idempotencyKey: juniorTurnInbox.idempotencyKey,
+        turnId: juniorTurnInbox.turnId,
+        held: sql<boolean>`${juniorTurnInbox.heldAt} is not null`,
+        dropped: sql<boolean>`${juniorTurnInbox.droppedAt} is not null`,
+      })
+      .from(juniorTurnInbox)
+      .orderBy(juniorTurnInbox.idempotencyKey);
+    expect(rows).toEqual([
+      {
+        idempotencyKey: "event-1",
+        turnId: stopped.turnId,
+        held: true,
+        dropped: false,
+      },
+      { idempotencyKey: "event-2", turnId: null, held: true, dropped: false },
+    ]);
+  });
+
   it("wakes the Conversation when a stop keeps a waiting input and stops no Turn", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     await append("later", { sentAt: at(2) });

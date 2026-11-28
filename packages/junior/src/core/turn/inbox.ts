@@ -323,6 +323,8 @@ export type SourcedUnreadInput = UnreadInput &
   Pick<TurnInput, "idempotencyKey" | "source"> & {
     /** When the scheduler wrote the input. */
     receivedAt: Date;
+    /** Set on a held input, and on one carried into a Turn as context. */
+    heldAt: Date | null;
   };
 
 /** Finds the unread inputs of a Turn, oldest first, with their Source. */
@@ -337,6 +339,7 @@ export async function findSourcedUnreadInputs(
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       source: juniorTurnInbox.source,
       receivedAt: juniorTurnInbox.createdAt,
+      heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)
     .where(unreadOf({ executor }, turnId))
@@ -358,6 +361,7 @@ export async function findSourcedWaitingInputs(
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       source: juniorTurnInbox.source,
       receivedAt: juniorTurnInbox.createdAt,
+      heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)
     .where(
