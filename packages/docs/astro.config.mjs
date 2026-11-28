@@ -55,6 +55,8 @@ export default defineConfig({
         "Production docs for Junior, the Slack bot runtime for Hono and Nitro apps.",
       favicon: "/favicon.png",
       customCss: [
+        "@fontsource-variable/inter/wght.css",
+        "@fontsource-variable/outfit/wght.css",
         "@fontsource/caveat/500.css",
         "@fontsource/caveat/700.css",
         "./src/styles/custom.css",
@@ -240,7 +242,28 @@ export default defineConfig({
           ],
         },
       ],
-      plugins: [sentryStarlightTheme(), sentryAgentMarkdown()],
+      // The shared theme is dark only. Junior's Product style has light and
+      // dark, so keep the theme picker and add a light code theme.
+      expressiveCode: {
+        themes: [monochromeCodeTheme, "github-light"],
+        useStarlightDarkModeSwitch: true,
+        styleOverrides: {
+          codeBackground: "var(--ve-code-bg)",
+          codeForeground: "var(--ve-text)",
+          focusBorder: "var(--jr-accent)",
+          frames: {
+            editorActiveTabBackground: "var(--ve-code-bg)",
+            editorBackground: "var(--ve-code-bg)",
+            editorTabBarBackground: "var(--ve-code-bg)",
+            terminalBackground: "var(--ve-code-bg)",
+            terminalTitlebarBackground: "var(--ve-code-bg)",
+          },
+        },
+      },
+      plugins: [
+        sentryStarlightTheme({ hideThemeSelect: false }),
+        sentryAgentMarkdown(),
+      ],
     }),
     // Starlight adds mdx({ optimize: true }). With Astro's Satteri MDX
     // pipeline, that renders Expressive Code's inline <style> as an empty
