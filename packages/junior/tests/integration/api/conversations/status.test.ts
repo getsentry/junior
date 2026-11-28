@@ -17,6 +17,8 @@ import {
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
 import { runConversationStatusHeartbeat } from "@/chat/conversations/status-heartbeat";
+import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
+import { CONVERSATION_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/store";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
   spawnChildAgent,
@@ -82,6 +84,24 @@ describe("conversation status", () => {
     await expect(fixture.statuses(conversationId)).resolves.toEqual({
       derived: "working",
       stored: "working",
+    });
+  });
+
+  it("fails work whose worker record is lost", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("status-lost-record");
+    // Injected fault: Redis loses the work record, so no worker can run the
+    // queued Turn. Only the active index still lists the Conversation.
+    await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
+
+    await recoverConversationWork({
+      nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
+      queue: fixture.queue,
+      state: fixture.state,
+    });
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "needs_input",
+      stored: "failed",
     });
   });
 

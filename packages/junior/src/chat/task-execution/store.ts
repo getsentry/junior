@@ -27,7 +27,6 @@ export {
   isFinalAttempt,
   isInvalidConversationRecordError,
   moveIdleConversationDestination,
-  pruneActiveConversation,
   releaseInboundMessage,
   withIdleConversation,
   type AgentInput,
@@ -62,7 +61,9 @@ import type {
 import {
   CONVERSATION_WORK_STALE_ENQUEUE_MS,
   hasRunnableConversationWork,
+  isInvalidConversationRecordError,
 } from "@/chat/task-execution/state";
+import { executionIsActive } from "@/chat/conversations/sql/status";
 
 interface MetadataOptions {
   conversationStore?: ConversationStore | undefined;
@@ -755,6 +756,44 @@ export async function clearExpiredConversationLease(args: {
   const result = await workState.clearExpiredConversationLease(args);
   await recordExecutionMetadata(args);
   return result;
+}
+
+/**
+ * Drop a Conversation with no runnable work from the active index, and write
+ * its end to SQL. A crash after a transition can skip that write, and a lost
+ * or unreadable record leaves SQL with work that no worker runs: it fails.
+ */
+export async function pruneActiveConversation(
+  args: MetadataOptions & { conversationId: string; nowMs: number },
+): Promise<void> {
+  await workState.pruneActiveConversation(args);
+  let record: ConversationExecutionState | undefined;
+  try {
+    record = await workState.getConversation(args);
+  } catch (error) {
+    if (!isInvalidConversationRecordError(error)) throw error;
+  }
+  if (record) {
+    // New work makes the record runnable again, and its own writes mirror it.
+    if (!hasRunnableConversationWork(record)) {
+      await recordExecutionMetadata(args);
+    }
+    return;
+  }
+  const stored = await metadataStore(args).get(args);
+  if (!stored || !executionIsActive(stored.execution.status)) return;
+  await metadataStore(args).recordExecution({
+    conversationId: stored.conversationId,
+    createdAtMs: stored.createdAtMs,
+    execution: {
+      ...stored.execution,
+      status: "failed",
+      updatedAtMs: args.nowMs,
+    },
+    lastActivityAtMs: stored.lastActivityAtMs,
+    metrics: null,
+    updatedAtMs: args.nowMs,
+  });
 }
 
 /** List active conversation ids by oldest execution update first. */
