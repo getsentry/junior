@@ -163,34 +163,6 @@ describe("guardian design request", () => {
     ]);
   });
 
-  it("gives a Linear write named by team name the audience of that team", async () => {
-    const { designGuardianRequest } =
-      await import("../../src/guardian-design-request");
-    const save = async (team: string) =>
-      await proposal({
-        context: slackContext("file a linear bug"),
-        input: {
-          arguments: { team, title: "Consumer lag spikes" },
-          tool_name: "mcp__linear__save_issue",
-        },
-        tool: "callMcpTool",
-      });
-    const request = await designGuardianRequest(
-      [
-        await save("Platform"),
-        await save("Python SDK"),
-        await save("Unknown Team"),
-      ],
-      undefined,
-    );
-
-    expect(request.actions.map((action) => action.target)).toEqual([
-      { ref: "Linear team PLAT", audience: "internal" },
-      { ref: "Linear team PY", audience: "world" },
-      { ref: "Linear Unknown Team", audience: "world" },
-    ]);
-  });
-
   it("skips the reads that a plugin lists in skipReview, as the gate does", async () => {
     const { gateReviews } = await import("../../src/guardian-tools");
     const mcpCall = (toolName: string) =>

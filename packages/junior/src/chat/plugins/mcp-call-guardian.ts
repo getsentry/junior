@@ -3,10 +3,7 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
-import type {
-  PluginRegistration,
-  PluginViewerMcp,
-} from "@sentry/junior-plugin-api";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 import type { ActionDescription } from "@/chat/tool-support/definition";
 
@@ -30,7 +27,6 @@ export async function mcpCallGuardian(args: {
   toolName: string;
   input: unknown;
   conversationIds(): Promise<string[]>;
-  viewerMcp(plugin: string): PluginViewerMcp;
 }): Promise<ActionDescription> {
   const prefix = `mcp__${args.provider}__`;
   const tool = args.toolName.startsWith(prefix)
@@ -47,7 +43,6 @@ export async function mcpCallGuardian(args: {
         guardianContext({
           plugin: args.provider,
           conversationIds: args.conversationIds,
-          viewerMcp: args.viewerMcp(args.provider),
         }),
       ),
     );
