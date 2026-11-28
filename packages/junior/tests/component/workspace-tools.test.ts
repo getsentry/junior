@@ -143,15 +143,15 @@ describe("Workspace tools", () => {
     });
 
     expect(createTool.approvalMode).toBe("review");
-    expect((await createTool.guardian?.(createInput))?.summary).toBe(
+    expect(createTool.describeProposal?.(createInput)).toBe(
       "Create Workspace relay (1 repository; includes a setup script; 8 vCPUs).",
     );
     expect(updateTool.approvalMode).toBe("review");
-    expect((await updateTool.guardian?.(updateInput))?.summary).toBe(
+    expect(updateTool.describeProposal?.(updateInput)).toBe(
       "Replace Workspace sentry-web (1 repository; includes a setup script).",
     );
     expect(deleteTool.approvalMode).toBe("review");
-    expect((await deleteTool.guardian?.({ id: workspace.id }))?.summary).toBe(
+    expect(deleteTool.describeProposal?.({ id: workspace.id })).toBe(
       `Delete Workspace ${workspace.id}.`,
     );
     expect(
@@ -176,20 +176,18 @@ describe("Workspace tools", () => {
       ],
     });
     expect(
-      (
-        await createTool.guardian?.(
-          createTool.prepareArguments!({
-            name: "relay",
-            setup_script: null,
-            repos: [
-              {
-                provider: "github",
-                repo: "getsentry/relay",
-              },
-            ],
-          }),
-        )
-      )?.summary,
+      createTool.describeProposal?.(
+        createTool.prepareArguments!({
+          name: "relay",
+          setup_script: null,
+          repos: [
+            {
+              provider: "github",
+              repo: "getsentry/relay",
+            },
+          ],
+        }),
+      ),
     ).toBe("Create Workspace relay (1 repository).");
     expect(() =>
       createTool.prepareArguments!({

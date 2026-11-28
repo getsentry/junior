@@ -22,9 +22,7 @@ export function createWorkspaceToolDefinition(
     exposure: "deferred",
     source: WORKSPACES_TOOL_SOURCE,
     approvalMode: "review",
-    guardian: (input) => ({
-      summary: describeWorkspaceWrite("Create", input),
-    }),
+    describeProposal: (input) => describeWorkspaceWrite("Create", input),
     executionMode: "sequential",
     annotations: {
       destructiveHint: false,

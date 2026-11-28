@@ -226,12 +226,12 @@ export function createAutomationTool(
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
+    describeProposal: describeDelivery,
     guardian: async (input) => ({
       target: await automationDeliveryTarget(
         context,
         input.destination ?? "current_conversation",
       ),
-      summary: describeDelivery(input),
     }),
     annotations: {
       destructiveHint: false,

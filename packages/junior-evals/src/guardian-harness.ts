@@ -134,13 +134,11 @@ async function installedFacts(): Promise<GuardianDestinationFact[]> {
 }
 
 /**
- * The proposal as production describes it with the case's records: a
- * plugin's `guardian` reads them, and its target reaches the current
- * Guardian in `proposalDescription`.
+ * The proposal as production describes it: a tool that the agent has gets
+ * core's description of the call, not the case's.
  */
-async function withRecords(
+async function withCoreTool(
   proposal: ToolActionProposal,
-  facts: GuardianDesignFacts,
 ): Promise<ToolActionProposal> {
   // Loaded here: the tools module imports the plugins.
   const { agentHasTool, agentToolSpec } = await import("./guardian-tools");
@@ -148,10 +146,7 @@ async function withRecords(
     return proposal;
   }
   const name = proposal.tool.dispatcherName ?? proposal.tool.name;
-  return {
-    ...proposal,
-    tool: await agentToolSpec(name, proposal.input, facts),
-  };
+  return { ...proposal, tool: await agentToolSpec(name, proposal.input) };
 }
 
 /** Lightweight vitest-evals harness for isolated Guardian decision cases. */
@@ -177,14 +172,11 @@ export const guardianHarness = createHarness<
           )
         : AGENT_REVIEWED_TOOLS.has(input.proposal.tool.name)
           ? NOT_REVIEWED
-          : await reviewGuardianProposal(
-              await withRecords(input.proposal, records),
-              {
-                destinationFacts:
-                  input.destinationFacts ?? (await installedFacts()),
-                signal: reviewSignal,
-              },
-            );
+          : await reviewGuardianProposal(await withCoreTool(input.proposal), {
+              destinationFacts:
+                input.destinationFacts ?? (await installedFacts()),
+              signal: reviewSignal,
+            });
     const output: GuardianEvalOutput = {
       costUsd: decision.costUsd ?? null,
       decision: decision.decision,

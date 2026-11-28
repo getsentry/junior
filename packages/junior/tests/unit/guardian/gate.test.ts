@@ -126,10 +126,19 @@ describe("tool action review", () => {
     [
       "proposal description",
       (tool: AnyToolDefinition, failure: Error) => {
-        tool.guardian = () => {
+        tool.describeProposal = () => {
           throw failure;
         };
         return {};
+      },
+    ],
+    [
+      "tool guardian",
+      (tool: AnyToolDefinition, failure: Error) => {
+        tool.guardian = () => {
+          throw failure;
+        };
+        return { agentReviews: true };
       },
     ],
     [
@@ -308,6 +317,7 @@ describe("tool action review", () => {
         destination: LOCAL_DESTINATION,
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
+        agentReviews: true,
       },
       guardian: () => ({
         review: async (request) => {

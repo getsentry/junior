@@ -10,9 +10,7 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: WORKSPACES_TOOL_SOURCE,
   approvalMode: "review",
-  guardian: ({ id }) => ({
-    summary: `Delete Workspace ${id}.`,
-  }),
+  describeProposal: ({ id }) => `Delete Workspace ${id}.`,
   executionMode: "sequential",
   annotations: {
     destructiveHint: true,

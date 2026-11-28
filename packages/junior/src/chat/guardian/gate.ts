@@ -575,7 +575,11 @@ async function prepareToolActionReview(
     return;
   }
   assertAuthoritativeContext(context);
-  const described = await tool.guardian?.(input);
+  // Plugin Guardian hooks feed only the agent Guardian. With it off, no hook
+  // runs: the current Guardian gets the core proposal text, and no provider
+  // read happens on the review path.
+  const agentReviews = context.agentReviews === true;
+  const described = agentReviews ? await tool.guardian?.(input) : undefined;
   const proposal = buildProposal(
     action.toolName,
     tool,
@@ -592,9 +596,14 @@ async function prepareToolActionReview(
     action: {
       tool: proposal.tool.name,
       input,
-      ...(described ??
-        (await undescribedAction(action.toolName, resolved, input, context))),
-      summary: described?.summary ?? proposal.tool.name,
+      ...(agentReviews
+        ? (described ??
+          (await undescribedAction(action.toolName, resolved, input, context)))
+        : undefined),
+      summary:
+        described?.summary ??
+        proposal.tool.proposalDescription ??
+        proposal.tool.name,
       ...(resolved?.serverHints
         ? { serverHints: resolved.serverHints }
         : undefined),

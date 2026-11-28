@@ -38,9 +38,7 @@ describe("which tool actions Guardian reviews", () => {
         openWorldHint: true,
         readOnlyHint: false,
       },
-      guardian: ({ reportId }) => ({
-        summary: `Generate report ${reportId}.`,
-      }),
+      describeProposal: ({ reportId }) => `Generate report ${reportId}.`,
       identity: {
         id: "scheduler.generateReport",
         name: "generateReport",
@@ -89,6 +87,33 @@ describe("which tool actions Guardian reviews", () => {
       },
     });
     expect(JSON.stringify(proposal)).not.toContain("must-not-reach-guardian");
+  });
+
+  it("runs no tool guardian hook without the agent Guardian", async () => {
+    const review = vi.fn<ToolActionReviewer["review"]>(async () => ({
+      decision: "allow",
+      reason: "Matches the request.",
+      riskLevel: "low",
+      userAuthorization: "high",
+    }));
+    const guardian = vi.fn(() => ({ summary: "Hook summary." }));
+
+    await reviewToolAction(
+      "tool-call",
+      "generateReport",
+      definition({
+        approvalMode: "review",
+        describeProposal: () => "Generate the weekly report.",
+        guardian,
+      }),
+      { reportId: "weekly" },
+      reviewContext({ review }),
+    );
+
+    expect(guardian).not.toHaveBeenCalled();
+    expect(review.mock.calls[0]![0].tool.proposalDescription).toBe(
+      "Generate the weekly report.",
+    );
   });
 
   it("reviews auto actions when tool annotations are missing", async () => {

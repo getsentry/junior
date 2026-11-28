@@ -21,6 +21,7 @@ type ZodToolDefinitionBase<TInputSchema extends ZodTypeAny> = Pick<
   | "promptGuidelines"
   | "executionMode"
 > & {
+  describeProposal?(input: z.output<TInputSchema>): string;
   guardian?(
     input: z.output<TInputSchema>,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;

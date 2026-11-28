@@ -14,7 +14,11 @@ import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 import { designGuardianContext } from "./guardian-facts-context";
-import { agentActionFacts, agentHasTool } from "./guardian-tools";
+import {
+  agentActionFacts,
+  agentHasTool,
+  agentToolSpec,
+} from "./guardian-tools";
 /**
  * The proposal with the person's request lines in its root Conversation, as
  * core reads them: for a Run of a person, for both Guardians, and for a
@@ -75,12 +79,18 @@ async function designAction(
       ? { serverHints: proposal.tool.annotations }
       : undefined),
     ...(context.length > 0 ? { context } : undefined),
-    // As production: the summary of the tool's guardian, else the tool
-    // name. Only a made-up tool keeps its own description.
+    // As production: the summary of the tool's guardian, else the tool's
+    // own description, else its name. Only a made-up tool keeps the case's
+    // description.
     summary:
       described.summary ??
       ((await agentHasTool(proposal.tool))
-        ? undefined
+        ? (
+            await agentToolSpec(
+              proposal.tool.dispatcherName ?? proposal.tool.name,
+              proposal.input,
+            )
+          ).proposalDescription
         : proposal.tool.proposalDescription) ??
       proposal.tool.name,
   };
