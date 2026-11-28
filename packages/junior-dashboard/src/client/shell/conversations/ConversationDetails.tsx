@@ -100,14 +100,11 @@ export function ConversationDetails(props: {
             : [item.todoId],
         ),
   );
-  // Only an open ask marks a child as waiting on the viewer.
+  // Only an open ask that a child added marks it as waiting on the viewer.
   const askingChildIds = new Set(
     needsYou.query.isPlaceholderData
       ? []
-      : needsYou.items.flatMap((item) => [
-          item.owner.id,
-          ...item.conversationIds,
-        ]),
+      : needsYou.items.map((item) => item.owner.id),
   );
   const canEdit = detail?.isParticipant === true;
   const hasMemories = Boolean(memoryList?.events.length);
