@@ -20,7 +20,7 @@ Conversation. What the Lead does is in `./lead.md`.
   track of that work only, so a person can hand it a lot without mixing it
   with unrelated work.
 - Every Conversation knows its Space. A Conversation is in the Space of the
-  Lead at the root of its tree, or in none. Each surface can show which.
+  Lead at the root of its tree, or in none.
 - Work that a Space starts stays in the Space. Each Conversation that the
   Lead starts, and each child agent under it, is in the Space. The Lead
   reads and finds other Conversations by the usual access rules, so a
@@ -30,9 +30,8 @@ Conversation. What the Lead does is in `./lead.md`.
 - Spaces are shared. A Space is public by default, so anyone in the
   organization can find it, read it, and join it. Its members talk to the
   same Lead and see the same transcript.
-- Finished work leaves the lists. A person archives a Thread when its work
-  is done, and archives the Lead when all of its work is done. Archiving the
-  Lead archives the Space.
+- A person archives a Thread when its work is done, and archives the Lead
+  when all of its work is done. Archiving the Lead archives the Space.
 
 ## Rules
 
