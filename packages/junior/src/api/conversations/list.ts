@@ -243,12 +243,14 @@ async function conversationRows(
     .where(
       and(
         // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead, and a search
-        // also finds the Lead of each Space that the person is a member of.
+        // Every other feed lists roots that are not a Lead. A search by
+        // membership also finds the Lead of each Space that the person is a
+        // member of. A repository's search has no membership, and its code
+        // changes resolve to their Lead, so it leaves Leads out.
         space
           ? conversationSpaceFilter(space.id, status, space.viewerUserId)
           : and(
-              query
+              query && filter
                 ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
                 : listedConversation(),
               conversationFeedMembershipFilter(status, filter),
