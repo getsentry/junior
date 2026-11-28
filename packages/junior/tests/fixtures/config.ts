@@ -38,7 +38,9 @@ export function patchConfig(patch: Partial<ChatConfig>): AppContext {
 }
 
 // The config comes back when the test ends. The queue provider holds no
-// connection, so it follows the new config.
+// connection, so it follows the new config. A context that the test built
+// after this one, such as with createApp, stays installed, so the teardown
+// of whoever built it still finds and closes it.
 function installConfig(config: ChatConfig): AppContext {
   const current = getAppContext();
   const configured: AppContext = {
@@ -50,7 +52,8 @@ function installConfig(config: ChatConfig): AppContext {
   };
   installAppContext(configured);
   onTestFinished(() => {
-    installAppContext(current);
+    const installed = installAppContext(undefined);
+    installAppContext(installed === configured ? current : installed);
   });
   return configured;
 }
