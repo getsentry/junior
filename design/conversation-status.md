@@ -31,12 +31,13 @@ failed, or still runs, without opening each Conversation.
 - `working` While a Turn is queued or running, the status is `working`. New
   input that starts work makes it `working`.
 - `needs-input` The status is `needs_input` only while the work is blocked
-  on a person: a Turn waits for a sign-in, the latest Turn ended blocked, or
-  automated input reached the automated-turn limit. An unread reply, a
-  failed Turn, and a To-do do not make it `needs_input`.
-  - A Turn ended blocked when it ended waiting on a person's answer: the
-    agent asked and stopped. The agent sets that outcome when it ends the
-    Turn.
+  on a person: a Turn waits for a sign-in, the latest Turn ended waiting on
+  a person's answer, or automated input reached the automated-turn limit.
+  An unread reply, a failed Turn, and a To-do do not make it `needs_input`.
+  - A Turn ended waiting on a person's answer when the agent asked a person
+    and stopped. The agent sets that outcome when it ends the Turn. A
+    child's blocked result to its parent is not that outcome, so the child
+    stays `idle`.
 - `turn-limit` When automated input reaches the automated-turn limit,
   automated input starts no Turn until a person sends input or the parent
   gives new work. The limit never stops a Conversation.
@@ -51,9 +52,9 @@ failed, or still runs, without opening each Conversation.
   it delivers while a Watch is live is interim: it stays `idle`, and its
   next result replaces that one.
 - `done` When the Conversation's work is done, the status is `done`. For a
-  child agent, when a Turn ends and no Watch is live, a small model
-  classifies whether the result completes the parent's task: `done` if it
-  does, `idle` if not. A blocked result is not done. For a root or an
+  child agent, when a Turn ends with no live Watch, or its last Watch ends,
+  a small model classifies whether its latest result completes the parent's
+  task: `done` if it does, `idle` if not. A blocked result is not done. For a root or an
   Automation run, the work is done when it delivered a reply to the latest
   person message or trigger and has no live Watch.
 - `own-order` When more than one status applies, the first of these wins:
