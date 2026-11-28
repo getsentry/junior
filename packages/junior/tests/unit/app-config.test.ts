@@ -271,6 +271,19 @@ describe("createApp plugin config", () => {
     expect(getConfigDefaults()).toEqual({ "missing.org": "sentry" });
   });
 
+  it("rolls back the app context when a later startup step fails", async () => {
+    const { context } = await createApp();
+
+    await expect(
+      createApp({
+        conversationWorkQueue: () => {
+          throw new Error("queue failed");
+        },
+      }),
+    ).rejects.toThrow("queue failed");
+    expect(getAppContext()).toBe(context);
+  });
+
   it("fails startup and rolls back config when a configured plugin package is missing", async () => {
     const tempRoot = await makeTempDir();
     await writePluginPackage(tempRoot, "@acme/base-plugin", "base");

@@ -23,7 +23,6 @@ import {
 } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import {
-  type PluginRouteRegistration,
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
   getPluginRoutes,
@@ -121,10 +120,7 @@ import { getAttachmentStorage } from "@/chat/attachments/storage";
 import { publicArtifactGET } from "@/handlers/artifacts";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import {
-  createIdentityDispatcher,
-  type IdentityDispatcher,
-} from "@/chat/agent-dispatch/identity";
+import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpConversations } from "@/api/acp/conversations";
@@ -518,82 +514,103 @@ export async function createApp(
     plugins,
     pluginConfig,
   });
-  // Fail at startup on a bad database config, not on the first request.
-  context.sql.db();
   // Module getters read these until callers take the context.
   const previousAppContext = installAppContext(context);
   const previousChatConfig = installChatConfig(config);
-  const restoreRuntimeConfig = (): void => {
+  try {
+    // Fail at startup on a bad database config, not on the first request.
+    context.sql.db();
+    return await mountApp({
+      configuredPlugins,
+      context,
+      dashboard,
+      options,
+      plugins,
+      shouldValidatePluginCatalog,
+      virtualConfig,
+    });
+  } catch (error) {
     installAppContext(previousAppContext);
     installChatConfig(previousChatConfig);
     // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
-  };
-  let pluginRoutes: PluginRouteRegistration[] = [];
-  let pluginApiRoutes: PluginApiRouteRegistration[] = [];
+    throw error;
+  }
+}
+
+interface AppMount {
+  configuredPlugins: JuniorAppOptions["plugins"];
+  context: AppContext;
+  dashboard: JuniorAppOptions["dashboard"];
+  options: JuniorAppOptions | undefined;
+  plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
+  shouldValidatePluginCatalog: boolean;
+  virtualConfig: Awaited<ReturnType<typeof resolveVirtualConfig>>;
+}
+
+// Build the routes of an app whose context is installed. A throw here makes
+// createApp put back the previous context and close this one.
+async function mountApp({
+  configuredPlugins,
+  context,
+  dashboard,
+  options,
+  plugins,
+  shouldValidatePluginCatalog,
+  virtualConfig,
+}: AppMount): Promise<JuniorApp> {
   const events = createEventAppPublisher({
     conversationWork: () => ({
       ...getConversationWorkOptions(),
       queue: conversationWorkQueue,
     }),
   });
-  let sandboxEgressTracePropagationDomains: string[] = [];
-  let signInConfig: SignInAuthConfig | undefined;
-  let allowedDomains: string[] = [];
-  let dispatchForIdentity: IdentityDispatcher;
-  try {
-    sandboxEgressTracePropagationDomains =
-      normalizeSandboxEgressTracePropagationDomains(
-        options?.sandbox?.egressTracePropagationDomains,
-      );
-    warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
-    // One domain list for Slack authors and dashboard sign-ins.
-    assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
-    allowedDomains = getChatConfig().trust.allowedDomains;
-    if (allowedDomains.length === 0) {
-      logWarn("app.allowed_domains.unset", {
-        "app.reason":
-          "allowedDomains is empty, so any Slack workspace member can use the bot",
-      });
-    }
-    // One entry point for plugin routes and heartbeats, so both use the
-    // same rules for who counts as a person.
-    dispatchForIdentity = createIdentityDispatcher({
-      conversationWorkQueue: () => conversationWorkQueue,
+  const sandboxEgressTracePropagationDomains =
+    normalizeSandboxEgressTracePropagationDomains(
+      options?.sandbox?.egressTracePropagationDomains,
+    );
+  warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
+  // One domain list for Slack authors and dashboard sign-ins.
+  assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
+  const allowedDomains = getChatConfig().trust.allowedDomains;
+  if (allowedDomains.length === 0) {
+    logWarn("app.allowed_domains.unset", {
+      "app.reason":
+        "allowedDomains is empty, so any Slack workspace member can use the bot",
     });
-    if (dashboard && !dashboard.disabled) {
-      signInConfig = resolveSignInAuthConfig(
-        botConfig.userName,
-        allowedDomains,
-        dashboard,
-      );
-    }
-    if (shouldValidatePluginCatalog) {
-      context.catalog.getSignature();
-      validatePluginRegistrations(
-        context.catalog,
-        configuredPlugins?.registrations ?? [],
-      );
-      validatePluginEgressCredentialHooks(
-        context.catalog,
-        configuredPlugins?.registrations ?? [],
-      );
-    }
-    pluginRoutes = getPluginRoutes({
-      dispatchForIdentity,
-      events,
-      // The queue is chosen below, before any route runs.
-      sendPluginTask: (message, options) => sendPluginTask(message, options),
-      showInboxItem: createInboxItemShow(getProductionSlackAdapter),
-    });
-    if (dashboard && !dashboard.disabled) {
-      pluginApiRoutes = getPluginApiRoutes();
-      // Fail at load when two link types claim the same URLs.
-      readObjectLinkTypes(plugins);
-    }
-  } catch (error) {
-    restoreRuntimeConfig();
-    throw error;
+  }
+  // One entry point for plugin routes and heartbeats, so both use the
+  // same rules for who counts as a person.
+  const dispatchForIdentity = createIdentityDispatcher({
+    conversationWorkQueue: () => conversationWorkQueue,
+  });
+  const signInConfig: SignInAuthConfig | undefined =
+    dashboard && !dashboard.disabled
+      ? resolveSignInAuthConfig(botConfig.userName, allowedDomains, dashboard)
+      : undefined;
+  if (shouldValidatePluginCatalog) {
+    context.catalog.getSignature();
+    validatePluginRegistrations(
+      context.catalog,
+      configuredPlugins?.registrations ?? [],
+    );
+    validatePluginEgressCredentialHooks(
+      context.catalog,
+      configuredPlugins?.registrations ?? [],
+    );
+  }
+  const pluginRoutes = getPluginRoutes({
+    dispatchForIdentity,
+    events,
+    // The queue is chosen below, before any route runs.
+    sendPluginTask: (message, options) => sendPluginTask(message, options),
+    showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+  });
+  let pluginApiRoutes: PluginApiRouteRegistration[] = [];
+  if (dashboard && !dashboard.disabled) {
+    pluginApiRoutes = getPluginApiRoutes();
+    // Fail at load when two link types claim the same URLs.
+    readObjectLinkTypes(plugins);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
@@ -719,17 +736,12 @@ export async function createApp(
           ...(mcpEnabled ? [mcpConsentRoute] : []),
         ]
       : [];
-  try {
-    validateDashboardRouteOwnership({
-      authenticatedRoutes,
-      coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
-      dashboard,
-      routes: pluginRoutes,
-    });
-  } catch (error) {
-    restoreRuntimeConfig();
-    throw error;
-  }
+  validateDashboardRouteOwnership({
+    authenticatedRoutes,
+    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    dashboard,
+    routes: pluginRoutes,
+  });
   // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
     ? createSignInAuth(signInConfig)
