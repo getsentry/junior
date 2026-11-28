@@ -24,11 +24,7 @@ export function useAppContext(
     ...input,
   });
   const previous = installAppContext(context);
-  // It closes while installed, because its background work reads it.
-  onTestFinished(async () => {
-    await context.close();
-    installAppContext(previous);
-  });
+  onTestFinished(() => release(installAppContext, context, previous));
   return context;
 }
 
@@ -43,9 +39,23 @@ export async function useFreshAppContext(
   const { build, install } = await importAppContextModules();
   const context = build(input);
   const previous = install(context);
-  onTestFinished(async () => {
-    await context.close();
-    install(previous);
-  });
+  onTestFinished(() => release(install, context, previous));
   return context;
+}
+
+// Close a test's context while installed, because its background work reads
+// it. Then put back the previous context, also when the close fails, unless
+// the test installed another one, such as with createApp: the setup closes
+// that one.
+async function release(
+  install: (context: AppContext | undefined) => AppContext | undefined,
+  context: AppContext,
+  previous: AppContext | undefined,
+): Promise<void> {
+  try {
+    await context.close();
+  } finally {
+    const current = install(undefined);
+    install(current === context ? previous : current);
+  }
 }

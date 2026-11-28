@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, onTestFinished, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import {
   appContextModuleLoaded,
@@ -7,13 +7,21 @@ import {
 } from "./app-context-modules";
 
 // A file of pure logic never loads the app context module, so it gets no
-// context and does not load the app. This mock only records the first load
-// and returns the real module. Vitest keeps a mocked module across a module
-// reset, so it unmocks: a reset then loads a new copy.
+// context and does not load the app. This mock records the first load and
+// returns the real module. Vitest keeps a mocked module across a module
+// reset, so it unmocks: a reset then loads a new copy. A test whose body
+// loads the module first gets its context here.
 vi.mock("@/app/context", async (importOriginal) => {
   markAppContextModuleLoaded();
   vi.doUnmock("@/app/context");
-  return await importOriginal();
+  const contextModule = await importOriginal<typeof import("@/app/context")>();
+  if (testRunning) {
+    const modules = await importAppContextModules(contextModule).catch(
+      () => undefined,
+    );
+    if (modules) installTestContext(modules);
+  }
+  return contextModule;
 });
 
 // Each test gets its own context unless its file installed one, such as with
@@ -26,16 +34,24 @@ let fileContext: AppContext | undefined;
 // Set when this file's modules can build a context, so the hooks below skip
 // a file that mocks `@/app/context`.
 let installable = false;
+// Set from the first hook of a test to its end.
+let testRunning = false;
 
 beforeEach(async () => {
   testContext = undefined;
   built = undefined;
+  testRunning = true;
   if (!appContextModuleLoaded()) return;
   // A file whose mocks leave out a module of the context gets no context, and
   // `getAppContext()` then fails in its tests.
   const modules = await importAppContextModules().catch(() => undefined);
-  installable = modules !== undefined;
-  if (!modules) return;
+  if (modules) installTestContext(modules);
+});
+
+function installTestContext(
+  modules: Awaited<ReturnType<typeof importAppContextModules>>,
+) {
+  installable = true;
   onTestFinished(releaseTestContexts);
   fileContext = modules.install(undefined);
   if (fileContext) {
@@ -46,6 +62,10 @@ beforeEach(async () => {
     get: (_target, key) => (built ??= modules.build())[key as keyof AppContext],
   });
   modules.install(testContext);
+}
+
+afterEach(() => {
+  testRunning = false;
 });
 
 // Close the context of the test and any context that the test installed,
@@ -62,19 +82,28 @@ async function releaseTestContexts() {
     current === testContext || current === fileContext ? undefined : current,
     built,
   ]);
-  for (const context of contexts) await context?.close();
-  testContext = undefined;
-  built = undefined;
-  installAppContext(fileContext);
+  try {
+    for (const context of contexts) await context?.close();
+  } finally {
+    testContext = undefined;
+    built = undefined;
+    installAppContext(fileContext);
+  }
 }
 
-// Release the file's context. Files in a worker can share modules, so the
-// next file then starts with no context.
+// Release the file's context. It closes while installed, like a test's.
+// Files in a worker can share modules, so the next file then starts with no
+// context.
 afterAll(async () => {
   if (!installable) return;
   installable = false;
   const { installAppContext } = await import("@/app/context");
   const current = installAppContext(undefined);
+  installAppContext(current);
   fileContext = undefined;
-  await current?.close();
+  try {
+    await current?.close();
+  } finally {
+    installAppContext(undefined);
+  }
 });
