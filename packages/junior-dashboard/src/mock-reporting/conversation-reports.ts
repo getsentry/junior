@@ -9,19 +9,18 @@ import type { z } from "zod";
 import { filterMockConversationsByRepository } from "./code-repository";
 import { mockConversationFeedPage } from "./feed-page";
 import {
-  NOW_MS,
   readMockConversationChildAgents,
   readMockConversationDetail,
   readMockConversationFeed,
   readMockConversationPendingMessages,
   withMockImageOrigin,
 } from "./fixtures";
-import { withMockViewerAnswers } from "./inbox-items";
 import { withMockReadPosition } from "./read-positions";
 import { mockLeadSpaceId } from "./sends";
 import {
   filterMockConversationsBySpace,
   mockTreeState,
+  readMockSearchedLeads,
   withMockSpace,
   withMockSpaces,
 } from "./spaces";
@@ -59,11 +58,10 @@ export function readMockConversationFeedPage(
     const feed = withMockSpaces(
       readMockConversationFeed(query.actorEmail, status),
     );
-    // Like the API, only the viewer's own feed says what they answered.
     if (repositoryId)
       return filterMockConversationsByRepository(feed, repositoryId);
     if (spaceId) return filterMockConversationsBySpace(feed, spaceId);
-    return query.actorEmail ? feed : withMockViewerAnswers(feed, NOW_MS);
+    return feed;
   };
   const respond = (feed: ConversationFeed) => {
     const page = mockConversationFeedPage(feed, {
@@ -79,11 +77,12 @@ export function readMockConversationFeedPage(
   if (!query.q) return respond(report);
   const archived = readFeed("archived");
   const search = query.q.toLowerCase();
+  // The viewer's search also finds Spaces, by their Leads.
+  const leads = repositoryId || spaceId ? [] : readMockSearchedLeads();
   const conversations = new Map(
-    [...report.conversations, ...archived.conversations].map((conversation) => [
-      conversation.conversationId,
-      conversation,
-    ]),
+    [...report.conversations, ...archived.conversations, ...leads].map(
+      (conversation) => [conversation.conversationId, conversation],
+    ),
   );
   return respond({
     ...report,

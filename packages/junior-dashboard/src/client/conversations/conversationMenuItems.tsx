@@ -75,6 +75,16 @@ export type ConversationMenu = {
   };
 };
 
+/**
+ * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
+ * always in the pane, so its Lead has neither.
+ */
+export function canPinConversation(
+  conversation: Pick<Conversation, "kind"> | undefined,
+): boolean {
+  return conversation?.kind !== "lead";
+}
+
 /** The API takes pins, renames, and other changes only from participants. */
 export function isConversationParticipant(
   menu: Pick<ConversationMenu, "conversation" | "detail">,
@@ -120,7 +130,7 @@ export function useConversationMenuItems(
   ];
   // A pin restores an archived conversation for everyone, so archived
   // conversations restore first.
-  if (!archived) {
+  if (!archived && canPinConversation(conversation)) {
     actItems.push({
       // Threads and Tasks use their root's pin.
       disabled:
@@ -189,8 +199,9 @@ export function useConversationMenuItems(
   const notifyItems: ConversationMenuItem[] = [];
   // Leave takes it out of your feed, and Join puts it back. A private
   // Participant always gets Leave, which ends access, so only a menu with
-  // its dialog offers it. With no subscription from the API, as outside a
-  // private Conversation, there is no Join. A child follows its root's.
+  // its dialog offers it. With no subscription from the API, as for a
+  // reader who is not a Participant of a private root, there is no Join. A
+  // child follows its root's.
   const subscribed = detail?.subscribed === true;
   const leaveEndsAccess = detail?.leaveEndsAccess === true;
   const joined = subscribed || leaveEndsAccess;

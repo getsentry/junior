@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -10,6 +11,7 @@ import {
   conversationFeedSchema,
   spaceSchema,
 } from "@/api/schema";
+import { recordCodeChange } from "@/chat/code/store";
 import {
   createAndEnqueueConversation,
   webActorFromUser,
@@ -17,10 +19,12 @@ import {
 import {
   getConversationEventStore,
   getConversationStore,
+  getDb,
   getSqlExecutor,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getStateAdapter } from "@/chat/state/adapter";
+import { juniorCodeRepositories } from "@/db/schema";
 import { closeConversationFixture } from "../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { signedInViewer } from "../../fixtures/user";
@@ -183,8 +187,29 @@ describe("Lead API", () => {
         .conversations.map((conversation) => conversation.conversationId);
     expect(await feedIds("")).toEqual([work.conversationId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
-    // The Lead's title is the Space's name, so a search for it would match.
-    expect(await feedIds("?q=Release")).toEqual([]);
+    // A search finds the Space by its Lead, whose title is the Space's name.
+    expect(await feedIds("?q=Release")).toEqual([leadId]);
+    // A repository's search has no membership, so it leaves the Lead out.
+    await recordCodeChange(getDb(), "github", {
+      conversationIds: [leadId],
+      number: 1,
+      openedAt: new Date(nowMs),
+      providerId: "lead-api-lists-change",
+      repository: {
+        name: "getsentry/release-notes",
+        providerId: "lead-api-lists-repo",
+      },
+      state: "open",
+      title: "Release notes",
+      updatedAt: new Date(nowMs),
+    });
+    const [repository] = await getDb()
+      .select({ id: juniorCodeRepositories.id })
+      .from(juniorCodeRepositories)
+      .where(eq(juniorCodeRepositories.providerId, "lead-api-lists-repo"));
+    expect(
+      await feedIds(`?codeRepositoryId=${repository!.id}&q=Release`),
+    ).toEqual([]);
 
     const profile = actorProfileReportSchema.parse(
       await (

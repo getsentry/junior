@@ -61,6 +61,8 @@ export function ConversationHeader(props: {
   onDetailsClick(): void;
   /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
+  /** The Conversation's icon, right before the title. */
+  icon?: ReactNode;
   menu: ConversationMenu;
   /**
    * The Conversation is not created yet. Its actions stay inert until it
@@ -77,10 +79,8 @@ export function ConversationHeader(props: {
   sidebarToggle?: ReactNode | undefined;
   /** A link to the Conversation's Space, after the title. */
   space?: ReactNode;
-  /** The tree state or pin icon, before the title. */
+  /** The status indicator, before the title. */
   state?: ReactNode;
-  /** Status pill of a child Conversation, after its title. */
-  status?: ReactNode;
   title: string;
   view: TranscriptViewMode;
 }) {
@@ -286,6 +286,7 @@ export function ConversationHeader(props: {
     <>
       <MobileHeaderTitlePortal>
         {props.state}
+        {props.icon}
         {props.view === "raw" && !rename?.editing ? (
           // Back leads to the conversation here, so the title is plain text.
           <h1 className="m-0 flex min-w-0 flex-1 items-center gap-1.5">
@@ -369,12 +370,12 @@ export function ConversationHeader(props: {
               <div className="shrink-0 empty:hidden">{props.sidebarToggle}</div>
             ) : null}
             {props.state}
+            {props.icon}
             {props.agentTree ? (
               <ConversationBreadcrumb current={title} nodes={props.agentTree} />
             ) : (
               title
             )}
-            {props.status}
             {childAgentTags}
             {props.space}
             {props.privacy ? (
@@ -432,7 +433,6 @@ export function ConversationHeader(props: {
           <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2 md:hidden">
             <ConversationBreadcrumb nodes={props.agentTree} />
             <div className="flex shrink-0 items-center gap-1.5">
-              {props.status}
               {childAgentTags}
             </div>
           </div>

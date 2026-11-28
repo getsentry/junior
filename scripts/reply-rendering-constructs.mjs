@@ -318,10 +318,7 @@ export const CONSTRUCTS = [
         ),
       ),
       dashboard: native(
-        at(
-          `${DASHBOARD}/shell/inbox/InboxItemCard.tsx`,
-          "export function InboxItemCard(",
-        ),
+        at(`${DASHBOARD}/inbox/InboxItemSheet.tsx`, "function InboxItemBody("),
       ),
       ios: fallback(
         "the question, with a button that opens it on the web to answer",
@@ -331,7 +328,7 @@ export const CONSTRUCTS = [
         "the title, body, and question as text, with a dashboard link to answer; no answer fields",
         at(
           "packages/junior/src/api/mcp/inbox-item.ts",
-          "question: question.question",
+          "question: userInputQuestionText(question)",
         ),
       ),
       acp: unsupported(

@@ -28,6 +28,10 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   ).toBeVisible();
   // Members share the Lead: another member's request is in it too.
   await expect(transcript.getByText("Avery Chen")).toBeVisible();
+  // The Lead is Junior, so its replies carry the agent's name.
+  await expect(
+    transcript.getByText("Junior", { exact: true }).first(),
+  ).toBeVisible();
   await expect(
     transcript.getByRole("separator", { name: "Today" }),
   ).toBeVisible();
@@ -54,11 +58,15 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     transcript.getByText('"Deployment investigation failed" failed.'),
   ).toBeVisible();
 
-  // The Lead's details show its Threads, and its Participants are its
-  // Space's members.
+  // The Lead's details show its Threads, finished ones behind "Show
+  // finished", and its Participants are its Space's members.
   const details = page.getByRole("complementary", {
     name: "Conversation details",
   });
+  await details
+    .getByRole("region", { exact: true, name: "Agents" })
+    .getByRole("button", { name: "Show more" })
+    .click();
   await expect(
     details.getByRole("link", { name: /Plan the billing migration/ }),
   ).toBeVisible();
@@ -142,11 +150,12 @@ test("the Lead's own link shows the Conversation header", async ({
     page.getByRole("heading", { name: "Billing migration" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Conversation menu" }),
-  ).toBeVisible();
-  await expect(
     page.getByRole("complementary", { name: "Conversation details" }),
   ).toBeVisible();
+  // A Space is always in the pane, so its menu has no Pin or Unpin.
+  await page.getByRole("button", { name: "Conversation menu" }).click();
+  await expect(conversationMenuRow(page, "Rename")).toBeVisible();
+  await expect(conversationMenuRow(page, /^(Pin|Unpin)$/)).toHaveCount(0);
 });
 
 test("home opens the Inbox, and the pane has no Lead", async ({
@@ -217,6 +226,10 @@ test.describe("on a touch screen", () => {
     await page.getByRole("button", { name: "Conversation menu" }).click();
     await conversationMenuRow(page, "Conversation details").click();
     const sheet = page.getByRole("dialog", { name: "Conversation details" });
+    await sheet
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: "Show more" })
+      .click();
     await expect(
       sheet.getByRole("link", { name: /Plan the billing migration/ }),
     ).toBeVisible();

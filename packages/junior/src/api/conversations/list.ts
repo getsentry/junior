@@ -19,6 +19,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
 import { spaceLeadIds } from "@/chat/spaces/tree-space";
+import { feedRowShowsThreads } from "@/chat/conversations/kind-behavior";
 import {
   juniorCodeChanges,
   juniorConversationAnnotations,
@@ -92,7 +93,6 @@ import {
 } from "@/chat/conversations/sql/annotation-filter";
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import { feedMediaSql } from "./feed-media";
-import { feedViewerAnswer, feedViewerAnswerSql } from "./feed-answer";
 import { readFirstHumanMessageTexts } from "./first-message";
 import { readConversationTreeStates } from "./tree-state";
 import { attachActivityPreviewMentions } from "./mentions";
@@ -235,10 +235,6 @@ async function conversationRows(
       latestTurnFailed: conversationTurnFailedSql(juniorConversations),
       links: include.includes("links") ? feedLinksSql(db) : sql<null>`null`,
       media: include.includes("media") ? feedMediaSql(db) : sql<null>`null`,
-      viewerAnswer:
-        filter?.kind === "viewer"
-          ? feedViewerAnswerSql(db, filter.userId)
-          : sql<null>`null`,
     })
     .from(juniorConversations)
     .leftJoin(juniorDestinations, conversationRecordJoins.location)
@@ -247,11 +243,16 @@ async function conversationRows(
     .where(
       and(
         // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead.
+        // Every other feed lists roots that are not a Lead. A search by
+        // membership also finds the Lead of each Space that the person is a
+        // member of. A repository's search has no membership, and its code
+        // changes resolve to their Lead, so it leaves Leads out.
         space
           ? conversationSpaceFilter(space.id, status, space.viewerUserId)
           : and(
-              listedConversation(),
+              query && filter
+                ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+                : listedConversation(),
               conversationFeedMembershipFilter(status, filter),
             ),
         conversationIds
@@ -731,7 +732,11 @@ export async function readConversationFeedFromSql(
     readFeedThreadRecords(
       db,
       conversations
-        .filter((conversation) => conversation.archivedAtMs === undefined)
+        .filter(
+          (conversation) =>
+            conversation.archivedAtMs === undefined &&
+            feedRowShowsThreads(conversation.kind),
+        )
         .map(({ conversationId }) => conversationId),
       options.viewer?.id,
     ),
@@ -774,7 +779,7 @@ export async function readConversationFeedFromSql(
         ),
         tenantByConversation,
       ),
-      // The chips show each object as the viewer can read it now.
+      // The chips show each object as the caches hold it for the viewer.
       readLiveAnnotationsById(
         options.viewer,
         visibleAnnotationsByConversation,
@@ -862,11 +867,6 @@ export async function readConversationFeedFromSql(
           : [];
       const lastMessageAt = row.lastMessageAt?.toISOString();
       const treeRead = treeStateByConversation.get(conversation.conversationId);
-      // The viewer saw the answer as they gave it, but like the summary it
-      // holds private content.
-      const viewerAnswer = access?.canViewPrivateContent
-        ? feedViewerAnswer(row.viewerAnswer)
-        : undefined;
       return {
         ...summary,
         ...work,
@@ -886,7 +886,6 @@ export async function readConversationFeedFromSql(
           ? { participants }
           : undefined),
         ...(activityPreview ? { activityPreview } : undefined),
-        ...(viewerAnswer ? { viewerAnswer } : undefined),
         ...(media?.length ? { media } : undefined),
         ...(links.length > 0 ? { links } : undefined),
         ...(sidebarAnnotationsByConversation[conversation.conversationId]
