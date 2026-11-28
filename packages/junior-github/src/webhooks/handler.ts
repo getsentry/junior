@@ -347,6 +347,13 @@ export function createGitHubWebhookRoute(args: {
         checkSuitePublishTargets && args.events.neededMatchKeys
           ? await args.events.neededMatchKeys(checkSuitePublishTargets)
           : [];
+      // Each match key read scans every Watch, event automation, and snooze.
+      // The check suite keys cover every event the suite may publish, so one
+      // delivery reads them once.
+      const neededMatchKeys: EventPublisher["neededMatchKeys"] =
+        checkSuitePublishTargets
+          ? async () => checkSuiteMatchKeys
+          : args.events.neededMatchKeys;
       const checkSuiteFacts =
         eventName === "check_suite"
           ? await loadCheckSuiteFacts({
@@ -357,7 +364,7 @@ export function createGitHubWebhookRoute(args: {
                 body,
                 deliveryId,
                 hasMatch: args.events.hasMatch,
-                neededMatchKeys: args.events.neededMatchKeys,
+                matchKeys: checkSuiteMatchKeys,
               }),
               ...(args.loadGitHubIncidents
                 ? { loadGitHubIncidents: args.loadGitHubIncidents }
@@ -404,7 +411,7 @@ export function createGitHubWebhookRoute(args: {
           loadGitHubLogin: args.loadGitHubLogin,
           loadRole: args.loadRepositoryRole,
           log: args.log,
-          neededMatchKeys: args.events.neededMatchKeys,
+          neededMatchKeys,
         }),
         hasMatch,
         ...(commitPages
