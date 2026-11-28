@@ -243,10 +243,7 @@ export function createAcpConversations(
       const messages = page.events.flatMap((event) => {
         const data = event.data;
         return data.type === "message" &&
-          isTurnReply(
-            { id: data.messageId, meta: data.meta, role: data.role },
-            turnId,
-          )
+          isTurnReply({ meta: data.meta, role: data.role }, turnId)
           ? [
               {
                 id: data.messageId,

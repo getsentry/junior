@@ -777,13 +777,12 @@ describe("durable queue contract", () => {
               meta: { replied: true },
             },
             {
-              // Saved before Messages stored their Turn: only the id names it.
               id: `${turnId}:assistant:1`,
               role: "assistant",
               text: "Deploy checked.",
               createdAtMs: 2,
               author: { isBot: true },
-              meta: { replied: true, slackTs: "1712345.0002" },
+              meta: { replied: true, slackTs: "1712345.0002", turnId },
             },
           ],
           processing: { activeTurnId: turnId },

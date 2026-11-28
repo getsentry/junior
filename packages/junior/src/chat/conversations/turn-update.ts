@@ -56,14 +56,7 @@ async function readReplyText(
     await readTurnEvents(events, turn, ["message", "message_updated"])
   ).flatMap((event) =>
     (event.data.type === "message" || event.data.type === "message_updated") &&
-    isTurnReply(
-      {
-        id: event.data.messageId,
-        meta: event.data.meta,
-        role: event.data.role,
-      },
-      turn.turnId,
-    )
+    isTurnReply({ meta: event.data.meta, role: event.data.role }, turn.turnId)
       ? [event.data.text]
       : [],
   );
