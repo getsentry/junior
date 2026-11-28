@@ -1,0 +1,70 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "58f89b2b-10a3-439d-ae0a-d4d2a720e59d",
+  "prevIds": ["4c7fa121-9aeb-4a47-889b-fe79ceebdfb7"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_conversation_participants",
+        "junior_conversation_participants_user_feed_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_participants_user_feed_idx",
+        "n|idx|public.junior_conversation_participants_user_feed_idx",
+        "e|idx|public.junior_conversation_participants_user_feed_idx",
+        "n|rel|public.junior_conversation_participants_user_feed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversation_participants",
+        "n|sch|public",
+        "n|col|public.junior_conversation_participants.user_id",
+        "n|col|public.junior_conversation_participants.root_last_activity_at",
+        "n|col|public.junior_conversation_participants.root_conversation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversation_participants",
+        "name": "junior_conversation_participants_user_feed_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "root_last_activity_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "root_conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

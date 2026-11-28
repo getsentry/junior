@@ -117,6 +117,23 @@ function feedMember(filter: ConversationFeedMembership): ConversationMember {
     : { email: filter.email };
 }
 
+/** Keep the member's roots with the status that the feed lists. */
+function conversationFeedStatusFilter(
+  status: "active" | "archived" | "all",
+  member: ConversationMember,
+): SQL | undefined {
+  return status === "archived"
+    ? isNotNull(juniorConversations.archivedAt)
+    : status === "all"
+      ? undefined
+      : // An unsubscribed person still finds the conversation in archived
+        // and search results. Contract: `subscription.ts`.
+        and(
+          isNull(juniorConversations.archivedAt),
+          conversationIsNotUnsubscribedRoot(member),
+        );
+}
+
 function conversationFeedMembershipFilter(
   status: "active" | "archived" | "all",
   filter: ConversationFeedMembership | undefined,
@@ -125,18 +142,17 @@ function conversationFeedMembershipFilter(
   const member = feedMember(filter);
   return and(
     conversationIsMemberRoot(member),
-    status === "archived"
-      ? isNotNull(juniorConversations.archivedAt)
-      : status === "all"
-        ? undefined
-        : // An unsubscribed person still finds the conversation in archived
-          // and search results. Contract: `subscription.ts`.
-          and(
-            isNull(juniorConversations.archivedAt),
-            conversationIsNotUnsubscribedRoot(member),
-          ),
+    conversationFeedStatusFilter(status, member),
   );
 }
+
+// The viewer's own participant row on each feed row. It holds its root's
+// activity, so a viewer's feed reads these rows in feed order from
+// `junior_conversation_participants_user_feed_idx` and stops at the page.
+const feedParticipant = alias(
+  juniorConversationParticipants,
+  "feed_participant",
+);
 
 /**
  * Keep top-level conversations linked to one code repository. A code change
@@ -217,6 +233,16 @@ async function conversationRows(
     waitingForUserId?: string;
   },
 ) {
+  const viewerUserId =
+    !space && filter?.kind === "viewer" ? filter.userId : undefined;
+  // Equal to the root's own activity and id. The sort and the cursor read
+  // them where the join reads them.
+  const activityAt = viewerUserId
+    ? feedParticipant.rootLastActivityAt
+    : juniorConversations.lastActivityAt;
+  const rowId = viewerUserId
+    ? feedParticipant.rootConversationId
+    : juniorConversations.conversationId;
   const rows = db
     .select({
       ...conversationRecordColumns(),
@@ -240,6 +266,20 @@ async function conversationRows(
     .leftJoin(juniorDestinations, conversationRecordJoins.location)
     .leftJoin(juniorIdentities, conversationRecordJoins.identity)
     .leftJoin(juniorUsers, conversationRecordJoins.user)
+    .$dynamic();
+  const joined = viewerUserId
+    ? rows.innerJoin(
+        feedParticipant,
+        and(
+          eq(
+            feedParticipant.rootConversationId,
+            juniorConversations.conversationId,
+          ),
+          eq(feedParticipant.userId, viewerUserId),
+        ),
+      )
+    : rows;
+  const feed = joined
     .where(
       and(
         // A Space's feed, its Threads panel, lists the Lead's children.
@@ -253,7 +293,12 @@ async function conversationRows(
               query && filter
                 ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
                 : listedConversation(),
-              conversationFeedMembershipFilter(status, filter),
+              // The join keeps only the viewer's roots.
+              viewerUserId
+                ? conversationFeedStatusFilter(status, {
+                    userId: viewerUserId,
+                  })
+                : conversationFeedMembershipFilter(status, filter),
             ),
         conversationIds
           ? inArray(juniorConversations.conversationId, conversationIds)
@@ -271,7 +316,7 @@ async function conversationRows(
           : undefined,
         // Match the sort below: newer activity first, then the smaller id.
         cursor
-          ? sql<boolean>`(${juniorConversations.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorConversations.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorConversations.conversationId} > ${cursor.conversationId}))`
+          ? sql<boolean>`(${activityAt} < ${cursor.at}::timestamptz or (${activityAt} = ${cursor.at}::timestamptz and ${rowId} > ${cursor.conversationId}))`
           : undefined,
         codeRepository
           ? conversationCodeRepositoryFilter(
@@ -297,12 +342,8 @@ async function conversationRows(
           : undefined,
       ),
     )
-    .orderBy(
-      desc(juniorConversations.lastActivityAt),
-      asc(juniorConversations.conversationId),
-    )
-    .$dynamic();
-  return limit === undefined ? rows : rows.limit(limit);
+    .orderBy(desc(activityAt), asc(rowId));
+  return limit === undefined ? feed : feed.limit(limit);
 }
 
 /**
