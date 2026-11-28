@@ -47,6 +47,9 @@ const EMBEDDING_BATCH_SIZE = 32;
 export const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
 // Longer than the 10 s budget of a heartbeat backfill run.
 const EVENT_INDEX_LOCK_WAIT_MS = 30_000;
+// A Turn indexes inline when it ends, inside the function's time limit, so
+// it starts another run of `MAX_EVENTS_PER_RUN` only within this budget.
+const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
 /**
  * Lock of the event search index of one Conversation. The task and the
@@ -163,6 +166,32 @@ export async function embedConversationEvents(
   return refresh.embedded;
 }
 
+// Embed the missing events of one Conversation in runs of
+// `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
+// `capped` is set when the last run filled its limit, so events may remain.
+async function embedMissingConversationEvents(args: {
+  conversationId: string;
+  turnId: string;
+}): Promise<{ capped: boolean; vectors: number }> {
+  const embedder = createConversationEmbedder({
+    cost: { conversationId: args.conversationId, turnId: args.turnId },
+    operation: "conversation_embedding",
+  });
+  const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
+  let vectors = 0;
+  let stored: number;
+  do {
+    // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
+    stored = await embedConversationEvents(
+      getDb(),
+      embedder,
+      args.conversationId,
+    );
+    vectors += stored;
+  } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
+  return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
+}
+
 /**
  * Store the missing lexemes of one Conversation's events, and their vectors
  * when `embedEvents` is set, under the Conversation's index lock. A Turn
@@ -192,15 +221,8 @@ export async function indexConversationEvents(args: {
           const [lexemeResult, embeddingResult] = await Promise.allSettled([
             storeConversationEventLexemes(getDb(), conversationId),
             args.embedEvents
-              ? embedConversationEvents(
-                  getDb(),
-                  createConversationEmbedder({
-                    cost: { conversationId, turnId },
-                    operation: "conversation_embedding",
-                  }),
-                  conversationId,
-                )
-              : 0,
+              ? embedMissingConversationEvents({ conversationId, turnId })
+              : { capped: false, vectors: 0 },
           ]);
           if (lexemeResult.status === "rejected") {
             throw lexemeResult.reason;
@@ -210,14 +232,15 @@ export async function indexConversationEvents(args: {
           }
           setSpanAttributes({
             "app.event_search.index.lexeme.count": lexemeResult.value,
-            "app.event_search.index.vector.count": embeddingResult.value,
+            "app.event_search.index.vector.count":
+              embeddingResult.value.vectors,
             "app.event_search.index.capped":
               lexemeResult.value >= DEFAULT_MAX_LEXEME_EVENTS ||
-              embeddingResult.value >= MAX_EVENTS_PER_RUN,
+              embeddingResult.value.capped,
           });
           logInfo("event_search.index.completed", {
             conversationId,
-            embedded: embeddingResult.value,
+            embedded: embeddingResult.value.vectors,
             lexemes: lexemeResult.value,
           });
         },
