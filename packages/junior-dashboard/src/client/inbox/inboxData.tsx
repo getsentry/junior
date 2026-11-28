@@ -9,7 +9,10 @@ import {
 } from "react";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { statusIndicatorState } from "../conversations/StatusIndicator";
+import {
+  needsViewer,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
 import {
   attentionOrder,
   newestFirst,
@@ -358,7 +361,7 @@ function useBuildInboxData(input: {
   const busy = (conversation: Conversation) => {
     const state = statusIndicatorState(conversation);
     return (
-      state === "needs_you" ||
+      needsViewer(state) ||
       state === "working" ||
       Boolean(conversation.watching)
     );

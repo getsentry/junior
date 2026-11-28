@@ -7,13 +7,25 @@ import {
 const ARCHIVED = "2026-08-07T10:00:00.000Z";
 
 describe("statusIndicatorState", () => {
-  it("orders a wait on the viewer or a failed Turn, then work, then done", () => {
+  it("orders a wait on the viewer, then a failed Turn, then work, then done", () => {
     expect(
       statusIndicatorState({ treeState: "needs_you", turnActive: true }),
     ).toBe("needs_you");
     expect(
-      statusIndicatorState({ latestTurnFailed: true, treeState: "working" }),
+      statusIndicatorState({ latestTurnFailed: true, waitsOnViewer: true }),
     ).toBe("needs_you");
+    expect(
+      statusIndicatorState({
+        awaitingAuthorization: true,
+        latestTurnFailed: true,
+      }),
+    ).toBe("needs_you");
+    expect(
+      statusIndicatorState({ latestTurnFailed: true, treeState: "needs_you" }),
+    ).toBe("failed");
+    expect(
+      statusIndicatorState({ latestTurnFailed: true, treeState: "working" }),
+    ).toBe("failed");
     expect(
       statusIndicatorState({ treeState: "done", waitsOnViewer: true }),
     ).toBe("needs_you");
@@ -31,6 +43,6 @@ describe("statusIndicatorState", () => {
 
   it("shows nothing for a Space whose Threads need nothing", () => {
     expect(spaceIndicatorState({ treeState: "done" })).toBeUndefined();
-    expect(spaceIndicatorState({ latestTurnFailed: true })).toBe("needs_you");
+    expect(spaceIndicatorState({ latestTurnFailed: true })).toBe("failed");
   });
 });

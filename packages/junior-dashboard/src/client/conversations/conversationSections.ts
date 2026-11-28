@@ -1,5 +1,5 @@
 import type { Conversation } from "../types";
-import { statusIndicatorState } from "./StatusIndicator";
+import { needsViewer, statusIndicatorState } from "./StatusIndicator";
 import {
   calendarDay,
   calendarDaysAgo,
@@ -82,9 +82,10 @@ function attentionSort<T>(
 function conversationAttention(conversation: Conversation): Attention {
   const state = statusIndicatorState(conversation);
   return {
-    group:
-      state === "needs_you" || state === "working"
-        ? state
+    group: needsViewer(state)
+      ? "needs_you"
+      : state === "working"
+        ? "working"
         : conversation.watching
           ? "waiting"
           : "done",

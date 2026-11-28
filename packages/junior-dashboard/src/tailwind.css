@@ -98,7 +98,8 @@
 
   /*
    * Status indicator: needs-you is the amber dot of a Conversation that waits
-   * on the viewer, with its halo and glow. Done and working use text-faint.
+   * on the viewer and failed is the red dot of a failed Turn, each with a halo
+   * and a glow. Done and working use text-faint.
    */
   --color-dashboard-needs-you: #f6b62b;
   --color-dashboard-needs-you-halo: rgb(246 182 43 / 0.2);
@@ -106,6 +107,12 @@
   --shadow-dashboard-needs-you:
     0 0 0 2.5px var(--color-dashboard-needs-you-halo),
     0 0 8px 1px var(--color-dashboard-needs-you-glow);
+  --color-dashboard-failed: #f87171;
+  --color-dashboard-failed-halo: rgb(248 113 113 / 0.2);
+  --color-dashboard-failed-glow: rgb(248 113 113 / 0.45);
+  --shadow-dashboard-failed:
+    0 0 0 2.5px var(--color-dashboard-failed-halo),
+    0 0 8px 1px var(--color-dashboard-failed-glow);
   --animate-status-ripple: status-ripple 1.6s cubic-bezier(0.2, 0.6, 0.3, 1)
     infinite;
 
@@ -175,6 +182,9 @@
   --color-dashboard-needs-you: #e39b00;
   --color-dashboard-needs-you-halo: rgb(227 155 0 / 0.16);
   --color-dashboard-needs-you-glow: rgb(227 155 0 / 0.35);
+  --color-dashboard-failed: #dc2626;
+  --color-dashboard-failed-halo: rgb(220 38 38 / 0.14);
+  --color-dashboard-failed-glow: rgb(220 38 38 / 0.3);
 
   --color-dashboard-border-subtle: rgb(0 0 0 / 0.06);
   --color-dashboard-border: rgb(0 0 0 / 0.09);

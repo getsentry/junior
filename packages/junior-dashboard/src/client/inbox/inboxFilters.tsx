@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 
 import { ScopeTabs, type ScopeTab } from "../components/filters/ScopeTabs";
-import { statusIndicatorState } from "../conversations/StatusIndicator";
+import {
+  needsViewer,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
 import type { Conversation } from "../types";
 import {
   isCodeChangeItem,
@@ -246,9 +249,10 @@ export function inConversationState(
 ): boolean {
   if (state === "all") return true;
   const shown = statusIndicatorState({ ...conversation, waitsOnViewer });
-  const current =
-    shown === "needs_you" || shown === "working"
-      ? shown
+  const current = needsViewer(shown)
+    ? "needs_you"
+    : shown === "working"
+      ? "working"
       : conversation?.watching
         ? "watching"
         : "done";
