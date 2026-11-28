@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { expect } from "vitest";
-import { getSqlExecutor } from "@/chat/db";
 
 /** The SQL work of one measured call. */
 export type SqlBudget = {
@@ -153,43 +152,5 @@ export async function expectSqlBudget<T>(
   expect(sql.statements, "no SQL statement was measured").toBeGreaterThan(0);
   expect(sql.statements).toBeLessThanOrEqual(budget.statements);
   expect(sql.serialRounds).toBeLessThanOrEqual(budget.serialRounds);
-  return result;
-}
-
-type ExplainedPlan = {
-  Plan: { "Shared Hit Blocks": number; "Shared Read Blocks": number };
-};
-
-/**
- * Assert that each `select` of `call` that reads `table` reads at most
- * `sharedBuffers` shared buffers. It runs each one again, with its
- * parameters, under `EXPLAIN (ANALYZE, BUFFERS)` after `call` ends. A plan
- * that reads every row of a Conversation, or a large value of each row,
- * fails, whatever the plan's shape. Set the budget near the measured value.
- */
-export async function expectReadBudget<T>(
-  call: () => T | Promise<T>,
-  budget: { sharedBuffers: number; table: string },
-): Promise<T> {
-  const { result, statements } = await measureSql(call);
-  const reads = statements.filter(
-    (statement) =>
-      /^\s*select\b/i.test(statement.text) &&
-      statement.text.includes(`"${budget.table}"`),
-  );
-  expect(
-    reads.length,
-    `no select of ${budget.table} was measured`,
-  ).toBeGreaterThan(0);
-  for (const read of reads) {
-    const [row] = await getSqlExecutor().query<{
-      "QUERY PLAN": ExplainedPlan[];
-    }>(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${read.text}`, read.params);
-    const plan = row!["QUERY PLAN"][0]!.Plan;
-    expect(
-      plan["Shared Hit Blocks"] + plan["Shared Read Blocks"],
-      `shared buffers of ${read.text}`,
-    ).toBeLessThanOrEqual(budget.sharedBuffers);
-  }
   return result;
 }
