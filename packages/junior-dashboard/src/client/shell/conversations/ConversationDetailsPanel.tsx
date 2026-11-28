@@ -75,7 +75,7 @@ export function ConversationDetailsPanel(props: {
         ) : null
       }
       conversationId={props.conversationId}
-      cost={conversationCost(conversation, detail, "above")}
+      cost={conversationCost(conversation, detail, "below")}
       detail={detail}
       highlightReview={props.highlightReview}
       links={props.links}
