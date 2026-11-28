@@ -4,28 +4,11 @@ import {
   AgentMessageTargetError,
   AgentStoppedError,
 } from "@/chat/child-agents/errors";
-import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { PARENT_AGENT_TARGET } from "@/chat/child-agents/types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { Source } from "@sentry/junior-plugin-api";
-
-/**
- * Whether `to` is the agent whose message started this Turn: the parent of a
- * child Turn, or the top-level agent that sent this one.
- */
-function repliesToSender(to: string, source: Source): boolean {
-  if (source.kind === "parent_message") {
-    return to === PARENT_AGENT_TARGET;
-  }
-  return (
-    source.kind === "event" &&
-    source.eventType === TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE &&
-    source.identifier === to
-  );
-}
 
 /** Bound the text of one message so a loop cannot fill a mailbox quickly. */
 const MESSAGE_AGENT_TEXT_MAX_LENGTH = 8_000;
@@ -48,12 +31,6 @@ export const messageAgentToolDefinition = zodToolDefinition({
   executionMode: "sequential",
   // Every agent that it can reach is part of this organization's work.
   guardian: ({ to }) => ({ target: { ref: to, audience: "internal" } }),
-  // The current Guardian cannot tell a reply from new work for another
-  // Conversation, so core says when the target sent this Turn's request.
-  describeProposal: ({ to }, source) =>
-    repliesToSender(to, source)
-      ? "Reply to the agent that sent this request."
-      : undefined,
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

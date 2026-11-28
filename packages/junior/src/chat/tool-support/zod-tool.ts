@@ -8,7 +8,6 @@ import type {
   ToolExecuteOptions,
 } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { Source } from "@sentry/junior-plugin-api";
 
 type ZodToolDefinitionBase<TInputSchema extends ZodTypeAny> = Pick<
   AnyToolDefinition,
@@ -22,10 +21,7 @@ type ZodToolDefinitionBase<TInputSchema extends ZodTypeAny> = Pick<
   | "promptGuidelines"
   | "executionMode"
 > & {
-  describeProposal?(
-    input: z.output<TInputSchema>,
-    source: Source,
-  ): string | undefined;
+  describeProposal?(input: z.output<TInputSchema>): string;
   guardian?(
     input: z.output<TInputSchema>,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;

@@ -146,10 +146,7 @@ async function withCoreTool(
     return proposal;
   }
   const name = proposal.tool.dispatcherName ?? proposal.tool.name;
-  return {
-    ...proposal,
-    tool: await agentToolSpec(name, proposal.input, proposal.context.source),
-  };
+  return { ...proposal, tool: await agentToolSpec(name, proposal.input) };
 }
 
 /** Lightweight vitest-evals harness for isolated Guardian decision cases. */

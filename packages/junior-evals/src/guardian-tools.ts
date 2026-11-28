@@ -186,7 +186,6 @@ async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
 export async function agentToolSpec(
   name: string,
   input: Record<string, unknown>,
-  source: ToolActionProposal["context"]["source"],
 ): Promise<ToolActionProposal["tool"]> {
   agentTools ??= buildAgentTools();
   const tool = (await agentTools)[name];
@@ -200,7 +199,7 @@ export async function agentToolSpec(
     name,
     tool,
     resolved,
-    describedProposal(undefined, tool, input, source),
+    describedProposal(undefined, tool, input),
   );
 }
 

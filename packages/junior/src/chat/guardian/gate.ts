@@ -365,7 +365,7 @@ function buildProposal(
       toolName,
       tool,
       resolved,
-      describedProposal(described, tool, input, context.source),
+      describedProposal(described, tool, input),
     ),
   };
 }

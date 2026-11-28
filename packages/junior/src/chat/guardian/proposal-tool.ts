@@ -7,7 +7,6 @@ import type {
   ToolApprovalResolution,
 } from "@/chat/tool-support/definition";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import type { Source } from "@sentry/junior-plugin-api";
 
 /**
  * The current Guardian's line for one call: the summary of the tool's
@@ -18,9 +17,8 @@ export function describedProposal(
   described: ActionDescription | undefined,
   tool: AnyToolDefinition,
   input: Record<string, unknown>,
-  source: Source,
 ): string | undefined {
-  return described?.summary ?? tool.describeProposal?.(input, source);
+  return described?.summary ?? tool.describeProposal?.(input);
 }
 
 /** Cut the middle of `text` so it fits in `maxChars`. */

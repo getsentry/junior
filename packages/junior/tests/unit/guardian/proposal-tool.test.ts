@@ -3,7 +3,6 @@ import { describedProposal } from "@/chat/guardian/proposal-tool";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 const plain = { description: "A tool.", inputSchema: {} } as AnyToolDefinition;
-const source = { kind: "parent_message" } as const;
 const described = {
   ...plain,
   describeProposal: (input: unknown) => `Clone ${JSON.stringify(input)}.`,
@@ -19,7 +18,6 @@ describe("describedProposal", () => {
         },
         described,
         {},
-        source,
       ),
     ).toBe("Unpublish image abc.png.");
     expect(
@@ -27,7 +25,6 @@ describe("describedProposal", () => {
         { target: { ref: "getsentry/junior#12", audience: "world" } },
         described,
         { repo: "getsentry/junior" },
-        source,
       ),
     ).toBe('Clone {"repo":"getsentry/junior"}.');
     expect(
@@ -38,7 +35,6 @@ describe("describedProposal", () => {
         },
         plain,
         {},
-        source,
       ),
     ).toBeUndefined();
   });
