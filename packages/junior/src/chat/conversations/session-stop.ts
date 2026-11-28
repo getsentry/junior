@@ -224,6 +224,9 @@ async function stopCoreTurns(
       // Automated input sent after the stop drops: it would run while the
       // Conversation stays stopped.
       canMove: (input) => isPersonInput(input.source.kind),
+      // An Event waiting at the stop is held at the next placement, as main
+      // saves it as held input.
+      keepWaiting: (input) => input.source.kind === "event",
     },
   );
   const stoppedWork = turnIds.length > 0 || dropped.length > 0;

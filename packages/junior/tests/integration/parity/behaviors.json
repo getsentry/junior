@@ -16315,7 +16315,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop.test.ts 'saves an Event that a stopped core Conversation holds as a skipped message, and the next person Turn reads it'."
+    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",
@@ -17364,7 +17364,7 @@
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop is held at the next placement. Core case: tests/integration/api/conversations/stop.test.ts 'saves an Event that a stopped core Conversation holds as a skipped message, and the next person Turn reads it'."
+    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/chat/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
