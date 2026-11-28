@@ -62,6 +62,18 @@ const IDLE_WAKE = { turnId: undefined, committed: false };
 
 type ScheduledInput = Parameters<typeof scheduleInput>[1];
 
+// Every input of these cases is new or has a Turn, so it gets one here.
+async function scheduleNew(
+  ctx: Parameters<typeof scheduleInput>[0],
+  input: ScheduledInput,
+) {
+  const scheduled = await scheduleInput(ctx, input);
+  if (!scheduled.turnId) {
+    throw new Error(`Input ${input.idempotencyKey} has no Turn`);
+  }
+  return { ...scheduled, turnId: scheduled.turnId };
+}
+
 // Builds the group key the way the host does, so these cases cover Junior's
 // rule: one Actor and one Source kind per Turn.
 function keyed(input: Omit<ScheduledInput, "groupKey">): ScheduledInput {
@@ -178,7 +190,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   }
 
   function schedule(idempotencyKey: string) {
-    return scheduleInput(engineCtx, keyed(input(idempotencyKey)));
+    return scheduleNew(engineCtx, keyed(input(idempotencyKey)));
   }
 
   async function claim(turnId: string) {
@@ -210,7 +222,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   }
 
   function interruptFrom(actorIdentityId: string, idempotencyKey: string) {
-    return scheduleInput(
+    return scheduleNew(
       engineCtx,
       keyed({
         ...input(idempotencyKey),
@@ -274,16 +286,16 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   });
 
   it("holds a new Turn for its start delay, also on a redelivery, so an input in that time joins it and no early wake claims it", async () => {
-    const first = await scheduleInput(engineCtx, {
+    const first = await scheduleNew(engineCtx, {
       ...keyed(input("event-1")),
       startDelayMs: 30_000,
     });
-    const second = await scheduleInput(engineCtx, {
+    const second = await scheduleNew(engineCtx, {
       ...keyed(input("event-2")),
       startDelayMs: 30_000,
     });
     // The source sends the first input again while the Turn waits.
-    await scheduleInput(engineCtx, {
+    await scheduleNew(engineCtx, {
       ...keyed(input("event-1")),
       startDelayMs: 30_000,
     });
@@ -319,7 +331,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await claim(first.turnId);
     publishes = [];
 
-    const deferred = await scheduleInput(
+    const deferred = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-2"),
@@ -327,10 +339,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       }),
     );
     await expect(
-      scheduleInput(
-        engineCtx,
-        keyed({ ...input("event-3"), delivery: "defer" }),
-      ),
+      scheduleNew(engineCtx, keyed({ ...input("event-3"), delivery: "defer" })),
     ).resolves.toEqual({
       turnId: deferred.turnId,
       created: false,
@@ -359,7 +368,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
   it("queues an input from another Actor or Source in its own Turn, so A1 B1 A2 makes A2 wait", async () => {
     const a1 = await schedule("event-1");
-    const b1 = await scheduleInput(
+    const b1 = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-2"),
@@ -367,7 +376,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       }),
     );
     const a2 = await schedule("event-3");
-    const web = await scheduleInput(
+    const web = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-4"),
@@ -382,7 +391,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   it("keeps inputs with different group keys in separate Turns, even from one Actor and Source", async () => {
     const first = await schedule("event-1");
 
-    const other = await scheduleInput(engineCtx, {
+    const other = await scheduleNew(engineCtx, {
       ...input("event-2"),
       groupKey: "host:other-group",
     });
@@ -397,7 +406,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
   it("claims only the next Turn, and publishes the next one when a Turn ends", async () => {
     const first = await schedule("event-1");
-    const second = await scheduleInput(
+    const second = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-2"),
@@ -426,7 +435,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     const running = await claim(alice.turnId);
     publishes = [];
 
-    const deferred = await scheduleInput(
+    const deferred = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-2"),
@@ -540,7 +549,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
   it("refuses an input row whose group key differs from its Turn's other inputs", async () => {
     const local = await schedule("event-1");
-    await scheduleInput(
+    await scheduleNew(
       engineCtx,
       keyed({ ...input("event-2"), source: WEB_SOURCE }),
     );
@@ -639,11 +648,29 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     ]);
   });
 
+  it("writes nothing for a source's retry of an input that a failed Turn returned to wait, and wakes", async () => {
+    const failed = await schedule("event-1");
+    await endFailedTurn(engineCtx, await claim(failed.turnId), "overloaded", {
+      failureCode: "model_execution_failed",
+    });
+    publishes = [];
+
+    await expect(
+      scheduleInput(engineCtx, keyed(input("event-1"))),
+    ).resolves.toEqual({ turnId: undefined, created: false, duplicate: true });
+
+    await expect(readInputs()).resolves.toEqual([
+      { turnId: null, idempotencyKey: "event-1" },
+    ]);
+    await expect(readTurns()).resolves.toHaveLength(1);
+    expect(publishes).toEqual([IDLE_WAKE]);
+  });
+
   it("returns a failed Turn's unclaimed inputs to wait while another Turn is open", async () => {
     const failed = await schedule("event-1");
     const claimed = await claim(failed.turnId);
     await schedule("event-2");
-    const open = await scheduleInput(
+    const open = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-3"),
@@ -704,7 +731,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
   it("stops the running Turn and the Turn queued behind it, so no Turn starts", async () => {
     const running = await schedule("event-1");
     await claim(running.turnId);
-    const queued = await scheduleInput(
+    const queued = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-2"),
@@ -735,11 +762,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     const running = await schedule("event-1");
     await claim(running.turnId);
-    await scheduleInput(
-      engineCtx,
-      keyed({ ...input("event-2"), sentAt: at(2) }),
-    );
-    const queued = await scheduleInput(
+    await scheduleNew(engineCtx, keyed({ ...input("event-2"), sentAt: at(2) }));
+    const queued = await scheduleNew(
       engineCtx,
       keyed({
         ...input("event-3"),
@@ -788,10 +812,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     const running = await schedule("event-1");
     await claim(running.turnId);
-    await scheduleInput(
-      engineCtx,
-      keyed({ ...input("event-2"), sentAt: at(2) }),
-    );
+    await scheduleNew(engineCtx, keyed({ ...input("event-2"), sentAt: at(2) }));
     vi.mocked(getQueueProvider().send).mockRejectedValue(
       new Error("queue unavailable"),
     );
@@ -820,7 +841,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       ["event-2", 2],
       ["event-3", 0],
     ] as const) {
-      await scheduleInput(
+      await scheduleNew(
         engineCtx,
         keyed({ ...input(key), sentAt: at(minute) }),
       );

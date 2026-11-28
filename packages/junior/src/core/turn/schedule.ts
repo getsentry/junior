@@ -20,6 +20,7 @@ import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
   findInputTurn,
+  hasInput,
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
@@ -51,8 +52,15 @@ import {
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurnInbox } from "@/db/schema";
 
-/** The Turn an input went to, and whether it created the Turn or was known. */
-type ScheduleResult = { turnId: string; created: boolean; duplicate: boolean };
+/**
+ * The Turn an input went to, and whether it created the Turn or was known.
+ * A known input that waits, or dropped, has no Turn.
+ */
+type ScheduleResult = {
+  turnId: string | undefined;
+  created: boolean;
+  duplicate: boolean;
+};
 
 /** An input that the caller's `admit` refused. Nothing was written. */
 type Refused = { refused: true };
@@ -89,6 +97,16 @@ async function placeInput(
       created: false,
       duplicate: true,
       publish: existing.state === "queued",
+    };
+  }
+  if (await hasInput({ executor }, input)) {
+    // A stop or a failed Turn returned the input to wait, or dropped it.
+    // The wake's placement places a waiting one.
+    return {
+      turnId: undefined,
+      created: false,
+      duplicate: true,
+      publish: true,
     };
   }
   const openTurns = await findOpenTurns({ executor }, input.conversationId);

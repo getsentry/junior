@@ -215,6 +215,9 @@ export async function createTurnHarness({
       .select({ id: juniorTurnInbox.id })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.idempotencyKey, idempotencyKey));
+    if (!turnId) {
+      throw new Error(`Input ${row!.id} has no Turn`);
+    }
     return { turnId, inputId: row!.id };
   }
 

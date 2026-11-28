@@ -199,6 +199,9 @@ export async function runCoreEnginePrompt(args: {
       destination: null,
       delivery: "defer",
     });
+    if (!turnId) {
+      throw new Error("The CLI input has no Turn");
+    }
     const turn = await waitForTurnEnd(engineCtx, turnId, () => endHandled);
     if (turn.state !== "completed") {
       return {
