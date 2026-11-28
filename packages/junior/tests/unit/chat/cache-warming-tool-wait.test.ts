@@ -6,6 +6,9 @@ import { NO_REPLY_GAP_MS } from "@/chat/cache-warming/model";
 import type { ModelRequest } from "@/chat/cache-warming/request";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { getStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendWarmup: vi.fn(async () => ({

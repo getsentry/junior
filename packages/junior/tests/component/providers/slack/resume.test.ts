@@ -8,7 +8,7 @@ import {
   createTestTurnExecution,
   neverRunAgentRunner,
 } from "../../../fixtures/agent-runner";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { getCapturedSlackApiCalls } from "../../../msw/handlers/slack-api";
 
 const TEST_SLACK_DESTINATION = {
@@ -57,7 +57,7 @@ function successfulAgentRun(text: string) {
 
 describe("Slack resume result handling", () => {
   beforeEach(() => {
-    useAppContext({
+    installTestAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

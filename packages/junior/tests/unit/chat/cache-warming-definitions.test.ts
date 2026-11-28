@@ -13,7 +13,7 @@ import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { getStateAdapter } from "@/chat/state/adapter";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { useConfig } from "../../fixtures/config";
 import { mockTitleModel } from "../../fixtures/title-model";
 
@@ -148,7 +148,7 @@ describe("cache warming definitions", () => {
     // Deployments load their config from env, and they share one Redis.
     vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
     useConfig();
-    useAppContext();
+    installTestAppContext();
   });
 
   afterEach(async () => {

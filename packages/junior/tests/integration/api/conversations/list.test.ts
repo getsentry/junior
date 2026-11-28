@@ -23,7 +23,7 @@ import {
 } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list API", () => {
   test("serves the route and validates its filters", async () => {
@@ -292,7 +292,7 @@ describe("conversation list API", () => {
         state: "open",
         updatedAt: new Date(nowMs - 300_000),
       });
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

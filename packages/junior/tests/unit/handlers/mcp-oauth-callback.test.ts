@@ -57,6 +57,9 @@ import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 let waitUntil: WaitUntilCollector;
 

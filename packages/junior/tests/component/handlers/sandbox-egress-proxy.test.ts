@@ -71,7 +71,7 @@ import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const EGRESS_ID = "junior-sbx";
 const ACTOR_ID = "U123";
@@ -144,7 +144,7 @@ function headerOnlyPlugin() {
 
 // Install an app whose plugins are the given manifests.
 function installPlugins(...plugins: InlinePluginManifestDefinition[]): void {
-  useAppContext({ pluginConfig: { inlineManifests: plugins } });
+  installTestAppContext({ pluginConfig: { inlineManifests: plugins } });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {

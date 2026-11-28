@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import {
   AGENTS_REPLACEMENT_NOTICE,
   buildAgentsInstructionsMessage,
@@ -38,7 +38,7 @@ function textOf(message: PiMessage): string {
 
 describe("context compaction projection reset", () => {
   beforeEach(() => {
-    useAppContext({
+    installTestAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

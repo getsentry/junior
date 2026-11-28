@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFreshAppContext } from "../fixtures/app-context";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 const ORIGINAL_ENV = { ...process.env };
@@ -16,7 +16,7 @@ describe("reporting support", () => {
       JUNIOR_STATE_ADAPTER: "memory",
     });
     vi.resetModules();
-    await useFreshAppContext();
+    await installFreshAppContext();
     const { disconnectStateAdapter } = await import("@/chat/state/adapter");
     await disconnectStateAdapter();
   });

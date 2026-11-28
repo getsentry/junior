@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { useConfig } from "../../fixtures/config";
 
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -33,7 +33,7 @@ vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
 describe("createMcpOAuthClientProvider", () => {
   beforeEach(() => {
     useConfig({}, { JUNIOR_BASE_URL: "https://junior.example.com" });
-    useAppContext({
+    installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

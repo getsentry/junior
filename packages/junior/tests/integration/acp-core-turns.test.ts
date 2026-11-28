@@ -21,6 +21,7 @@ import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
+import { installTestAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
 import {
   closeConversationFixture,
@@ -51,6 +52,8 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
+    // The app context builds its queue client from this config.
+    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const conversations = createAcpConversations({
@@ -131,6 +134,8 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
+    // The app context builds its queue client from this config.
+    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const conversations = createAcpConversations({
@@ -177,6 +182,8 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
+    // The app context builds its queue client from this config.
+    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const engineCtx = createEngineContext(getChatConfig());

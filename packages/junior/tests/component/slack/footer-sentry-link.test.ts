@@ -28,6 +28,9 @@ import {
   buildSlackReplyFooter,
 } from "@/chat/slack/footer";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function mockSentryClient(args: MockSentryClient) {
   sentryClient.current = args;

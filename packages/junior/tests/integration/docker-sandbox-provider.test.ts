@@ -3,7 +3,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { dockerJson } from "@/chat/sandbox/docker/api";
 import { dockerSandboxProvider } from "@/chat/sandbox/docker/provider";
@@ -135,7 +135,7 @@ async function unauthenticatedProxyReply(port: number): Promise<string> {
 describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
   "Docker sandbox provider",
   () => {
-    beforeAll(async () => {
+    beforeEach(async () => {
       const { createApp, defineJuniorPlugins } = await import("@/app");
       await createApp({
         plugins: defineJuniorPlugins([

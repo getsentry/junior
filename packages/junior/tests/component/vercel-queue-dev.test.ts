@@ -21,6 +21,9 @@ import {
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { useConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 // Mock the SDK once for the file and import statically. Per-test
 // `vi.doMock` needs `vi.resetModules`, and then a parallel import can load

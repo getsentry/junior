@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFreshAppContext } from "../fixtures/app-context";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("local OAuth credential sync integration", () => {
@@ -10,7 +10,7 @@ describe("local OAuth credential sync integration", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    await useFreshAppContext();
+    await installFreshAppContext();
   });
 
   afterEach(async () => {

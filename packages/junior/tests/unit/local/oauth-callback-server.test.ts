@@ -11,6 +11,9 @@ vi.mock("@/handlers/mcp-oauth-callback", () => ({
 }));
 
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("local OAuth callback server", () => {
   let close: (() => Promise<void>) | undefined;

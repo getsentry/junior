@@ -5,6 +5,11 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
   authenticatePersonalToken: vi.fn(),

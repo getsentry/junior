@@ -8,7 +8,7 @@ import {
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import { juniorConversations } from "@/db/schema";
 
@@ -133,7 +133,7 @@ describe("plugin conversation events", () => {
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
     const { getConversationEventStore } = await import("@/chat/db");
-    useAppContext({ plugins: [plugin] });
+    installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
     const eventStore = getConversationEventStore();
     await eventStore.append(conversationId, [
@@ -277,7 +277,7 @@ describe("plugin conversation events", () => {
     const { getPluginOperationalReports } =
       await import("@/chat/plugins/hooks/reports");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    useAppContext({ plugins: [plugin] });
+    installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
     await processPluginTask({
       name: "processSession",
@@ -375,7 +375,7 @@ describe("plugin conversation events", () => {
       });
     const { getConversationEventStore, getDb } = await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    useAppContext({ plugins: [plugin([completedEventV1])] });
+    installTestAppContext({ plugins: [plugin([completedEventV1])] });
     await recordCompletedSession({ conversationId, sessionId });
     const db = getDb();
     await db
@@ -406,7 +406,7 @@ describe("plugin conversation events", () => {
 
     await processPluginTask(message);
     emittedVersion = 2;
-    useAppContext({
+    installTestAppContext({
       plugins: [plugin([completedEventV1, completedEventV2])],
     });
     await processPluginTask(message);

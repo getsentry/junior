@@ -93,7 +93,7 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import type { AppContext } from "@/app/context";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -107,7 +107,7 @@ let catalog: AppContext["catalog"];
 
 beforeEach(async () => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-  ({ catalog } = useAppContext({
+  ({ catalog } = installTestAppContext({
     pluginConfig: {
       inlineManifests: [
         oauthPlugin("sentry", "Sentry", "sentry.io", SENTRY_OAUTH_CONFIG),

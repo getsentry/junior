@@ -9,6 +9,9 @@ import {
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("junior admin CLI", () => {
   afterEach(() => {

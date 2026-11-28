@@ -29,8 +29,13 @@ import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
-import { useAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+
+useAppContext();
 
 function createRecordingStateAdapter() {
   const values = new Map<string, unknown>();
@@ -208,7 +213,7 @@ describe("event delivery", () => {
     const previousInstallationId = process.env["GITHUB_INSTALLATION_ID"];
     const previousSecret = process.env["GITHUB_WEBHOOK_SECRET"];
     const previousSlackBotToken = process.env["SLACK_BOT_TOKEN"];
-    useAppContext();
+    installTestAppContext();
     let eventAutomationId: string | undefined;
 
     try {

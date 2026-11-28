@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "@/config";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const SLACK_DESTINATION = {
   platform: "slack",
@@ -35,7 +35,7 @@ function buildSession(
 
 describe("MCP auth session store", () => {
   beforeEach(() => {
-    useAppContext({
+    installTestAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

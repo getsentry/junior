@@ -1,8 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 vi.mock("@sentry/junior/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sentry/junior/api")>()),

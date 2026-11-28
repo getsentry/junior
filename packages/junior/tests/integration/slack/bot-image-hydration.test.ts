@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFreshAppContext } from "../../fixtures/app-context";
+import { installFreshAppContext } from "../../fixtures/app-context";
 import {
   createTestMessage,
   createTestThread,
@@ -35,7 +35,7 @@ async function createRuntime(
     ...env,
   });
   vi.resetModules();
-  await useFreshAppContext();
+  await installFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
   return createTestChatRuntime(args);
 }

@@ -11,6 +11,9 @@ import {
   readIdentityByIdFromSql,
 } from "@/chat/plugins/viewer";
 import { createJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("identity read", () => {
   it("reads an identity with the accounts its user links later", async () => {

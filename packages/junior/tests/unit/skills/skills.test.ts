@@ -14,6 +14,9 @@ import type { SkillMetadata } from "@/chat/skills";
 import { loadableSkills } from "@/chat/agent/skills";
 import { skillBodyReferences } from "@/chat/skill-references";
 import { renderTaskInput } from "@/chat/task-input";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 async function writeSkillFile(
   rootDir: string,

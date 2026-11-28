@@ -74,7 +74,7 @@ export default defineConfig({
           // Files in a worker share module state, so each file restores
           // what it changes.
           isolate: false,
-          provide: { sharedModules: true },
+          setupFiles: ["tests/fixtures/integration-app-context-setup.ts"],
         },
       },
     ],
@@ -83,7 +83,6 @@ export default defineConfig({
       "tests/msw/setup.ts",
       "tests/fixtures/postgres/setup.ts",
       "tests/fixtures/experimental-setup.ts",
-      "tests/fixtures/app-context-setup.ts",
       "tests/fixtures/setup.ts",
     ],
     coverage: {

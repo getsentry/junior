@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFreshAppContext } from "../../fixtures/app-context";
+import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 
@@ -71,7 +71,7 @@ describe("loadSkill tool", () => {
       }),
     }));
 
-    await useFreshAppContext();
+    await installFreshAppContext();
     const { discoverSkills } = await import("@/chat/skills");
     const { createLoadSkillTool } =
       await import("@/chat/tools/skill/load-skill");

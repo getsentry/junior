@@ -20,7 +20,7 @@ vi.mock("@/chat/mcp/client", () => ({
 }));
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { useFreshAppContext } from "../../fixtures/app-context";
+import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 const allowedTools = [
@@ -74,7 +74,7 @@ describe("Notion plugin package", () => {
 
     const { defineJuniorPlugins, pluginCatalogConfigFromPluginSet } =
       await import("@/plugins");
-    const { catalog } = await useFreshAppContext({
+    const { catalog } = await installFreshAppContext({
       pluginConfig: pluginCatalogConfigFromPluginSet(
         defineJuniorPlugins([notionPlugin()]),
       ),

@@ -22,6 +22,9 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function slackSessionSource(threadTs: string) {
   return createSlackSource({

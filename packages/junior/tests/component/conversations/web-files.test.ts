@@ -14,6 +14,9 @@ import {
 } from "../../fixtures/conversation";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",

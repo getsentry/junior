@@ -11,6 +11,9 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { SystemPromptTable } from "@/chat/system-prompt-table";
 import { juniorNitro, type JuniorNitroOptions } from "@/nitro";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const tempDirs: string[] = [];
 

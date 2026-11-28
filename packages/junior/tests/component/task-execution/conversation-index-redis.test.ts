@@ -9,6 +9,9 @@ import {
   requestConversationWork,
 } from "@/chat/task-execution/store";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const redis = vi.hoisted(() => {
   const defaultSendCommand = async (

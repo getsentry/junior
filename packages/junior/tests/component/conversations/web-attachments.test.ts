@@ -12,6 +12,9 @@ import {
   closeConversationFixture,
 } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU1sAAAAASUVORK5CYII=",

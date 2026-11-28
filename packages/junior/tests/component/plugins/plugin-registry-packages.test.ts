@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import { useFreshAppContext } from "../../fixtures/app-context";
+import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 let configuredPackageNames: string[] = [];
@@ -15,7 +15,7 @@ async function setPackages(packageNames: string[]): Promise<void> {
 
 // Tests reset modules and mock discovery first, so build the context then.
 async function setConfig(config: PluginCatalogConfig): Promise<void> {
-  await useFreshAppContext({
+  await installFreshAppContext({
     pluginConfig: {
       ...config,
       packages: config.packages ?? configuredPackageNames,

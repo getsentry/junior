@@ -706,6 +706,7 @@ import {
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import type { AgentHistory } from "@/chat/agent/types";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 /** Commit an earlier Turn, then start `turnId` after it. */
 async function committedEarlierTurn(
@@ -771,6 +772,7 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = false;
     sessionLogState.toolExecutionAppendCalls = 0;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });

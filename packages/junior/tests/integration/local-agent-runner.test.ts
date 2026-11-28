@@ -43,7 +43,7 @@ import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness
 import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
 import { getConversationEventStore, getConversationStore } from "@/chat/db";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const EVAL_MCP_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
@@ -534,7 +534,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const loadedRuns: PluginRunContext[] = [];
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -759,7 +759,7 @@ describe("local agent runner", () => {
 
     const delivered: LocalAgentReply[] = [];
     let taskRuns = 0;
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

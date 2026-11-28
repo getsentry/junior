@@ -5,7 +5,7 @@ import {
   createWebSource,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
@@ -215,7 +215,7 @@ function turnInputFact(turn: SentTurn) {
 }
 
 describe("static tool registry", () => {
-  beforeAll(async () => {
+  beforeEach(async () => {
     await createApp({ plugins: plugins() });
   });
 
@@ -249,71 +249,65 @@ describe("static tool registry", () => {
   // cannot run the tools of the other sender.
   it("sends one system prompt and one tool list on every Turn of a Thread", async () => {
     await createApp({ plugins: plugins(), limits: { maxAgentDepth: 1 } });
-    try {
-      const [person, agent] = await Promise.all(
-        [true, false].map((personInput) =>
-          sentTurn(
-            turnBehavior({ kind: "thread", hasParent: true, personInput }),
-            turnRun("slack:T0:C0:1.0:thread", personInput, {
-              kind: "parent_message",
-            }),
-          ),
+    const [person, agent] = await Promise.all(
+      [true, false].map((personInput) =>
+        sentTurn(
+          turnBehavior({ kind: "thread", hasParent: true, personInput }),
+          turnRun("slack:T0:C0:1.0:thread", personInput, {
+            kind: "parent_message",
+          }),
         ),
-      ).then((turns) => turns as [SentTurn, SentTurn]);
+      ),
+    ).then((turns) => turns as [SentTurn, SentTurn]);
 
-      expectSameCachedPrefix([person, agent]);
-      expect(person.disabled).toContain("reportBlocked");
-      expect(person.disabled).not.toContain("askUserQuestion");
-      expect(person.disabled).not.toContain("moveConversationToSpace");
-      // A person's Turn starts and messages child agents, as an agent's does.
-      expect(person.disabled).not.toContain("startAgent");
-      expect(person.disabled).not.toContain("messageAgent");
-      // Finding agents and Conversations reports nothing to the parent.
-      expect(person.disabled).not.toContain("listAgents");
-      expect(agent.disabled).toEqual(
-        expect.arrayContaining([
-          "setConversationSubscription",
-          "moveConversationToSpace",
-          "askUserQuestion",
-          "searchInboxItems",
-          "updateInboxItem",
-        ]),
-      );
-      expect(agent.disabled).not.toContain("startAgent");
-      // A child agent starts child agents, so it sees their arguments.
-      expect(
-        Object.keys(agent.tools["startAgent"]!.inputSchema["properties"]!),
-      ).toEqual(expect.arrayContaining(["kind", "name", "agent_type", "fork"]));
-      // Final text is the reply of every Thread Turn, so no Turn lists
-      // `reply`.
-      for (const turn of [person, agent]) {
-        expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
-      }
-
-      await expect(
-        callTool(agent, "setConversationSubscription", { subscribed: true }),
-      ).rejects.toThrow(
-        "setConversationSubscription is disabled in this Turn.",
-      );
-      await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
-        "askUserQuestion is disabled in this Turn.",
-      );
-      // A person's Turn can end with no post. An agent's Turn reports to the
-      // parent with its final text, and the parent decides what to do.
-      expect(person.disabled).not.toContain("noReply");
-      await expect(callTool(agent, "noReply")).rejects.toThrow(
-        "noReply is disabled in this Turn.",
-      );
-
-      expect(turnInputFact(person)).toContain(
-        "<turn-input>\nA person sent the input of this Turn.\n</turn-input>",
-      );
-      expect(turnInputFact(agent)).toContain(
-        "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
-      );
-    } finally {
-      await createApp({ plugins: plugins() });
+    expectSameCachedPrefix([person, agent]);
+    expect(person.disabled).toContain("reportBlocked");
+    expect(person.disabled).not.toContain("askUserQuestion");
+    expect(person.disabled).not.toContain("moveConversationToSpace");
+    // A person's Turn starts and messages child agents, as an agent's does.
+    expect(person.disabled).not.toContain("startAgent");
+    expect(person.disabled).not.toContain("messageAgent");
+    // Finding agents and Conversations reports nothing to the parent.
+    expect(person.disabled).not.toContain("listAgents");
+    expect(agent.disabled).toEqual(
+      expect.arrayContaining([
+        "setConversationSubscription",
+        "moveConversationToSpace",
+        "askUserQuestion",
+        "searchInboxItems",
+        "updateInboxItem",
+      ]),
+    );
+    expect(agent.disabled).not.toContain("startAgent");
+    // A child agent starts child agents, so it sees their arguments.
+    expect(
+      Object.keys(agent.tools["startAgent"]!.inputSchema["properties"]!),
+    ).toEqual(expect.arrayContaining(["kind", "name", "agent_type", "fork"]));
+    // Final text is the reply of every Thread Turn, so no Turn lists
+    // `reply`.
+    for (const turn of [person, agent]) {
+      expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
     }
+
+    await expect(
+      callTool(agent, "setConversationSubscription", { subscribed: true }),
+    ).rejects.toThrow("setConversationSubscription is disabled in this Turn.");
+    await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
+      "askUserQuestion is disabled in this Turn.",
+    );
+    // A person's Turn can end with no post. An agent's Turn reports to the
+    // parent with its final text, and the parent decides what to do.
+    expect(person.disabled).not.toContain("noReply");
+    await expect(callTool(agent, "noReply")).rejects.toThrow(
+      "noReply is disabled in this Turn.",
+    );
+
+    expect(turnInputFact(person)).toContain(
+      "<turn-input>\nA person sent the input of this Turn.\n</turn-input>",
+    );
+    expect(turnInputFact(agent)).toContain(
+      "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
+    );
   });
 
   // Every Turn of a Task reports to the parent with its final text.

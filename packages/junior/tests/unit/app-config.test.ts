@@ -11,8 +11,10 @@ import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { getAppContext, installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext, useAppContext } from "../fixtures/app-context";
 import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
+
+useAppContext();
 
 const originalCwd = process.cwd();
 const originalPluginPackages = process.env["JUNIOR_PLUGIN_PACKAGES"];
@@ -580,7 +582,7 @@ describe("createApp plugin config", () => {
       },
       hooks: {},
     });
-    const context = useAppContext({
+    const context = installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

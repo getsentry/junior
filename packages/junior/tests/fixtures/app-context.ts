@@ -1,61 +1,100 @@
-import { onTestFinished } from "vitest";
+import { beforeEach, onTestFinished } from "vitest";
 import {
   createAppContext,
   installAppContext,
   type AppContext,
   type AppContextInput,
 } from "@/app/context";
-import { getChatConfig } from "@/chat/config";
 import { resolveAppPaths } from "@/chat/discovery";
-import { importAppContextModules } from "./app-context-modules";
+import { loadConfig } from "@/config";
+import { SUITE_EXPERIMENTAL } from "./experimental-setup";
 
 /**
- * Install a fresh app context for the current test, built like createApp
- * builds it, from the test's config unless `input` gives one. The previous
- * context comes back when the test ends, and this one closes.
+ * Give each test in this file or `describe` its own app context. Call it at
+ * file or describe scope. Each test's context is built and released like
+ * `installTestAppContext` does it.
  */
-export function useAppContext(
+export function useAppContext(input: Partial<AppContextInput> = {}): void {
+  beforeEach(() => {
+    installTestAppContext(input);
+  });
+}
+
+/**
+ * Install an app context for the current test, built like createApp builds
+ * it. Its config is the suite's over `process.env` unless `input` gives one.
+ * Call it in a test or `beforeEach`, after the env that the test sets. When
+ * the test ends, the context closes, and then the previous one comes back.
+ */
+export function installTestAppContext(
   input: Partial<AppContextInput> = {},
 ): AppContext {
   const context = createAppContext({
-    config: getChatConfig(),
-    env: process.env,
-    paths: resolveAppPaths(),
     ...input,
+    config: input.config ?? suiteConfig(loadConfig),
+    env: input.env ?? process.env,
+    paths: input.paths ?? resolveAppPaths(),
   });
-  const previous = installAppContext(context);
-  onTestFinished(() => release(installAppContext, context, previous));
+  installForTest(installAppContext, context);
   return context;
 }
 
 /**
- * Install a fresh app context for the current test into the module copy that
+ * Install an app context for the current test into the module copy that
  * dynamic imports see now. Use it after a module reset and `vi.doMock`, so
  * the context and the modules under test share the mocks.
  */
-export async function useFreshAppContext(
+export async function installFreshAppContext(
   input: Partial<AppContextInput> = {},
 ): Promise<AppContext> {
-  const { build, install } = await importAppContextModules();
-  const context = build(input);
-  const previous = install(context);
-  onTestFinished(() => release(install, context, previous));
+  // Import one at a time: parallel imports can load a module that a test
+  // mocks with an async `vi.doMock` factory before the mock.
+  const contextModule = await import("@/app/context");
+  const config = await import("@/config");
+  const discovery = await import("@/chat/discovery");
+  const context = contextModule.createAppContext({
+    ...input,
+    config: input.config ?? suiteConfig(config.loadConfig),
+    env: input.env ?? process.env,
+    paths: input.paths ?? discovery.resolveAppPaths(),
+  });
+  installForTest(contextModule.installAppContext, context);
   return context;
 }
 
-// Close a test's context while installed, because its background work reads
-// it. Then put back the previous context, also when the close fails, unless
-// the test installed another one, such as with createApp: the setup closes
-// that one.
+function suiteConfig(load: typeof loadConfig) {
+  return load({
+    env: process.env,
+    options: { experimental: SUITE_EXPERIMENTAL },
+  });
+}
+
+function installForTest(
+  install: typeof installAppContext,
+  context: AppContext,
+): void {
+  const previous = install(context);
+  onTestFinished(() => release(install, context, previous));
+}
+
+// A context closes while it is installed, because its background work, such
+// as title generation, reads it. A test that builds an app with createApp
+// leaves that app's context installed over this one, so it closes first.
+// The previous context comes back also when a close fails.
 async function release(
-  install: (context: AppContext | undefined) => AppContext | undefined,
+  install: typeof installAppContext,
   context: AppContext,
   previous: AppContext | undefined,
 ): Promise<void> {
+  const current = install(undefined);
   try {
+    if (current && current !== context && current !== previous) {
+      install(current);
+      await current.close();
+    }
+    install(context);
     await context.close();
   } finally {
-    const current = install(undefined);
-    install(current === context ? previous : current);
+    install(previous);
   }
 }

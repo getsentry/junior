@@ -41,6 +41,9 @@ import {
   scheduledWarmup,
   segmentGaps,
 } from "../../fixtures/cache-warming-idle";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),

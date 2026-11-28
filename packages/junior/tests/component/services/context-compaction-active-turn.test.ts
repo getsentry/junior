@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const OVERSIZED_CONTEXT_TEXT = "x".repeat(1_600_000);
 
@@ -60,7 +60,7 @@ function textOf(message: PiMessage): string {
 
 describe("active-turn context compaction", () => {
   beforeEach(() => {
-    useAppContext({
+    installTestAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

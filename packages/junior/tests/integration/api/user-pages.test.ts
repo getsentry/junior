@@ -12,7 +12,7 @@ import type { JuniorApiEnv } from "@/api/route";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function plugin() {
   return defineJuniorPlugin({
@@ -86,7 +86,7 @@ function authenticatedApi(email: string) {
 
 describe("plugin user page API", () => {
   test("discovers registered pages without exposing their reader", async () => {
-    useAppContext({ plugins: [plugin()] });
+    installTestAppContext({ plugins: [plugin()] });
 
     const response = await createJuniorApi().request(
       "http://localhost/api/user-pages",
@@ -108,7 +108,7 @@ describe("plugin user page API", () => {
   });
 
   test("requires an authenticated viewer to read a page", async () => {
-    useAppContext({ plugins: [plugin()] });
+    installTestAppContext({ plugins: [plugin()] });
 
     const response = await createJuniorApi().request(
       "http://localhost/api/user-pages/notes/memories",
@@ -119,7 +119,7 @@ describe("plugin user page API", () => {
 
   test("passes validated search and pagination state to the page reader", async () => {
     let receivedInput: unknown;
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -206,7 +206,7 @@ describe("plugin user page API", () => {
         title: "Other viewer conversation",
         visibility: "public",
       });
-      useAppContext({ plugins: [plugin()] });
+      installTestAppContext({ plugins: [plugin()] });
 
       const response = await authenticatedApi("VIEWER@example.com").request(
         "http://localhost/api/user-pages/notes/memories",

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -21,7 +21,7 @@ function textOf(message: PiMessage): string {
 
 describe("active context compaction instruction recovery", () => {
   beforeEach(() => {
-    useAppContext({
+    installTestAppContext({
       config: loadConfig({
         env: process.env,
         options: { state: { adapter: "memory" } },

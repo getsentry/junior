@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getAppContext, type AppContext } from "@/app/context";
 import { withCliAppContext } from "@/cli/context";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 async function waitTicks(count: number): Promise<void> {
   if (count === 0) return;

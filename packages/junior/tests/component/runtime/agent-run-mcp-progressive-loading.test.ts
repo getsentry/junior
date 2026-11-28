@@ -677,7 +677,7 @@ import {
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { recordTurnStart } from "../../fixtures/turn-start";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 // The mocked core blocks. No core registration adds system prompt guidance.
 const CORE_SYSTEM_PROMPT = "System prompt";
@@ -766,7 +766,7 @@ function makeAgentRun(
 // agent/runtime seam; it is not integration coverage.
 describe("executeAgentRun progressive MCP loading", () => {
   beforeEach(async () => {
-    useAppContext({
+    installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

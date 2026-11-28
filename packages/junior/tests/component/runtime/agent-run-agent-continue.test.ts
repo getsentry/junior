@@ -286,6 +286,7 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const TEST_DESTINATION = {
   platform: "slack",
@@ -313,6 +314,7 @@ describe("paused turn composition", () => {
     promptMode.value = "settlesAfterAbort";
     promptSettled.value = false;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });

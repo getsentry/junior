@@ -6,7 +6,7 @@ import { pluginOperationalReportFeedSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -33,7 +33,7 @@ describe("people plugin reports API", () => {
       expect(unauthenticated.status).toBe(401);
 
       await resolveViewerUser("alice@example.com");
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

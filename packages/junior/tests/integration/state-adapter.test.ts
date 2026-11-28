@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useFreshAppContext } from "../fixtures/app-context";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -16,7 +16,7 @@ async function loadMemoryStateAdapter(
     ...env,
   });
   vi.resetModules();
-  await useFreshAppContext();
+  await installFreshAppContext();
   stateAdapterModule = await import("@/chat/state/adapter");
   return stateAdapterModule;
 }

@@ -7,7 +7,7 @@ import {
 } from "@/chat/services/plugin-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const {
   formatProviderLabel,
@@ -87,7 +87,7 @@ const slackSource = createSlackSource({
 describe("createPluginAuthOrchestration", () => {
   beforeEach(() => {
     formatProviderLabel.mockClear();
-    useAppContext({
+    installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           oauthPlugin("sentry", "sentry.io"),

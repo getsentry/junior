@@ -43,6 +43,9 @@ import {
 } from "../../fixtures/conversation-work";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { createConversationFixture } from "../../fixtures/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 /** Reply "done" without running the agent. */
 const doneAgentRunner = {

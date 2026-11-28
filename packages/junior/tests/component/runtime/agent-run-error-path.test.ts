@@ -4,6 +4,9 @@ import * as Sentry from "@/chat/sentry";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const originalAiModel = process.env["AI_MODEL"];
 

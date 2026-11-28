@@ -1,6 +1,6 @@
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -232,7 +232,7 @@ describe("tool search ranking", () => {
   let tools: AgentTools;
   let catalog: Record<string, AnyToolDefinition>;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     await createApp({
       plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
     });

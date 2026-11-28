@@ -494,6 +494,9 @@ import {
   summarizedRuntimeContextMessage,
   userMessage,
 } from "@/chat/services/context-compaction";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
