@@ -166,7 +166,8 @@ describe("listAgents query", () => {
   it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
     // GitHub makes the label of the link. Search reads no state.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const conversationId = "slack:CARCHIVE:1700000000.100000";
+    // The id carries no Slack thread. The link comes from the stored Location.
+    const conversationId = "conversation-launch-decision";
     await getConversationStore().recordActivity({
       conversationId,
       channelName: "archive",
@@ -174,6 +175,7 @@ describe("listAgents query", () => {
         platform: "slack",
         teamId: "T123",
         channelId: "CARCHIVE",
+        threadTs: "1700000000.100000",
       },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
       source: "slack",

@@ -29,21 +29,24 @@ describe("searchConversationMessages", () => {
   });
 
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
+    // The id carries no Slack thread. The link comes from the stored Location.
+    const ARCHIVE_CONVERSATION_ID = "conversation-archive-launch";
     const conversations = getConversationStore();
     const events = getConversationEventStore();
     await conversations.recordActivity({
-      conversationId: "slack:CARCHIVE:1700000000.100000",
+      conversationId: ARCHIVE_CONVERSATION_ID,
       channelName: "archive",
       destination: {
         platform: "slack",
         teamId: "T123",
         channelId: "CARCHIVE",
+        threadTs: "1700000000.100000",
       },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
       source: "slack",
       visibility: "public",
     });
-    await events.append("slack:CARCHIVE:1700000000.100000", [
+    await events.append(ARCHIVE_CONVERSATION_ID, [
       {
         data: {
           type: "message",
@@ -82,7 +85,7 @@ describe("searchConversationMessages", () => {
       count: 1,
       matches: [
         {
-          conversation_id: "slack:CARCHIVE:1700000000.100000",
+          conversation_id: ARCHIVE_CONVERSATION_ID,
           thread_ts: "1700000000.100000",
           message_id: "1700000000.100001",
           message_role: "user",
@@ -109,7 +112,7 @@ describe("searchConversationMessages", () => {
       matches: [
         expect.objectContaining({
           channel_id: "CARCHIVE",
-          conversation_id: "slack:CARCHIVE:1700000000.100000",
+          conversation_id: ARCHIVE_CONVERSATION_ID,
         }),
       ],
     });
@@ -124,7 +127,7 @@ describe("searchConversationMessages", () => {
       query: "launch checklist",
     });
     expect(withDashboard.matches[0]).toMatchObject({
-      url: `https://junior.example.com/conversations/${encodeURIComponent("slack:CARCHIVE:1700000000.100000")}`,
+      url: `https://junior.example.com/conversations/${encodeURIComponent(ARCHIVE_CONVERSATION_ID)}`,
     });
 
     await expect(
