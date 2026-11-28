@@ -4,6 +4,7 @@
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
 // Turn, A2 waits too, so A2 never runs before B1.
 import type { Source } from "@sentry/junior-plugin-api";
+import type { EngineContext } from "@/core/engine-context";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
 
 /**
@@ -40,15 +41,15 @@ export type PlacementDecision =
 /**
  * Facts that only the host knows, such as a stop or an Event batching
  * window. Core calls `decide` under the Conversation lock with every waiting
- * input in sent order and the database's time. `carry` inputs join the Turn
- * of the first input this placement places, whatever their group key, so
- * that Turn reads them before its own inputs.
+ * input in sent order, the database's time, and the executor of that lock's
+ * transaction. `carry` inputs join the Turn of the first input this
+ * placement places, whatever their group key, so that Turn reads them first.
  */
 export type PlacementRules = {
   decide(
     conversationId: string,
     inputs: WaitingInput[],
-    context: { nowMs: number },
+    context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{
     decisions: Map<string, PlacementDecision>;
     carry?: string[] | undefined;

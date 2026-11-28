@@ -21,6 +21,8 @@ import { projectConversationMessages } from "@/chat/conversations/message-projec
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { EngineContext } from "@/core/engine-context";
+import { compat__promptTurnId } from "./compat__prompt-turn";
 import { getConversation } from "@/chat/task-execution/store";
 import { hasRunnableConversationWork } from "@/chat/task-execution/state";
 
@@ -77,6 +79,8 @@ export type AcpConversations = {
 
 interface ConversationOptions {
   conversationStore?: ConversationStore | undefined;
+  /** Set when core Turns run the Conversations. */
+  coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ConversationEventStore;
   queue: ConversationWorkQueue;
   state: StateAdapter;
@@ -231,7 +235,20 @@ export function createAcpConversations(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, conversationId, messageId, turnId }) {
+    async readTurn({
+      afterCursor,
+      conversationId,
+      messageId,
+      turnId: mainTurnId,
+    }) {
+      const turnId = await compat__promptTurnId(options.coreTurns, {
+        conversationId,
+        messageId,
+        mainTurnId,
+      });
+      if (!turnId) {
+        return { cursor: afterCursor, messages: [] };
+      }
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,

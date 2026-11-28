@@ -655,6 +655,7 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
           : undefined),
         conversations: createAcpConversations({
           conversationStore: work.conversationStore,
+          coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
           eventStore: getConversationEventStore(),
           queue: conversationWorkQueue,
           state,

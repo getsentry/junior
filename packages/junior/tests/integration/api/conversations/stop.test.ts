@@ -7,6 +7,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -695,6 +696,93 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       getConversationStoppedAtMs(created.conversationId),
     ).resolves.toBe(stoppedAtMs);
+  });
+
+  it("saves an Event that a stopped core Conversation holds as a skipped message, and the next person Turn reads it", async () => {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+    const fixture = await createConversationFixture();
+    const { actor, conversationStore, queue, state } = fixture;
+    // The queue server has no consumer, so the test runs each wake itself
+    // with the last message that core sent.
+    const send = vi.spyOn(getQueueProvider(), "send");
+    onTestFinished(() => send.mockRestore());
+    const created = await createAndEnqueueConversation(
+      { actor, idempotencyKey: "core-stop-held", message: "Check the deploy." },
+      { conversationStore, queue, state },
+    );
+    await stopRequest(fixture, created.conversationId, actor.email);
+    await appendAndEnqueueInboundMessage({
+      message: createEventInboundMessage({
+        event: {
+          eventKey: "checks-failed-held",
+          eventType: "pull_request.checks.failed",
+          identifier: "getsentry/junior#1563",
+          namespace: "github",
+          occurredAtMs: Date.now(),
+          trustedSummary: "The subscribed check failed.",
+        },
+        subscription: { conversationId: created.conversationId, id: "watch-1" },
+        text: "The subscribed check failed.",
+      }),
+      queue,
+      state,
+    });
+    const requests: string[] = [];
+    const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
+    const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
+      client: {
+        complete: (request, signal) => {
+          requests.push(JSON.stringify(request.context.messages));
+          return model.complete(request, signal);
+        },
+      },
+      bot: getChatConfig().bot,
+      tools: staticTools([]),
+    });
+    const runWake = async () => {
+      const [, message] = send.mock.calls
+        .filter(([topic]) => topic === TURN_WAKE_TOPIC)
+        .at(-1)!;
+      await wake.handler(message, {
+        consumerGroup: "test",
+        createdAt: new Date(),
+        deliveryCount: 1,
+        messageId: `core-stop-held-wake-${send.mock.calls.length}`,
+        topicName: TURN_WAKE_TOPIC,
+      });
+    };
+
+    await runWake();
+    await expect(
+      stoppedConversationMessageTexts(created.conversationId),
+    ).resolves.toEqual(["The subscribed check failed."]);
+    await expect(
+      getDb()
+        .select({ id: juniorTurns.id })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.conversationId, created.conversationId)),
+    ).resolves.toEqual([]);
+
+    await appendAndEnqueueWebMessage(
+      {
+        actor,
+        conversationId: created.conversationId,
+        idempotencyKey: "core-stop-held-person",
+        message: "What failed?",
+      },
+      { conversationStore, queue, state },
+    );
+    await runWake();
+    expect(requests).toEqual([
+      expect.stringContaining("The subscribed check failed."),
+    ]);
+    // The Turn that read the Event keeps its one skipped message.
+    await expect(
+      stoppedConversationMessageTexts(created.conversationId),
+    ).resolves.toEqual(["The subscribed check failed."]);
   });
 
   it("returns the viewer's queued text from the core Turns it stops, and a second stop finds no work", async () => {

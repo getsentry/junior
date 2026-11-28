@@ -15996,7 +15996,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
-      "packages/junior/src/core/turn/schedule.ts:placeInput (existing -> duplicate)",
+      "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
       "packages/docs/src/content/docs/concepts/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
@@ -16315,8 +16315,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "Case: hold an Event while stopped, then mention; assert the Turn's instruction includes the held Event."
+    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop.test.ts 'saves an Event that a stopped core Conversation holds as a skipped message, and the next person Turn reads it'."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",
@@ -16750,7 +16749,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core step route has its own signing (core-only test tests/integration/turn-step-queue.test.ts:285 'acknowledges a changed message without running it')."
+    "note": "Core wake route has its own signing (core-only test tests/integration/turn-wake-queue.test.ts:291 'acknowledges a changed message without running it')."
   },
   {
     "id": "turn-lifecycle:retries-not-reset-by-input",
@@ -17361,12 +17360,11 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "On core, the placement rules hold Event input while the Conversation is stopped and carry it into the next person Turn (src/turn-steps/placement-rules.ts), but do not save it as skipped Messages. #4622: 'Automated input to a stopped Conversation is not held'. [agent-teams:stopped-holds-automated-input] #4622: \"Automated input to a stopped Conversation is not held\". The hold check lives in renderText, which core ignores (On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used.). [intake:automated-input-held-when-stopped] getsentry/junior#4622 body, 'Not handled on core yet': 'Automated input to a stopped Conversation is not held'. appendCoreInboundMessage ignores renderText, which is where the hold happens."
+    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop is held at the next placement. Core case: tests/integration/api/conversations/stop.test.ts 'saves an Event that a stopped core Conversation holds as a skipped message, and the next person Turn reads it'."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -17848,7 +17846,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core publishes a step only for a new Turn or a supersede (src/core/turn/schedule.ts:placeInput); no marker."
+    "note": "Core sends one wake per appended input, keyed by the input (src/core/turn/schedule.ts:appendInput); the queue drops a repeated key, and the lease fences a second consumer; no marker."
   },
   {
     "id": "turn-lifecycle:wake-with-no-work-clears-marker",

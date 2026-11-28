@@ -93,6 +93,7 @@ export async function placeInputs(
         return undefined;
       }
       const { decisions, carry } = await rules.decide(conversationId, inputs, {
+        executor,
         nowMs,
       });
       const plan = planPlacement({
@@ -269,10 +270,10 @@ export type StoppedTurns = {
 };
 
 /**
- * Stops a Conversation's work by sent time. In one commit under the lock it
- * cancels every open Turn. Their unread inputs and the unheld waiting ones
- * sent after `sentAtOrBeforeMs` that `canMove` accepts wait to be placed;
- * the rest drop. Then it reconciles each stopped Turn, which wakes.
+ * Stops a Conversation's work by sent time, in one commit under the lock.
+ * Open Turns cancel. Inputs sent after `sentAtOrBeforeMs` that `canMove`
+ * accepts wait; unclaimed carried inputs and waiting ones that `keepWaiting`
+ * accepts stay, in neither list; the rest drop. Then it wakes.
  */
 export async function stopTurns(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
@@ -280,9 +281,11 @@ export async function stopTurns(
   {
     sentAtOrBeforeMs,
     canMove = () => true,
+    keepWaiting = () => false,
   }: {
     sentAtOrBeforeMs?: number | undefined;
     canMove?: ((input: SourcedUnreadInput) => boolean) | undefined;
+    keepWaiting?: ((input: SourcedUnreadInput) => boolean) | undefined;
   } = {},
 ): Promise<StoppedTurns> {
   const afterCutoff = (input: SourcedUnreadInput) =>
@@ -301,16 +304,29 @@ export async function stopTurns(
         // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
         unread.push(...(await findSourcedUnreadInputs({ executor }, turnId)));
       }
-      await returnInputs({ executor }, unread.filter(afterCutoff));
+      // No transcript shows a carried input that no attempt claimed, so it
+      // keeps `held_at` and waits for the next Turn, as held input does.
+      const carried = unread.filter(
+        (input) => input.heldAt !== null && input.attemptedAt === null,
+      );
+      const kept = waiting.filter(
+        (input) => !afterCutoff(input) && keepWaiting(input),
+      );
+      const stays = (input: SourcedUnreadInput) =>
+        carried.includes(input) || kept.includes(input) || afterCutoff(input);
+      await returnInputs({ executor }, unread.filter(stays));
       await dropInputs(
         { executor },
-        waiting.filter((input) => !afterCutoff(input)),
+        waiting.filter((input) => !stays(input)),
       );
       const all = [...unread, ...waiting];
       return {
         turnIds,
-        dropped: all.filter((input) => !afterCutoff(input)),
-        returned: all.filter(afterCutoff),
+        dropped: all.filter((input) => !stays(input)),
+        returned: all.filter(
+          (input) => afterCutoff(input) && !carried.includes(input),
+        ),
+        keptAny: kept.length > 0,
       };
     }),
   );
@@ -330,7 +346,8 @@ export async function stopTurns(
   }
   // With no stopped Turn to reconcile, nothing else wakes the inputs that
   // stay waiting.
-  if (stopped.turnIds.length === 0 && stopped.returned.length > 0) {
+  const { keptAny, ...result } = stopped;
+  if (result.turnIds.length === 0 && (keptAny || result.returned.length > 0)) {
     try {
       await publishWake({ queue }, conversationId);
     } catch (error) {
@@ -339,7 +356,7 @@ export async function stopTurns(
       });
     }
   }
-  return stopped;
+  return result;
 }
 
 /**

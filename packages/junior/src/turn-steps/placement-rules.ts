@@ -14,6 +14,7 @@ import type {
   PlacementRules,
   WaitingInput,
 } from "@/core/turn/place";
+import { compat__writeHeldInputs } from "./compat__held-input";
 
 // A person's input goes before automated input that waits with it.
 const PERSON_RANK = 0;
@@ -112,12 +113,26 @@ export function decidePlacement({
 
 /** The placement rules that the host gives core. */
 export const turnPlacementRules: PlacementRules = {
-  async decide(conversationId, inputs, { nowMs }) {
+  async decide(conversationId, inputs, context) {
     const { resumeAtMs, ...decided } = decidePlacement({
       inputs,
       stoppedAtMs: await getConversationStoppedAtMs(conversationId),
-      nowMs,
+      nowMs: context.nowMs,
     });
+    // Compat: main's readers show each newly held Event as skipped.
+    const newlyHeld = inputs.filter((input) => {
+      const decision = decided.decisions.get(input.inputId);
+      return (
+        input.heldAt === null &&
+        decision?.kind === "hold" &&
+        decision.until === undefined
+      );
+    });
+    await compat__writeHeldInputs(
+      context,
+      conversationId,
+      newlyHeld.map((input) => input.inputId),
+    );
     if (resumeAtMs !== undefined) {
       // Core holds the Conversation lock, and the resume takes it first, so
       // the lock order matches every other writer's.
