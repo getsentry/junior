@@ -31,6 +31,7 @@ export async function compat__writeHeldInputs(
       actorIdentityId: juniorTurnInbox.actorIdentityId,
       payload: juniorTurnInbox.payload,
       sentAt: juniorTurnInbox.sentAt,
+      source: juniorTurnInbox.source,
     })
     .from(juniorTurnInbox)
     .where(inArray(juniorTurnInbox.id, [...inputIds]))
@@ -57,6 +58,15 @@ export async function compat__writeHeldInputs(
           meta: {
             replied: false,
             skippedReason: STOPPED_CONVERSATION_SKIP_REASON,
+            // Main's readers, such as the outline, tell Event messages from
+            // person messages by these fields.
+            ...(row.source.kind === "event"
+              ? {
+                  eventType: row.source.eventType,
+                  eventNamespace: row.source.namespace,
+                  eventIdentifier: row.source.identifier,
+                }
+              : undefined),
           },
         },
       };

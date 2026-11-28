@@ -181,6 +181,15 @@ describe("conversation stop API on the core Turn engine", () => {
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
+    // Main's readers tell them from person messages by the Event fields.
+    const history = await getConversationEventStore().loadMessageHistory(
+      created.conversationId,
+    );
+    expect(
+      projectConversationMessages(history)
+        .filter((message) => message.meta?.skippedReason)
+        .map((message) => message.meta?.eventType),
+    ).toEqual(["pull_request.checks.failed", "pull_request.checks.failed"]);
     await expect(
       getDb()
         .select({ id: juniorTurns.id })
