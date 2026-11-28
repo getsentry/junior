@@ -22,6 +22,7 @@ function inputs(
     delivery: delivery ?? "defer",
     source: SOURCE,
     sentAt: new Date(Date.UTC(2026, 10, 28, 8, 0, index)),
+    receivedAt: new Date(Date.UTC(2026, 10, 28, 8, 0, index)),
     heldAt: null,
   }));
 }

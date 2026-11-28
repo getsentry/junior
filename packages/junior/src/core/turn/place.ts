@@ -20,6 +20,8 @@ export type WaitingInput = {
   /** Where the input came from. Core passes it to the host's rules only. */
   source: Source;
   sentAt: Date;
+  /** When the scheduler wrote the input. */
+  receivedAt: Date;
   /** When the rules first held the input with no `until`, or null. */
   heldAt: Date | null;
 };

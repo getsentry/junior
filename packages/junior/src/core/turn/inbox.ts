@@ -118,6 +118,7 @@ export async function findWaitingInputs(
       delivery: juniorTurnInbox.delivery,
       source: juniorTurnInbox.source,
       sentAt: juniorTurnInbox.sentAt,
+      receivedAt: juniorTurnInbox.createdAt,
       heldAt: juniorTurnInbox.heldAt,
     })
     .from(juniorTurnInbox)

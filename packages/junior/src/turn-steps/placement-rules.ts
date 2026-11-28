@@ -32,8 +32,9 @@ type Decided = {
 /**
  * Decides the waiting inputs of one Conversation, given its stop and the
  * time now. Events wait until `EVENT_WAIT_MS` after the oldest waiting
- * Event was sent, as main's delayed wake does, so Events sent close together
- * share a Turn.
+ * Event arrived, as main's delayed wake does, so Events that arrive close
+ * together share a Turn. An Event's sent time is when it occurred, which a
+ * late webhook puts outside the window.
  */
 export function decidePlacement({
   inputs,
@@ -86,7 +87,7 @@ export function decidePlacement({
   );
   const windowEndMs =
     events.length > 0
-      ? Math.min(...events.map((input) => input.sentAt.getTime())) +
+      ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
         EVENT_WAIT_MS
       : undefined;
   for (const input of inputs) {

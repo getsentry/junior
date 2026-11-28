@@ -19,13 +19,19 @@ const EVENT = createEventSource({
 });
 const PARENT: Source = { kind: "parent_message" };
 
-function input(inputId: string, source: Source, sentAtMs: number) {
+function input(
+  inputId: string,
+  source: Source,
+  sentAtMs: number,
+  receivedAtMs = sentAtMs,
+) {
   return {
     inputId,
     groupKey: source.kind,
     delivery: "defer",
     source,
     sentAt: new Date(sentAtMs),
+    receivedAt: new Date(receivedAtMs),
     heldAt: null,
   } satisfies WaitingInput;
 }
@@ -76,6 +82,21 @@ describe("decidePlacement", () => {
         ["first", { kind: "place", rank: 1 }],
         ["second", { kind: "place", rank: 1 }],
       ]),
+    );
+  });
+
+  it("starts the batching window when an Event arrives, not when it occurred", () => {
+    // The webhook landed a minute after the Event occurred.
+    const late = input("late", EVENT, T0, T0 + 60_000);
+
+    const decided = decidePlacement({
+      inputs: [late],
+      stoppedAtMs: undefined,
+      nowMs: T0 + 60_000,
+    });
+
+    expect(decided.decisions).toEqual(
+      new Map([["late", { kind: "hold", until: T0 + 60_000 + EVENT_WAIT_MS }]]),
     );
   });
 
