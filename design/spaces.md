@@ -71,13 +71,13 @@ Only these sit on top of the tree:
   defaults.
 - The Lead's prompt and tools, in `./lead.md`.
 - Moves: `moveConversationToSpace` and `listSpaces`.
-- Rendering: the sidebar, the Threads panel, and top-level lists.
 
 **Access**
 
 - A public Space is readable by anyone in the organization. Its
   Conversations follow the usual rules for public Conversations
   ([Conversation access](../policies/conversation-access.md)).
+- A person who is not a member can open a public Space and join it.
 - A private Space is readable only by its members, like a private Slack
   channel. Its Conversations are private and share one audience: the
   members. No data goes from it to a Conversation outside the Space.
@@ -86,24 +86,8 @@ Only these sit on top of the tree:
   Only public work moves, and only into a public Space. Private work never
   becomes public.
 
-**Rendering**
-
-- The dashboard calls each child of a Lead a Thread.
-- Members see the Space in their sidebar. A person who is not a member can
-  open a public Space and join it.
-- The sidebar's In flight lists only roots that are not a Lead. A Space's
-  Threads show in its Threads panel, not there.
-- Each Space in the sidebar shows what its Threads need from the member, the
-  first that applies: a Thread needs them, one failed, or one works. A Space
-  with none of these shows nothing.
-- The Threads panel beside the Lead lists the Space's Threads in one list,
-  in order of what they need from the viewer: needs you, working, waiting,
-  done. It shows no group headings or counts.
-
 ## Gaps
 
-- The Threads panel lists Threads by their newest Message, not by what they
-  need. getsentry/junior#4416 tracks it.
 - The public MCP server does not show a Conversation's Space, so the iOS app
   cannot show it. This breaks "every Conversation knows its Space".
 - No Conversation can move into a private Space, and private work cannot
