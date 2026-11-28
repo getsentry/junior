@@ -109,10 +109,10 @@ function hintsBesideAudience(
 
 /**
  * `readProvenance`: where an exact `ref`, such as a file path, an id, or a
- * value, appears in this run. It names whether an `instruction` message
- * contains it, the earlier tool calls and Code Mode script calls whose
- * input contains it, and the tools whose results contain it. It never
- * returns the body of a tool result.
+ * value, appears in this run: in an `instruction` message, in the input of
+ * earlier tool and Code Mode script calls, or in tool results, each with
+ * the input of the call that returned it. It never returns the body of a
+ * tool result.
  */
 export function readProvenance(
   messages: readonly Message[],
@@ -120,16 +120,22 @@ export function readProvenance(
   ref: string,
 ): string {
   const calls: Array<{ input: string; tool: string }> = [];
-  const resultsFrom: string[] = [];
+  const resultsFrom: Array<{ call?: string; tool: string }> = [];
+  // The latest call of each tool, so a result names the call that made it.
+  const lastCall = new Map<string, string>();
   for (const entry of proposal?.evidence?.entries ?? []) {
+    const tool = /^tool (.+) (call|result)$/.exec(entry.role);
+    if (tool?.[2] === "call") {
+      lastCall.set(tool[1]!, entry.text);
+    }
     if (!entry.text.includes(ref)) {
       continue;
     }
-    const tool = /^tool (.+) (call|result)$/.exec(entry.role);
     if (tool?.[2] === "call") {
       calls.push({ tool: tool[1]!, input: entry.text });
     } else if (tool) {
-      resultsFrom.push(tool[1]!);
+      const call = lastCall.get(tool[1]!);
+      resultsFrom.push({ tool: tool[1]!, ...(call ? { call } : undefined) });
     }
   }
   return renderTag("untrusted-data", {}, [
