@@ -105,7 +105,8 @@ function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
   return statusIndicatorState({
     archivedAt: child.archivedAt,
     latestTurnFailed: state === "failed",
-    treeState: child.treeState,
+    // Only an open ask from the child is amber, as the panel sorts it.
+    treeState: child.treeState === "needs_you" ? undefined : child.treeState,
     turnActive: state === "running",
     waitsOnViewer: state === "needs_you",
   });
