@@ -92,15 +92,15 @@ function buildTestAppContext(
   previous: AppContext | undefined,
   { options, env: overrides, ...input }: TestAppContextInput,
 ): AppContext {
-  const env = { ...process.env, ...overrides };
+  const inherited = !options && !overrides ? previous : undefined;
+  const env = inherited?.env ?? { ...process.env, ...overrides };
   const config =
     input.config ??
-    (previous && !options && !overrides
-      ? previous.config
-      : modules.loadConfig({
-          env,
-          options: { experimental: SUITE_EXPERIMENTAL, ...options },
-        }));
+    inherited?.config ??
+    modules.loadConfig({
+      env,
+      options: { experimental: SUITE_EXPERIMENTAL, ...options },
+    });
   return modules.createAppContext({
     paths: modules.resolveAppPaths(),
     ...input,
