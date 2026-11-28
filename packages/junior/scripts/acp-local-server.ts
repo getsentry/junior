@@ -4,10 +4,12 @@
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
-import { createApp } from "@/app";
+import type * as Junior from "@/app";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createAppContext, installAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
@@ -19,6 +21,15 @@ const DEFAULT_PORT = 3099;
 const DEFAULT_REPLY = "Local Junior ACP completed this Turn.";
 const JUNIOR_PACKAGE_ROOT = path.resolve(import.meta.dirname, "..");
 
+function hasCreateApp(mod: unknown): mod is Pick<typeof Junior, "createApp"> {
+  return (
+    typeof mod === "object" &&
+    mod !== null &&
+    "createApp" in mod &&
+    typeof mod.createApp === "function"
+  );
+}
+
 function localPort(): number {
   const raw = process.env["JUNIOR_ACP_LOCAL_PORT"]?.trim();
   if (!raw) return DEFAULT_PORT;
@@ -29,7 +40,23 @@ function localPort(): number {
   return port;
 }
 
-// The harness reads its stores before createApp builds the app's context.
+// createApp loads the dashboard of the app in the working directory, and
+// that dashboard imports the built Junior. Run the app from the same built
+// copy, so the dashboard reads the context that createApp installs.
+const appRequire = createRequire(path.join(process.cwd(), "package.json"));
+const builtJunior = pathToFileURL(
+  createRequire(appRequire.resolve("@sentry/junior-dashboard")).resolve(
+    "@sentry/junior",
+  ),
+).href;
+const built: unknown = await import(builtJunior);
+if (!hasCreateApp(built)) {
+  throw new Error(`${builtJunior} does not export createApp`);
+}
+const { createApp } = built;
+
+// The harness runs Junior's source modules, which read this context. Both
+// contexts use the same Postgres and Redis.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   env: process.env,
