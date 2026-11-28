@@ -211,15 +211,34 @@ describe("Turn sweep", () => {
     await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
   });
 
-  it("runs a queued Turn whose wake was lost, once it stayed stalled", async () => {
-    // Injected fault: the process dies after scheduleInput commits, before
-    // it publishes the wake.
+  it("runs an input whose intake wake failed, once it stayed unplaced", async () => {
+    // Injected fault: the queue rejects the wake after the input commits,
+    // and the source does not retry.
     vi.spyOn(harness.engineCtx.queue, "send").mockRejectedValueOnce(
       new Error("The queue is unreachable"),
     );
-    await expect(harness.send({ text: "How many Turns?" })).rejects.toThrow(
+    await expect(harness.append({ text: "How many Turns?" })).rejects.toThrow(
       "The queue is unreachable",
     );
+    await expect(sweep([])).resolves.toEqual({ wakes: 0, deliveries: [] });
+
+    await db()
+      .update(juniorTurnInbox)
+      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    await expect(sweep([])).resolves.toEqual({ wakes: 1, deliveries: [] });
+    await harness.runUntilIdle();
+
+    expect(harness.sends()).toEqual([
+      { text: "Three.", destination: harness.destination },
+    ]);
+  });
+
+  it("runs a queued Turn whose wake was lost, once it stayed stalled", async () => {
+    // Injected fault: the queue takes the wake and loses it, after the
+    // placement gave the input a queued Turn.
+    vi.spyOn(harness.engineCtx.queue, "send").mockResolvedValueOnce({});
+    await harness.send({ text: "How many Turns?" });
     const turn = await onlyTurn();
 
     await expect(sweep([turn.id])).resolves.toEqual({

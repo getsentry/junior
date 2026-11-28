@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   fragment,
   loader,
@@ -138,9 +140,9 @@ function pendingWakes() {
   return harness.queue.pending(TURN_WAKE_TOPIC).length;
 }
 
-// The real path: an input goes through scheduleInput, and the host's wake
-// consumer runs the steps from the queue with the host's prompt layout of
-// the Turn's platform.
+// The real path: an input goes through appendInput, and the host's wake
+// consumer places it and runs the steps from the queue with the host's
+// prompt layout of the Turn's platform.
 describe("advanceTurn", () => {
   beforeEach(async () => {
     harness = await createTurnHarness();
@@ -212,8 +214,8 @@ describe("advanceTurn", () => {
     const second = createAssistantMessage({ type: "text", text: "Four." });
     await setModelReplies([first, second]);
     const { turnId: firstId } = await harness.send({ text: "How many Turns?" });
-    // Another Source's input waits in a Turn of its own behind the first.
-    const { turnId: secondId } = await harness.send({
+    // Another Source's input waits behind the first Turn.
+    const later = await harness.append({
       text: "And now?",
       source: {
         kind: "web",
@@ -228,10 +230,15 @@ describe("advanceTurn", () => {
     await expect(harness.turn(firstId)).resolves.toMatchObject({
       state: "completed",
     });
-    await expect(harness.turn(secondId)).resolves.toMatchObject({
+    const secondId = await harness.inputTurn(later);
+    expect(secondId).not.toBe(firstId);
+    await expect(harness.turn(secondId!)).resolves.toMatchObject({
       state: "completed",
     });
     expect(harness.queue.delivered(TURN_WAKE_TOPIC)).toHaveLength(1);
+    // The second input's own wake finds nothing left to do.
+    expect(pendingWakes()).toBe(1);
+    await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
   });
 
@@ -274,6 +281,46 @@ describe("advanceTurn", () => {
       { text: "Three.", destination: harness.destination },
       { text: "Four.", destination: harness.destination },
     ]);
+  });
+
+  it("waits out the Event batching window, then runs the Events sent in it in one Turn", async () => {
+    // The placement rules read the window from the host clock.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      const event = (eventKey: string) =>
+        createEventSource({
+          eventKey,
+          eventType: "issue.created",
+          identifier: "getsentry/junior",
+          namespace: "github",
+        });
+      const first = await harness.append({
+        text: "Event one",
+        source: event("event-1"),
+      });
+      await harness.runUntilIdle();
+      const second = await harness.append({
+        text: "Event two",
+        source: event("event-2"),
+      });
+      await harness.runUntilIdle();
+
+      await expect(harness.inputTurn(first)).resolves.toBeUndefined();
+      await expect(harness.inputTurn(second)).resolves.toBeUndefined();
+      await expect(modelCalls()).resolves.toEqual([]);
+
+      vi.setSystemTime(Date.now() + EVENT_WAIT_MS);
+      await harness.advanceTime(EVENT_WAIT_MS / 1000);
+      await harness.runUntilIdle();
+
+      const turnId = await harness.inputTurn(first);
+      await expect(harness.inputTurn(second)).resolves.toBe(turnId);
+      await expect(harness.turn(turnId!)).resolves.toMatchObject({
+        state: "completed",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {

@@ -258,7 +258,7 @@ async function stopCoreTurns(
  * Resume a stopped Conversation when a person sent input after the stop.
  * Known gap on main's Turn engine: input sent before the stop but received
  * after it still runs, and the Conversation stays stopped. The core Turn
- * engine drops that input at intake (`scheduleInboundMessage`).
+ * engine's placement rules drop that input (`turn-steps/placement-rules.ts`).
  */
 export async function resumeForPersonInput(
   conversationId: string,

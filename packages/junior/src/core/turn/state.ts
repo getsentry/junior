@@ -79,7 +79,7 @@ export type ClaimedTurn = TurnLease & {
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
-// they cannot deadlock, and a claim cannot start a Turn while `scheduleInput`
+// they cannot deadlock, and a claim cannot start a Turn while `placeInputs`
 // decides where an input goes. Lease times use the database clock, so hosts
 // agree on expiry.
 function leaseExpiry(leaseMs: number) {
@@ -91,7 +91,7 @@ function afterMs(ms: number) {
   return sql`now() + ${Math.ceil(ms)}::integer * interval '1 millisecond'`;
 }
 
-// The Turn is not waiting for a start delay or a retry backoff.
+// The Turn is not waiting out a retry backoff.
 function pastNotBefore() {
   return or(
     isNull(juniorTurns.notBefore),
@@ -108,31 +108,18 @@ function leaseFence(lease: TurnLease) {
 }
 
 /**
- * Inserts a queued Turn, which no claim takes before `startDelayMs` ends. It
- * sends no wake: the caller publishes the Turn after its transaction
- * commits, so a worker can claim it.
+ * Inserts a queued Turn. It sends no wake: the caller publishes the Turn
+ * after its transaction commits, so a worker can claim it.
  */
 export async function createTurn(
   { executor }: Pick<EngineContext, "executor">,
-  {
-    startDelayMs,
-    ...args
-  }: {
-    conversationId: string;
-    priority: number;
-    startDelayMs?: number | undefined;
-  },
+  args: { conversationId: string; priority: number },
 ): Promise<Turn> {
   const turnId = randomUUID();
   await executor
     .db()
     .insert(juniorTurns)
-    .values({
-      ...args,
-      id: turnId,
-      state: "queued",
-      notBefore: startDelayMs ? afterMs(startDelayMs) : null,
-    });
+    .values({ ...args, id: turnId, state: "queued" });
   return { turnId, state: "queued" };
 }
 

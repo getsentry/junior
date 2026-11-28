@@ -121,7 +121,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The real path: an input goes through scheduleInput, the host's Turn step
+// The real path: an input goes through appendInput, the host's wake
 // consumer runs the Turn, and the host's delivery consumer posts its reply.
 describe("Turn delivery", () => {
   let harness: TurnHarness;

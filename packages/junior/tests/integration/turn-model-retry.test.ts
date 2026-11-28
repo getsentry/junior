@@ -48,7 +48,7 @@ function pinRetryJitter(fraction: number) {
 }
 
 // A failed model request on the real path: an input goes through
-// scheduleInput, the host's wake consumer runs the steps from the queue, and
+// appendInput, the host's wake consumer runs the steps from the queue, and
 // the AI emulator injects the failure. A failure that can work later queues
 // the Turn again with `not_before` and a wake after a backoff; any other one
 // fails it.

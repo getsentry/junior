@@ -1,6 +1,6 @@
 // The harness of core's Turn engine integration tests. It runs the real path
-// from an input to a Slack post: `scheduleInput`, the host's wake
-// consumer with the host's prompt layouts, and the host's Turn-ended consumer.
+// from an input to a Slack post: `appendInput`, the host's placement rules,
+// wake consumer and prompt layouts, and the host's Turn-ended consumer.
 // Only the edges outside Junior are fakes: the AI emulator answers the model
 // requests, MSW captures the Slack API calls, and an in-process queue holds
 // each message until the test delivers it. Postgres is real. Each harness has
@@ -15,7 +15,8 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { scheduleInput } from "@/core/turn/schedule";
+import { findInputTurn } from "@/core/turn/inbox";
+import { appendInput, placeInputs } from "@/core/turn/schedule";
 import type { ToolDefinition } from "@/core/tool";
 import {
   MIN_STEP_BUDGET_MS,
@@ -30,6 +31,7 @@ import {
 } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
+import { turnPlacementRules } from "@/turn-steps/placement-rules";
 import { LEASE_MS, staticTools } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -62,8 +64,18 @@ export const ACTOR = {
   userId: "U123",
 } as const satisfies TurnInputPayload["actor"];
 
-/** An input that `send` scheduled: its Turn and its inbox row. */
-type SentInput = { turnId: string; inputId: string };
+/** An input that `append` stored: its inbox row and its idempotency key. */
+type AppendedInput = { inputId: string; idempotencyKey: string };
+
+/** An input that `send` placed: its inbox row and its Turn. */
+type SentInput = AppendedInput & { turnId: string };
+
+type HarnessInput = {
+  text: string;
+  actor?: TurnInputPayload["actor"];
+  source?: Source;
+  destination?: TurnDestination | null;
+};
 
 /** One Conversation on the real Turn engine path, and its queue. */
 export type TurnHarness = {
@@ -74,17 +86,20 @@ export type TurnHarness = {
   engineCtx: EngineContext;
   /** Holds the messages that core sends until the test delivers them. */
   queue: InProcessQueue;
-  /** Schedules an input from the Actor, as a Source does. */
   /**
-   * Sends an input from the Slack thread. `source` and `destination` replace
-   * the thread's, and a null `destination` answers only in the history.
+   * Appends an input from the Slack thread, as a Source does, and leaves it
+   * waiting with its wake. `source` and `destination` replace the thread's,
+   * and a null `destination` answers only in the history.
    */
-  send: (input: {
-    text: string;
-    actor?: TurnInputPayload["actor"];
-    source?: Source;
-    destination?: TurnDestination | null;
-  }) => Promise<SentInput>;
+  append: (input: HarnessInput) => Promise<AppendedInput>;
+  /**
+   * Appends an input, then runs the placement that its wake's loop runs
+   * first, so a test reads its Turn before it delivers the wake. Throws when
+   * the input still waits; `append` then.
+   */
+  send: (input: HarnessInput) => Promise<SentInput>;
+  /** The Turn that an input is in, once a placement placed it. */
+  inputTurn: (input: AppendedInput) => Promise<string | undefined>;
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
   /** Delivers due wakes and Turn-ended messages until none is left. */
@@ -187,19 +202,14 @@ export async function createTurnHarness({
     threadTs,
   };
 
-  async function send(input: {
-    text: string;
-    actor?: TurnInputPayload["actor"];
-    source?: Source;
-    destination?: TurnDestination | null;
-  }): Promise<SentInput> {
+  async function append(input: HarnessInput): Promise<AppendedInput> {
     const payload: TurnInputPayload = {
       text: input.text,
       actor: input.actor ?? ACTOR,
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;
-    const { turnId } = await scheduleInput(engineCtx, {
+    await appendInput(engineCtx, {
       conversationId,
       actorIdentityId,
       groupKey: turnGroupKey(actorIdentityId, source),
@@ -215,10 +225,25 @@ export async function createTurnHarness({
       .select({ id: juniorTurnInbox.id })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.idempotencyKey, idempotencyKey));
+    return { inputId: row!.id, idempotencyKey };
+  }
+
+  async function inputTurn(input: AppendedInput) {
+    const turn = await findInputTurn(engineCtx, {
+      conversationId,
+      idempotencyKey: input.idempotencyKey,
+    });
+    return turn?.turnId;
+  }
+
+  async function send(input: HarnessInput): Promise<SentInput> {
+    const appended = await append(input);
+    await placeInputs(engineCtx, conversationId, turnPlacementRules);
+    const turnId = await inputTurn(appended);
     if (!turnId) {
-      throw new Error(`Input ${row!.id} has no Turn`);
+      throw new Error(`Input ${appended.inputId} still waits for a Turn`);
     }
-    return { turnId, inputId: row!.id };
+    return { ...appended, turnId };
   }
 
   async function runWake() {
@@ -274,7 +299,9 @@ export async function createTurnHarness({
     location,
     engineCtx,
     queue,
+    append,
     send,
+    inputTurn,
     runWake,
     runUntilIdle,
     advanceTime,

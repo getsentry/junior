@@ -1,9 +1,7 @@
-// Schedules each input that arrives into a Turn. It writes the input once,
-// already with its Turn, under the Conversation lock, and wakes the
-// Conversation only after that transaction commits. A wake published before
-// the commit can reach a worker that does not see the Turn yet: it finds
-// nothing to claim, the wake is acknowledged, and the Turn never runs.
-// `assignTurn` picks which Turn takes the input.
+// Writes the inputs of core Turns. `appendInput` stores each input that
+// arrives with no Turn, and wakes the Conversation. `placeInputs` gives
+// waiting inputs their Turns under the Conversation lock at each pass of the
+// wake's loop, with `planPlacement` and the host's rules.
 //
 // After any change to a Turn, `reconcileTurn` brings the queue in line with
 // the Turn's stored state. It lives here because a failed or stopped Turn
@@ -19,8 +17,6 @@ import { withConversationEventLock } from "@/conversation-events/lock";
 import { publishTurnEnded } from "@/core/turn/ended";
 import type { EngineContext } from "@/core/engine-context";
 import {
-  findInputTurn,
-  hasInput,
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
@@ -42,7 +38,6 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import {
-  assignTurn,
   isPlannedNewTurn,
   planPlacement,
   type MailboxDelivery,
@@ -53,155 +48,28 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurnInbox } from "@/db/schema";
 
 /**
- * The Turn an input went to, and whether it created the Turn or was known.
- * A known input that waits, or dropped, has no Turn.
+ * Stores an input to wait for placement, then wakes its Conversation, whose
+ * loop places it. A known idempotency key writes nothing, and still wakes:
+ * the source retries after a send that failed after the insert. The wake's
+ * key drops a second wake for the same input. It takes no lock. Call it
+ * outside a transaction, so the wake reaches a worker that sees the input.
  */
-type ScheduleResult = {
-  turnId: string | undefined;
-  created: boolean;
-  duplicate: boolean;
-};
-
-/** An input that the caller's `admit` refused. Nothing was written. */
-type Refused = { refused: true };
-
-type Placement = ScheduleResult & {
-  publish: boolean;
-  /** A queued Turn that the input superseded, which ended now. */
-  ended?: string;
-};
-
-// Not exported: scheduleInput is the only writer, so every input row is
-// written under the Conversation lock.
-async function addInput(
-  { executor }: Pick<EngineContext, "executor">,
-  input: TurnInput & { delivery: MailboxDelivery; turnId: string },
-): Promise<void> {
-  await executor
+export async function appendInput(
+  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  input: TurnInput & { delivery: MailboxDelivery },
+): Promise<{ duplicate: boolean }> {
+  const inserted = await executor
     .db()
     .insert(juniorTurnInbox)
-    .values({ ...input, id: randomUUID() });
-}
-
-async function placeInput(
-  { executor }: Pick<EngineContext, "executor">,
-  { startDelayMs, ...input }: ScheduledInput,
-): Promise<Placement> {
-  const existing = await findInputTurn({ executor }, input);
-  if (existing) {
-    // The source retries after a publish that failed after the commit. The
-    // Turn then waits queued with no wake, so publish it again. A second
-    // wake is safe: its claim finds the Turn already taken.
-    return {
-      turnId: existing.turnId,
-      created: false,
-      duplicate: true,
-      publish: existing.state === "queued",
-    };
-  }
-  if (await hasInput({ executor }, input)) {
-    // A stop or a failed Turn returned the input to wait, or dropped it.
-    // The wake's placement places a waiting one.
-    return {
-      turnId: undefined,
-      created: false,
-      duplicate: true,
-      publish: true,
-    };
-  }
-  const openTurns = await findOpenTurns({ executor }, input.conversationId);
-  const choice = assignTurn(input, openTurns);
-  if ("join" in choice) {
-    const { turnId } = choice.join;
-    await addInput({ executor }, { ...input, turnId });
-    return { turnId, created: false, duplicate: false, publish: false };
-  }
-  const ended =
-    choice.supersede &&
-    (await supersedeTurn({ executor }, choice.supersede.turnId))
-      ? choice.supersede.turnId
-      : undefined;
-  const turn = await createTurn(
-    { executor },
-    {
-      conversationId: input.conversationId,
-      priority: choice.create.priority,
-      // Only a Turn that is next gets the delayed wake, so only it waits.
-      startDelayMs: openTurns.length === 0 ? startDelayMs : undefined,
-    },
-  );
-  await addInput({ executor }, { ...input, turnId: turn.turnId });
-  // A Turn behind another one gets its wake from `reconcileTurn` when the
-  // Turn before it ends. A Turn that supersedes one is next as soon as the
-  // superseded Turn ends, which may be now.
-  return {
-    turnId: turn.turnId,
-    created: true,
-    duplicate: false,
-    publish: openTurns.length === 0 || choice.supersede !== undefined,
-    ended,
-  };
-}
-
-type ScheduledInput = TurnInput & {
-  delivery: MailboxDelivery;
-  startDelayMs?: number | undefined;
-};
-
-/**
- * Puts an input into the Turn that `assignTurn` picks, then publishes what
- * the placement calls for, such as the end of a Turn it superseded. A known
- * idempotency key writes nothing. Call it outside a transaction, so a publish
- * error leaves the input stored. `startDelayMs` holds a Turn that the input
- * creates when no Turn is open: no claim takes it before then, and its wake
- * comes then.
- */
-export async function scheduleInput(
-  ctx: Pick<EngineContext, "executor" | "queue">,
-  input: ScheduledInput,
-): Promise<ScheduleResult>;
-export async function scheduleInput(
-  ctx: Pick<EngineContext, "executor" | "queue">,
-  input: ScheduledInput,
-  options: {
-    /** Runs under the Conversation lock first. False writes nothing. */
-    admit: () => Promise<boolean>;
-  },
-): Promise<ScheduleResult | Refused>;
-export async function scheduleInput(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
-  input: ScheduledInput,
-  options: { admit?: () => Promise<boolean> } = {},
-): Promise<ScheduleResult | Refused> {
-  const placement = await withConversationEventLock(
-    executor,
-    input.conversationId,
-    async () =>
-      options.admit && !(await options.admit())
-        ? undefined
-        : placeInput({ executor }, input),
-  );
-  if (!placement) {
-    return { refused: true };
-  }
-  if (placement.ended) {
-    await publishTurnEnded(
-      { queue },
-      { conversationId: input.conversationId, turnId: placement.ended },
-    );
-  }
-  if (placement.publish) {
-    await publishWake(
-      { queue },
-      input.conversationId,
-      input.startDelayMs ? { delayMs: input.startDelayMs } : {},
-    );
-  }
-  return {
-    turnId: placement.turnId,
-    created: placement.created,
-    duplicate: placement.duplicate,
-  };
+    .values({ ...input, id: randomUUID(), turnId: null })
+    .onConflictDoNothing({
+      target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
+    })
+    .returning({ id: juniorTurnInbox.id });
+  await publishWake({ queue }, input.conversationId, {
+    idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
+  });
+  return { duplicate: inserted.length === 0 };
 }
 
 /**
@@ -217,11 +85,16 @@ export async function placeInputs(
 ): Promise<void> {
   const placed = await executor.transaction(() =>
     withConversationEventLock(executor, conversationId, async () => {
-      const inputs = await findWaitingInputs({ executor }, conversationId);
+      const { inputs, nowMs } = await findWaitingInputs(
+        { executor },
+        conversationId,
+      );
       if (inputs.length === 0) {
         return undefined;
       }
-      const { decisions, carry } = await rules.decide(conversationId, inputs);
+      const { decisions, carry } = await rules.decide(conversationId, inputs, {
+        nowMs,
+      });
       const plan = planPlacement({
         inputs,
         decisions,
@@ -230,6 +103,8 @@ export async function placeInputs(
       });
       return {
         ended: await applyPlacement({ executor }, conversationId, plan),
+        wakeDelayMs:
+          plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
         wakeAtMs: plan.wakeAtMs,
       };
     }),
@@ -238,11 +113,11 @@ export async function placeInputs(
     // oxlint-disable-next-line no-await-in-loop -- One placement ends few Turns.
     await publishTurnEnded({ queue }, { conversationId, turnId });
   }
-  if (placed?.wakeAtMs !== undefined) {
+  if (placed?.wakeAtMs !== undefined && placed.wakeDelayMs !== undefined) {
     // Each placement decides held inputs again, so a later wake for the same
     // time sends nothing new.
     await publishWake({ queue }, conversationId, {
-      delayMs: Math.max(0, placed.wakeAtMs - Date.now()),
+      delayMs: Math.max(0, placed.wakeDelayMs),
       idempotencyKey: `hold:${conversationId}:${placed.wakeAtMs}`,
     });
   }

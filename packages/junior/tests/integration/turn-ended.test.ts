@@ -92,7 +92,7 @@ function danglingResult(toolCallId: string, text: string) {
   });
 }
 
-// The real path: an input goes through scheduleInput, and the host's wake
+// The real path: an input goes through appendInput, and the host's wake
 // consumer runs the steps from the queue.
 describe("advanceTurn at the end of a Turn", () => {
   /** Starts this test's harness, whose steps give the model `tools`. */

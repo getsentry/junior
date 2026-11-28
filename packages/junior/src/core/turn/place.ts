@@ -59,7 +59,7 @@ export type PlacementRules = {
  * Turn in line of its group while no step of it has started. Otherwise the
  * input needs a new Turn.
  */
-export function assignTurn(
+function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
   openTurns: OpenTurn[],
 ): { join: Turn } | { create: { priority: number }; supersede?: Turn } {
