@@ -49,14 +49,18 @@ export type ChildState =
   | "done";
 
 /**
- * Read where a child Conversation stands. A wait on the viewer comes first,
- * then a run that is going, then how an earlier Turn ended. An archived
- * child is done.
+ * Read where a child Conversation stands. An open ask for the viewer comes
+ * first, then a run that is going, then how an earlier Turn ended. An
+ * answer that the viewer has not read is not an ask, so it does not lead.
+ * An archived child is done.
  */
-export function childState(child: ConversationChildAgent): ChildState {
+export function childState(
+  child: ConversationChildAgent,
+  asksViewer: boolean,
+): ChildState {
   if (child.archivedAt) return "done";
   const { lastResult, status, treeState } = child;
-  if (treeState === "needs_you") return "needs_you";
+  if (asksViewer) return "needs_you";
   if (status === "running" || status === "pending") return "running";
   if (status === "failed") return "failed";
   if (status === "idle" && lastResult === "failed") return "failed";
@@ -169,6 +173,8 @@ function ChildStateIcon(props: { state: ChildState }) {
  * archived children hide behind "Show more".
  */
 export function ConversationAgents(props: {
+  /** Children with an open ask that Needs you shows. */
+  askingChildIds: ReadonlySet<string>;
   canEdit: boolean;
   conversationId: string;
   /** The parent's loaded Events, which hold each child's last update. */
@@ -179,7 +185,10 @@ export function ConversationAgents(props: {
     useConversationChildAgents(props.conversationId).data?.agents ?? [];
   const reasons = childUpdateReasons(props.events);
   const rows = children.map((child) => {
-    const state = childState(child);
+    const state = childState(
+      child,
+      props.askingChildIds.has(child.conversationId),
+    );
     const row = (
       <ChildRow
         canEdit={props.canEdit}

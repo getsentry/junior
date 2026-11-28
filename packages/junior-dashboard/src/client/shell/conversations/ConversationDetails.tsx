@@ -100,6 +100,15 @@ export function ConversationDetails(props: {
             : [item.todoId],
         ),
   );
+  // Only an open ask marks a child as waiting on the viewer.
+  const askingChildIds = new Set(
+    needsYou.query.isPlaceholderData
+      ? []
+      : needsYou.items.flatMap((item) => [
+          item.owner.id,
+          ...item.conversationIds,
+        ]),
+  );
   const canEdit = detail?.isParticipant === true;
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = conversationOrigin(detail);
@@ -197,6 +206,7 @@ export function ConversationDetails(props: {
         />
         {/* A key per Conversation resets "Show more". */}
         <ConversationAgents
+          askingChildIds={askingChildIds}
           canEdit={canEdit}
           conversationId={props.conversationId}
           events={detail?.events}

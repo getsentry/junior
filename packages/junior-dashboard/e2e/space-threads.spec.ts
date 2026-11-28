@@ -44,13 +44,15 @@ async function seedThreads(page: Page) {
         json: {
           agents: [
             row(0, "Close out the dry run", {}),
-            // A Thread that the mock API can open.
+            // A Thread that the mock API can open. A mock Inbox question
+            // asks the viewer in it.
             row(1, "Check refund webhooks", {
               conversationId: "internal:questions-qa",
               status: "running",
               treeState: "working",
             }),
             row(2, "Backfill invoice IDs", { watching: true }),
+            // An answer that the viewer has not read, which is no ask.
             row(3, "Approve the cutover window", { treeState: "needs_you" }),
             row(4, "Reconcile Stripe balances", { lastResult: "failed" }),
             row(5, "Migrate tax settings", {
@@ -78,13 +80,12 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
     .getByRole("complementary", { name: "Conversation details" })
     .getByRole("region", { exact: true, name: "Agents" });
 
-  // A wait on the viewer and a failure first, then running, then waiting.
-  // Each state keeps the loaded order, newest first, and finished Threads
-  // wait behind "Show more".
+  // An open ask and a failure first, then running, then waiting. Each
+  // state keeps the loaded order, newest first. Finished Threads, and one
+  // whose answer the viewer has not read, wait behind "Show more".
   await expect(work.getByRole("link")).toHaveText([
-    /Approve the cutover window/,
-    /Reconcile Stripe balances/,
     /Check refund webhooks/,
+    /Reconcile Stripe balances/,
     /Migrate tax settings/,
     /Backfill invoice IDs/,
   ]);
@@ -94,12 +95,12 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   });
   await work.getByRole("button", { name: "Show more" }).click();
   await expect(work.getByRole("link")).toHaveText([
-    /Approve the cutover window/,
-    /Reconcile Stripe balances/,
     /Check refund webhooks/,
+    /Reconcile Stripe balances/,
     /Migrate tax settings/,
     /Backfill invoice IDs/,
     /Close out the dry run/,
+    /Approve the cutover window/,
     /Map plan IDs/,
   ]);
 
@@ -125,7 +126,7 @@ test("a phone shows a Space's Threads in its details sheet", async ({
     .getByRole("dialog", { name: "Conversation details" })
     .getByRole("region", { exact: true, name: "Agents" });
   await expect(work.getByRole("link").first()).toHaveText(
-    /Approve the cutover window/,
+    /Check refund webhooks/,
   );
   await screenshot(page, "space-threads", { lightTheme: true, view: "mobile" });
 });
