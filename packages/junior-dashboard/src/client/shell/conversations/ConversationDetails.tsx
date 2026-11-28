@@ -27,7 +27,6 @@ import {
 import { ConversationParticipants } from "../../conversations/ConversationParticipants";
 import { ConversationAgents } from "../../conversations/ConversationAgents";
 import { ConversationTodoList } from "../../conversations/ConversationTodos";
-import { ConversationWaitingOn } from "../../conversations/ConversationWatches";
 import {
   ConversationDrawer,
   type ConversationDrawerTarget,
@@ -100,6 +99,12 @@ export function ConversationDetails(props: {
             ? []
             : [item.todoId],
         ),
+  );
+  // Only an open ask that a child added marks it as waiting on the viewer.
+  const askingChildIds = new Set(
+    needsYou.query.isPlaceholderData
+      ? []
+      : needsYou.items.map((item) => item.owner.id),
   );
   const canEdit = detail?.isParticipant === true;
   const hasMemories = Boolean(memoryList?.events.length);
@@ -196,8 +201,9 @@ export function ConversationDetails(props: {
           conversationId={props.conversationId}
           highlight={props.highlightReview}
         />
-        {/* A key per Conversation resets "Show finished". */}
+        {/* A key per Conversation resets "Show more". */}
         <ConversationAgents
+          askingChildIds={askingChildIds}
           canEdit={canEdit}
           conversationId={props.conversationId}
           events={detail?.events}
@@ -209,10 +215,6 @@ export function ConversationDetails(props: {
             if (!panel) props.onClose();
             props.onOpenSubagent(target);
           }}
-        />
-        <ConversationWaitingOn
-          canEdit={canEdit}
-          conversationId={props.conversationId}
         />
         {/* To-dos only inform, so they come after what blocks work. */}
         <ConversationTodoList
