@@ -73,7 +73,7 @@ import {
 } from "../../components/ui/command";
 import { Kbd } from "../../components/ui/kbd";
 import { spacePath } from "../../spaces/spaceRoutes";
-import { SpaceTile } from "../../spaces/SpaceTile";
+import { ConversationIcon } from "../../conversations/ConversationIcon";
 import { formatCompactAge } from "../../time";
 import { fadeTextClass } from "../../textFade";
 
@@ -286,7 +286,12 @@ function CommandPaletteBody(props: {
                   value={item.id}
                 >
                   {item.space ? (
-                    <SpaceTile size="sm" space={item.space} />
+                    <ConversationIcon
+                      iconId={item.space.id}
+                      name={item.space.name}
+                      size="sm"
+                      visibility={item.space.visibility}
+                    />
                   ) : (
                     <item.icon aria-hidden="true" />
                   )}
