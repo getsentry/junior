@@ -49,7 +49,7 @@ failed, or still runs, without opening each Conversation.
   the status is `idle`. Work with a live Watch is not done.
 - `done` When the Conversation's work is done, the status is `done`. A child
   agent's work is done when it delivered a result for the latest task from
-  its parent and has no live Watch. A blocked result is not done.
+  its parent and has no live Watch.
 - `own-order` When more than one status applies, the first of these wins:
   `stopped`, `working`, `needs_input`, `failed`, `idle`, `done`. So an agent
   that keeps working while its question is open shows `working`.
