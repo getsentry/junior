@@ -7,6 +7,7 @@ import {
   type ObjectType,
   type User,
 } from "@sentry/junior-plugin-api";
+import type { BatchedReads } from "@/chat/state/batched-reads";
 
 /**
  * How one card read uses caches. `now` asks the provider on each HTTP read,
@@ -18,6 +19,8 @@ export interface ObjectLinkRead {
   cacheOnly?: true;
   now?: true;
   onStale?(storedAtMs: number): void;
+  /** The cache reads of one page, which its cards share. */
+  reads?: BatchedReads;
   /** Ends every provider call of the card read, its access check included. */
   signal?: AbortSignal;
 }
@@ -55,6 +58,7 @@ export interface ObjectLinkType {
   prefetch?(
     viewer: User,
     urls: URL[],
+    read?: ObjectLinkRead,
   ): Promise<ReadonlyMap<string, ObjectLinkPrefetchOutcome> | void>;
   /** The tool that reads the object live, for a Turn after an attach. */
   readTool?(object: ObjectAnnotation): string | undefined;
