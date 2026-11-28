@@ -310,7 +310,16 @@ async function beforeDeadline<T>(
       logException(error, "turn.step.error_after_abort");
     }
   });
-  const value = await Promise.race([work, untilDeadline(signal)]);
+  let value: T | typeof DEADLINE;
+  try {
+    value = await Promise.race([work, untilDeadline(signal)]);
+  } catch (error) {
+    // A hook that rejects on the deadline's abort stops like one that hangs.
+    if (!(signal.reason instanceof StepDeadlineError)) {
+      throw error;
+    }
+    value = DEADLINE;
+  }
   throwIfLeaseLost(signal);
   if (value === DEADLINE) {
     abandoned = true;
