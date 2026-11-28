@@ -129,7 +129,7 @@ async function buildAgentTools(): Promise<AgentTools> {
       spanContext: {},
       searchToolsRerank: {
         cost: { owner: "none" },
-        modelId: "test-fast-model",
+        modelId: app.config.bot.fastModelId,
       },
     },
   );
