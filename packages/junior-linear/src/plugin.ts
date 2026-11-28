@@ -1,6 +1,7 @@
 import {
   defineJuniorPlugin,
   type AfterMcpToolHookContext,
+  type GuardianContext,
   type GuardianResult,
   type PluginRegistration,
   type AnnotatedObject,
@@ -12,8 +13,10 @@ import {
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
 import { linearIssueLinks } from "./links/issues.js";
+import { readLinearResult } from "./mcp-result.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
+import * as z from "zod";
 
 /**
  * Read-only Linear MCP tools. The optional service account may call them, and
@@ -107,7 +110,7 @@ const ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
  * What one Linear MCP write names: the `team` of a new issue, or the issue
  * of an edit or comment. Undefined for a call that is not a write. The team
  * is set only when the input names it by its exact key, such as `team: "PY"`
- * or the issue `PY-12`. A team name or a UUID leaves it unknown.
+ * or the issue `PY-12`. A team name or a UUID leaves it to `teamKey`.
  */
 function writeTeam(
   tool: string,
@@ -129,21 +132,51 @@ function writeTeam(
   return key ? { named, key } : { named };
 }
 
+const teamSchema = z.object({ key: z.string().regex(TEAM_KEY) });
+const teamResultSchema = z.union([
+  teamSchema,
+  z.object({ team: teamSchema }).transform(({ team }) => team),
+]);
+
 /**
- * A write named by an exact team key gets that team's audience. A team
- * name, a UUID, or no team could be any team, so it counts as `world`.
+ * The key of the team that a `save_issue` names by name or UUID, as the
+ * person's own Linear login resolves it. Linear resolves the write the same
+ * way. Undefined when they have no login or Linear finds no team.
  */
-function writeGuardian(
+async function teamKey(
+  named: string,
+  ctx: GuardianContext,
+): Promise<string | undefined> {
+  const result = await ctx.viewerMcp.callTool({
+    name: "get_team",
+    arguments: { query: named },
+  });
+  if (result.status !== "success") return undefined;
+  return readLinearResult(result, teamResultSchema).data?.key;
+}
+
+/**
+ * A write gets the audience of the team that it lands on. A team that
+ * Linear cannot name, or no team, could be any team, so it counts as
+ * `world`.
+ */
+async function writeGuardian(
   tool: "save_issue" | "save_comment",
   input: Record<string, unknown>,
   publicTeams: ReadonlySet<string>,
-): GuardianResult {
+  ctx: GuardianContext,
+): Promise<GuardianResult> {
   const team = writeTeam(tool, input);
   if (!team) return { target: "Linear", audience: "world" };
-  return team.key
+  const key =
+    team.key ??
+    (tool === "save_issue" && team.named === input["team"]
+      ? await teamKey(team.named, ctx)
+      : undefined);
+  return key
     ? {
-        target: `Linear team ${team.key}`,
-        audience: publicTeams.has(team.key) ? "world" : "internal",
+        target: `Linear team ${key}`,
+        audience: publicTeams.has(key) ? "world" : "internal",
       }
     : { target: `Linear ${team.named}`, audience: "world" };
 }
@@ -201,8 +234,9 @@ export function linearPlugin(
       mcp: {
         transport: "http",
         url: "https://mcp.linear.app/mcp",
-        // Issue link cards read the issue as the viewer.
-        viewerTools: ["get_issue"],
+        // Issue link cards read the issue as the viewer. Guardian reads
+        // the team that a write names.
+        viewerTools: ["get_issue", "get_team"],
         guardian: { skipReview: [...LINEAR_READ_TOOLS] },
       },
       name: "linear",
@@ -213,10 +247,10 @@ export function linearPlugin(
       afterMcpTool: annotateSavedIssue,
       guardian: {
         tools: {
-          save_issue: async (input) =>
-            writeGuardian("save_issue", input, publicTeams),
-          save_comment: async (input) =>
-            writeGuardian("save_comment", input, publicTeams),
+          save_issue: async (input, ctx) =>
+            await writeGuardian("save_issue", input, publicTeams, ctx),
+          save_comment: async (input, ctx) =>
+            await writeGuardian("save_comment", input, publicTeams, ctx),
         },
       },
       routes(ctx) {

@@ -260,6 +260,7 @@ export async function agentActionFacts(
           registrations: getPlugins(),
           catalog: getAppContext().catalog,
         },
+        viewerMcp: () => ctx.viewerMcp,
       },
     ))
   );

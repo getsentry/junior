@@ -1,4 +1,7 @@
-import type { GuardianContext } from "@sentry/junior-plugin-api";
+import type {
+  GuardianContext,
+  PluginViewerMcp,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -12,13 +15,15 @@ const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
 
 /**
  * What one plugin may read while Guardian reviews a call: its cache,
- * provider reads as Junior's system account, and its code changes. A read
- * never asks anyone to authorize.
+ * provider reads as Junior's system account, its code changes, and its
+ * viewer tools as the person the call serves. A read never asks anyone to
+ * authorize.
  */
 export function guardianContext(args: {
   plugin: string;
   /** The Conversations of the work that makes the call. */
   conversationIds(): Promise<string[]>;
+  viewerMcp: PluginViewerMcp;
 }): GuardianContext {
   const codeChanges = createPluginCodeChanges(args.plugin);
   return {
@@ -29,6 +34,7 @@ export function guardianContext(args: {
     }),
     codeChanges: { list: async (filter) => await codeChanges.list(filter) },
     conversationIds: args.conversationIds,
+    viewerMcp: args.viewerMcp,
   };
 }
 

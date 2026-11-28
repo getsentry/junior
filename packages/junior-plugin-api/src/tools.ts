@@ -437,6 +437,13 @@ export interface GuardianContext {
   codeChanges: Pick<PluginCodeChanges, "list">;
   /** The Conversations of the work that makes the call. */
   conversationIds(): Promise<string[]>;
+  /**
+   * Read-only calls to this plugin's `viewerTools` with the stored login of
+   * the person whose instruction the call serves, such as a lookup of what a
+   * name in the input means. `not_connected` when there is no such login,
+   * and for the `guardian` of a tool that plugin code defines.
+   */
+  viewerMcp: PluginViewerMcp;
 }
 
 /** What a plugin tells Guardian about one call. */

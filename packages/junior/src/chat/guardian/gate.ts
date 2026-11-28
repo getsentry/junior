@@ -5,7 +5,11 @@
  * untrusted action evidence.
  */
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
+import type {
+  Destination,
+  PluginViewerMcp,
+  Source,
+} from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type {
@@ -60,6 +64,8 @@ export interface ToolActionReviewContext {
   /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
+  /** One plugin's viewer tools as the person the action serves. */
+  viewerMcp: (plugin: string) => PluginViewerMcp;
   credentialContext?: CredentialContext | undefined;
   destination: Destination;
   /** The Run is a Space's Lead. */
@@ -475,7 +481,10 @@ export async function undescribedAction(
   toolName: string,
   resolved: ToolApprovalResolution | undefined,
   input: Record<string, unknown>,
-  context: Pick<ToolActionReviewContext, "conversationIds" | "plugins">,
+  context: Pick<
+    ToolActionReviewContext,
+    "conversationIds" | "plugins" | "viewerMcp"
+  >,
 ): Promise<ActionDescription> {
   const provider =
     toolName === "callMcpTool" ? resolved?.source?.id : undefined;
@@ -486,6 +495,7 @@ export async function undescribedAction(
         toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
         input: input["arguments"],
         conversationIds: context.conversationIds,
+        viewerMcp: context.viewerMcp,
       })
     : {};
 }
@@ -523,6 +533,7 @@ async function callContext(
       ...guardianContext({
         plugin,
         conversationIds: context.conversationIds,
+        viewerMcp: context.viewerMcp(plugin),
       }),
       workspaceRepos,
     }),

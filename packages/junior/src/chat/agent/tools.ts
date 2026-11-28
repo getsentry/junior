@@ -38,6 +38,7 @@ import {
 } from "@/chat/plugins/hooks/runner";
 import { getAppContext, type AppContext } from "@/app/context";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import { createViewerMcp, NOT_CONNECTED_MCP } from "@/chat/mcp/viewer";
 import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
@@ -558,6 +559,10 @@ export async function wireAgentTools(
       conversationIds: async () =>
         await readAncestorAndDescendantIds(db, args.run.conversationId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
+      viewerMcp: (plugin) =>
+        credentialUserId
+          ? createViewerMcp(plugin, credentialUserId)
+          : NOT_CONNECTED_MCP,
       credentialContext: args.run.credentialContext,
       destination: toolRoute.destination,
       lead: args.behavior.promptMode === "lead",

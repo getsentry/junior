@@ -11,6 +11,7 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
+import { NOT_CONNECTED_MCP } from "@/chat/mcp/viewer";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { resolveWorkOwner } from "@/chat/conversations/work-owner";
 import { getDb } from "@/chat/db";
@@ -342,7 +343,11 @@ export function getPluginTools(
                 actionFromGuardian(
                   await guardian(
                     input,
-                    guardianContext({ plugin: pluginName, conversationIds }),
+                    guardianContext({
+                      plugin: pluginName,
+                      conversationIds,
+                      viewerMcp: NOT_CONNECTED_MCP,
+                    }),
                   ),
                 ),
             }

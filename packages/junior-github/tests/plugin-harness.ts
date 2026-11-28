@@ -102,6 +102,11 @@ export function guardianContext(
     async conversationIds() {
       return ["conversation-1"];
     },
+    viewerMcp: {
+      async callTool() {
+        return { status: "not_connected" };
+      },
+    },
   };
 }
 

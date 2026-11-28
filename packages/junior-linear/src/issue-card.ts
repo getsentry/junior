@@ -11,6 +11,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { LINEAR_SUBJECT_KINDS } from "./inbox-subjects.js";
+import { readLinearResult } from "./mcp-result.js";
 
 const namedFact = z
   .union([z.string(), z.object({ name: z.string() })])
@@ -75,22 +76,7 @@ export function readLinearIssue(result: {
   content?: PluginMcpContent[] | undefined;
   structuredContent?: unknown;
 }) {
-  if (result.structuredContent !== undefined) {
-    return issueResultSchema.safeParse(result.structuredContent);
-  }
-  for (const part of result.content ?? []) {
-    if (part.type !== "text") continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(part.text);
-    } catch (error) {
-      if (error instanceof SyntaxError) continue;
-      throw error;
-    }
-    const parsed = issueResultSchema.safeParse(value);
-    if (parsed.success) return parsed;
-  }
-  return issueResultSchema.safeParse(undefined);
+  return readLinearResult(result, issueResultSchema);
 }
 
 /** Return what Junior saves for a Linear issue: subject, title, and link. */

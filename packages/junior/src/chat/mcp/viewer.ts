@@ -92,6 +92,11 @@ function providerContent(
   });
 }
 
+/** MCP access for a call that serves nobody with a login. */
+export const NOT_CONNECTED_MCP: PluginViewerMcp = {
+  callTool: async () => ({ status: "not_connected" }),
+};
+
 /**
  * Create read-only MCP access to one plugin's provider as one viewer. The
  * viewer's User id is the subject of their stored MCP login. A call stops

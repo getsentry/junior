@@ -13,6 +13,7 @@ import {
 } from "@/chat/guardian/gate";
 import type { Review } from "@/chat/guardian/guardian";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
+import { NOT_CONNECTED_MCP } from "@/chat/mcp/viewer";
 
 export const LOCAL_SOURCE = {
   kind: "local",
@@ -106,11 +107,12 @@ export function definition(
 /** The plugins and Conversation tree that the gate reads, as in the app. */
 export function guardianAppDeps(
   conversationId: string,
-): Pick<ToolActionReviewContext, "conversationIds" | "plugins"> {
+): Pick<ToolActionReviewContext, "conversationIds" | "plugins" | "viewerMcp"> {
   const app = getAppContext();
   return {
     conversationIds: async () =>
       await readAncestorAndDescendantIds(getDb(), conversationId),
     plugins: { registrations: app.plugins, catalog: app.catalog },
+    viewerMcp: () => NOT_CONNECTED_MCP,
   };
 }

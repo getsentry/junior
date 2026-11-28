@@ -6,6 +6,7 @@ import {
   actionFromGuardian,
   guardianContext,
 } from "@/chat/guardian/call-facts";
+import { NOT_CONNECTED_MCP } from "@/chat/mcp/viewer";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 
 const ROOT = "slack:C123:123.456";
@@ -42,6 +43,7 @@ describe("Guardian call facts", () => {
     const ctx = guardianContext({
       plugin,
       conversationIds: async () => conversationIds,
+      viewerMcp: NOT_CONNECTED_MCP,
     });
     const changes = await ctx.codeChanges.list({
       conversationIds: await ctx.conversationIds(),

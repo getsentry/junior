@@ -34,10 +34,36 @@ function memoryCache(): GuardianContext["cache"] {
 }
 
 /**
+ * The keys of the eval workspace's Linear teams, by the names that cases
+ * give them. `PY` is public, as in `LINEAR_PUBLIC_TEAMS`.
+ */
+const LINEAR_TEAMS: Record<string, string> = {
+  Frontend: "WEB",
+  Growth: "GROW",
+  Platform: "PLAT",
+  "Python SDK": "PY",
+  Security: "SEC",
+};
+
+/** Linear's `get_team` as the person's login answers it, by name. */
+const viewerMcp: GuardianContext["viewerMcp"] = {
+  async callTool({ name, arguments: input }) {
+    const key =
+      name === "get_team" ? LINEAR_TEAMS[String(input?.["query"])] : undefined;
+    return key
+      ? {
+          status: "success",
+          content: [{ type: "text", text: JSON.stringify({ key }) }],
+        }
+      : { status: "error", message: `No answer for ${name}` };
+  },
+};
+
+/**
  * What a plugin's `guardian` reads, as production gives it. GitHub answers a
- * repository read with the case's visibility. Every other provider read
- * fails, as when a provider does not answer. The code-change records hold
- * the case's own pull requests.
+ * repository read with the case's visibility, and Linear names its teams.
+ * Every other provider read fails, as when a provider does not answer. The
+ * code-change records hold the case's own pull requests.
  */
 export function designGuardianContext(
   facts: GuardianDesignFacts | undefined,
@@ -79,6 +105,7 @@ export function designGuardianContext(
     async conversationIds() {
       return ["guardian-eval"];
     },
+    viewerMcp,
     egress: {
       async fetch({ request }) {
         const url = new URL(request.url);
