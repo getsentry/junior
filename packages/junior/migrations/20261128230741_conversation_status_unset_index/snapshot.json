@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "63e0d963-ee49-45c9-9dd0-53bbb2d0c018",
-  "prevIds": ["acf12d4e-d0c6-4e15-8fcd-4d45404315da"],
+  "id": "a8d27ef8-dd7b-477f-b7f6-f9192bf01323",
+  "prevIds": ["9f8a53e2-8a94-4f40-91c9-571a35f4997a"],
   "footprints": [
     {
       "statementType": "create_index",
@@ -11,18 +11,18 @@
         "index",
         "public",
         "junior_conversations",
-        "junior_conversations_status_expires_idx"
+        "junior_conversations_status_unset_idx"
       ],
       "writes": [
-        "s|idx|public.junior_conversations_status_expires_idx",
-        "n|idx|public.junior_conversations_status_expires_idx",
-        "e|idx|public.junior_conversations_status_expires_idx",
-        "n|rel|public.junior_conversations_status_expires_idx"
+        "s|idx|public.junior_conversations_status_unset_idx",
+        "n|idx|public.junior_conversations_status_unset_idx",
+        "e|idx|public.junior_conversations_status_unset_idx",
+        "n|rel|public.junior_conversations_status_unset_idx"
       ],
       "reads": [
         "n|tbl|public.junior_conversations",
         "n|sch|public",
-        "n|col|public.junior_conversations.status_expires_at"
+        "n|col|public.junior_conversations.conversation_id"
       ]
     }
   ],
@@ -32,11 +32,11 @@
       "row": {
         "schema": "public",
         "table": "junior_conversations",
-        "name": "junior_conversations_status_expires_idx",
+        "name": "junior_conversations_status_unset_idx",
         "nameExplicit": true,
         "columns": [
           {
-            "value": "status_expires_at",
+            "value": "conversation_id",
             "isExpression": false,
             "asc": true,
             "nullsFirst": false,
@@ -44,7 +44,7 @@
           }
         ],
         "isUnique": false,
-        "where": "\"status_expires_at\" is not null",
+        "where": "\"status\" is null",
         "with": "",
         "method": "btree",
         "entityType": "indexes"

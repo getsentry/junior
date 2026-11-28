@@ -1,0 +1,36 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6a3f3ad4-5d6a-432a-9058-3ae8d69fddd5",
+  "prevIds": ["cbed3400-9da8-4974-b98b-6988473dbab4"],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_conversations"],
+      "writes": [
+        "s|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|ck|public.junior_conversations.junior_conversations_status_check",
+        "e|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|con|public.junior_conversations.junior_conversations_status_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_status_check",
+        "value": "\"status\" is null or \"status\" in ('working', 'needs_input', 'failed', 'stopped', 'idle', 'done')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

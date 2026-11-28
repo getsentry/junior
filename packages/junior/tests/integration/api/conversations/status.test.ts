@@ -16,7 +16,7 @@ import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
-import { runConversationStatusHeartbeat } from "@/chat/conversations/status-heartbeat";
+import { backfillConversationStatus } from "@/chat/conversations/status-backfill";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import { CONVERSATION_WORK_STALE_ENQUEUE_MS } from "@/chat/task-execution/store";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
@@ -293,14 +293,12 @@ describe("conversation status", () => {
       toFake: ["Date"],
     });
     try {
-      // No write ends the wait, so the status heartbeat does. The Turn that
-      // started before the request never ended.
+      // The derived status drops the wait after a day. The stored one has no
+      // clock: only a write, such as new input, ends the wait.
       await expect(fixture.statuses(conversationId)).resolves.toEqual({
         derived: "done",
         stored: "needs_input",
       });
-      await runConversationStatusHeartbeat(getDb(), Date.now());
-      await expect(storedStatus(conversationId)).resolves.toBe("idle");
     } finally {
       vi.useRealTimers();
     }
@@ -359,29 +357,18 @@ describe("conversation status", () => {
     await cancelWatch({ conversationId, id: watch.id });
     await expect(storedStatus(conversationId)).resolves.toBe("done");
 
-    // No write sees a Watch expire, so the status heartbeat does. It fills
-    // a row from before the column, after it copies the row's Watches: a
-    // write leaves that row alone.
+    // The backfill fills a row from before the column, after it copies the
+    // row's Watches: a write leaves that row alone.
     await watchDeployment(conversationId);
     await getDb()
       .update(juniorConversations)
-      .set({ status: null, watchExpiresAt: null })
+      .set({ status: null, watching: false })
       .where(eq(juniorConversations.conversationId, conversationId));
     await recordTurnStart(conversationId, "status-before-column");
     await recordTurnCompletion(conversationId, "status-before-column");
     await expect(storedStatus(conversationId)).resolves.toBeNull();
-    await runConversationStatusHeartbeat(getDb(), Date.now());
+    await backfillConversationStatus(getDb());
     await expect(storedStatus(conversationId)).resolves.toBe("idle");
-    vi.useFakeTimers({
-      now: Date.now() + 3_600_000 + 1_000,
-      toFake: ["Date"],
-    });
-    try {
-      await runConversationStatusHeartbeat(getDb(), Date.now());
-      await expect(storedStatus(conversationId)).resolves.toBe("done");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("dates a sign-in wait with the app clock, not the database clock", async () => {

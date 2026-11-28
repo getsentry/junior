@@ -81,16 +81,6 @@ export function hasUnexpiredAuthorizationRequest(
 }
 
 /**
- * SQL: when the newest unexpired authorization request stops its wait, or
- * null when none is unexpired. Build it for each query: it binds the app
- * clock.
- */
-export function authorizationWaitEndsAt(conversationId: AnyPgColumn): SQL {
-  const events = juniorConversationEvents;
-  return sql`(select ${events.createdAt} + ${AUTHORIZATION_WAIT_MS} * interval '1 millisecond' from ${events} where ${events.conversationId} = ${conversationId} and ${events.type} = 'authorization_requested' and ${events.createdAt} > ${authorizationWaitStart()}::timestamptz order by ${events.seq} desc limit 1)`;
-}
-
-/**
  * SQL: the newest request is live, `requester` matches it, and no event
  * that ends a wait follows it.
  */

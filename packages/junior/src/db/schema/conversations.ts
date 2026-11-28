@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -147,12 +148,9 @@ export const juniorConversations = pgTable(
     // from before the column is null until the backfill fills it. No
     // reader uses it yet.
     status: text("status").$type<StoredConversationStatus>().default("idle"),
-    // When the last live Watch or Timer of this Conversation expires. Null
-    // when it has none. Watches live in Redis, so status reads this copy.
-    watchExpiresAt: timestamptz("watch_expires_at"),
-    // When the status can next change with no write: a Watch or a sign-in
-    // wait ends. The status heartbeat writes the new status then.
-    statusExpiresAt: timestamptz("status_expires_at"),
+    // The Conversation has a live Watch or Timer. Watches live in Redis, so
+    // each Watch write copies this fact here for the status to read.
+    watching: boolean("watching").notNull().default(false),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
@@ -208,10 +206,6 @@ export const juniorConversations = pgTable(
     index("junior_conversations_status_unset_idx")
       .on(table.conversationId)
       .where(sql`${table.status} is null`),
-    // The rows whose status the status heartbeat writes when a time passes.
-    index("junior_conversations_status_expires_idx")
-      .on(table.statusExpiresAt)
-      .where(sql`${table.statusExpiresAt} is not null`),
     // The Conversation list of one Space, by activity.
     index("junior_conversations_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())

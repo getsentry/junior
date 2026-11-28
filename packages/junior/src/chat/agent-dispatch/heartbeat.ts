@@ -3,7 +3,7 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { runConversationStatusHeartbeat } from "@/chat/conversations/status-heartbeat";
+import { backfillConversationStatus } from "@/chat/conversations/status-backfill";
 import { runSavingsRefillSlice } from "@/chat/cache-warming/savings-refill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { getDb } from "@/chat/db";
@@ -223,10 +223,10 @@ export async function runHeartbeat(args: {
     logException(error, "automation_alerts.heartbeat.failed");
   }
   try {
-    await runConversationStatusHeartbeat(db, args.nowMs);
+    await backfillConversationStatus(db);
   } catch (error) {
     // A later heartbeat reads the same rows again.
-    logException(error, "conversation_status.heartbeat.failed");
+    logException(error, "conversation_status.backfill.failed");
   }
   try {
     await runTimerWatchHeartbeat({ nowMs: args.nowMs, queue });
