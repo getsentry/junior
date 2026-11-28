@@ -64,7 +64,7 @@ import {
   JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
-  JUNIOR_TURN_STEP_CALLBACK_ROUTE,
+  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
 } from "@/deployment";
 import {
@@ -94,7 +94,7 @@ import { createVercelBackgroundCompactionCallback } from "@/chat/services/backgr
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import {
   createGatewayModelClient,
-  turnStepConsumer,
+  turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { turnTools } from "@/turn-steps/tools";
 import {
@@ -856,21 +856,21 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
     backgroundCompactionPOST ??= createVercelBackgroundCompactionCallback();
     return backgroundCompactionPOST(c.req.raw);
   });
-  let turnStepPOST:
+  let turnWakePOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
     | undefined;
-  // Built on the first step message, like the callbacks above. It builds the
-  // Turn prompt layouts, so building it at startup would slow every cold
-  // start, and a failure there would stop every route of the app.
-  app.post(JUNIOR_TURN_STEP_CALLBACK_ROUTE, async (c) => {
-    turnStepPOST ??= engineCtx.queue.createCallback(
-      await turnStepConsumer(engineCtx, {
+  // Built on the first wake, like the callbacks above. It builds the Turn
+  // prompt layouts, so building it at startup would slow every cold start,
+  // and a failure there would stop every route of the app.
+  app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
+    turnWakePOST ??= engineCtx.queue.createCallback(
+      await turnWakeConsumer(engineCtx, {
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
         tools: turnTools,
       }),
     );
-    return turnStepPOST(c.req.raw);
+    return turnWakePOST(c.req.raw);
   });
   let turnEndedPOST:
     | ReturnType<typeof engineCtx.queue.createCallback>

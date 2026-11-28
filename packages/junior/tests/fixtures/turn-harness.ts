@@ -1,5 +1,5 @@
 // The harness of core's Turn engine integration tests. It runs the real path
-// from an input to a Slack post: `scheduleInput`, the host's Turn step
+// from an input to a Slack post: `scheduleInput`, the host's wake
 // consumer with the host's prompt layouts, and the host's Turn-ended consumer.
 // Only the edges outside Junior are fakes: the AI emulator answers the model
 // requests, MSW captures the Slack API calls, and an in-process queue holds
@@ -7,17 +7,21 @@
 // its own Conversation, Actor and queue, so the ids keep tests apart in the
 // shared database.
 import { randomInt, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { getChatConfig } from "@/chat/config";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { scheduleInput } from "@/core/turn/schedule";
 import type { ToolDefinition } from "@/core/tool";
-import type { AdvanceTurnOptions } from "@/core/turn/advance";
+import {
+  MIN_STEP_BUDGET_MS,
+  STEP_DEADLINE_BUFFER_MS,
+  type AdvanceTurnOptions,
+} from "@/core/turn/advance";
 import {
   juniorConversations,
   juniorIdentities,
@@ -25,8 +29,8 @@ import {
   juniorTurns,
 } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { turnStepConsumer } from "@/turn-steps/consumer";
-import { staticTools } from "./turn-engine";
+import { turnWakeConsumer } from "@/turn-steps/consumer";
+import { LEASE_MS, staticTools } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
@@ -38,13 +42,18 @@ import {
 } from "./recording-delivery";
 import { buildJuniorSqlConversation, createJuniorSqlFixture } from "./sql";
 
-const LEASE_MS = 60_000;
-
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
 // A run that goes through more rounds than this is a loop, not a drain. One
-// round delivers every due step message, then every due Turn-ended message.
+// round delivers every due wake, then every due Turn-ended message.
 const MAX_ROUNDS = 20;
+
+/**
+ * A lease that leaves less than `MIN_STEP_BUDGET_MS` before the deadline, so
+ * each wake runs one step, then yields to the next wake.
+ */
+export const ONE_STEP_LEASE_MS =
+  STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
 /** The Actor that sends a harness's inputs unless a test names another. */
 export const ACTOR = {
@@ -76,10 +85,15 @@ export type TurnHarness = {
     source?: Source;
     destination?: TurnDestination | null;
   }) => Promise<SentInput>;
-  /** Delivers the next due step message. Throws when none is due. */
-  runStep: () => Promise<void>;
-  /** Delivers due step and Turn-ended messages until none is left. */
+  /** Delivers the next due wake. Throws when none is due. */
+  runWake: () => Promise<void>;
+  /** Delivers due wakes and Turn-ended messages until none is left. */
   runUntilIdle: () => Promise<void>;
+  /**
+   * Moves time forward by `seconds` for the queue's delays and for the
+   * Conversation's retry backoffs (`not_before`), which use the database clock.
+   */
+  advanceTime: (seconds: number) => Promise<void>;
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
   /** The stored history events of the Conversation, oldest first. */
   events: () => ReturnType<
@@ -101,12 +115,15 @@ export type TurnHarness = {
 /**
  * Creates a root Slack Conversation and its queue for one test. The host's
  * Turn steps give the model `tools`: the same list at every step, or what a
- * tools builder, such as the host's own, gives each step.
+ * tools builder, such as the host's own, gives each step. `leaseMs` is the
+ * function duration that each wake has.
  */
 export async function createTurnHarness({
   tools = [],
+  leaseMs = LEASE_MS,
 }: {
   tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+  leaseMs?: number;
 } = {}): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
@@ -141,11 +158,11 @@ export async function createTurnHarness({
     executor: fixture.sql,
     queue,
     owner: "worker-a",
-    leaseMs: LEASE_MS,
+    leaseMs,
   };
   queue.mount(
-    TURN_STEP_TOPIC,
-    await turnStepConsumer(engineCtx, {
+    TURN_WAKE_TOPIC,
+    await turnWakeConsumer(engineCtx, {
       client: emulatedModelClient(),
       bot: getChatConfig().bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
@@ -201,17 +218,32 @@ export async function createTurnHarness({
     return { turnId, inputId: row!.id };
   }
 
-  async function runStep() {
-    if (!(await queue.deliverNext(TURN_STEP_TOPIC))) {
-      throw new Error("No step message is due");
+  async function runWake() {
+    if (!(await queue.deliverNext(TURN_WAKE_TOPIC))) {
+      throw new Error("No wake is due");
     }
+  }
+
+  async function advanceTime(seconds: number) {
+    queue.advanceTime(seconds);
+    await db
+      .update(juniorTurns)
+      .set({
+        notBefore: sql`${juniorTurns.notBefore} - ${seconds}::integer * interval '1 second'`,
+      })
+      .where(
+        and(
+          eq(juniorTurns.conversationId, conversationId),
+          isNotNull(juniorTurns.notBefore),
+        ),
+      );
   }
 
   async function runUntilIdle() {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const steps = await queue.runUntilIdle(TURN_STEP_TOPIC);
+      const wakes = await queue.runUntilIdle(TURN_WAKE_TOPIC);
       const ends = await queue.runUntilIdle(TURN_ENDED_TOPIC);
-      if (steps + ends === 0) {
+      if (wakes + ends === 0) {
         return;
       }
     }
@@ -240,8 +272,9 @@ export async function createTurnHarness({
     engineCtx,
     queue,
     send,
-    runStep,
+    runWake,
     runUntilIdle,
+    advanceTime,
     turn,
     events,
     history: async () => projectConversationEvents(await events()).messages,

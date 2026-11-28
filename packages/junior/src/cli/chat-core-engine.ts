@@ -2,8 +2,8 @@
  * `junior chat --engine core -p`: one message through the core Turn engine.
  *
  * The CLI is the Source. It runs a local Vercel Queues server that pushes
- * each Turn step message and Turn-ended message to their consumers in this
- * process, and reads the reply from the stored history when the Turn ends.
+ * each wake and Turn-ended message to their consumers in this process,
+ * and reads the reply from the stored history when the Turn ends.
  * The Turn has no Destination, so the history is the only place that has
  * the reply.
  */
@@ -18,14 +18,14 @@ import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { scheduleInput } from "@/core/turn/schedule";
 import { juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 import type { Delivery } from "@/delivery/deliver";
 import {
   createGatewayModelClient,
-  turnStepConsumer,
+  turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -44,7 +44,7 @@ const TURN_POLL_INTERVAL_MS = 250;
 
 // The local queue server pushes to this URL, and this process answers it
 // without a network call.
-const TURN_STEP_CALLBACK_URL = `http://cli.localhost/${TURN_STEP_TOPIC}`;
+const TURN_WAKE_CALLBACK_URL = `http://cli.localhost/${TURN_WAKE_TOPIC}`;
 const TURN_ENDED_CALLBACK_URL = `http://cli.localhost/${TURN_ENDED_TOPIC}`;
 
 // The CLI's Turn has no Destination, so Delivery has no reply to send.
@@ -54,7 +54,7 @@ const NO_DELIVERY: Delivery = {
   },
 };
 
-// This stops the wait for a Turn whose step message never arrives.
+// This stops the wait for a Turn whose wake never arrives.
 const TURN_WAIT_TIMEOUT_MS = 10 * 60_000;
 
 const ENDED_STATES: ReadonlySet<TurnState> = new Set([
@@ -127,8 +127,8 @@ export async function runCoreEnginePrompt(args: {
       "--engine core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
-  const turnStepCallback = engineCtx.queue.createCallback(
-    await turnStepConsumer(engineCtx, {
+  const turnWakeCallback = engineCtx.queue.createCallback(
+    await turnWakeConsumer(engineCtx, {
       client: createGatewayModelClient(),
       bot: config.bot,
       tools: turnTools,
@@ -149,8 +149,8 @@ export async function runCoreEnginePrompt(args: {
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_STEP_TOPIC,
-        url: TURN_STEP_CALLBACK_URL,
+        topic: TURN_WAKE_TOPIC,
+        url: TURN_WAKE_CALLBACK_URL,
       },
       {
         consumerGroup: "local",
@@ -159,8 +159,8 @@ export async function runCoreEnginePrompt(args: {
       },
     ],
     fetch: async (request) =>
-      request.url === TURN_STEP_CALLBACK_URL
-        ? turnStepCallback(request)
+      request.url === TURN_WAKE_CALLBACK_URL
+        ? turnWakeCallback(request)
         : request.url === TURN_ENDED_CALLBACK_URL
           ? turnEndedCallback(request)
           : new Response(null, { status: 404 }),

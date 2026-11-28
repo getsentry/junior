@@ -70,8 +70,8 @@ describe("Turn metrics", () => {
     ]);
     vi.spyOn(Math, "random").mockReturnValue(0);
     const { turnId } = await harness.send({ text: "How many Turns?" });
-    await harness.runStep();
-    harness.queue.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
+    await harness.runWake();
+    await harness.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({

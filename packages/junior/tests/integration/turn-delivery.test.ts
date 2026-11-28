@@ -8,7 +8,7 @@ import {
   findDiscardedUsage,
   TURN_PRIORITY,
 } from "@/core/turn/state";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { juniorConversationBindings, juniorTurnOutbox } from "@/db/schema";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
@@ -135,8 +135,8 @@ describe("Turn delivery", () => {
   });
 
   /** Runs the queue after every delivery backoff has passed. */
-  function runAfterBackoff() {
-    harness.queue.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
+  async function runAfterBackoff() {
+    await harness.advanceTime(AFTER_EVERY_BACKOFF_SECONDS);
     return harness.runUntilIdle();
   }
 
@@ -449,7 +449,7 @@ describe("Turn delivery", () => {
     ]);
   });
 
-  it("posts the reply on a redelivered step message after a crash before the Turn-ended message", async () => {
+  it("posts the reply on a redelivered wake after a crash before the Turn-ended message", async () => {
     const { engineCtx, conversationId, destination, queue } = harness;
     const { turnId } = await sendForReply("Three.");
     // Stands in for the process dying after the end commit, before the
@@ -458,16 +458,17 @@ describe("Turn delivery", () => {
       new Error("The queue is unreachable"),
     );
 
-    await harness.runStep();
+    await harness.runWake();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    // The step message failed, so the queue keeps it for a redelivery.
-    expect(queue.pending(TURN_STEP_TOPIC)).toEqual([
+    // The wake failed, so the queue keeps it for a redelivery.
+    expect(queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
 
-    // The queue delivers the same step message again. Its claim misses.
+    // The queue delivers the same wake again. It finds no Turn to claim, and
+    // sends the Turn-ended message of the Turn that ended since the wake.
     await harness.runUntilIdle();
     await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
 
@@ -557,7 +558,7 @@ describe("Turn delivery", () => {
       });
     });
 
-    await harness.runStep();
+    await harness.runWake();
     await queue.runUntilIdle(TURN_ENDED_TOPIC);
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({

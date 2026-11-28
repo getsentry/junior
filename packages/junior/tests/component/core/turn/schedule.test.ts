@@ -5,7 +5,7 @@ import { withConversationEventLock } from "@/conversation-events/lock";
 import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { markInputsAttempted } from "@/core/turn/inbox";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   endFailedTurn,
   reconcileTurn,
@@ -16,6 +16,7 @@ import {
   claimTurn,
   commitStep,
   failTurn,
+  findOpenTurn,
   findStalledTurns,
   releaseTurn,
 } from "@/core/turn/state";
@@ -58,10 +59,14 @@ function keyed(input: Omit<ScheduledInput, "groupKey">): ScheduledInput {
 }
 const LEASE_MS = 60_000;
 
-const stepMessageSchema = z.looseObject({ turnId: z.string() });
+const wakeMessageSchema = z.looseObject({ conversationId: z.string() });
+const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
-/** A step message that the queue took, and what a worker could see then. */
-type Publish = { turnId: string; committed: boolean };
+/**
+ * A wake that the queue took: the open Turn that a worker would find then,
+ * and whether that Turn and its inputs were committed.
+ */
+type Publish = { turnId: string | undefined; committed: boolean };
 
 // The observer reads on its own connection, so it sees only committed rows,
 // as a worker that takes the message does. Postgres fixtures share one
@@ -106,11 +111,18 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     // The queue is the external edge, so the test takes its sends.
     vi.spyOn(getQueueProvider(), "send").mockImplementation(
       async (topic, payload) => {
-        if (topic === TURN_STEP_TOPIC) {
-          const { turnId } = stepMessageSchema.parse(payload);
-          publishes.push({ turnId, committed: await isCommitted(turnId) });
+        if (topic === TURN_WAKE_TOPIC) {
+          const { conversationId } = wakeMessageSchema.parse(payload);
+          const open = await findOpenTurn(
+            { executor: observer.sql },
+            conversationId,
+          );
+          publishes.push({
+            turnId: open?.turnId,
+            committed: open ? await isCommitted(open.turnId) : false,
+          });
         } else if (topic === TURN_ENDED_TOPIC) {
-          ended.push(stepMessageSchema.parse(payload).turnId);
+          ended.push(endedMessageSchema.parse(payload).turnId);
         }
         return {};
       },
@@ -265,7 +277,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
     expect(second).toMatchObject({ turnId: first.turnId, created: false });
     const delayedStep = [
-      TURN_STEP_TOPIC,
+      TURN_WAKE_TOPIC,
       expect.anything(),
       expect.objectContaining({ delaySeconds: 30 }),
     ];
@@ -409,7 +421,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     );
     const bob = await interruptFrom("identity:other", "event-3");
 
-    expect(publishes).toEqual([{ turnId: bob.turnId, committed: true }]);
+    // The wake finds the running Turn, whose worker still holds it. The
+    // commit that ends it wakes the Conversation for bob's Turn.
+    expect(publishes).toEqual([{ turnId: alice.turnId, committed: true }]);
     await expect(readEnd(bob.turnId)).resolves.toMatchObject({ priority: 0 });
     await expect(claimTurn(engineCtx, bob.turnId)).resolves.toBeUndefined();
     await expect(commitStep(engineCtx, running, CONTINUE, [])).resolves.toBe(

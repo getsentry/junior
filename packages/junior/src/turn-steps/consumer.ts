@@ -1,6 +1,6 @@
-// Runs the core Turn engine on this deployment: the queue consumer of Turn
-// step messages, with the host's prompt layouts and model settings, and the
-// model client, bot settings and tools that the host passes in.
+// Runs the core Turn engine on this deployment: the queue consumer of wakes,
+// with the host's prompt layouts and model settings, and the model client,
+// bot settings and tools that the host passes in.
 // oxlint-disable-next-line no-restricted-imports -- The core Turn's model stream. Each reply keeps its usage in history; Conversation cost metrics do not count it yet.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { getGatewayApiKey } from "@/chat/pi/client";
@@ -9,8 +9,11 @@ import type { BotConfig } from "@/chat/config";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import { modelClient, type ModelClient } from "@/core/model/client";
-import { advanceTurn, type AdvanceTurnOptions } from "@/core/turn/advance";
-import { createTurnStepConsumer } from "@/core/turn/queue";
+import {
+  advanceConversation,
+  type AdvanceTurnOptions,
+} from "@/core/turn/advance";
+import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
 import {
   buildTurnPromptLayouts,
@@ -34,11 +37,11 @@ export function createGatewayModelClient(): ModelClient {
 }
 
 /**
- * The queue consumer of Turn step messages. The host mounts it on
- * `engineCtx.queue`, and gives the model client, the bot settings and the
- * tools that its steps use. It builds the prompt layouts once.
+ * The queue consumer of wakes. The host mounts it on `engineCtx.queue`, and
+ * gives the model client, the bot settings and the tools that its steps use.
+ * It builds the prompt layouts once.
  */
-export async function turnStepConsumer(
+export async function turnWakeConsumer(
   engineCtx: EngineContext,
   {
     client,
@@ -55,15 +58,23 @@ export async function turnStepConsumer(
     executor: engineCtx.executor,
     bot,
   });
-  return createTurnStepConsumer(engineCtx, (message) =>
-    advanceTurn(engineCtx, message, {
-      client,
-      prompt,
-      modelSettings,
-      tools,
-      maxAttempts: MAX_ATTEMPTS,
-      compat__inputsRead: (turn, inputs) =>
-        compat__writeInputsRead(engineCtx, turn, inputs),
-    }),
+  return createWakeConsumer(engineCtx, (message, metadata) =>
+    advanceConversation(
+      engineCtx,
+      {
+        conversationId: message.conversationId,
+        sentAt: metadata.createdAt,
+        deliveryCount: metadata.deliveryCount,
+      },
+      {
+        client,
+        prompt,
+        modelSettings,
+        tools,
+        maxAttempts: MAX_ATTEMPTS,
+        compat__inputsRead: (turn, inputs) =>
+          compat__writeInputsRead(engineCtx, turn, inputs),
+      },
+    ),
   );
 }

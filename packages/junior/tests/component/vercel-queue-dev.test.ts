@@ -17,7 +17,7 @@ import {
 import { createVercelConversationWorkCallback } from "@/chat/task-execution/vercel-callback";
 import {
   createGatewayModelClient,
-  turnStepConsumer,
+  turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { useConfig } from "../fixtures/config";
@@ -286,7 +286,7 @@ describe("conversation work Vercel queue integration", () => {
   });
 });
 
-describe("Turn step Vercel queue integration", () => {
+describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
     // createApp installs the host's max duration after this module loads.
     useConfig({ functionMaxDurationSeconds: 600 });
@@ -294,7 +294,7 @@ describe("Turn step Vercel queue integration", () => {
     const chatConfig = getChatConfig();
     const engineCtx = createEngineContext(chatConfig);
     engineCtx.queue.createCallback(
-      await turnStepConsumer(engineCtx, {
+      await turnWakeConsumer(engineCtx, {
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
         tools: () => Promise.resolve({ definitions: [], close: () => {} }),

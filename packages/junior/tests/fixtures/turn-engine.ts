@@ -1,7 +1,8 @@
 // The harness of the Turn engine integration tests: one Conversation with one
 // queued Turn, an in-process queue that holds the messages core sends, and
 // the AI emulator for the model requests. Each test gets its own queue, so
-// tests read its messages instead of a worker's.
+// tests read its messages instead of a worker's. A test runs one step at a
+// time, as one pass of a wake's loop, or a whole wake.
 import { randomUUID } from "node:crypto";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -22,9 +23,14 @@ import {
   type PromptLayout,
 } from "@/core/prompt/layout";
 import type { ToolDefinition } from "@/core/tool";
-import { advanceTurn, type AdvanceTurnOptions } from "@/core/turn/advance";
+import {
+  advanceConversation,
+  runNextStep,
+  STEP_DEADLINE_BUFFER_MS,
+  type AdvanceTurnOptions,
+} from "@/core/turn/advance";
 import type { UnreadInput } from "@/core/turn/inbox";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   juniorConversations,
   juniorIdentities,
@@ -47,7 +53,8 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 
 export const CONVERSATION_ID = "slack:C123:1718123456.000000";
-export const LEASE_MS = 60_000;
+// The default function duration, so one wake has the time for several steps.
+export const LEASE_MS = 300_000;
 export const MAX_ATTEMPTS = 4;
 export const MODEL: ModelSettings = {
   id: "anthropic/claude-opus-5.5",
@@ -76,8 +83,10 @@ export type TurnEngine = {
   /** The context that core runs with: the test database and its queue. */
   engineCtx: EngineContext;
   turnId: string;
-  /** Runs one step of a Turn, by default the test's Turn. */
-  advance: (step: Step, leaseMs?: number, forTurnId?: string) => Promise<void>;
+  /** Runs one step of the Conversation's open Turn, as each wake pass does. */
+  advance: (step: Step, leaseMs?: number) => Promise<void>;
+  /** Runs one wake: the steps of the open Turn until it ends or waits. */
+  wake: (step: Step, leaseMs?: number) => Promise<void>;
   readTurn: () => Promise<typeof juniorTurns.$inferSelect>;
   /** The Conversation history as the model reads it. */
   loadHistory: () => ReturnType<typeof loadMessages>;
@@ -87,8 +96,8 @@ export type TurnEngine = {
     text: string,
     destination?: Destination | null,
   ) => Promise<string>;
-  /** Counts the step messages sent for a Turn, by default the test's Turn. */
-  sentStepMessages: (forTurnId?: string) => number;
+  /** Counts the wakes sent. */
+  sentWakes: () => number;
   close: () => Promise<void>;
 };
 
@@ -124,11 +133,9 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     leaseMs: LEASE_MS,
   };
 
-  // No consumer takes step messages, so each one that was sent is pending.
-  function sentStepMessages(forTurnId = turnId): number {
-    return queue
-      .pending(TURN_STEP_TOPIC)
-      .filter((message) => messageTurnId(message.payload) === forTurnId).length;
+  // No consumer takes wakes, so each one that was sent is pending.
+  function sentWakes(): number {
+    return queue.pending(TURN_WAKE_TOPIC).length;
   }
 
   async function readTurn() {
@@ -169,20 +176,33 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     return inputId;
   }
 
-  function advance(step: Step, leaseMs = LEASE_MS, forTurnId = turnId) {
-    return advanceTurn(
+  function options(step: Step): AdvanceTurnOptions {
+    return {
+      client: step.client ?? replyingClient([]),
+      prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
+      modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
+      tools:
+        typeof step.tools === "function"
+          ? step.tools
+          : staticTools(step.tools ?? []),
+      maxAttempts: MAX_ATTEMPTS,
+    };
+  }
+
+  async function advance(step: Step, leaseMs = LEASE_MS) {
+    await runNextStep(
+      engineCtx,
+      CONVERSATION_ID,
+      Date.now() + leaseMs - STEP_DEADLINE_BUFFER_MS,
+      options(step),
+    );
+  }
+
+  function wake(step: Step, leaseMs = LEASE_MS) {
+    return advanceConversation(
       { ...engineCtx, leaseMs },
-      { turnId: forTurnId },
-      {
-        client: step.client ?? replyingClient([]),
-        prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
-        modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
-        tools:
-          typeof step.tools === "function"
-            ? step.tools
-            : staticTools(step.tools ?? []),
-        maxAttempts: MAX_ATTEMPTS,
-      },
+      { conversationId: CONVERSATION_ID, sentAt: new Date(), deliveryCount: 1 },
+      options(step),
     );
   }
 
@@ -192,17 +212,18 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     engineCtx,
     turnId,
     advance,
+    wake,
     readTurn,
     loadHistory: () => loadMessages(fixture),
     addTestInput,
-    sentStepMessages,
+    sentWakes,
     close: () => fixture.close(),
   };
 }
 
 const carriedTurnIdSchema = z.looseObject({ turnId: z.string() });
 
-/** The Turn id that a step or Turn-ended message carries. */
+/** The Turn id that a Turn-ended message carries. */
 export function messageTurnId(payload: unknown): string | undefined {
   const parsed = carriedTurnIdSchema.safeParse(payload);
   return parsed.success ? parsed.data.turnId : undefined;

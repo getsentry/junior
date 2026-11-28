@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   createAssistantMessage,
   fakeModelClient,
@@ -57,7 +57,7 @@ describe("advanceTurn at the step deadline", () => {
     const reply = createAssistantMessage({ type: "text", text: "It is noon." });
     await engine.advance(stepWith([calls], [build, time]));
 
-    await engine.advance({ tools: [build, time] }, DEADLINE_LEASE_MS);
+    await engine.wake({ tools: [build, time] }, DEADLINE_LEASE_MS);
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "queued",
@@ -90,7 +90,12 @@ describe("advanceTurn at the step deadline", () => {
       storedReply(calls),
       ...toolResults,
     ]);
-    expect(engine.sentStepMessages()).toBe(2);
+    // Too little time is left for the next step, so the wake yields.
+    expect(engine.queue.pending(TURN_WAKE_TOPIC)).toEqual([
+      expect.objectContaining({
+        idempotencyKey: expect.stringMatching(/^yield:/),
+      }),
+    ]);
 
     await engine.advance(stepWith([reply], [build, time]));
 
@@ -104,6 +109,34 @@ describe("advanceTurn at the step deadline", () => {
       ...toolResults,
       storedReply(reply),
     ]);
+  });
+
+  it("ends the lease of a step when its invocation ends, not a full lease after the claim", async () => {
+    await engine.addTestInput("How many Turns?");
+    // The invocation ends 10 s after it starts. The engine's lease is longer.
+    const invocationMs = STEP_DEADLINE_BUFFER_MS + 10_000;
+    const step = stepWith([
+      createAssistantMessage({ type: "text", text: "Three." }),
+    ]);
+    let claimed: Awaited<ReturnType<TurnEngine["readTurn"]>> | undefined;
+
+    await engine.advance(
+      {
+        ...step,
+        client: {
+          complete: async (request, signal) => {
+            claimed = await engine.readTurn();
+            return step.client.complete(request, signal);
+          },
+        },
+      },
+      invocationMs,
+    );
+
+    // The claim writes both times with the database clock.
+    expect(
+      claimed!.leaseExpiresAt!.getTime() - claimed!.updatedAt.getTime(),
+    ).toBeLessThanOrEqual(invocationMs);
   });
 
   it("queues the Turn again at once when the deadline cuts off a model request, and fails it when every try is cut off", async () => {
@@ -125,7 +158,7 @@ describe("advanceTurn at the step deadline", () => {
     await expect(engine.loadHistory()).resolves.toEqual([]);
     expect(
       engine.queue
-        .pending(TURN_STEP_TOPIC)
+        .pending(TURN_WAKE_TOPIC)
         .map((message) => message.delaySeconds ?? 0),
     ).toEqual([0]);
 

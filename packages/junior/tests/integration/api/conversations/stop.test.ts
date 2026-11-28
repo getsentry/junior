@@ -27,9 +27,9 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { turnStepConsumer } from "@/turn-steps/consumer";
+import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { getConversationEventStore, getDb } from "@/chat/db";
@@ -747,7 +747,7 @@ describe("conversation stop API on the core Turn engine", () => {
     });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
-    // The queue server has no consumer, so the test runs the step itself
+    // The queue server has no consumer, so the test runs the wake itself
     // with the message that core sent.
     const send = vi.spyOn(getQueueProvider(), "send");
     const created = await createAndEnqueueConversation(
@@ -758,13 +758,13 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
-    const [, stepMessage] = send.mock.calls.find(
-      ([topic]) => topic === TURN_STEP_TOPIC,
+    const [, wakeMessage] = send.mock.calls.find(
+      ([topic]) => topic === TURN_WAKE_TOPIC,
     )!;
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
-    const step = await turnStepConsumer(createEngineContext(getChatConfig()), {
+    const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
       client: {
         // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {
@@ -787,12 +787,12 @@ describe("conversation stop API on the core Turn engine", () => {
       tools: staticTools([]),
     });
 
-    await step.handler(stepMessage, {
+    await wake.handler(wakeMessage, {
       consumerGroup: "test",
       createdAt: new Date(),
       deliveryCount: 1,
-      messageId: "core-stop-claimed-step",
-      topicName: TURN_STEP_TOPIC,
+      messageId: "core-stop-claimed-wake",
+      topicName: TURN_WAKE_TOPIC,
     });
 
     expect(

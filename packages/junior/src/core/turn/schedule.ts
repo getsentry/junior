@@ -1,15 +1,15 @@
 // Schedules each input that arrives into a Turn. It writes the input once,
-// already with its Turn, under the Conversation lock, and publishes a Turn
-// only after that transaction commits. A message published before the commit
-// can reach a worker that does not see the Turn yet: the claim finds nothing,
-// the message is acknowledged, and the Turn never runs. `assignTurn` picks
-// which Turn takes the input.
+// already with its Turn, under the Conversation lock, and wakes the
+// Conversation only after that transaction commits. A wake published before
+// the commit can reach a worker that does not see the Turn yet: it finds
+// nothing to claim, the wake is acknowledged, and the Turn never runs.
+// `assignTurn` picks which Turn takes the input.
 //
 // After any change to a Turn, `reconcileTurn` brings the queue in line with
 // the Turn's stored state. It lives here because a failed Turn hands on its
 // late inputs through `assignTurn`, and only this file writes input rows.
-// Every part of it is safe to repeat, so it needs no marker: every path in
-// `advanceTurn` runs it, and a redelivered message runs it again.
+// Every part of it is safe to repeat: every path in `advanceConversation`
+// runs it, and a redelivered wake runs `resendTurnsEnded`.
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
@@ -25,7 +25,6 @@ import {
   type TurnInput,
   type UnreadInput,
 } from "@/core/turn/inbox";
-import { publishTurnStep } from "@/core/turn/queue";
 import {
   cancelTurns,
   createTurn,
@@ -33,6 +32,7 @@ import {
   findOpenTurn,
   findOpenTurns,
   findTurn,
+  findTurnsEndedSince,
   type OpenTurn,
   supersedeTurn,
   type Turn,
@@ -40,6 +40,7 @@ import {
   type TurnLease,
   TURN_PRIORITY,
 } from "@/core/turn/state";
+import { publishWake } from "@/core/turn/wake";
 import { juniorTurnInbox } from "@/db/schema";
 
 /** The Turn an input went to, and whether it created the Turn or was known. */
@@ -108,8 +109,8 @@ async function placeInput(
   const existing = await findInputTurn({ executor }, input);
   if (existing) {
     // The source retries after a publish that failed after the commit. The
-    // Turn then waits queued with no message, so publish it again. A second
-    // message for a Turn is safe: its claim finds the Turn already taken.
+    // Turn then waits queued with no wake, so publish it again. A second
+    // wake is safe: its claim finds the Turn already taken.
     return {
       turnId: existing.turnId,
       created: false,
@@ -137,7 +138,7 @@ async function placeInput(
     },
   );
   await addInput({ executor }, { ...input, turnId: turn.turnId });
-  // A Turn behind another one gets its message from `reconcileTurn` when the
+  // A Turn behind another one gets its wake from `reconcileTurn` when the
   // Turn before it ends. A Turn that supersedes one is next as soon as the
   // superseded Turn ends, which may be now.
   return {
@@ -157,9 +158,8 @@ type ScheduledInput = TurnInput & {
 /**
  * Puts an input into the Turn that `assignTurn` picks, then publishes what
  * the placement calls for, such as the end of a Turn it superseded. A known
- * idempotency key writes nothing. Call it outside a transaction: it publishes
- * after its own commit, so a publish error leaves the input stored.
- * `startDelayMs` holds the Turn that this publishes, so later inputs join it.
+ * idempotency key writes nothing. Call it outside a transaction, so a publish
+ * error leaves the input stored. `startDelayMs` delays the wake.
  */
 export async function scheduleInput(
   ctx: Pick<EngineContext, "executor" | "queue">,
@@ -196,9 +196,9 @@ export async function scheduleInput(
     );
   }
   if (placement.publish) {
-    await publishTurnStep(
+    await publishWake(
       { queue },
-      placement.turnId,
+      input.conversationId,
       startDelayMs ? { delayMs: startDelayMs } : {},
     );
   }
@@ -337,7 +337,7 @@ export async function stopTurns(
   for (const turnId of stopped.turnIds) {
     // The stop is committed, so a failed send does not fail it, and the
     // caller still gets the input it dropped. The sweep (`sweep.ts`) sends
-    // the message of the queued Turn again.
+    // the wake of the queued Turn again.
     try {
       // oxlint-disable-next-line no-await-in-loop -- Few Turns stop at once.
       await reconcileTurn({ executor, queue }, turnId);
@@ -352,10 +352,30 @@ export async function stopTurns(
 }
 
 /**
+ * Sends the Turn-ended message again for each Turn of the Conversation that
+ * ended at or after `since`. The consumer of that message handles a Turn
+ * once, however often the message comes.
+ */
+export async function resendTurnsEnded(
+  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  conversationId: string,
+  since: Date,
+): Promise<void> {
+  for (const turnId of await findTurnsEndedSince(
+    { executor },
+    conversationId,
+    since,
+  )) {
+    // oxlint-disable-next-line no-await-in-loop -- One wake ends few Turns.
+    await publishTurnEnded({ queue }, { conversationId, turnId });
+  }
+}
+
+/**
  * Brings the queue in line with this Turn's stored state, so it is safe to
- * repeat: it says the Turn ended if it has, then publishes the Conversation's
- * open Turn if it is queued. Call it after the commit that it follows,
- * outside a transaction, so a worker that takes a message sees that commit.
+ * repeat: it says the Turn ended if it has, then wakes the Conversation if
+ * its open Turn is queued. Call it after the commit that it follows, outside
+ * a transaction, so a worker that takes a message sees that commit.
  */
 export async function reconcileTurn(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
@@ -372,9 +392,8 @@ export async function reconcileTurn(
     );
   }
   const openTurn = await findOpenTurn({ executor }, turn.conversationId);
-  // A Turn that a step commit continued is the queued open Turn, so this also
-  // sends its next step. A running Turn has a worker, so it needs no message.
+  // A running Turn has a worker, so it needs no wake.
   if (openTurn?.state === "queued") {
-    await publishTurnStep({ queue }, openTurn.turnId);
+    await publishWake({ queue }, turn.conversationId);
   }
 }

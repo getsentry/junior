@@ -16386,7 +16386,7 @@
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core step route (src/app.ts:865 JUNIOR_TURN_STEP_CALLBACK_ROUTE -> turnStepConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
+    "note": "Core wake route (src/app.ts:865 JUNIOR_TURN_WAKE_CALLBACK_ROUTE -> turnWakeConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
   },
   {
     "id": "turn-lifecycle:lease-check-in",
