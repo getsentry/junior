@@ -46,7 +46,9 @@ failed, or still runs, without opening each Conversation.
   `stopped`. It does not resume by itself: only a person's input or new work
   from its parent ends the stop.
 - `idle` When the latest Turn ended and the work is not known to be done,
-  the status is `idle`. Work with a live Watch is not done.
+  the status is `idle`. Work with a live Watch is not done. A result that
+  it delivers while a Watch is live is interim: it stays `idle`, and its
+  next result replaces that one.
 - `done` When the Conversation's work is done, the status is `done`. For
   every kind, the work is done when the Conversation delivered a result for
   its latest input and has no live Watch. A blocked result is not done.
