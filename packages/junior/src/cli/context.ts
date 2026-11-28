@@ -4,6 +4,7 @@ import {
   type AppContext,
 } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
+import { runBestEffort } from "@/chat/logging";
 import { loadConfig, type ConfigInput } from "@/config";
 import {
   pluginCatalogConfigFromEnv,
@@ -35,11 +36,24 @@ export async function withCliAppContext<T>(
       : pluginCatalogConfigFromEnv(),
   });
   const previous = installAppContext(context);
+  // Background work, such as title generation, still reads the context, so
+  // it closes while installed. The previous context comes back even when
+  // the close fails.
+  const release = async () => {
+    try {
+      await context.close();
+    } finally {
+      installAppContext(previous);
+    }
+  };
+  let result: T;
   try {
-    return await run(context);
-  } finally {
-    // Background work, such as title generation, still reads the context.
-    await context.close();
-    installAppContext(previous);
+    result = await run(context);
+  } catch (error) {
+    // The command's error is the one to report, not a close error after it.
+    await runBestEffort(release, "cli.app_context.close_failed");
+    throw error;
   }
+  await release();
+  return result;
 }
