@@ -1,6 +1,10 @@
 import { Kind, type Static, type TSchema } from "@sinclair/typebox";
 import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
-import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
+import type {
+  Source,
+  ToolAnnotations,
+  ToolExposure,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { Action } from "@/chat/guardian/guardian";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -78,8 +82,11 @@ interface BaseToolDefinition<
   guardian?(
     input: TInput,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;
-  /** The current Guardian's line for one call. Only `current.ts` reads it. */
-  describeProposal?(input: TInput): string;
+  /**
+   * The current Guardian's line for one call, given the Source of the Turn
+   * that makes it. Only `current.ts` reads it.
+   */
+  describeProposal?(input: TInput, source: Source): string | undefined;
   /** Stable internal owner-qualified identity for plugin-contributed tools. */
   identity?: {
     id: string;
@@ -147,7 +154,7 @@ export interface AnyToolDefinition extends ToolApprovalMetadata {
     input: unknown,
   ): ActionDescription | undefined | Promise<ActionDescription | undefined>;
   /** The current Guardian's line for one call. Only `current.ts` reads it. */
-  describeProposal?(input: unknown): string;
+  describeProposal?(input: unknown, source: Source): string | undefined;
   /** Stable internal owner-qualified identity for plugin-contributed tools. */
   identity?: {
     id: string;

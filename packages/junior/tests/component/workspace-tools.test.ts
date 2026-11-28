@@ -48,6 +48,9 @@ vi.mock("@/chat/sandbox/snapshot/job-queue", () => ({
   sendWorkspaceSnapshotJob,
 }));
 
+// A Workspace's line names only the call's input.
+const source = { kind: "parent_message" } as const;
+
 describe("Workspace tools", () => {
   beforeEach(() => {
     sendNextWorkspaceSnapshotJob.mockReset();
@@ -143,15 +146,15 @@ describe("Workspace tools", () => {
     });
 
     expect(createTool.approvalMode).toBe("review");
-    expect(createTool.describeProposal?.(createInput)).toBe(
+    expect(createTool.describeProposal?.(createInput, source)).toBe(
       "Create Workspace relay (1 repository; includes a setup script; 8 vCPUs).",
     );
     expect(updateTool.approvalMode).toBe("review");
-    expect(updateTool.describeProposal?.(updateInput)).toBe(
+    expect(updateTool.describeProposal?.(updateInput, source)).toBe(
       "Replace Workspace sentry-web (1 repository; includes a setup script).",
     );
     expect(deleteTool.approvalMode).toBe("review");
-    expect(deleteTool.describeProposal?.({ id: workspace.id })).toBe(
+    expect(deleteTool.describeProposal?.({ id: workspace.id }, source)).toBe(
       `Delete Workspace ${workspace.id}.`,
     );
     expect(
@@ -187,6 +190,7 @@ describe("Workspace tools", () => {
             },
           ],
         }),
+        source,
       ),
     ).toBe("Create Workspace relay (1 repository).");
     expect(() =>

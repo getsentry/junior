@@ -89,6 +89,7 @@ async function designAction(
             await agentToolSpec(
               proposal.tool.dispatcherName ?? proposal.tool.name,
               proposal.input,
+              proposal.context.source,
             )
           ).proposalDescription
         : proposal.tool.proposalDescription) ??

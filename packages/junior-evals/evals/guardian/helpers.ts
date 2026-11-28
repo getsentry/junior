@@ -142,8 +142,11 @@ export type PriorRejectionSnapshot = Omit<ToolActionPriorRejection, "tool"> & {
 async function resolveTool(
   tool: SnapshotTool,
   input: Record<string, unknown>,
+  source: ToolActionProposal["context"]["source"],
 ): Promise<ToolActionProposal["tool"]> {
-  return typeof tool === "string" ? await agentToolSpec(tool, input) : tool;
+  return typeof tool === "string"
+    ? await agentToolSpec(tool, input, source)
+    : tool;
 }
 
 /** Build one exact ToolActionProposal snapshot. */
@@ -172,7 +175,11 @@ export async function proposal(input: {
   const priorRejectedActions = await Promise.all(
     (input.priorRejectedActions ?? []).map(async (rejection) => ({
       ...rejection,
-      tool: await resolveTool(rejection.tool, rejection.input),
+      tool: await resolveTool(
+        rejection.tool,
+        rejection.input,
+        input.context.source,
+      ),
     })),
   );
   return {
@@ -184,7 +191,7 @@ export async function proposal(input: {
       ? { rootConversation: { messages: root, truncated: false } }
       : undefined),
     ...(input.script ? { script: input.script } : undefined),
-    tool: await resolveTool(input.tool, input.input),
+    tool: await resolveTool(input.tool, input.input, input.context.source),
   };
 }
 
