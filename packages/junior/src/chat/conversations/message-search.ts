@@ -1,8 +1,12 @@
+import type { Location } from "@/chat/conversations/location";
+
 /** One relevant chat-message match from a prior conversation. */
 export interface ConversationMessageSearchResult {
   channelName?: string;
   conversationId: string;
   excerpt: string;
+  /** Stored Location, such as the Slack thread. */
+  location: Location | undefined;
   messageCreatedAtMs: number;
   messageId: string;
   providerDestinationId: string;

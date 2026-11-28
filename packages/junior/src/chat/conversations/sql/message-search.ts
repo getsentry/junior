@@ -16,6 +16,7 @@ import type {
   ConversationMessageSearchStore,
 } from "../message-search";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { locationFromRow } from "./location";
 
 const EXCERPT_WITHOUT_QUERY_CHARS = 240;
 
@@ -96,13 +97,18 @@ class SqlConversationMessageSearchStore implements ConversationMessageSearchStor
       .selectDistinctOn([juniorConversations.conversationId], {
         channelName: juniorDestinations.displayName,
         conversationId: juniorConversations.conversationId,
+        destinationId: juniorDestinations.id,
         excerpt: excerpt.as("excerpt"),
         lastActivityAt: juniorConversations.lastActivityAt,
+        location: juniorConversations.location,
         messageCreatedAt: juniorConversationEvents.createdAt,
         messageId: messageId.as("message_id"),
+        provider: juniorDestinations.provider,
         providerDestinationId: juniorDestinations.providerDestinationId,
+        providerTenantId: juniorDestinations.providerTenantId,
         rank: rank.as("rank"),
         role: role.as("role"),
+        sessionSource: juniorConversations.sessionSource,
       })
       .from(juniorConversationEvents)
       .innerJoin(
@@ -136,6 +142,16 @@ class SqlConversationMessageSearchStore implements ConversationMessageSearchStor
 
     return rows.map((row) => ({
       conversationId: row.conversationId,
+      location: locationFromRow(
+        row.location,
+        {
+          id: row.destinationId,
+          provider: row.provider,
+          providerDestinationId: row.providerDestinationId,
+          providerTenantId: row.providerTenantId,
+        },
+        row.sessionSource ?? undefined,
+      ),
       excerpt: row.excerpt,
       messageCreatedAtMs: row.messageCreatedAt.getTime(),
       messageId: row.messageId,

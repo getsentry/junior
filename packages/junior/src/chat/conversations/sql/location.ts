@@ -9,7 +9,10 @@ import { juniorConversations, juniorDestinations } from "@/db/schema";
 import type { ProviderConversationBinding } from "./bindings";
 import { nextDetailVersion } from "./detail-version";
 
-type LocationRow = typeof juniorDestinations.$inferSelect;
+type LocationRow = Pick<
+  typeof juniorDestinations.$inferSelect,
+  "id" | "provider" | "providerDestinationId" | "providerTenantId"
+>;
 
 /** Build the complete Location for one Conversation SQL write. */
 // TODO(dcramer): Remove Destination and SessionSource inputs after every

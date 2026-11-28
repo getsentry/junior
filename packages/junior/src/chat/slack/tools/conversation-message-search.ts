@@ -3,8 +3,8 @@ import type { ConversationMessageSearchFilters } from "@/chat/conversations/mess
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { getConversationMessageSearchStore } from "@/chat/db";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackChannelId, type SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
@@ -35,7 +35,7 @@ const conversationMessageSearchOutputSchema = juniorToolOutputSchema.extend({
         message_role: z.enum(["assistant", "user"]),
         message_timestamp: z.string().datetime(),
         url: z.string().url().optional().describe("Link to the conversation."),
-        thread_ts: z.string().min(1),
+        thread_ts: z.string().min(1).optional(),
       })
       .strict(),
   ),
@@ -176,26 +176,20 @@ export function createSlackConversationMessageSearchTool(
       const matchesOutput = await Promise.all(
         // oxlint-disable-next-line junior/bounded-fan-out -- The search returns at most 50 matches.
         matches.map(async (match) => {
-          // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-          const reference = parseSlackThreadId(match.conversationId);
-          if (
-            !reference ||
-            reference.channelId !== match.providerDestinationId
-          ) {
-            throw new Error(
-              "Stored Slack conversation search returned an invalid destination",
-            );
-          }
+          const channelId = parseSlackChannelId(match.providerDestinationId);
+          const threadTs = parseSlackMessageTs(match.location?.threadTs);
           // Link the dashboard. The Slack thread is only a fallback.
           const url =
             getDashboardConversationLink(match.conversationId) ??
-            (await getSlackMessagePermalink({
-              channelId: reference.channelId,
-              messageTs: reference.threadTs,
-            }));
+            (channelId && threadTs
+              ? await getSlackMessagePermalink({
+                  channelId,
+                  messageTs: threadTs,
+                })
+              : undefined);
           return {
             conversation_id: match.conversationId,
-            thread_ts: reference.threadTs,
+            ...(threadTs ? { thread_ts: threadTs } : undefined),
             message_id: match.messageId,
             message_role: match.role,
             message_timestamp: new Date(match.messageCreatedAtMs).toISOString(),

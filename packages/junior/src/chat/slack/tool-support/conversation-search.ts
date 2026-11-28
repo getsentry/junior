@@ -1,6 +1,6 @@
 import type { ConversationSearchChannelPort } from "@/chat/conversations/search";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackChannelId, type SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { getSlackMessagePermalink } from "@/chat/slack/outbound";
 import {
   resolveSlackChannelRef,
@@ -28,19 +28,18 @@ export function createSlackConversationSearchChannelPort(
     },
     async describeMatch(match, options) {
       // A child agent has no Slack thread of its own. It belongs to its root.
-      // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-      const reference = parseSlackThreadId(match.rootConversationId);
-      if (!reference || reference.channelId !== match.providerDestinationId) {
+      const location = match.rootLocation;
+      if (location?.provider !== "slack") {
         return {};
       }
-      const url = options.includeUrl
-        ? await getSlackMessagePermalink({
-            channelId: reference.channelId,
-            messageTs: reference.threadTs,
-          })
-        : undefined;
+      const channelId = parseSlackChannelId(location.channelId);
+      const threadTs = parseSlackMessageTs(location.threadTs);
+      const url =
+        options.includeUrl && channelId && threadTs
+          ? await getSlackMessagePermalink({ channelId, messageTs: threadTs })
+          : undefined;
       return {
-        channel_id: reference.channelId,
+        channel_id: location.channelId,
         ...(match.channelName
           ? { channel_name: match.channelName }
           : undefined),

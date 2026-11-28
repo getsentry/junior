@@ -47,6 +47,8 @@ import {
   juniorDestinations,
 } from "@/db/schema";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { locationFromRow } from "@/chat/conversations/sql/location";
+import type { Location } from "@/chat/conversations/location";
 
 const MAX_LINKS = 5;
 // Lowest cosine similarity that admits a Conversation with no word match.
@@ -76,6 +78,8 @@ export interface ConversationSearchResult {
   links: ConversationSearchLink[];
   /** Provider Destination id, such as a Slack channel id. */
   providerDestinationId?: string;
+  /** Stored Location of the root, such as its Slack thread. */
+  rootLocation?: Location;
   rootConversationId: string;
   status: ConversationStatus;
   /** A new Conversation has none until its first Turn completes. */
@@ -304,8 +308,13 @@ export async function searchConversations(
       excerpt: excerpt.as("excerpt"),
       kind: conversations.kind,
       lastActivityAt: conversations.lastActivityAt,
+      destinationId: juniorDestinations.id,
+      provider: juniorDestinations.provider,
       providerDestinationId: juniorDestinations.providerDestinationId,
+      providerTenantId: juniorDestinations.providerTenantId,
       rootConversationId: roots.conversationId,
+      rootLocation: roots.location,
+      rootSessionSource: roots.sessionSource,
       status: conversations.executionStatus,
       summary: conversations.summary,
       title: conversations.title,
@@ -343,6 +352,16 @@ export async function searchConversations(
         url ? [{ label: label({ ...annotation, url }), url }] : [],
       )
       .slice(0, MAX_LINKS);
+    const rootLocation = locationFromRow(
+      row.rootLocation,
+      {
+        id: row.destinationId,
+        provider: row.provider,
+        providerDestinationId: row.providerDestinationId,
+        providerTenantId: row.providerTenantId,
+      },
+      row.rootSessionSource ?? undefined,
+    );
     return {
       archived: row.archivedAt !== null || row.rootArchivedAt !== null,
       ...(row.channelName ? { channelName: row.channelName } : undefined),
@@ -354,6 +373,7 @@ export async function searchConversations(
         ? { providerDestinationId: row.providerDestinationId }
         : undefined),
       rootConversationId: row.rootConversationId,
+      ...(rootLocation ? { rootLocation } : undefined),
       status: row.status,
       ...(row.summary ? { summary: row.summary } : undefined),
       ...(row.title ? { title: row.title } : undefined),
