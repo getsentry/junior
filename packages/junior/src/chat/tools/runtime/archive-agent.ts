@@ -69,10 +69,12 @@ export function createArchiveAgentTool(conversationId: string) {
       switch (result.status) {
         case "archived":
           // Archived work is done, so nothing in the archived tree runs. A
-          // retry after a failed stop stops what still runs.
+          // retry after a failed stop stops what still runs. A person's
+          // message sent after the archive keeps running.
           await stopChildAgent({
             childConversationId,
             parentConversationId: conversationId,
+            sentAtMs: Date.parse(result.archivedAt),
           });
           return {
             conversation_id: childConversationId,
