@@ -58,7 +58,7 @@ export async function reconcileConversationStatuses(
     await mapBounded(watched, (conversationId) =>
       syncWatchExpiry(conversationId, { nowMs }),
     );
-    await refreshConversationStatus(db, unset);
+    await refreshConversationStatus(db, unset, { fill: true });
     logInfo("conversation_status.filled", {
       "app.conversation_status.count": unset.length,
     });

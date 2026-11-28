@@ -111,7 +111,7 @@ export function isCutOffStopReason(
 const awaitsAnswerSchema = z.looseObject({ awaits_answer: z.literal(true) });
 
 /** Whether a tool result of the Turn says that it asked a person. */
-function asksPerson(messages: readonly unknown[]): boolean {
+export function asksPerson(messages: readonly unknown[]): boolean {
   return messages.some(
     (message) =>
       isToolResultMessage(message) &&

@@ -143,9 +143,10 @@ export const juniorConversations = pgTable(
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
     // The Conversation status (`design/conversation-status.md`), written
-    // only by `refreshConversationStatus`. Null until its first write or
-    // the reconciler fills it. No reader uses it yet.
-    status: text("status").$type<StoredConversationStatus>(),
+    // only by `refreshConversationStatus`. A new row starts `idle`. A row
+    // from before the column is null until the reconciler fills it. No
+    // reader uses it yet.
+    status: text("status").$type<StoredConversationStatus>().default("idle"),
     // When the last live Watch or Timer of this Conversation expires. Null
     // when it has none. Watches live in Redis, so status reads this copy.
     watchExpiresAt: timestamptz("watch_expires_at"),
@@ -175,6 +176,10 @@ export const juniorConversations = pgTable(
     check(
       "junior_conversations_visibility_check",
       sql`${table.visibility} is null or ${table.visibility} in ('public', 'private')`,
+    ),
+    check(
+      "junior_conversations_status_check",
+      sql`${table.status} is null or ${table.status} in ('working', 'needs_input', 'failed', 'stopped', 'idle', 'done')`,
     ),
     index("junior_conversations_last_activity_idx").on(
       table.lastActivityAt.desc(),

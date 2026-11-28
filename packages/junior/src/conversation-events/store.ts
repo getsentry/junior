@@ -143,7 +143,7 @@ async function insertAt(
     .with(conversationDetailTouch(db, [conversationId]))
     .insert(juniorConversationEvents)
     .values(values);
-  if (values.some((value) => eventChangesStatus(value.type))) {
+  if (values.some(eventChangesStatus)) {
     await refreshConversationStatus(db, [conversationId]);
   }
   return values;

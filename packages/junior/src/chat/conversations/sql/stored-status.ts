@@ -1,7 +1,16 @@
 // The stored Conversation status (`design/conversation-status.md`). One
 // function recomputes it from the row's stored facts, and every write of one
 // of those facts calls it. `status-reconcile.ts` fixes what no write changes.
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 // ast-grep-ignore: no-host-globals -- Watch writes have no app context; the Watch store reads its state adapter the same way.
 import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
@@ -21,7 +30,7 @@ export type StoredConversationStatus =
 
 /**
  * The event types whose insert can change a status: the Turn lifecycle,
- * and the start and end of a sign-in wait.
+ * the start and end of a sign-in wait, and a person's message.
  */
 const STATUS_EVENT_TYPES: ReadonlySet<string> = new Set([
   "turn_started",
@@ -31,9 +40,19 @@ const STATUS_EVENT_TYPES: ReadonlySet<string> = new Set([
   "authorization_completed",
 ]);
 
-/** Whether an inserted event of this type can change a status. */
-export function eventChangesStatus(type: string): boolean {
-  return STATUS_EVENT_TYPES.has(type);
+/** Whether an inserted event can change its Conversation's status. */
+export function eventChangesStatus(event: {
+  type: string;
+  payload: unknown;
+}): boolean {
+  return (
+    STATUS_EVENT_TYPES.has(event.type) ||
+    (event.type === "message" &&
+      typeof event.payload === "object" &&
+      event.payload !== null &&
+      "role" in event.payload &&
+      event.payload.role === "user")
+  );
 }
 
 /**
@@ -46,12 +65,23 @@ function storedStatusSql(): SQL<StoredConversationStatus> {
   const conversation = juniorConversations;
   const events = juniorConversationEvents;
   const latest = sql.identifier("status_latest_turn");
+  const later = alias(events, "status_later_message");
   // The newest Turn lifecycle event: how the latest Turn ended, or
   // `turn_started` while it has not. It is read once, by name, so Postgres
-  // reads one end of `junior_conversation_events_type_idx` per type.
+  // reads one end of `junior_conversation_events_type_idx` per type. A
+  // person's later message, such as a dismissed question's record, ends a
+  // wait on an answer.
   const latestTurn = sql`(select case
       when ${events.type} <> 'turn_completed' then ${events.type}
-      when ${events.payload}->>'awaitingAnswer' = 'true' then 'awaiting_answer'
+      when ${events.payload}->>'awaitingAnswer' = 'true' and not exists (
+        select 1 from ${events} as ${later}
+        where ${and(
+          eq(later.conversationId, events.conversationId),
+          eq(later.type, "message"),
+          sql`${later.payload}->>'role' = 'user'`,
+          sql`${later.seq} > ${events.seq}`,
+        )}
+      ) then 'awaiting_answer'
       when ${events.payload}->>'outcome' in ('success', 'no_reply') then 'result'
       else ${events.payload}->>'outcome'
     end
@@ -82,21 +112,27 @@ function storedStatusSql(): SQL<StoredConversationStatus> {
 /**
  * Recompute the stored status of each Conversation from its stored facts.
  * Call it after every write of a fact that the status reads, in the same
- * transaction when there is one. It writes only a status that changed.
+ * transaction when there is one. It writes only a status that changed. It
+ * skips a row with no status, from before the column, until the reconciler
+ * copies its Watches and fills it with `fill`.
  */
 export async function refreshConversationStatus(
   db: JuniorDatabase,
   conversationIds: readonly string[],
+  options: { fill?: true } = {},
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const next = storedStatusSql();
+  const { status } = juniorConversations;
   await db
     .update(juniorConversations)
     .set({ status: next, detailVersion: nextDetailVersion })
     .where(
       and(
         inArray(juniorConversations.conversationId, [...conversationIds]),
-        sql`${juniorConversations.status} is distinct from ${next}`,
+        options.fill
+          ? isNull(status)
+          : and(isNotNull(status), sql`${status} is distinct from ${next}`),
       ),
     );
 }

@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cc1092b3-c200-42e2-acb2-15e8e681c8ba",
+  "prevIds": ["a3ab2b73-4b73-46b2-93ee-e04dd60223f6"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "junior_conversations", "status"],
+      "writes": ["s|colprop|public.junior_conversations.status.default"],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.status"
+      ],
+      "sqlHash": "dd4be8a3e008e6c1"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_conversations"],
+      "writes": [
+        "s|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|ck|public.junior_conversations.junior_conversations_status_check",
+        "e|ck|public.junior_conversations.junior_conversations_status_check",
+        "n|con|public.junior_conversations.junior_conversations_status_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_status_check",
+        "value": "\"status\" is null or \"status\" in ('working', 'needs_input', 'failed', 'stopped', 'idle', 'done')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_conversations\",\"status\"]",
+      "set": {
+        "default": "'idle'"
+      }
+    }
+  ]
+}

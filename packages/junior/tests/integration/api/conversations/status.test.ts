@@ -298,12 +298,27 @@ describe("conversation status", () => {
 
     // The Turn asked a person and ended waiting on the answer.
     await recordTurnStart(conversationId, "status-asked");
+    const question = await addItem(conversationId, ACTION_ITEM);
     await recordTurnCompletion(conversationId, "status-asked", {
       awaitingAnswer: true,
     });
     await expect(fixture.statuses(conversationId)).resolves.toEqual({
-      derived: "done",
+      derived: "needs_input",
       stored: "needs_input",
+    });
+    // The record of a dismiss is a person's message, so the wait ends.
+    const dismissed = await fixture.request(
+      `/api/inbox-items/${question}/actions`,
+      {
+        body: JSON.stringify({ action: "dismiss" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(dismissed.status).toBe(200);
+    await expect(fixture.statuses(conversationId)).resolves.toEqual({
+      derived: "done",
+      stored: "done",
     });
     // A blocked result is not done.
     await recordTurnStart(conversationId, "status-blocked");
@@ -325,12 +340,16 @@ describe("conversation status", () => {
     await expect(storedStatus(conversationId)).resolves.toBe("done");
 
     // No write sees a Watch expire, so the reconciler does. It also fills
-    // a row that has no status yet.
+    // a row from before the column, after it copies the row's Watches: a
+    // write leaves that row alone.
     await watchDeployment(conversationId);
     await getDb()
       .update(juniorConversations)
-      .set({ status: null })
+      .set({ status: null, watchExpiresAt: null })
       .where(eq(juniorConversations.conversationId, conversationId));
+    await recordTurnStart(conversationId, "status-before-column");
+    await recordTurnCompletion(conversationId, "status-before-column");
+    await expect(storedStatus(conversationId)).resolves.toBeNull();
     await reconcileConversationStatuses(getDb(), Date.now());
     await expect(storedStatus(conversationId)).resolves.toBe("idle");
     vi.useFakeTimers({
