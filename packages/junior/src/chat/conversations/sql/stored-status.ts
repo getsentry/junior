@@ -57,8 +57,7 @@ export function eventChangesStatus(event: {
 /**
  * SQL: the status of the `junior_conversations` row in scope. When more than
  * one applies, the first wins (`own-order`): `stopped`, `working`,
- * `needs_input`, `failed`, `idle`, `done`. Build it for each query: it binds
- * the app clock.
+ * `needs_input`, `failed`, `idle`, `done`.
  */
 function storedStatusSql(): SQL<StoredConversationStatus> {
   const conversation = juniorConversations;
