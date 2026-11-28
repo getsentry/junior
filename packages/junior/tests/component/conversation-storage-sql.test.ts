@@ -12,6 +12,7 @@ import {
 import { getConversationEventStore } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import {
+  appendConversationMessages,
   hydrateConversationMessages,
   persistConversationMessageWindow,
 } from "@/chat/conversations/messages";
@@ -1274,6 +1275,68 @@ INSERT INTO junior_conversation_events (
         },
       ]);
       expect(await store.loadHistory(CONVERSATION_ID)).toHaveLength(3);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("keeps a message's sender fields when a stale snapshot edits it", async () => {
+    const fixture = await createEmptyJuniorSqlFixture();
+
+    try {
+      await migrateSchema(fixture.sql);
+      await seedConversation(fixture, CONVERSATION_ID);
+      const store = createSqlConversationEventStore(fixture.sql);
+      // Rows as the backfill leaves them.
+      const sender = {
+        parent: { fromParentAgent: true },
+        event: { eventType: "legacy" },
+        reply: { turnId: "turn-1" },
+      } as const;
+      await store.append(
+        CONVERSATION_ID,
+        Object.entries(sender).map(([id, meta], index) => ({
+          idempotencyKey: `message:${id}`,
+          data: {
+            type: "message",
+            messageId: id,
+            role: id === "reply" ? "assistant" : "user",
+            text: "before",
+            meta,
+          },
+          createdAtMs: 1_000 + index,
+        })),
+      );
+      // A worker from before the release saves an edit without the fields.
+      const conversation = coerceThreadConversationState({});
+      conversation.messages = Object.keys(sender).map((id, index) => ({
+        id,
+        role: id === "reply" ? "assistant" : "user",
+        text: "after",
+        createdAtMs: 1_000 + index,
+      }));
+      await appendConversationMessages(store, {
+        conversation,
+        conversationId: CONVERSATION_ID,
+      });
+
+      const history = await store.loadMessageHistory(CONVERSATION_ID);
+      expect(
+        history.events.filter((event) => event.data.type === "message_updated"),
+      ).toHaveLength(3);
+      expect(
+        projectConversationMessages(history).map(({ id, meta, text }) => ({
+          id,
+          meta,
+          text,
+        })),
+      ).toEqual(
+        Object.entries(sender).map(([id, meta]) => ({
+          id,
+          meta,
+          text: "after",
+        })),
+      );
     } finally {
       await fixture.close();
     }
