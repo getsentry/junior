@@ -7,10 +7,13 @@ import { ChildAgentLimitError } from "@/chat/child-agents/errors";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import {
+  abortableAgentRunner,
+  loadTurnEvents,
   slackSpawnInput,
   slackParentConversationId,
 } from "../fixtures/child-agents";
@@ -340,13 +343,36 @@ describe("Thread spawn and archive", () => {
       });
       await expect(archivedAtMs(harness, thread)).resolves.toBeUndefined();
 
+      // The Task's Turn runs when the archive comes.
+      const runner = abortableAgentRunner();
+      harness.onRun(runner.agentRunner.run);
+      const processing = harness.processUntilRun(child);
+      await runner.started();
       const archived = await archiveAgent(slackParentConversationId, thread, {
         apply_to_children: true,
       });
       const atMs = Date.parse(archived.archived_at);
       await expect(archivedAtMs(harness, thread)).resolves.toBe(atMs);
       await expect(archivedAtMs(harness, child)).resolves.toBe(atMs);
-      // The Task still had its first task. The archive stops it too.
+      // The archive stops the Task and ends its Turn, with no result.
+      await expect(getConversationStoppedAtMs(child)).resolves.toBeDefined();
+      await processing;
+      harness.onRun(undefined);
+      await expect(loadTurnEvents(child)).resolves.toContainEqual(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            outcome: "cancelled",
+            turnId: runner.runs[0]!.turnId,
+            type: "turn_completed",
+          }),
+        }),
+      );
+      await expect(
+        getConversationWorkState({
+          conversationId: thread,
+          state: harness.state,
+        }),
+      ).resolves.toMatchObject({ messages: [] });
       await expectStopped(harness, [child]);
       // A repeated archive keeps the first one.
       await expect(

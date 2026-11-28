@@ -67,7 +67,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 319,
+        "line": 322,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -89,7 +89,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 258,
+        "line": 261,
         "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
@@ -5761,7 +5761,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/attachment-media-behavior.test.ts",
-        "line": 319,
+        "line": 322,
         "name": "records a Slack file over the eager limit without downloading it",
         "path": "main-only"
       },
@@ -11845,7 +11845,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/update-todos.test.ts",
-        "line": 258,
+        "line": 261,
         "name": "rejects a change that makes the open To-dos too long",
         "path": "main-only"
       }
@@ -15613,7 +15613,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/acp-http-recovery.test.ts",
-        "line": 319,
+        "line": 322,
         "name": "rejects a second active prompt from another app instance",
         "path": "main-only"
       },
