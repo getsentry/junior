@@ -34,16 +34,16 @@ jobs:
               - 'packages/junior-evals/src/fetch-setup.ts'
               - 'packages/junior-evals/src/proxy-dispatcher.ts'
               - 'packages/junior-evals/evals/guardian/**'
-              - 'packages/junior-evals/src/guardian-harness.ts'
-              - 'packages/junior-evals/src/guardian-design-*.ts'
-              - 'packages/junior-evals/src/guardian-setup.ts'
-              - 'packages/junior-evals/src/guardian-tools.ts'
+              - 'packages/junior-evals/src/guardian-*.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.guardian.config.ts'
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/scripts/report.mjs'
+              - 'packages/junior-evals/scripts/guardian-cases.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/guardian/**'
+              - 'packages/junior/src/chat/plugins/guardian-context.ts'
+              - 'packages/junior/src/chat/plugins/mcp-call-guardian.ts'
               # guardian-tools.ts builds each case's tool from these sources.
               - 'packages/junior/src/chat/tools/**'
               - 'packages/junior/src/chat/tool-support/**'
@@ -147,7 +147,7 @@ jobs:
         if: steps.results.conclusion == 'success'
         env:
           ARM: ${{ matrix.arm }}
-        run: node packages/junior-evals/scripts/guardian-cases.mjs "$ARM" packages/junior-evals/guardian-cases.tsv packages/junior-evals/guardian-results*.json
+        run: node packages/junior-evals/scripts/guardian-cases.mjs "$ARM" packages/junior-evals/guardian-cases.tsv packages/junior-evals/guardian-results.json
       - name: Upload Guardian eval results
         if: steps.results.conclusion == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
