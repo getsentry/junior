@@ -34,7 +34,7 @@ import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { getConversationEventStore, getDb } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
-import { juniorTurns } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { getQueueProvider } from "@/chat/queue/provider";
 import {
   startLocalVercelQueueServer,
@@ -738,6 +738,51 @@ describe("conversation stop API on the core Turn engine", () => {
       stoppedInboundMessageIds: [],
       stoppedMessages: [],
     });
+  });
+
+  it("drops a person's input that waits with no core Turn, and returns its text", async () => {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+    const fixture = await createConversationFixture();
+    const { actor, conversationStore, queue, state } = fixture;
+    const created = await createAndEnqueueConversation(
+      {
+        actor,
+        idempotencyKey: "core-stop-waiting",
+        message: "Check the deploy.",
+      },
+      { conversationStore, queue, state },
+    );
+    // The input waits for placement with no Turn, as a returned input does.
+    await getDb()
+      .update(juniorTurnInbox)
+      .set({ turnId: null })
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    await getDb()
+      .delete(juniorTurns)
+      .where(eq(juniorTurns.conversationId, created.conversationId));
+
+    const stopped = stopConversationTurnResponseSchema.parse(
+      await (
+        await stopRequest(fixture, created.conversationId, actor.email)
+      ).json(),
+    );
+
+    expect(stopped).toEqual({
+      conversationId: created.conversationId,
+      status: "requested",
+      stoppedInboundMessageIds: [created.messageId],
+      stoppedMessages: [
+        { inboundMessageId: created.messageId, text: "Check the deploy." },
+      ],
+    });
+    const [input] = await getDb()
+      .select({ droppedAt: juniorTurnInbox.droppedAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId));
+    expect(input?.droppedAt).toBeInstanceOf(Date);
   });
 
   it("does not return the input that the running core Turn already shows in the transcript", async () => {

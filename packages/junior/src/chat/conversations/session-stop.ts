@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
@@ -200,11 +201,10 @@ export async function stopConversationTree(
 }
 
 /**
- * Cancel the queued and running core Turns of a Conversation by sent time.
- * The person input that the stop drops, and no attempt claimed, comes back
- * as main's pending messages. Person input sent after the stop returns to
- * wait for a new Turn, so it ends the stop, as it does when it arrives
- * later. The first stopped Turn stands in for main's run.
+ * Cancel the open core Turns and waiting inputs of a Conversation by sent
+ * time. Dropped person input that no attempt claimed comes back as main's
+ * pending messages; later person input waits and ends the stop. The first
+ * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
   conversationId: string,
@@ -226,8 +226,7 @@ async function stopCoreTurns(
       canMove: (input) => isPersonInput(input.source.kind),
     },
   );
-  const [turnId] = turnIds;
-  if (!turnId) {
+  if (turnIds.length === 0 && dropped.length === 0) {
     return { status: "no_work" };
   }
   options.onStopSaved?.();
@@ -239,7 +238,7 @@ async function stopCoreTurns(
   }
   return {
     status: "requested",
-    runId: turnId,
+    runId: turnIds[0] ?? randomUUID(),
     // A claimed input is in the transcript already, as main's drained one is.
     pendingMessages: compat__stoppedMessages(
       conversationId,
