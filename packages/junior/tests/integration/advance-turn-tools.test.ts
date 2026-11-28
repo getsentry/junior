@@ -178,7 +178,8 @@ describe("advanceTurn with tools", () => {
       userText("How many Turns?"),
       storedReply(reply),
     ]);
-    // The stop leaves the Turn with no wake.
+    // The stop wakes the Conversation, and that wake finds nothing to run.
+    await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
   });
 

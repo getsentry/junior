@@ -360,7 +360,7 @@ describe("Turn state", () => {
     await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
       turnIds: [],
       dropped: [],
-      moved: [],
+      returned: [],
     });
     await expect(readTurn()).resolves.toEqual(completed);
   });

@@ -1,13 +1,18 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
-import { markInputsAttempted } from "@/core/turn/inbox";
+import {
+  findUnplacedConversations,
+  markInputsAttempted,
+} from "@/core/turn/inbox";
+import type { PlacementRules } from "@/core/turn/place";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   endFailedTurn,
+  placeInputs,
   reconcileTurn,
   scheduleInput,
   stopTurns,
@@ -17,7 +22,6 @@ import {
   commitStep,
   failTurn,
   findOpenTurn,
-  findStalledTurns,
   releaseTurn,
 } from "@/core/turn/state";
 import {
@@ -46,6 +50,15 @@ const WEB_SOURCE = {
   conversationId: CONVERSATION_ID,
 } as const;
 const CONTINUE = { outcome: "continue" as const, messages: [] };
+const PLACE_ALL: PlacementRules = {
+  decide: async (_conversationId, inputs) => ({
+    decisions: new Map(
+      inputs.map((input) => [input.inputId, { kind: "place" as const }]),
+    ),
+  }),
+};
+// The wake a worker gets when no Turn is open, such as after a Turn ends.
+const IDLE_WAKE = { turnId: undefined, committed: false };
 
 type ScheduledInput = Parameters<typeof scheduleInput>[1];
 
@@ -560,7 +573,10 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await stopTurns(engineCtx, CONVERSATION_ID);
     await expect(schedule("event-1")).resolves.toEqual(duplicate);
 
-    expect(publishes).toHaveLength(2);
+    // The stop's own wake places any waiting input, and the duplicate adds
+    // none.
+    expect(publishes).toHaveLength(3);
+    expect(publishes[2]).toEqual(IDLE_WAKE);
     await expect(readTurns()).resolves.toHaveLength(1);
     await expect(readInputs()).resolves.toHaveLength(1);
   });
@@ -587,7 +603,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     expect(publishes).toEqual([{ turnId: turn!.id, committed: true }]);
   });
 
-  it("moves a failed Turn's unclaimed inputs to a new Turn in the fail commit, and reconcileTurn publishes it", async () => {
+  it("returns a failed Turn's unclaimed inputs to wait in the fail commit, and reconcileTurn wakes the Conversation to place them", async () => {
     const failed = await schedule("event-1");
     const claimed = await claim(failed.turnId);
     await schedule("event-2");
@@ -598,29 +614,32 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
     await expect(fail()).resolves.toBe(true);
 
-    const next = (await readTurns()).find((turn) => turn.id !== failed.turnId);
-    expect(next).toEqual({
-      id: expect.any(String),
-      state: "queued",
-      priority: 1,
-    });
-    const moved = [
-      { turnId: next!.id, idempotencyKey: "event-1" },
-      { turnId: next!.id, idempotencyKey: "event-2" },
+    const waiting = [
+      { turnId: null, idempotencyKey: "event-1" },
+      { turnId: null, idempotencyKey: "event-2" },
     ];
-    await expect(readInputs()).resolves.toEqual(moved);
+    await expect(readInputs()).resolves.toEqual(waiting);
+    await expect(readTurns()).resolves.toHaveLength(1);
     publishes = [];
 
     await reconcileTurn(engineCtx, failed.turnId);
-    expect(publishes).toEqual([{ turnId: next!.id, committed: true }]);
+    expect(publishes).toEqual([IDLE_WAKE]);
 
     // The lease is gone, so a second fail changes nothing.
     await expect(fail()).resolves.toBe(false);
-    await expect(readTurns()).resolves.toHaveLength(2);
-    await expect(readInputs()).resolves.toEqual(moved);
+    await expect(readInputs()).resolves.toEqual(waiting);
+
+    // The next placement puts them in a new Turn together.
+    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    const [next] = (await readInputs()).map((input) => input.turnId);
+    expect(next).not.toBe(failed.turnId);
+    await expect(readInputs()).resolves.toEqual([
+      { turnId: next, idempotencyKey: "event-1" },
+      { turnId: next, idempotencyKey: "event-2" },
+    ]);
   });
 
-  it("moves a failed Turn's unclaimed inputs to the open Turn when one exists", async () => {
+  it("returns a failed Turn's unclaimed inputs to wait while another Turn is open", async () => {
     const failed = await schedule("event-1");
     const claimed = await claim(failed.turnId);
     await schedule("event-2");
@@ -638,8 +657,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
 
     await expect(readTurns()).resolves.toHaveLength(2);
     await expect(readInputs()).resolves.toEqual([
-      { turnId: open.turnId, idempotencyKey: "event-1" },
-      { turnId: open.turnId, idempotencyKey: "event-2" },
+      { turnId: null, idempotencyKey: "event-1" },
+      { turnId: null, idempotencyKey: "event-2" },
       { turnId: open.turnId, idempotencyKey: "event-3" },
     ]);
   });
@@ -657,7 +676,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await expect(readInputs()).resolves.toEqual([
       { turnId: completed.turnId, idempotencyKey: "event-1" },
     ]);
-    expect(publishes).toHaveLength(1);
+    // The end wakes the Conversation, in case input waits behind the Turn.
+    expect(publishes).toEqual([
+      { turnId: completed.turnId, committed: true },
+      IDLE_WAKE,
+    ]);
   });
 
   it("says a cancelled Turn ended, and reconcileTurn leaves its inputs on it", async () => {
@@ -666,7 +689,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     await stopTurns(engineCtx, CONVERSATION_ID);
     await reconcileTurn(engineCtx, cancelled.turnId);
 
-    expect(publishes).toEqual([{ turnId: cancelled.turnId, committed: true }]);
+    expect(publishes).toEqual([
+      { turnId: cancelled.turnId, committed: true },
+      IDLE_WAKE,
+      IDLE_WAKE,
+    ]);
     expect(ended).toEqual([cancelled.turnId, cancelled.turnId]);
     await expect(readTurns()).resolves.toHaveLength(1);
     await expect(readInputs()).resolves.toEqual([
@@ -700,11 +727,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     expect([...ended].sort()).toEqual(
       [running.turnId, queued.turnId, running.turnId].sort(),
     );
-    // reconcileTurn found no Turn to start.
-    expect(publishes).toEqual([]);
+    // Each end wakes the Conversation, and the wakes find no Turn to start.
+    expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE, IDLE_WAKE]);
   });
 
-  it("stops by sent time: drops the inputs sent by the cutoff and moves later ones to new Turns, which it publishes", async () => {
+  it("stops by sent time: drops the inputs sent by the cutoff and returns later ones to wait, then wakes the Conversation", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     const running = await schedule("event-1");
     await claim(running.turnId);
@@ -735,30 +762,29 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
         sentAt: at(0),
       }),
     ]);
-    expect(stopped.moved.map((moved) => moved.idempotencyKey)).toEqual([
+    expect(stopped.returned.map((input) => input.idempotencyKey)).toEqual([
       "event-2",
       "event-3",
     ]);
-    const inputs = await readInputs();
-    expect(inputs[0]).toEqual({
-      turnId: running.turnId,
-      idempotencyKey: "event-1",
-    });
-    // Inputs of two group keys cannot share a Turn, so each gets its own.
-    const [next, after] = [inputs[1]!.turnId!, inputs[2]!.turnId!];
-    expect(new Set([running.turnId, queued.turnId, next, after]).size).toBe(4);
-    await expect(readEnd(next)).resolves.toMatchObject({ state: "queued" });
-    await expect(readEnd(after)).resolves.toMatchObject({ state: "queued" });
+    await expect(readInputs()).resolves.toEqual([
+      { turnId: running.turnId, idempotencyKey: "event-1" },
+      { turnId: null, idempotencyKey: "event-2" },
+      { turnId: null, idempotencyKey: "event-3" },
+    ]);
+    await expect(readTurns()).resolves.toHaveLength(2);
     expect(ended).toEqual([running.turnId, queued.turnId]);
-    // The new Turns share a commit, and so a created_at, so either can be
-    // next. Each stopped Turn's reconcile publishes that one.
-    const [published] = publishes;
-    expect([next, after]).toContain(published?.turnId);
-    expect(publishes).toEqual([published, published]);
-    expect(published?.committed).toBe(true);
+    // Each stopped Turn's reconcile wakes the Conversation after the commit.
+    expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE]);
+
+    // Inputs of two group keys cannot share a Turn, so the placement that
+    // the wake runs gives the first a Turn, and the second waits behind it.
+    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    const [, next, after] = await readInputs();
+    expect([running.turnId, queued.turnId]).not.toContain(next!.turnId);
+    expect(after!.turnId).toBeNull();
   });
 
-  it("returns what a stop dropped and moved when its sends fail, and the sweep finds the new Turn", async () => {
+  it("returns what a stop dropped and returned when its sends fail, and the sweep finds the waiting input", async () => {
     const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
     const running = await schedule("event-1");
     await claim(running.turnId);
@@ -777,14 +803,59 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
     expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
       "event-1",
     ]);
-    expect(stopped.moved.map((input) => input.idempotencyKey)).toEqual([
+    expect(stopped.returned.map((input) => input.idempotencyKey)).toEqual([
       "event-2",
     ]);
-    const next = (await readInputs())[1]!.turnId;
     await expect(
-      findStalledTurns(engineCtx, { staleMs: 0, limit: 10 }),
-    ).resolves.toEqual([
-      expect.objectContaining({ turnId: next, reason: "queued_lost" }),
+      findUnplacedConversations(engineCtx, { staleMs: 0, limit: 10_000 }),
+    ).resolves.toContainEqual(
+      expect.objectContaining({ conversationId: CONVERSATION_ID }),
+    );
+  });
+
+  it("drops waiting inputs sent by the cutoff, and keeps later and held ones waiting", async () => {
+    const at = (minute: number) => new Date(`2026-11-21T08:0${minute}:00.000Z`);
+    for (const [key, minute] of [
+      ["event-1", 0],
+      ["event-2", 2],
+      ["event-3", 0],
+    ] as const) {
+      await scheduleInput(
+        engineCtx,
+        keyed({ ...input(key), sentAt: at(minute) }),
+      );
+    }
+    // They wait with no Turn, as returned inputs do. The third is held.
+    await fixture.sql.db().update(juniorTurnInbox).set({ turnId: null });
+    await fixture.sql
+      .db()
+      .update(juniorTurnInbox)
+      .set({ heldAt: new Date() })
+      .where(eq(juniorTurnInbox.idempotencyKey, "event-3"));
+
+    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+      sentAtOrBeforeMs: at(1).getTime(),
+    });
+
+    expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
+      "event-1",
+    ]);
+    expect(stopped.returned.map((input) => input.idempotencyKey)).toEqual([
+      "event-2",
+    ]);
+    const rows = await fixture.sql
+      .db()
+      .select({
+        idempotencyKey: juniorTurnInbox.idempotencyKey,
+        turnId: juniorTurnInbox.turnId,
+        dropped: sql<boolean>`${juniorTurnInbox.droppedAt} is not null`,
+      })
+      .from(juniorTurnInbox)
+      .orderBy(juniorTurnInbox.idempotencyKey);
+    expect(rows).toEqual([
+      { idempotencyKey: "event-1", turnId: null, dropped: true },
+      { idempotencyKey: "event-2", turnId: null, dropped: false },
+      { idempotencyKey: "event-3", turnId: null, dropped: false },
     ]);
   });
 
@@ -799,7 +870,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("scheduleInput", () => {
       "event-1",
       "event-2",
     ]);
-    expect(stopped.moved).toEqual([]);
+    expect(stopped.returned).toEqual([]);
     await expect(readTurns()).resolves.toHaveLength(1);
   });
 

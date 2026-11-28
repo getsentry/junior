@@ -695,18 +695,21 @@ describe("Slack webhook Turn engine switch", () => {
     await sendSlack(threadMessage("stop", "1712345.0020"), queue);
 
     // The mention sent before the stop drops with its Turn. The later one
-    // waits in a new Turn and ends the stop.
+    // waits for the next placement and ends the stop.
     let turns = await inputTurns();
     expect(turns["1712345.0001"]).toBe(first!.id);
     await expect(stateOf(first!.id)).resolves.toBe("cancelled");
-    expect(turns["1712345.0030"]).not.toBe(first!.id);
-    await expect(stateOf(turns["1712345.0030"])).resolves.toBe("queued");
+    expect(turns["1712345.0030"]).toBeNull();
     await expect(
       getConversationStoppedAtMs(conversationId),
     ).resolves.toBeUndefined();
 
+    // A later stop drops the waiting mention, which was sent before it.
     await sendSlack(threadMessage("stop", "1712345.0040"), queue);
-    await expect(stateOf(turns["1712345.0030"])).resolves.toBe("cancelled");
+    const canary = (await coreRows(conversationId)).inputs.find((input) =>
+      input.idempotencyKey.endsWith("1712345.0030"),
+    );
+    expect(canary).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     // A mention sent before this stop but delivered after it starts no Turn
     // and leaves the Conversation stopped.
     await sendSlack(threadMessage("check the deploy", "1712345.0035"), queue);
@@ -815,13 +818,12 @@ describe("Slack webhook Turn engine switch", () => {
     release.resolve();
     await Promise.all([holder, sending, stopping]);
 
-    const { turns, inputs } = await coreRows(conversationId);
+    const { inputs } = await coreRows(conversationId);
     const later = inputs.find((input) =>
       input.idempotencyKey.endsWith("1712345.0030"),
     );
-    expect(turns.find((turn) => turn.id === later?.turnId)?.state).toBe(
-      "queued",
-    );
+    // It waits for the placement that the stop's wake runs.
+    expect(later).toMatchObject({ turnId: null, droppedAt: null });
     await expect(
       getConversationStoppedAtMs(conversationId),
     ).resolves.toBeUndefined();

@@ -16178,7 +16178,7 @@
     "behavior": "Input that arrived after a failed Turn's last claim is not lost; it runs in the next Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:recordAttemptFailure (non-attempted messages stay pending)",
-      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/moveLeftovers"
+      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/returnInputs"
     ],
     "entryPoints": ["any input"],
     "mainCases": [

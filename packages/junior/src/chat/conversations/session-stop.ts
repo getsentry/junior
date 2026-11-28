@@ -202,9 +202,9 @@ export async function stopConversationTree(
 /**
  * Cancel the queued and running core Turns of a Conversation by sent time.
  * The person input that the stop drops, and no attempt claimed, comes back
- * as main's pending messages. Person input sent after the stop moved to a
- * new Turn, so it ends the stop, as it does when it arrives later. The first
- * stopped Turn stands in for main's run.
+ * as main's pending messages. Person input sent after the stop returns to
+ * wait for a new Turn, so it ends the stop, as it does when it arrives
+ * later. The first stopped Turn stands in for main's run.
  */
 async function stopCoreTurns(
   conversationId: string,
@@ -214,7 +214,7 @@ async function stopCoreTurns(
     stoppedAtMs: number;
   },
 ): Promise<StopConversationWorkResult> {
-  const { turnIds, dropped, moved } = await stopTurns(
+  const { turnIds, dropped, returned } = await stopTurns(
     createEngineContext(getChatConfig()),
     conversationId,
     {
@@ -231,10 +231,10 @@ async function stopCoreTurns(
     return { status: "no_work" };
   }
   options.onStopSaved?.();
-  if (moved.length > 0) {
+  if (returned.length > 0) {
     await resumeConversationTree(
       conversationId,
-      Math.max(...moved.map((input) => input.sentAt.getTime())),
+      Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
   }
   return {

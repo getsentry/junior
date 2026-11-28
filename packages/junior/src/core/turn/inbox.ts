@@ -326,6 +326,34 @@ export async function findSourcedUnreadInputs(
 }
 
 /**
+ * Finds the inputs of a Conversation that wait for a Turn with no hold,
+ * oldest first, with their Source, so a stop can drop them by sent time.
+ */
+export async function findSourcedWaitingInputs(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<SourcedUnreadInput[]> {
+  return executor
+    .db()
+    .select({
+      ...unreadColumns,
+      idempotencyKey: juniorTurnInbox.idempotencyKey,
+      source: juniorTurnInbox.source,
+      receivedAt: juniorTurnInbox.createdAt,
+    })
+    .from(juniorTurnInbox)
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, conversationId),
+        isNull(juniorTurnInbox.turnId),
+        isNull(juniorTurnInbox.droppedAt),
+        isNull(juniorTurnInbox.heldAt),
+      ),
+    )
+    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
+}
+
+/**
  * Records that an attempt of the Turn claimed it with these inputs unread.
  * The first attempt keeps its time. It does not mark the inputs read.
  */

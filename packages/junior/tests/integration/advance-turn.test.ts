@@ -353,7 +353,8 @@ describe("advanceTurn", () => {
       }
       const before = await harness.turn(turnId);
 
-      await harness.runWake();
+      // A stop also wakes the Conversation, to place what waits.
+      await harness.runUntilIdle();
 
       await expect(modelCalls()).resolves.toEqual([]);
       await expect(harness.turn(turnId)).resolves.toEqual(before);
@@ -618,7 +619,8 @@ describe("advanceTurn with a test step", () => {
       leaseOwner: null,
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(0);
+    // The stop's wake, which places any input left waiting.
+    expect(engine.sentWakes()).toBe(1);
   });
 
   it("writes nothing when the model request throws its own error after a cancel", async () => {
@@ -640,7 +642,8 @@ describe("advanceTurn with a test step", () => {
       state: "cancelled",
     });
     await expect(engine.loadHistory()).resolves.toEqual([]);
-    expect(engine.sentWakes()).toBe(0);
+    // The stop's wake, which places any input left waiting.
+    expect(engine.sentWakes()).toBe(1);
   });
 
   it("stops the step when another invocation takes over the Turn during it, and writes nothing", async () => {
