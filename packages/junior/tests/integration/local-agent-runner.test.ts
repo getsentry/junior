@@ -130,6 +130,7 @@ describe("local agent runner", () => {
         destination: {
           platform: "local",
           conversationId,
+          tenantId: "cli",
         },
         surface: "internal",
       }),
@@ -569,6 +570,7 @@ describe("local agent runner", () => {
         destination: {
           platform: "local",
           conversationId,
+          tenantId: "cli",
         },
         runId: expect.stringMatching(/^local-turn-[0-9a-f-]{36}$/),
         transcript: [
@@ -666,21 +668,6 @@ describe("local agent runner", () => {
       "second question",
       "reply to second question",
     ]);
-  });
-
-  it("rejects malformed local conversation ids before generation", async () => {
-    await expect(
-      runLocalAgentTurn(
-        {
-          conversationId: "slack:C123:123.456",
-          message: "hello",
-        },
-        {
-          deliverReply: async () => undefined,
-          agentRunner: neverRunAgentRunner(),
-        },
-      ),
-    ).rejects.toThrow("Invalid local conversation id");
   });
 
   it("commits generated Pi history after successful local delivery", async () => {

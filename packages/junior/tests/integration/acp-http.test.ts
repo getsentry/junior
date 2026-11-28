@@ -281,7 +281,9 @@ describe("remote ACP HTTP", () => {
       harness.conversationStore.get({ conversationId: sessionId }),
     ).resolves.toMatchObject({
       conversationId: sessionId,
-      // An ACP session is an API Conversation, not a dashboard one.
+      // An ACP session is an API Conversation, not a dashboard one, in the
+      // local tenant that its Destination stores.
+      destination: { platform: "local", tenantId: "acp" },
       source: "api",
       visibility: "private",
     });

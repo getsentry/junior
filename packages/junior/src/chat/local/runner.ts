@@ -111,15 +111,11 @@ export interface LocalAgentTurnResult {
 }
 
 function localDestination(conversationId: string): LocalDestination {
-  const parsed = localDestinationSchema.safeParse({
+  return localDestinationSchema.parse({
     platform: "local",
     conversationId,
     tenantId: CLI_LOCAL_TENANT_ID,
   });
-  if (!parsed.success) {
-    throw new Error("Invalid local conversation id");
-  }
-  return parsed.data;
 }
 
 function localTurnId(): string {
