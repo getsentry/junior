@@ -16,6 +16,22 @@ html:root[data-theme="light"] {
   --ve-heading-accent: rgba(108, 76, 156, 0.7);
 }
 
+/* Product-style tokens for docs components, from brand/styles.md and the
+   dashboard's status indicator. The site is dark only, so these are the dark
+   values; a light theme sets its own. */
+html:root,
+html:root[data-theme="dark"],
+html:root[data-theme="light"] {
+  --jr-accent: #a98ad6;
+  --jr-accent-tint: rgb(169 138 214 / 0.14);
+  --jr-accent-solid: #6c4c9c;
+  --jr-on-accent-solid: #ffffff;
+  --jr-status-needs-input: #f6b62b;
+  --jr-status-needs-input-halo: rgb(246 182 43 / 0.2);
+  --jr-status-failed: #f87171;
+  --jr-status-failed-halo: rgb(248 113 113 / 0.2);
+}
+
 ::selection {
   background: var(--jr-yellow);
   color: var(--jr-black);

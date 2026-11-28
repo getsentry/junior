@@ -41,15 +41,15 @@ const shown = status === "needs_input" || status === "failed" || status === "wor
     border-radius: 50%;
   }
 
-  /* The dashboard's dark-theme values for each indicator. */
+  /* The dashboard's indicator: a dot with a halo ring, and no glow. */
   .jr-status__dot--needs_input {
-    background: #fbbf24;
-    box-shadow: 0 0 0 3px rgb(251 191 36 / 0.25);
+    background: var(--jr-status-needs-input);
+    box-shadow: 0 0 0 2.5px var(--jr-status-needs-input-halo);
   }
 
   .jr-status__dot--failed {
-    background: #f87171;
-    box-shadow: 0 0 0 3px rgb(248 113 113 / 0.2);
+    background: var(--jr-status-failed);
+    box-shadow: 0 0 0 2.5px var(--jr-status-failed-halo);
   }
 
   .jr-status__dot--working {

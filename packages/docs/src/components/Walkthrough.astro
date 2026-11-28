@@ -126,7 +126,7 @@ const { label } = Astro.props;
   }
 
   .jr-walkthrough__rail :global(li[data-reached] + li[data-reached]::before) {
-    background: var(--jr-yellow);
+    background: var(--jr-accent);
   }
 
   .jr-walkthrough__rail :global(.jr-walkthrough__marker) {
@@ -144,6 +144,7 @@ const { label } = Astro.props;
     border: 0;
     border-radius: 6px;
     cursor: pointer;
+    transition: color 150ms ease-out;
   }
 
   .jr-walkthrough__rail :global(.jr-walkthrough__marker:hover) {
@@ -164,14 +165,19 @@ const { label } = Astro.props;
   }
 
   .jr-walkthrough__rail :global(li[data-reached] .jr-walkthrough__number) {
-    color: var(--jr-black);
-    background: var(--jr-yellow);
-    border-color: var(--jr-yellow);
+    color: var(--jr-on-accent-solid);
+    background: var(--jr-accent-solid);
+    border-color: var(--jr-accent-solid);
   }
 
   .jr-walkthrough__rail :global(.jr-walkthrough__marker[aria-current="step"]) {
     color: var(--ve-text);
     font-weight: 600;
+  }
+
+  .jr-walkthrough__rail
+    :global(.jr-walkthrough__marker[aria-current="step"] .jr-walkthrough__number) {
+    box-shadow: 0 0 0 4px var(--jr-accent-tint);
   }
 
   /* Step titles show under the markers only when they fit. */
@@ -229,8 +235,13 @@ const { label } = Astro.props;
   }
 
   .jr-walkthrough__nav [data-walkthrough-next]:not(:disabled) {
-    color: var(--jr-black);
-    background: var(--jr-yellow);
-    border-color: var(--jr-yellow);
+    color: var(--jr-on-accent-solid);
+    background: var(--jr-accent-solid);
+    border-color: var(--jr-accent-solid);
+  }
+
+  .jr-walkthrough :global(button:focus-visible) {
+    outline: 2px solid var(--jr-accent);
+    outline-offset: 2px;
   }
 </style>

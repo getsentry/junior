@@ -19,9 +19,9 @@ A conversation contains messages, execution state, and the history needed to con
 
 A turn may pause and resume without starting a new conversation. Junior can also shorten its working history to fit the available context without changing the Slack transcript.
 
-## Status
+## Lifecycle
 
-Each conversation has one status: `working`, `needs_input`, `failed`, `stopped`, `idle`, or `done`. It covers only that conversation's own work. Lists, Spaces, and the Threads panel show the roll-up of a conversation and its child agents instead. [Conversation Status](/concepts/conversation-status/) explains each status, how it changes, and how roll-ups work.
+A conversation starts `working` when it gets input. Then it may need a person, fail, wait, or finish, and a person can stop it or archive it. Its status shows where it is, and lists and Spaces roll up the status of its child agents. See [Conversation Lifecycle](/concepts/conversations/lifecycle/).
 
 ## Slack Behavior
 
