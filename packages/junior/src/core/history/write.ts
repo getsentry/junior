@@ -10,11 +10,15 @@ import {
 } from "@/conversation-events/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/** One agent history item to store, with its idempotency key and time. */
+/**
+ * One agent history item to store, with its idempotency key and time, and
+ * the step that wrote it when a step did.
+ */
 export type NewAgentHistoryItem = {
   item: AgentHistoryItem;
   idempotencyKey: string;
   createdAtMs: number;
+  stepSeq?: number;
 };
 
 /**
@@ -34,11 +38,12 @@ export async function appendAgentHistory(
     executor,
     conversationId,
     await readEventCursor(executor, conversationId),
-    pending.map(({ item, idempotencyKey, createdAtMs }) => ({
+    pending.map(({ item, idempotencyKey, createdAtMs, stepSeq }) => ({
       type: item.type,
       ...encodeAgentHistoryPayload(item),
       idempotencyKey,
       turnId,
+      stepSeq,
       createdAtMs,
     })),
   );

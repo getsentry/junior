@@ -42,6 +42,9 @@ export const juniorConversationEvents = pgTable(
     turnId: uuid("turn_id").references(() => juniorTurns.id, {
       onDelete: "set null",
     }),
+    // The step of `turnId` whose agent messages the row holds. Null for a
+    // row that the Turn's prompt added, such as an input or a fragment.
+    stepSeq: integer("step_seq"),
     createdAt: timestamptz("created_at").notNull(),
   },
   (table) => [

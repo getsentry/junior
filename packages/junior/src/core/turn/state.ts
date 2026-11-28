@@ -38,7 +38,6 @@ import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
-import { turnEventKeyPrefix } from "@/core/turn/replies";
 import type { StepResult } from "@/core/turn/step";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
@@ -492,19 +491,12 @@ export async function findStalledTurns(
   });
 }
 
-/**
- * The idempotency key of one message event of a step. It names the Turn and
- * the step that wrote it, so Delivery finds a Turn's replies without reading
- * the rest of the history.
- */
+/** The idempotency key of one message event of a step. */
 function stepEventKey(turnId: string, stepSeq: number, index: number): string {
-  return `${turnEventKeyPrefix(turnId)}${stepSeq}:${index}`;
+  return `step:${turnId}:${stepSeq}:${index}`;
 }
 
-/**
- * The idempotency key of one new message that a step's prompt added from a
- * message fragment. It is not a step event key, so Delivery does not read it.
- */
+/** The idempotency key of one new message that a step's prompt added. */
 function promptEventKey(
   turnId: string,
   stepSeq: number,
@@ -592,6 +584,7 @@ export async function commitStep(
           item: historyItemFromPiMessage(message, contextProvenance),
           idempotencyKey: stepEventKey(turn.turnId, turn.stepSeq, index),
           createdAtMs: message.timestamp,
+          stepSeq: turn.stepSeq,
         })),
       ]);
       await recordReplies({ executor }, turn);

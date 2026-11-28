@@ -18,6 +18,8 @@ export type NewEventRow = {
   actorIdentityId?: string | undefined;
   /** The Turn that writes the row, when a Turn writes it. */
   turnId?: string | undefined;
+  /** The step of `turnId` that wrote the row, for a step's agent message. */
+  stepSeq?: number | undefined;
   createdAtMs: number;
 };
 
@@ -130,6 +132,7 @@ async function insertAt(
     payload: sanitizePostgresJson(row.payload),
     actorIdentityId: row.actorIdentityId ?? null,
     turnId: row.turnId ?? null,
+    stepSeq: row.stepSeq ?? null,
     createdAt: new Date(row.createdAtMs),
   }));
   if (values.length === 0) return [];

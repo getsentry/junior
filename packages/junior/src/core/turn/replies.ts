@@ -3,7 +3,7 @@
 // found without reading the rest of the Conversation history.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { markdownNodes, parseMarkdown } from "@sentry/junior-plugin-api";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import type { EngineContext } from "@/core/engine-context";
@@ -80,11 +80,6 @@ export function assistantReplyText(
   return text && !LEGACY_NO_REPLY_MARKERS.includes(text) ? text : undefined;
 }
 
-/** The key prefix of the message events that a Turn's steps wrote. */
-export function turnEventKeyPrefix(turnId: string): string {
-  return `step:${turnId}:`;
-}
-
 /** The text that a message event delivers, or undefined when it is no reply. */
 export function replyText(row: EventRow): string | undefined {
   if (row.type !== "assistant_message") {
@@ -111,11 +106,9 @@ export async function findTurnReplies(
     .where(
       and(
         eq(juniorConversationEvents.conversationId, conversationId),
+        eq(juniorConversationEvents.turnId, turnId),
         eq(juniorConversationEvents.type, "assistant_message"),
-        like(
-          juniorConversationEvents.idempotencyKey,
-          `${turnEventKeyPrefix(turnId)}%`,
-        ),
+        isNotNull(juniorConversationEvents.stepSeq),
       ),
     )
     .orderBy(asc(juniorConversationEvents.seq));

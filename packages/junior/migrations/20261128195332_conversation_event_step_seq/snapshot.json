@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "21d1d0fc-b842-4098-8ba1-baab44b5618e",
+  "prevIds": ["ce70ead9-50de-4f0b-ba63-af126e8cc09f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_conversation_events",
+        "step_seq"
+      ],
+      "writes": [
+        "s|col|public.junior_conversation_events.step_seq",
+        "n|col|public.junior_conversation_events.step_seq",
+        "e|col|public.junior_conversation_events.step_seq"
+      ],
+      "reads": ["n|tbl|public.junior_conversation_events", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversation_events",
+        "name": "step_seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
