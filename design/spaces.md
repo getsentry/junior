@@ -90,6 +90,3 @@ Only these sit on top of the tree:
 - No Conversation can move into a private Space, and private work cannot
   move. So a person cannot put private work in the Space they choose. This
   breaks "a Conversation joins a Space only when a person puts it there".
-- The Space row stores its own visibility and archive state, apart from its
-  Lead. So archiving a Space is its own action, not archiving the Lead.
-  This breaks "a Space is its Lead".
