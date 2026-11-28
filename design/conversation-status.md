@@ -87,12 +87,6 @@ failed, or still runs, without opening each Conversation.
 - To-dos do not change a status. Only a live Watch keeps work queued for a
   later Turn.
 
-## Open questions
-
-- How does Junior tell, with no person, that an agent's work is done? A
-  delivered result with no live Watch can still be an interim reply. Other
-  agent products need research before people choose.
-
 ## Gaps
 
 - `current`: Junior derives each status on every read, so a list of
@@ -100,6 +94,7 @@ failed, or still runs, without opening each Conversation.
 - `one-status`, `own-order`: a status is only `needs_input`, `working`, or
   `done`. A failed Turn shows `needs_input`, or `done` in a Task, and a
   stop or a live Watch shows `done`.
+- `done`: Junior cannot yet mark an agent's work as done by itself.
 - `needs-input`: an unread reply shows `needs_input`.
 - `turn-limit`: the automated-turn limit stops the Conversation tree and
   posts a notice, so the tree shows `done`, and only a person's message
