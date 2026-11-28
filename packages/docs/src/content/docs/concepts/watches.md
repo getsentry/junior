@@ -43,7 +43,7 @@ Some watch events need nobody's attention, such as a routine CI fix that worked 
 
 ## See and Cancel Watches
 
-The details panel of a conversation does not list its watches and timers, because they need nobody's attention. To cancel one, ask Junior to stop it. A participant can also cancel a child agent's watch from that child's menu under Agents. Junior gets no message about that cancel. The watch does not wake it again.
+The dashboard does not show watches and timers, because they need nobody's attention. To see or cancel one, ask Junior. It lists and stops watches with its own tools.
 
 ## Limits
 

@@ -40,8 +40,6 @@ import {
   conversationOutlineSchema,
   conversationPendingMessagesReportSchema,
   conversationStatsReportSchema,
-  conversationWatchesReportSchema,
-  watchParamsSchema,
   conversationTodoSchema,
   conversationTodosReportSchema,
   todoStatusBodySchema,
@@ -126,10 +124,6 @@ import {
   readMockCacheHealth,
   readMockCacheWarmingSavings,
 } from "./cache-warming";
-import {
-  cancelMockConversationWatch,
-  readMockConversationWatches,
-} from "./watches";
 import { addMockInboxItemRoutes } from "./inbox-item-routes";
 import { readMockConversationTodos, setMockTodoStatus } from "./todos";
 import {
@@ -473,28 +467,6 @@ export function createMockReportingApi(): Hono<{
     return report
       ? jsonResponse(conversationChildAgentsReportSchema, report)
       : errorResponse("Conversation not found.", 404);
-  });
-  app.get("/conversations/:conversationId/watches", (c) => {
-    const params = conversationParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    const report = readMockConversationWatches(params.data.conversationId);
-    return report
-      ? jsonResponse(conversationWatchesReportSchema, report)
-      : errorResponse("Conversation not found.", 404);
-  });
-  app.delete("/conversations/:conversationId/watches/:watchId", (c) => {
-    const params = watchParamsSchema.safeParse(c.req.param());
-    if (!params.success) {
-      return errorResponse("Invalid route parameters.", 400);
-    }
-    return cancelMockConversationWatch(
-      params.data.conversationId,
-      params.data.watchId,
-    )
-      ? new Response(null, { status: 204 })
-      : errorResponse("Watch not found.", 404);
   });
   app.get("/conversations/:conversationId/todos", (c) => {
     const params = conversationParamsSchema.safeParse(c.req.param());

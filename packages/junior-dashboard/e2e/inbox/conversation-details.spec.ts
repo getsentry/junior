@@ -391,10 +391,7 @@ test.describe("new UI", () => {
     });
   });
 
-  test("an Agents row menu cancels the child's Watch and archives the child", async ({
-    dashboard,
-    page,
-  }) => {
+  test("an Agents row menu archives the child", async ({ dashboard, page }) => {
     const parentId = "junior:internal:dashboard-qa:thread";
     const childId = "junior:internal:dashboard-qa:thread:nested";
     await page.setViewportSize({ height: 900, width: 1600 });
@@ -414,24 +411,6 @@ test.describe("new UI", () => {
     await agents.getByRole("button", { name: "Show more" }).click();
     await expect(child.getByRole("img", { name: "Done" })).toBeVisible();
 
-    // Only the child cancels its own Watch, so the cancel goes to its route.
-    await menu.click();
-    await expect(page.getByRole("menuitem")).toHaveText([
-      "Cancel Recheck in Safari when the preview deploy is ready.",
-      "Archive",
-    ]);
-    const cancel = page.waitForResponse(
-      (response) =>
-        response.request().method() === "DELETE" &&
-        response.url() ===
-          `${dashboard.baseURL}/api/conversations/${encodeURIComponent(childId)}/watches/watch-thread-child`,
-    );
-    await page
-      .getByRole("menuitem", {
-        name: "Cancel Recheck in Safari when the preview deploy is ready.",
-      })
-      .click();
-    expect((await cancel).status()).toBe(204);
     await menu.click();
     await expect(page.getByRole("menuitem")).toHaveText(["Archive"]);
 

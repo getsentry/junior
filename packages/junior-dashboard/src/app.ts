@@ -54,7 +54,6 @@ import { isAuthPath, type AuthenticatedRoute } from "./authenticated-routes";
 import { resetMockConversationViewerState } from "./mock-reporting/fixtures";
 import { resetMockReadPositions } from "./mock-reporting/read-positions";
 import { resetMockTodos } from "./mock-reporting/todos";
-import { resetMockWatches } from "./mock-reporting/watches";
 import { resetMockSpaces } from "./mock-reporting/spaces";
 import { readMockCodeRepository } from "./mock-reporting/code-repository";
 import {
@@ -121,7 +120,6 @@ export function resetMockDashboardState(): void {
   resetMockTodos();
   resetMockInboxItems();
   resetMockSends();
-  resetMockWatches();
   resetMockSpaces();
 }
 

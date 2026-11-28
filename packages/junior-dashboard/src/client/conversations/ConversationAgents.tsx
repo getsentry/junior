@@ -7,13 +7,12 @@ import {
   Eye,
   type LucideIcon,
 } from "lucide-react";
-import { type ReactNode, useContext, useState } from "react";
+import { useContext, useState } from "react";
 import {
   isAgentUpdateEventType,
   isLegacyResultEventType,
   type ConversationChildAgent,
   type ConversationDetailReport,
-  type ConversationWatch,
 } from "@sentry/junior/api/schema";
 
 import { statusToneClass } from "../components/StatusChip";
@@ -30,10 +29,6 @@ import {
 import type { ConversationDrawerTarget } from "./ConversationDrawer";
 import { ConversationStateIcon } from "./ConversationStateIcon";
 import { conversationPath } from "./conversationRoutes";
-import {
-  useConversationWatches,
-  WatchCancelItems,
-} from "./ConversationWatches";
 import {
   DetailsRow,
   DetailsRowLine,
@@ -182,8 +177,6 @@ export function ConversationAgents(props: {
 }) {
   const children =
     useConversationChildAgents(props.conversationId).data?.agents ?? [];
-  const watches =
-    useConversationWatches(props.conversationId).data?.watches ?? [];
   const reasons = childUpdateReasons(props.events);
   const rows = children.map((child) => {
     const state = childState(child);
@@ -191,7 +184,6 @@ export function ConversationAgents(props: {
       <ChildRow
         canEdit={props.canEdit}
         child={child}
-        conversationId={props.conversationId}
         key={child.conversationId}
         onOpenTask={props.onOpenTask}
         reason={
@@ -200,9 +192,6 @@ export function ConversationAgents(props: {
             : undefined
         }
         state={state}
-        watches={watches.filter(
-          (watch) => watch.childAgent?.conversationId === child.conversationId,
-        )}
       />
     );
     return { row, state };
@@ -232,11 +221,9 @@ export function ConversationAgents(props: {
 function ChildRow(props: {
   canEdit: boolean;
   child: ConversationChildAgent;
-  conversationId: string;
   onOpenTask(target: ConversationDrawerTarget): void;
   reason: string | undefined;
   state: ChildState;
-  watches: ConversationWatch[];
 }) {
   const { child } = props;
   const feedThread = useContext(FeedThreads).get(child.conversationId);
@@ -244,13 +231,8 @@ function ChildRow(props: {
   // Archive checks the child's last activity, which only a feed Thread has.
   const lastSeenAt = feedThread?.lastSeenAt;
   const menu =
-    props.canEdit && !child.redacted && (lastSeenAt || props.watches.length) ? (
-      <ChildMenu child={child} lastSeenAt={lastSeenAt} title={title}>
-        <WatchCancelItems
-          conversationId={props.conversationId}
-          watches={props.watches}
-        />
-      </ChildMenu>
+    props.canEdit && !child.redacted && lastSeenAt ? (
+      <ChildMenu child={child} lastSeenAt={lastSeenAt} title={title} />
     ) : null;
   return (
     <DetailsRow
@@ -292,14 +274,13 @@ function childOpener(
 }
 
 /**
- * Archive a child after a confirm, plus Cancel for the child's Watches. A
- * Task, or an archived Thread, has no feed row with its last activity, so
- * it is archived or restored from its own page.
+ * Archive a child after a confirm. A Task, or an archived Thread, has no
+ * feed row with its last activity, so it is archived or restored from its
+ * own page.
  */
 function ChildMenu(props: {
-  children: ReactNode;
   child: ConversationChildAgent;
-  lastSeenAt: string | undefined;
+  lastSeenAt: string;
   title: string;
 }) {
   const { child, lastSeenAt } = props;
@@ -311,12 +292,9 @@ function ChildMenu(props: {
         disabled={archive.isPending}
         label={`Change ${props.title}`}
       >
-        {props.children}
-        {lastSeenAt ? (
-          <DropdownMenuItem onClick={() => setConfirmArchive(true)}>
-            Archive
-          </DropdownMenuItem>
-        ) : null}
+        <DropdownMenuItem onClick={() => setConfirmArchive(true)}>
+          Archive
+        </DropdownMenuItem>
       </DetailsRowMenu>
       {confirmArchive ? (
         <ArchiveChildDialog
@@ -324,7 +302,7 @@ function ChildMenu(props: {
           onClose={() => setConfirmArchive(false)}
           onConfirm={() => {
             setConfirmArchive(false);
-            if (lastSeenAt) archive.mutate({ archived: true, lastSeenAt });
+            archive.mutate({ archived: true, lastSeenAt });
           }}
         />
       ) : null}
