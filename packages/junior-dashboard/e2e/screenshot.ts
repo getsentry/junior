@@ -47,6 +47,10 @@ const SCREENSHOT_ORIGIN = "http://127.0.0.1:3000";
 // settle shares it.
 const SETTLE_TIMEOUT_MS = 5_000;
 
+// A trigger whose tooltip is open, less one that keyboard focus holds open.
+const HOVER_TOOLTIP_TRIGGER =
+  '[data-slot="tooltip-trigger"][data-popup-open]:not(:focus)';
+
 // Frames in a row with no DOM change, scroll, or React work before the page
 // counts as still. React commits, chart resizes, and scroll restores land
 // within a frame or two of the change that causes them.
@@ -158,6 +162,11 @@ async function capture(page: Page, name: string, options: ScreenshotOptions) {
       // pointer, leaves an element under it that shows its hover state or
       // tooltip. Move the pointer off the page, which sends mouseleave.
       await page.mouse.move(-1, -1);
+      // A tooltip closes on a timer after the pointer leaves, and no DOM
+      // change marks that wait, so settle can end before it closes.
+      await expect(page.locator(HOVER_TOOLTIP_TRIGGER)).toHaveCount(0, {
+        timeout: SETTLE_TIMEOUT_MS,
+      });
     }
     await fitPage(page, view, Boolean(options.clip));
     const restoreOrigin = await page.evaluateHandle((origin) => {
