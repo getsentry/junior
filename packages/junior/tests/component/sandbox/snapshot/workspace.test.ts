@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,12 +54,12 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("returns a completed snapshot before it stops for the request time limit", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-cleanup-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     const buildId = randomUUID();
@@ -103,7 +104,7 @@ describe("Workspace snapshot completion", () => {
       );
     try {
       await expect(
-        resolveWorkspaceSnapshot({
+        resolveWorkspaceSnapshot(getAppContext(), {
           workspace,
           runtime: SANDBOX_RUNTIME,
           shouldStop: () => true,
@@ -132,12 +133,12 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("saves stdout and stderr when a setup command fails", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-setup-failure-${randomUUID()}`,
       setupScript: "pnpm install --frozen-lockfile",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     const buildId = randomUUID();
@@ -169,7 +170,7 @@ describe("Workspace snapshot completion", () => {
     sandboxGetMock.mockResolvedValue(builder);
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(getAppContext(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => false,
@@ -192,13 +193,13 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("starts a rebuild when failed-builder deletion fails", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-rebuild-${randomUUID()}`,
       setupScript: "printf ready",
       vcpus: 16,
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
@@ -218,7 +219,7 @@ describe("Workspace snapshot completion", () => {
     sandboxGetMock.mockRejectedValue(new Error("Vercel cleanup failed"));
     sandboxCreateMock.mockResolvedValue({});
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(getAppContext(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => true,
@@ -240,12 +241,12 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("marks a build failed when its named builder is missing", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-missing-builder-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
@@ -269,7 +270,7 @@ describe("Workspace snapshot completion", () => {
     });
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(getAppContext(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         signal: controller.signal,
@@ -288,12 +289,12 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("keeps a build open when the Turn stops it", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-cancelled-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
@@ -317,7 +318,7 @@ describe("Workspace snapshot completion", () => {
     });
 
     await expect(
-      resolveWorkspaceSnapshot({
+      resolveWorkspaceSnapshot(getAppContext(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         signal: stop.signal,
@@ -336,12 +337,12 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("marks a build failed when a preparation phase times out", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-phase-timeout-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
     });
-    const value = profile.create(SANDBOX_RUNTIME, workspace);
+    const value = profile.create(getAppContext(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
@@ -396,7 +397,7 @@ describe("Workspace snapshot completion", () => {
         },
       );
 
-      const result = resolveWorkspaceSnapshot({
+      const result = resolveWorkspaceSnapshot(getAppContext(), {
         workspace,
         runtime: SANDBOX_RUNTIME,
         shouldStop: () => false,
@@ -424,7 +425,7 @@ describe("Workspace snapshot completion", () => {
   });
 
   it("does some work before it stops for the request time limit", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-deadline-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
@@ -440,7 +441,7 @@ describe("Workspace snapshot completion", () => {
     await expect(
       runWithTurnRequestDeadline(
         () =>
-          resolveWorkspaceSnapshot({
+          resolveWorkspaceSnapshot(getAppContext(), {
             workspace,
             runtime: SANDBOX_RUNTIME,
             shouldStop: () => false,
@@ -463,7 +464,7 @@ describe("Workspace snapshot completion", () => {
     }));
 
     await expect(
-      getSandboxProvider().deleteWorkspaceSnapshotBuilders([
+      getSandboxProvider(getAppContext()).deleteWorkspaceSnapshotBuilders([
         "builder-one",
         "builder-two",
         "builder-three",

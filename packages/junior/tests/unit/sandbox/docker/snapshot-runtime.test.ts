@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
@@ -27,7 +28,7 @@ beforeEach(() => {
 
 describe("Docker snapshot runtime dependencies", () => {
   it("installs only the declared base packages and no postinstall commands", () => {
-    const profile = create("node22");
+    const profile = create(getAppContext(), "node22");
     expect(profile?.dependencies).toEqual([
       { type: "system", package: "ripgrep" },
       { type: "system", package: "gh" },

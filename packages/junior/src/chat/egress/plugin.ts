@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type {
   PluginAuthorization,
@@ -81,7 +82,10 @@ function credentialContextForPluginEgress(
 }
 
 /** Create host-owned provider egress for plugin runtime tools. */
-export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
+export function createPluginEgress(
+  app: Pick<AppContext, "catalog" | "plugins">,
+  deps: PluginEgressDeps,
+): PluginEgress {
   const credentialContext = deps.credentialContext
     ? credentialContextForPluginEgress(
         deps.credentialContext,
@@ -115,7 +119,7 @@ export function createPluginEgress(deps: PluginEgressDeps): PluginEgress {
         );
       }
 
-      const result = await executeCredentialedEgressRequest({
+      const result = await executeCredentialedEgressRequest(app, {
         activeEgressId: credentialContext.egressId,
         credentialContext,
         deps: {

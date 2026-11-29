@@ -35,7 +35,11 @@ function setupScript(): string {
 }
 
 function profileHash(workspace: Workspace): string {
-  const hash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+  const hash = workspaceProfileHash(
+    getAppContext(),
+    SANDBOX_RUNTIME,
+    workspace,
+  );
   if (!hash) throw new Error(`Workspace ${workspace.name} has no profile`);
   return hash;
 }
@@ -55,9 +59,9 @@ describe.skipIf(!sandboxCredentialsReady())(
 
     afterEach(async () => {
       try {
-        await getSandboxProvider().deleteWorkspaceSnapshotBuilders(
-          builderNames.splice(0),
-        );
+        await getSandboxProvider(
+          getAppContext(),
+        ).deleteWorkspaceSnapshotBuilders(builderNames.splice(0));
       } finally {
         await disconnectStateAdapter();
       }
@@ -66,7 +70,7 @@ describe.skipIf(!sandboxCredentialsReady())(
     it(
       "builds a snapshot on the job path and boots it through switch/acquire",
       async () => {
-        const workspace = await createWorkspace({
+        const workspace = await createWorkspace(getAppContext(), {
           name: `snapshot-lifecycle-${randomUUID()}`,
           setupScript: setupScript(),
           repos: [],
@@ -83,8 +87,12 @@ describe.skipIf(!sandboxCredentialsReady())(
         expect(state.build).toBeNull();
         expect(state.ready?.id).toBeTruthy();
 
-        const runtime = createSandboxRuntime({
-          workspace: (await getWorkspace(getDb(), workspaceId))!,
+        const runtime = createSandboxRuntime(getAppContext(), {
+          workspace: (await getWorkspace(
+            getAppContext(),
+            getDb(),
+            workspaceId,
+          ))!,
           skills: [],
           referenceFiles: [],
         });

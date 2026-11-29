@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
 import { cancelWatch, createWatch } from "@/chat/events/store";
@@ -103,15 +104,18 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 });
 
 /** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
-export function createSwitchWorkspaceTool(context: {
-  conversationId: string;
-  workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
-}) {
+export function createSwitchWorkspaceTool(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  context: {
+    conversationId: string;
+    workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
+  },
+) {
   const { workspaces } = context;
   return zodTool({
     ...switchWorkspaceToolDefinition,
     async execute({ name }, options) {
-      const workspace = await getWorkspaceByName(getDb(), name);
+      const workspace = await getWorkspaceByName(app, getDb(), name);
       if (!workspace)
         throw new ToolInputError(
           `Workspace not found: ${name}. Use listWorkspaces to find its name.`,
@@ -142,7 +146,7 @@ export function createSwitchWorkspaceTool(context: {
 
       let keepWatch = false;
       try {
-        const status = await ensureWorkspaceSnapshotBuild({ workspace });
+        const status = await ensureWorkspaceSnapshotBuild(app, { workspace });
         if (status === "building") {
           keepWatch = true;
           return buildingWorkspaceResult({
@@ -154,7 +158,10 @@ export function createSwitchWorkspaceTool(context: {
           await workspaces.switch(workspace, options.signal);
         } catch (error) {
           if (!isWorkspaceSnapshotNotReadyError(error)) throw error;
-          await ensureWorkspaceSnapshotBuild({ workspace, sendAgain: true });
+          await ensureWorkspaceSnapshotBuild(app, {
+            workspace,
+            sendAgain: true,
+          });
           keepWatch = true;
           return buildingWorkspaceResult({
             workspace: workspaceView(workspace),

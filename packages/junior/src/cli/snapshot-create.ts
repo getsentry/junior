@@ -31,12 +31,12 @@ function formatList(values: string[]): string {
 }
 
 function logSnapshotProfile(
-  context: Pick<AppContext, "catalog">,
+  context: Pick<AppContext, "catalog" | "config" | "plugins">,
   runtime: string,
   log: (line: string) => void,
 ): void {
   const providers = context.catalog.getProviders();
-  const currentProfile = profile.create(runtime);
+  const currentProfile = profile.create(context, runtime);
   const pluginNames = providers.map((plugin) => plugin.manifest.name).sort();
   const snapshotPluginNames = providers
     .filter(
@@ -120,7 +120,7 @@ export async function runSnapshotCreate(
   await withCliAppContext({ pluginSet: options.pluginSet }, async (context) => {
     logSnapshotProfile(context, runtime, log);
     const emitted = new Set<ProgressPhase>();
-    const snapshot = await resolveSnapshot({
+    const snapshot = await resolveSnapshot(context, {
       runtime,
       timeoutMs,
       onProgress: async (phase) => {

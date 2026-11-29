@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CredentialUnavailableError } from "@/chat/credentials/broker";
 import {
@@ -110,7 +111,12 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
     const selection = brokerGrant();
     await expect(
-      sandboxEgressCredentialLease(PROVIDER, selection, credentialContext()),
+      sandboxEgressCredentialLease(
+        getAppContext(),
+        PROVIDER,
+        selection,
+        credentialContext(),
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof SandboxEgressCredentialError &&
@@ -141,6 +147,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
     await expect(
       sandboxEgressCredentialLease(
+        getAppContext(),
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -168,6 +175,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
     await expect(
       sandboxEgressCredentialLease(
+        getAppContext(),
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -196,6 +204,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
     await expect(
       sandboxEgressCredentialLease(
+        getAppContext(),
         PROVIDER,
         pluginSelection,
         credentialContext(),
@@ -245,9 +254,24 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-other",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, first, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, first, secondContext);
-    await sandboxEgressCredentialLease(PROVIDER, first, credentialContext());
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      first,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      first,
+      secondContext,
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      first,
+      credentialContext(),
+    );
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(1);
     expect(stateStub.set.mock.calls.map(([key]) => key)).toEqual([
@@ -267,7 +291,10 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
     getStateAdapter.mockReturnValue(stateStub);
     issuePluginCredential.mockImplementation(
-      async (input: { actor: { type?: string; userId?: string } }) => ({
+      async (
+        _app: unknown,
+        input: { actor: { type?: string; userId?: string } },
+      ) => ({
         type: "lease",
         lease: {
           expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
@@ -300,9 +327,24 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-other-user",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, grant, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, grant, credentialContext());
-    await sandboxEgressCredentialLease(PROVIDER, grant, otherActor);
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      credentialContext(),
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      otherActor,
+    );
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
     expect(stateStub.set).not.toHaveBeenCalled();
@@ -384,9 +426,24 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-subject-2",
     };
 
-    await sandboxEgressCredentialLease(PROVIDER, grant, firstSubject);
-    await sandboxEgressCredentialLease(PROVIDER, grant, firstSubject);
-    await sandboxEgressCredentialLease(PROVIDER, grant, secondSubject);
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      firstSubject,
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      firstSubject,
+    );
+    await sandboxEgressCredentialLease(
+      getAppContext(),
+      PROVIDER,
+      grant,
+      secondSubject,
+    );
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
     expect(stateStub.set).not.toHaveBeenCalled();

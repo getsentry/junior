@@ -206,9 +206,9 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         ...context,
         app,
       } as ToolRuntimeContext),
-      createWorkspace: createWorkspaceTool(["github"]),
-      updateWorkspace: createUpdateWorkspaceTool(["github"]),
-      deleteWorkspace: createDeleteWorkspaceTool(),
+      createWorkspace: createWorkspaceTool(app, ["github"]),
+      updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
+      deleteWorkspace: createDeleteWorkspaceTool(app),
       callMcpTool: createCallMcpToolTool({
         getResolvedActiveTools: () =>
           MCP_TOOLS.map((tool) => withSkipReview(app, tool)),

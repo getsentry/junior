@@ -276,6 +276,7 @@ const STATIC_TOOL_BINDERS = {
       createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
+
   // Runs have no person, so this read stays out of the Automation gate.
   listAutomationRuns: (run) =>
     createListAutomationRunsTool({
@@ -284,14 +285,21 @@ const STATIC_TOOL_BINDERS = {
       db: run.context.app.sql.db(),
       embedder: conversationSearchEmbedder(run),
     }),
-  createWorkspace: (run) => workspaceWriteTool(run, createWorkspaceTool),
-  updateWorkspace: (run) => workspaceWriteTool(run, createUpdateWorkspaceTool),
-  deleteWorkspace: (run) => workspaceWriteTool(run, createDeleteWorkspaceTool),
+  createWorkspace: (run) =>
+    workspaceWriteTool(run, (providers) =>
+      createWorkspaceTool(run.context.app, providers),
+    ),
+  updateWorkspace: (run) =>
+    workspaceWriteTool(run, (providers) =>
+      createUpdateWorkspaceTool(run.context.app, providers),
+    ),
+  deleteWorkspace: (run) =>
+    workspaceWriteTool(run, () => createDeleteWorkspaceTool(run.context.app)),
   listWorkspaces: ({ context: { workspaces } }) =>
     workspaces ? createListWorkspacesTool(workspaces) : undefined,
-  switchWorkspace: ({ context: { conversationId, workspaces } }) =>
+  switchWorkspace: ({ context: { app, conversationId, workspaces } }) =>
     workspaces
-      ? createSwitchWorkspaceTool({ conversationId, workspaces })
+      ? createSwitchWorkspaceTool(app, { conversationId, workspaces })
       : undefined,
   runOperatorSql: (run) =>
     isPublic(run) ? undefined : createRunOperatorSqlTool(),

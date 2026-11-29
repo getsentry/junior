@@ -26,16 +26,16 @@ it("warms the same Sentry dependency profile the scenario uses and restores the 
       defineJuniorPlugins([...packages, ...evalRuntimePlugins(packages)]),
     ),
   });
-  const scenarioProfile = createProfile("node22");
+  const scenarioProfile = createProfile(getAppContext(), "node22");
   expect(scenarioProfile?.dependencies).toContainEqual({
     type: "npm",
     package: "sentry",
     version: "latest",
   });
   installTestAppContext({ pluginConfig: { packages: [] } });
-  const originalProfile = createProfile("node22");
+  const originalProfile = createProfile(getAppContext(), "node22");
   runSnapshotCreate.mockImplementationOnce(async () => {
-    expect(createProfile("node22")).toEqual(scenarioProfile);
+    expect(createProfile(getAppContext(), "node22")).toEqual(scenarioProfile);
     expect(
       getAppContext().catalog.getDefinition("sentry")?.manifest.credentials,
     ).toMatchObject({ type: "oauth-bearer" });
@@ -43,5 +43,5 @@ it("warms the same Sentry dependency profile the scenario uses and restores the 
 
   await warmSandboxSnapshot(packages);
   expect(runSnapshotCreate).toHaveBeenCalledOnce();
-  expect(createProfile("node22")).toEqual(originalProfile);
+  expect(createProfile(getAppContext(), "node22")).toEqual(originalProfile);
 });

@@ -1,13 +1,13 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   CreateWorkspaceSnapshotBuilderInput,
   WorkspaceSnapshotBuilder,
 } from "@/chat/sandbox/snapshot/workspace";
-import { getChatConfig } from "@/chat/config";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
 } from "@/chat/plugins/types";
-import { dockerSandboxProvider } from "@/chat/sandbox/docker/provider";
+import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import {
   SandboxCallTimeoutError,
   findInErrorChain,
@@ -21,7 +21,7 @@ import type {
 
 // Module overview: the one place that chooses a sandbox provider.
 //
-// Sandbox code calls `getSandboxProvider()` and uses only this contract.
+// Sandbox code calls `getSandboxProvider(app)` and uses only this contract.
 // Provider modules, such as `vercel/provider.ts` and `docker/provider.ts`,
 // implement it. `JUNIOR_SANDBOX_PROVIDER` selects one per deployment. Only this
 // module imports a provider module.
@@ -77,9 +77,11 @@ export interface SandboxProvider {
 }
 
 /** Return the sandbox provider for this deployment. */
-export function getSandboxProvider(): SandboxProvider {
-  return getChatConfig().sandbox.provider === "docker"
-    ? dockerSandboxProvider
+export function getSandboxProvider(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+): SandboxProvider {
+  return app.config.sandbox.provider === "docker"
+    ? createDockerSandboxProvider(app)
     : vercelSandboxProvider;
 }
 
@@ -87,8 +89,11 @@ export function getSandboxProvider(): SandboxProvider {
  * True when a sandbox call failed for a short time or lost its VM session, so
  * the work can retry from a saved point and reacquire the sandbox.
  */
-export function isRetryableSandboxFailure(error: unknown): boolean {
-  const errors = getSandboxProvider().errors;
+export function isRetryableSandboxFailure(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  error: unknown,
+): boolean {
+  const errors = getSandboxProvider(app).errors;
   return (
     findInErrorChain(
       error,

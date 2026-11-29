@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginAuthorizationSchema,
@@ -17,7 +18,6 @@ import type {
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
 import { getDb } from "@/chat/db";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
 interface SafeSchema<T> {
@@ -71,8 +71,8 @@ function parseGrant(value: unknown, pluginName: string): PluginGrant {
   );
 }
 
-function pluginFor(provider: string) {
-  return getPlugins().find((candidate) => candidate.manifest.name === provider);
+function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
+  return app.plugins.find((candidate) => candidate.manifest.name === provider);
 }
 
 function basePluginContext(plugin: NonNullable<ReturnType<typeof pluginFor>>) {
@@ -119,9 +119,10 @@ export interface EgressGrantInput {
 
 /** Ask a plugin which grant an outbound request needs. */
 export async function selectPluginGrant(
+  app: Pick<AppContext, "plugins">,
   input: EgressGrantInput,
 ): Promise<PluginGrant | undefined> {
-  const plugin = pluginFor(input.provider);
+  const plugin = pluginFor(app, input.provider);
   const hook = plugin?.hooks?.grantForEgress;
   if (!plugin || !hook) {
     return undefined;
@@ -170,9 +171,10 @@ export interface EgressResponseEffects {
 
 /** Let the owning plugin inspect an upstream response without changing pass-through behavior. */
 export async function onPluginEgressResponse(
+  app: Pick<AppContext, "plugins">,
   input: EgressResponseInput,
 ): Promise<EgressResponseEffects> {
-  const plugin = pluginFor(input.provider);
+  const plugin = pluginFor(app, input.provider);
   const hook = plugin?.hooks?.onEgressResponse;
   if (!plugin || !hook) {
     return {};
@@ -204,8 +206,11 @@ export async function onPluginEgressResponse(
 }
 
 /** Return whether a plugin owns credential issuance for egress. */
-export function hasEgressCredentialHooks(provider: string): boolean {
-  const hooks = pluginFor(provider)?.hooks;
+export function hasEgressCredentialHooks(
+  app: Pick<AppContext, "plugins">,
+  provider: string,
+): boolean {
+  const hooks = pluginFor(app, provider)?.hooks;
   return Boolean(hooks?.grantForEgress || hooks?.issueCredential);
 }
 
@@ -221,19 +226,24 @@ export interface IssueCredentialInput {
 }
 
 /** Return providers that can verify an OAuth account for identity storage. */
-export function getOAuthAccountProviders(): string[] {
-  return getPlugins()
+export function getOAuthAccountProviders(
+  app: Pick<AppContext, "plugins">,
+): string[] {
+  return app.plugins
     .filter((plugin) => Boolean(plugin.hooks?.resolveOAuthAccount))
     .map((plugin) => plugin.manifest.name);
 }
 
 /** Ask a plugin which provider account belongs to an OAuth token. */
-export async function resolvePluginOAuthAccount(input: {
-  provider: string;
-  tokenResponse: Record<string, unknown>;
-  tokens: StoredTokens;
-}): Promise<PluginProviderAccount | undefined> {
-  const plugin = pluginFor(input.provider);
+export async function resolvePluginOAuthAccount(
+  app: Pick<AppContext, "plugins">,
+  input: {
+    provider: string;
+    tokenResponse: Record<string, unknown>;
+    tokens: StoredTokens;
+  },
+): Promise<PluginProviderAccount | undefined> {
+  const plugin = pluginFor(app, input.provider);
   const hook = plugin?.hooks?.resolveOAuthAccount;
   if (!plugin || !hook) {
     return undefined;
@@ -254,9 +264,10 @@ export async function resolvePluginOAuthAccount(input: {
 
 /** Ask a plugin to issue headers or describe why the selected grant is unavailable. */
 export async function issuePluginCredential(
+  app: Pick<AppContext, "plugins">,
   input: IssueCredentialInput,
 ): Promise<PluginCredentialResult> {
-  const plugin = pluginFor(input.provider);
+  const plugin = pluginFor(app, input.provider);
   const hook = plugin?.hooks?.issueCredential;
   if (!plugin || !hook) {
     throw new Error(`Plugin "${input.provider}" has no issueCredential hook`);

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
   createContainer,
@@ -32,6 +33,7 @@ import { mapBounded } from "@/chat/fan-out";
 
 /** Create a sandbox container and return a session for it. */
 async function createSession(
+  app: Pick<AppContext, "catalog" | "plugins">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const image =
@@ -50,17 +52,18 @@ async function createSession(
   );
   try {
     if (input.networkPolicy) {
-      await applyEgressPolicy(container, input.networkPolicy);
+      await applyEgressPolicy(app, container, input.networkPolicy);
     }
   } catch (error) {
     await removeContainer(container.name).catch(() => undefined);
     throw error;
   }
-  return adaptSession(container, input);
+  return adaptSession(app, container, input);
 }
 
 /** Return a session for a named sandbox container. Start it if it stopped. */
 async function getSession(
+  app: Pick<AppContext, "catalog" | "plugins">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const container = await getContainer(
@@ -68,7 +71,7 @@ async function getSession(
     await egressCaPem(),
     input.scopeSignal,
   );
-  return adaptSession(container, input);
+  return adaptSession(app, container, input);
 }
 
 /** Create the persistent container that runs one Workspace snapshot build. */
@@ -96,12 +99,13 @@ async function createWorkspaceSnapshotBuilder(
  * keeps the builder's name. Deleting the builder later removes that tag.
  */
 async function getWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "catalog" | "plugins">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
   const container = await getContainer(name, await egressCaPem(), signal);
   return {
-    session: () => adaptSession(container),
+    session: () => adaptSession(app, container),
     startDetachedCommand: (input) => startDetachedCommand(container.id, input),
     async getCommand(commandId) {
       return {
@@ -188,13 +192,21 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
   };
 }
 
-/** Local Docker implementation of the sandbox provider contract. */
-export const dockerSandboxProvider: SandboxProvider = {
-  errors: dockerSandboxErrors,
-  createSession,
-  getSession,
-  createWorkspaceSnapshotBuilder,
-  getWorkspaceSnapshotBuilder,
-  deleteWorkspaceSnapshotBuilders,
-  selectSnapshotRuntime,
-};
+/**
+ * Return the local Docker implementation of the sandbox provider contract.
+ * Its sandboxes send credentialed egress through `app`.
+ */
+export function createDockerSandboxProvider(
+  app: Pick<AppContext, "catalog" | "plugins">,
+): SandboxProvider {
+  return {
+    errors: dockerSandboxErrors,
+    createSession: (input) => createSession(app, input),
+    getSession: (input) => getSession(app, input),
+    createWorkspaceSnapshotBuilder,
+    getWorkspaceSnapshotBuilder: (name, signal) =>
+      getWorkspaceSnapshotBuilder(app, name, signal),
+    deleteWorkspaceSnapshotBuilders,
+    selectSnapshotRuntime,
+  };
+}

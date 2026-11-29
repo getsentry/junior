@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   credentialAccount,
   credentialAuditAttributes,
@@ -552,22 +553,25 @@ async function forwardWithoutCredential(input: {
  * lease, and applies its header transforms. A provider auth failure becomes a
  * 401 response and `authRequired`, not raw upstream details for the agent.
  */
-export async function executeCredentialedEgressRequest(input: {
-  activeEgressId: string;
-  credentialContext: SandboxEgressCredentialContext;
-  deps: CredentialedEgressDeps;
-  operation?: string;
-  provider: string;
-  request: Request;
-  upstreamUrl: URL;
-  /** Use only the credential subject's own stored OAuth token. */
-  userOAuthOnly?: boolean;
-  /**
-   * Forward the request without a credential, because it carries its own
-   * or asks for none. The plugin's egress policy still applies.
-   */
-  withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder">;
-}): Promise<CredentialedEgressResult> {
+export async function executeCredentialedEgressRequest(
+  app: Pick<AppContext, "catalog" | "plugins">,
+  input: {
+    activeEgressId: string;
+    credentialContext: SandboxEgressCredentialContext;
+    deps: CredentialedEgressDeps;
+    operation?: string;
+    provider: string;
+    request: Request;
+    upstreamUrl: URL;
+    /** Use only the credential subject's own stored OAuth token. */
+    userOAuthOnly?: boolean;
+    /**
+     * Forward the request without a credential, because it carries its own
+     * or asks for none. The plugin's egress policy still applies.
+     */
+    withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder">;
+  },
+): Promise<CredentialedEgressResult> {
   const {
     activeEgressId,
     credentialContext,
@@ -604,7 +608,7 @@ export async function executeCredentialedEgressRequest(input: {
   }
   let grantSelection: SandboxEgressGrantSelection;
   try {
-    grantSelection = await selectSandboxEgressGrant({
+    grantSelection = await selectSandboxEgressGrant(app, {
       ...(isGitHubPullRequestReviewPost({
         provider,
         requestMethod: request.method,
@@ -675,6 +679,7 @@ export async function executeCredentialedEgressRequest(input: {
   > {
     try {
       return await sandboxEgressCredentialLease(
+        app,
         provider,
         grantSelection,
         credentialContext,
@@ -791,7 +796,7 @@ export async function executeCredentialedEgressRequest(input: {
     });
     let pluginPermissionDenied: { message: string } | undefined;
     try {
-      const effects = await onPluginEgressResponse({
+      const effects = await onPluginEgressResponse(app, {
         ...(credentialContext.conversationId
           ? { conversationId: credentialContext.conversationId }
           : undefined),
@@ -849,7 +854,7 @@ export async function executeCredentialedEgressRequest(input: {
     // app, so a new token cannot fix an HTTP 403. Apps and Google APIs also
     // use 403 for resource access and quota errors, so egress forwards the
     // 403 body and keeps the shared lease.
-    const workloadIdentity = isWorkloadIdentityProvider(provider);
+    const workloadIdentity = isWorkloadIdentityProvider(app, provider);
     if (
       upstream.status === UPSTREAM_TOKEN_REJECTION_STATUS &&
       workloadIdentity

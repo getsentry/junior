@@ -1881,7 +1881,7 @@ async function executeAgentRunInPrivacyContext(
             runError,
             (candidate) => candidate instanceof ProviderError,
           ) &&
-          isRetryableSandboxFailure(runError),
+          isRetryableSandboxFailure(app, runError),
       });
       if (outcome) {
         return outcome;

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 const {
@@ -230,7 +231,7 @@ function proxy(
   ) as typeof fetch,
   tracePropagation: SandboxEgressTracePropagationConfig = {},
 ): Promise<Response> {
-  return proxyVercelSandboxEgressRequest(request, {
+  return proxyVercelSandboxEgressRequest(getAppContext(), request, {
     fetch: fetchMock,
     tracePropagation,
     verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
@@ -372,6 +373,7 @@ describe("sandbox egress proxy composition", () => {
 
   it("requires OIDC before forwarded routing details", async () => {
     const response = await ALL(
+      getAppContext(),
       new Request("https://junior.example.com/api/0/issues/"),
     );
 
@@ -842,10 +844,14 @@ describe("sandbox egress proxy composition", () => {
   it("requires the verified OIDC token to identify the sandbox session", async () => {
     const fetchMock = vi.fn();
 
-    const response = await proxyVercelSandboxEgressRequest(egressRequest(), {
-      fetch: fetchMock as typeof fetch,
-      verifyOidc: async () => ({ sub: "sandbox" }),
-    });
+    const response = await proxyVercelSandboxEgressRequest(
+      getAppContext(),
+      egressRequest(),
+      {
+        fetch: fetchMock as typeof fetch,
+        verifyOidc: async () => ({ sub: "sandbox" }),
+      },
+    );
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({

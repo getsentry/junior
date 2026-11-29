@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TracePropagationHeaders } from "@/chat/logging";
@@ -97,11 +98,13 @@ describe.skipIf(!sandboxCredentialsReady())(
     it(
       "adds trace headers to trace-only domains after a network policy update",
       async () => {
-        const session = await getSandboxProvider().createSession({
-          runtime: SANDBOX_RUNTIME,
-          timeoutMs: SANDBOX_TIMEOUT_MS,
-          networkPolicy: buildSandboxEgressNetworkPolicy(),
-        });
+        const session = await getSandboxProvider(getAppContext()).createSession(
+          {
+            runtime: SANDBOX_RUNTIME,
+            timeoutMs: SANDBOX_TIMEOUT_MS,
+            networkPolicy: buildSandboxEgressNetworkPolicy(),
+          },
+        );
         try {
           await startEchoServer(session);
           const traceUrl = await session.createPreview?.(TRACE_PORT);

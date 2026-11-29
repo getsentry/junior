@@ -245,7 +245,7 @@ function objectLinkContext(
       () => servedStale,
     ),
     db: app.sql.db(),
-    egress: createPluginEgress({
+    egress: createPluginEgress(app, {
       credentialContext: credentialContextForActor(OBJECT_LINK_SYSTEM_ACTOR),
       fetch: cardReadFetch(read.signal),
       httpCache,
@@ -260,7 +260,7 @@ function objectLinkContext(
     viewer,
     // The viewer's User id is the subject of their dashboard connections.
     // Only that subject's own OAuth token is used.
-    viewerEgress: createPluginEgress({
+    viewerEgress: createPluginEgress(app, {
       credentialContext: credentialContextForActor(webActorFromUser(viewer)),
       fetch: cardReadFetch(read.signal),
       httpCache,

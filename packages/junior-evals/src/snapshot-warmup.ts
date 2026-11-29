@@ -52,7 +52,7 @@ export async function warmSandboxSnapshot(
   const previousAppContext = installAppContext(context);
   try {
     // Every profile has the global runtime dependencies, so it has a hash.
-    const profileHash = profile.hash(SANDBOX_RUNTIME)!;
+    const profileHash = profile.hash(context, SANDBOX_RUNTIME)!;
     const saved: Record<string, CachedSnapshot> = existsSync(
       SAVED_SNAPSHOTS_FILE,
     )

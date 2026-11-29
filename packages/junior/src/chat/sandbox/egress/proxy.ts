@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { credentialLogContext } from "@/chat/credentials/context";
 import type { LogContext } from "@/chat/log-context";
 import { logWarn, setSentryUser, withSpan } from "@/chat/logging";
@@ -6,7 +7,6 @@ import {
   executeCredentialedEgressRequest,
   type CredentialedEgressHttpInterceptor,
 } from "@/chat/egress/credentialed";
-import { getAppContext } from "@/app/context";
 import {
   classifySandboxCredentialRequest,
   sandboxRequestGetsCredential,
@@ -172,10 +172,11 @@ function continueSandboxEgressTrace<T>(
  * because it calls a provider domain.
  */
 function credentialRequestInput(
+  app: Pick<AppContext, "catalog">,
   provider: string,
   request: Request,
 ): { withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder"> } {
-  const manifest = getAppContext().catalog.getDefinition(provider)?.manifest;
+  const manifest = app.catalog.getDefinition(provider)?.manifest;
   if (!manifest) {
     throw new Error(`Plugin "${provider}" has no manifest for sandbox egress`);
   }
@@ -202,6 +203,7 @@ function credentialRequestInput(
  * credentials and contact the upstream provider.
  */
 export async function executeSandboxEgressRequest(
+  app: Pick<AppContext, "catalog" | "plugins">,
   input: SandboxEgressRequest,
   deps: SandboxEgressProxyDeps = {},
 ): Promise<Response> {
@@ -257,14 +259,14 @@ export async function executeSandboxEgressRequest(
     deps.tracePropagation ?? {},
     credentialContext,
     async () => {
-      const result = await executeCredentialedEgressRequest({
+      const result = await executeCredentialedEgressRequest(app, {
         activeEgressId,
         credentialContext,
         deps,
         provider,
         request,
         upstreamUrl,
-        ...credentialRequestInput(provider, request),
+        ...credentialRequestInput(app, provider, request),
       });
       // The sandbox command reads this signal to ask the person to connect.
       if (result.authRequired) {

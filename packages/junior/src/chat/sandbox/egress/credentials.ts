@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   createUserTokenStore,
   issueProviderCredentialLease,
@@ -20,7 +21,6 @@ import {
 } from "@/chat/plugins/credential-hooks";
 import { mergeHeaderTransforms } from "@/chat/credentials/header-transforms";
 import { resolveApiHeaderTransforms } from "@/chat/plugins/auth/api-headers-broker";
-import { getAppContext } from "@/app/context";
 import {
   matchesSandboxEgressDomain,
   resolveSandboxEgressProviderForHost,
@@ -89,10 +89,13 @@ export class SandboxEgressCredentialError extends Error {
 }
 
 /** True when the provider's credential is a host-minted workload identity token. */
-export function isWorkloadIdentityProvider(provider: string): boolean {
+export function isWorkloadIdentityProvider(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): boolean {
   return (
-    getAppContext().catalog.getDefinition(provider)?.manifest.credentials
-      ?.type === "workload-identity"
+    app.catalog.getDefinition(provider)?.manifest.credentials?.type ===
+    "workload-identity"
   );
 }
 
@@ -103,11 +106,10 @@ export function isWorkloadIdentityProvider(provider: string): boolean {
  * such as an app API key, resolve from env on each request instead.
  */
 function withStaticApiHeaders(
+  app: Pick<AppContext, "catalog">,
   lease: SandboxEgressCredentialLease,
 ): SandboxEgressCredentialLease {
-  const manifest = getAppContext().catalog.getDefinition(
-    lease.provider,
-  )?.manifest;
+  const manifest = app.catalog.getDefinition(lease.provider)?.manifest;
   if (manifest?.credentials?.type !== "workload-identity") {
     return lease;
   }
@@ -120,10 +122,13 @@ function withStaticApiHeaders(
   };
 }
 
-function defaultGrantForProvider(input: {
-  method: string;
-  provider: string;
-}): SandboxEgressGrantSelection {
+function defaultGrantForProvider(
+  app: Pick<AppContext, "catalog" | "plugins">,
+  input: {
+    method: string;
+    provider: string;
+  },
+): SandboxEgressGrantSelection {
   const access: PluginGrant["access"] = HTTP_READ_METHODS.has(
     input.method.toUpperCase(),
   )
@@ -132,7 +137,7 @@ function defaultGrantForProvider(input: {
   return {
     source: "broker",
     grant: {
-      name: isWorkloadIdentityProvider(input.provider)
+      name: isWorkloadIdentityProvider(app, input.provider)
         ? WORKLOAD_IDENTITY_GRANT_NAME
         : "default",
       access,
@@ -141,15 +146,19 @@ function defaultGrantForProvider(input: {
   };
 }
 
-function hasGenericCredentials(provider: string): boolean {
-  const manifest = getAppContext().catalog.getDefinition(provider)?.manifest;
+function hasGenericCredentials(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): boolean {
+  const manifest = app.catalog.getDefinition(provider)?.manifest;
   return Boolean(manifest?.credentials || manifest?.apiHeaders);
 }
 
 function oauthAuthorizationForProvider(
+  app: Pick<AppContext, "catalog">,
   provider: string,
 ): PluginAuthorization | undefined {
-  const oauth = getAppContext().catalog.getOAuthConfig(provider);
+  const oauth = app.catalog.getOAuthConfig(provider);
   return oauth
     ? {
         type: "oauth",
@@ -188,43 +197,44 @@ function assertLeaseTransformsOwnedByProvider(
  * A hook plugin that also declares generic credentials can return no grant to
  * use that default for one request.
  */
-export async function selectSandboxEgressGrant(input: {
-  bodyText?: string | undefined;
-  conversationId?: string;
-  gitPush?: PluginGitPush;
-  graphql?: PluginGraphqlRequest;
-  method: string;
-  operation?: string;
-  provider: string;
-  upstreamUrl: URL;
-  /**
-   * Use only the credential subject's own stored OAuth token. Plugin grants
-   * are skipped, because they can issue an install or app credential.
-   */
-  userOAuthOnly?: boolean;
-  /**
-   * Junior adds no credential to this request. The plugin hook still runs
-   * so its policy applies, and the returned grant is not used.
-   */
-  withoutCredential?: true;
-}): Promise<SandboxEgressGrantSelection> {
+export async function selectSandboxEgressGrant(
+  app: Pick<AppContext, "catalog" | "plugins">,
+  input: {
+    bodyText?: string | undefined;
+    conversationId?: string;
+    gitPush?: PluginGitPush;
+    graphql?: PluginGraphqlRequest;
+    method: string;
+    operation?: string;
+    provider: string;
+    upstreamUrl: URL;
+    /**
+     * Use only the credential subject's own stored OAuth token. Plugin grants
+     * are skipped, because they can issue an install or app credential.
+     */
+    userOAuthOnly?: boolean;
+    /**
+     * Junior adds no credential to this request. The plugin hook still runs
+     * so its policy applies, and the returned grant is not used.
+     */
+    withoutCredential?: true;
+  },
+): Promise<SandboxEgressGrantSelection> {
   if (input.userOAuthOnly) {
-    const manifest = getAppContext().catalog.getDefinition(
-      input.provider,
-    )?.manifest;
+    const manifest = app.catalog.getDefinition(input.provider)?.manifest;
     // Without OAuth the broker falls back to an environment token.
     if (!manifest?.credentials || !manifest.oauth) {
       throw new Error(
         `Plugin "${input.provider}" has no user OAuth for user-only egress`,
       );
     }
-    return defaultGrantForProvider(input);
+    return defaultGrantForProvider(app, input);
   }
-  if (!hasEgressCredentialHooks(input.provider)) {
-    return defaultGrantForProvider(input);
+  if (!hasEgressCredentialHooks(app, input.provider)) {
+    return defaultGrantForProvider(app, input);
   }
 
-  const pluginGrant = await selectPluginGrant({
+  const pluginGrant = await selectPluginGrant(app, {
     ...(input.withoutCredential ? { withoutCredential: true } : undefined),
     ...(input.bodyText !== undefined
       ? { bodyText: input.bodyText }
@@ -240,11 +250,11 @@ export async function selectSandboxEgressGrant(input: {
     upstreamUrl: input.upstreamUrl,
   });
   if (input.withoutCredential) {
-    return defaultGrantForProvider(input);
+    return defaultGrantForProvider(app, input);
   }
   if (!pluginGrant) {
-    if (hasGenericCredentials(input.provider)) {
-      return defaultGrantForProvider(input);
+    if (hasGenericCredentials(app, input.provider)) {
+      return defaultGrantForProvider(app, input);
     }
     throw new Error(
       `Plugin "${input.provider}" grantForEgress must return a grant for sandbox egress`,
@@ -260,11 +270,12 @@ export async function selectSandboxEgressGrant(input: {
  * issuing credentials; broker defaults use the provider OAuth config.
  */
 export function authorizationForSandboxEgressGrant(
+  app: Pick<AppContext, "catalog" | "plugins">,
   provider: string,
   selection: SandboxEgressGrantSelection,
 ): PluginAuthorization | undefined {
   return selection.source === "broker"
-    ? oauthAuthorizationForProvider(provider)
+    ? oauthAuthorizationForProvider(app, provider)
     : undefined;
 }
 
@@ -277,6 +288,7 @@ export function authorizationForSandboxEgressGrant(
  * the request.
  */
 export async function sandboxEgressCredentialLease(
+  app: Pick<AppContext, "catalog" | "plugins">,
   provider: string,
   selection: SandboxEgressGrantSelection,
   context: SandboxEgressCredentialContext,
@@ -295,7 +307,7 @@ export async function sandboxEgressCredentialLease(
         `Cached credential lease for ${provider}/${grant.name} has ${cached.grant.access} access, but ${grant.access} was selected`,
       );
     }
-    return withStaticApiHeaders({
+    return withStaticApiHeaders(app, {
       ...cached,
       grant,
     });
@@ -310,7 +322,7 @@ export async function sandboxEgressCredentialLease(
 
   if (selection.source === "plugin") {
     const credentialSubject = credentialSubjectFromContext(context);
-    const pluginResult = await issuePluginCredential({
+    const pluginResult = await issuePluginCredential(app, {
       provider,
       grant,
       actor: context.credentials.actor,
@@ -364,6 +376,7 @@ export async function sandboxEgressCredentialLease(
           grant,
           kind: "auth_required",
           authorization: authorizationForSandboxEgressGrant(
+            app,
             provider,
             selection,
           ),
@@ -387,7 +400,7 @@ export async function sandboxEgressCredentialLease(
 
   const authorization =
     selection.source === "broker"
-      ? oauthAuthorizationForProvider(provider)
+      ? oauthAuthorizationForProvider(app, provider)
       : lease.authorization;
   const issuedLease: SandboxEgressCredentialLease = {
     provider,
@@ -399,7 +412,7 @@ export async function sandboxEgressCredentialLease(
   };
   assertLeaseTransformsOwnedByProvider(provider, issuedLease);
   await setSandboxEgressCredentialLease(context, issuedLease);
-  return withStaticApiHeaders(issuedLease);
+  return withStaticApiHeaders(app, issuedLease);
 }
 
 /** Return whether a credential lease can modify requests to the target host. */

@@ -255,7 +255,7 @@ export function getPluginTools(
         async active() {
           const id = context.workspaces?.activeWorkspaceId();
           if (!id) return undefined;
-          const workspace = await getWorkspace(db, id);
+          const workspace = await getWorkspace(context.app, db, id);
           return workspace ? { name: workspace.name } : {};
         },
         async findByRepository(input: { provider: string; repo: string }) {

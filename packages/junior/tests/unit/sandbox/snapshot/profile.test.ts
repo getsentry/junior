@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { globalPostinstall } = vi.hoisted(() => ({
@@ -38,7 +39,7 @@ describe("snapshot dependency profile", () => {
         { type: "npm", package: "floating", version: "latest" },
       ],
     });
-    const floating = create("node22");
+    const floating = create(getAppContext(), "node22");
     expect(floating).not.toBeNull();
     expect(
       isStale(floating!, new Date("2026-03-01T00:00:00.000Z").getTime()),
@@ -49,7 +50,7 @@ describe("snapshot dependency profile", () => {
         { type: "npm", package: "exact", version: "1.2.3" },
       ],
     });
-    const exact = create("node22");
+    const exact = create(getAppContext(), "node22");
     expect(exact).not.toBeNull();
     expect(
       isStale(exact!, new Date("2025-03-01T00:00:00.000Z").getTime()),
@@ -59,7 +60,7 @@ describe("snapshot dependency profile", () => {
   it("includes pinned global postinstall without making the profile floating", () => {
     globalPostinstall.push({ cmd: "install", args: ["docker-compose"] });
 
-    const profile = create("node22");
+    const profile = create(getAppContext(), "node22");
     expect(profile?.postinstall).toEqual([
       { cmd: "install", args: ["docker-compose"] },
     ]);
@@ -70,7 +71,7 @@ describe("snapshot dependency profile", () => {
     installPluginRuntime({
       runtimePostinstall: [{ cmd: "agent-browser", args: ["install"] }],
     });
-    const profile = create("node22");
+    const profile = create(getAppContext(), "node22");
     expect(profile?.floating).toBe(true);
   });
 
@@ -89,13 +90,13 @@ describe("snapshot dependency profile", () => {
       ],
     };
 
-    const first = create("node22", workspace);
-    const changedSetup = create("node22", {
+    const first = create(getAppContext(), "node22", workspace);
+    const changedSetup = create(getAppContext(), "node22", {
       ...workspace,
       setupScript: "pnpm install --frozen-lockfile",
       snapshot: null,
     });
-    const changedRepo = create("node22", {
+    const changedRepo = create(getAppContext(), "node22", {
       ...workspace,
       repos: [{ ...workspace.repos[0]!, repo: "getsentry/junior" }],
     });
@@ -116,7 +117,7 @@ describe("snapshot dependency profile", () => {
         repo: "getsentry/relay",
       },
     ];
-    const first = create("node22", {
+    const first = create(getAppContext(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "",
@@ -124,7 +125,7 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos,
     });
-    const reordered = create("node22", {
+    const reordered = create(getAppContext(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "",
@@ -149,7 +150,7 @@ describe("snapshot dependency profile", () => {
       },
     ];
     const reposB = [...reposA].reverse();
-    const first = create("node22", {
+    const first = create(getAppContext(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "pnpm install",
@@ -157,7 +158,7 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos: reposA,
     });
-    const second = create("node22", {
+    const second = create(getAppContext(), "node22", {
       id: "workspace-1",
       name: "sentry",
       setupScript: "pnpm install",
@@ -182,14 +183,14 @@ describe("snapshot dependency profile", () => {
       snapshot: null,
       repos: [],
     };
-    const first = create("node22", workspace);
+    const first = create(getAppContext(), "node22", workspace);
 
     installPluginRuntime({
       runtimeDependencies: [
         { type: "npm", package: "example", version: "2.0.0" },
       ],
     });
-    const changed = create("node22", workspace);
+    const changed = create(getAppContext(), "node22", workspace);
 
     expect(first?.dependencies).toEqual([
       { type: "npm", package: "example", version: "1.2.3" },
@@ -204,9 +205,9 @@ describe("snapshot dependency profile", () => {
       ],
     });
     useConfig({ sandbox: { snapshot: { rebuildEpoch: "epoch-a" } } });
-    const first = create("node22");
+    const first = create(getAppContext(), "node22");
     useConfig({ sandbox: { snapshot: { rebuildEpoch: "epoch-b" } } });
-    const second = create("node22");
+    const second = create(getAppContext(), "node22");
 
     expect(first?.hash).not.toBe(second?.hash);
   });
@@ -219,7 +220,7 @@ describe("snapshot dependency profile", () => {
       ],
     });
 
-    const profile = create("node22");
+    const profile = create(getAppContext(), "node22");
     const expected = createHash("sha256")
       .update(
         JSON.stringify({
@@ -259,7 +260,7 @@ describe("snapshot dependency profile", () => {
       ],
     });
 
-    expect(() => create("node22")).toThrow(
+    expect(() => create(getAppContext(), "node22")).toThrow(
       "Conflicting runtime dependency versions for example: 1.2.3 and 2.0.0",
     );
   });
@@ -272,7 +273,7 @@ describe("snapshot dependency profile", () => {
       ],
     });
 
-    expect(create("node22")?.dependencies).toEqual([
+    expect(create(getAppContext(), "node22")?.dependencies).toEqual([
       { type: "npm", package: "example", version: "1.2.3" },
     ]);
   });
