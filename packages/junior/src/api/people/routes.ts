@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
-import { getDb } from "@/chat/db";
 import { readImage } from "@/chat/images/read";
 import type { WaitUntilFn } from "@/handlers/types";
 import {
@@ -67,7 +66,7 @@ export function createPeopleRoutes(options: {
     const viewer = context.get("viewer");
     return jsonResponse(
       personalSpendReportSchema,
-      await readPersonalSpendFromSql(viewer.email),
+      await readPersonalSpendFromSql(options.app.sql.db(), viewer.email),
     );
   });
 
@@ -92,7 +91,7 @@ export function createPeopleRoutes(options: {
         ? readableSlackTeamId(
             (
               await readConversationAccessFromSql(
-                getDb(),
+                options.app.sql.db(),
                 [conversationId],
                 context.get("viewer"),
               )
@@ -100,7 +99,11 @@ export function createPeopleRoutes(options: {
           )
         : undefined;
       return jsonResponse(peopleSearchReportSchema, {
-        people: await readPeopleSearchFromSql(q, slackTeamId),
+        people: await readPeopleSearchFromSql(
+          options.app.sql.db(),
+          q,
+          slackTeamId,
+        ),
       });
     },
   );
@@ -113,6 +116,7 @@ export function createPeopleRoutes(options: {
     async (context) =>
       jsonResponse(userSearchReportSchema, {
         users: await searchUsersForViewer(
+          options.app.sql.db(),
           context.get("viewer"),
           context.req.valid("query"),
         ),
@@ -141,6 +145,8 @@ export function createPeopleRoutes(options: {
       jsonResponse(
         personCardReportSchema,
         await readPersonCard(
+          options.app.sql.db(),
+          options.app.state,
           context.req.valid("param").email,
           context.get("viewer"),
         ),
@@ -164,7 +170,12 @@ export function createPeopleRoutes(options: {
       const { cursor } = context.req.valid("query");
       return jsonResponse(
         codePersonReportSchema,
-        await readPeopleCode(email, cursor, context.get("viewer")),
+        await readPeopleCode(
+          options.app.sql.db(),
+          email,
+          cursor,
+          context.get("viewer"),
+        ),
       );
     },
   );
@@ -177,7 +188,11 @@ export function createPeopleRoutes(options: {
       const viewer = context.get("viewer");
       return jsonResponse(
         actorProfileReportSchema,
-        await readPeopleProfileFromSql(email, viewer ? { viewer } : {}),
+        await readPeopleProfileFromSql(
+          options.app.sql.db(),
+          email,
+          viewer ? { viewer } : {},
+        ),
       );
     },
   );

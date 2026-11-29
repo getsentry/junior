@@ -1,4 +1,5 @@
 /** Bind ACP sessions to Junior's existing Conversation runtime. */
+import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -19,7 +20,6 @@ import { getProductionSlackAdapter } from "@/chat/app/production";
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { EngineContext } from "@/core/engine-context";
 import { compat__promptTurn } from "./compat__prompt-turn";
@@ -83,23 +83,26 @@ interface ConversationOptions {
   coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ConversationEventStore;
   queue: ConversationWorkQueue;
+  sql: Pick<JuniorSqlExecutor, "db">;
   state: StateAdapter;
 }
 
 async function readAccess(
+  db: JuniorDatabase,
   conversationId: string,
   user: User,
 ): Promise<ConversationAccess | undefined> {
-  return (
-    await readConversationAccessFromSql(getDb(), [conversationId], user)
-  ).get(conversationId);
+  return (await readConversationAccessFromSql(db, [conversationId], user)).get(
+    conversationId,
+  );
 }
 
 async function hasConversationAccess(
+  db: JuniorDatabase,
   conversationId: string,
   user: User,
 ): Promise<boolean> {
-  return Boolean((await readAccess(conversationId, user))?.isParticipant);
+  return Boolean((await readAccess(db, conversationId, user))?.isParticipant);
 }
 
 /** Return whether one Turn can return its terminal result without racing cleanup. */
@@ -151,7 +154,9 @@ export function createAcpConversations(
 ): AcpConversations {
   return {
     async cancel({ conversationId, user }) {
-      if (!(await hasConversationAccess(conversationId, user))) {
+      if (
+        !(await hasConversationAccess(options.sql.db(), conversationId, user))
+      ) {
         return "not_found";
       }
       const stopped = await stopConversation({
@@ -181,12 +186,16 @@ export function createAcpConversations(
     },
 
     async hasAccess({ conversationId, user }) {
-      return await hasConversationAccess(conversationId, user);
+      return await hasConversationAccess(
+        options.sql.db(),
+        conversationId,
+        user,
+      );
     },
 
     async prompt({ conversationId, idempotencyKey, text, user }) {
       // ACP acts only in the person's own Conversations.
-      const access = await readAccess(conversationId, user);
+      const access = await readAccess(options.sql.db(), conversationId, user);
       if (!canAddConversationMessages(access)) {
         return { status: "not_found" };
       }

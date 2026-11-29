@@ -1,3 +1,4 @@
+import type { JuniorDatabase } from "@/db/db";
 import {
   and,
   asc,
@@ -16,7 +17,6 @@ import {
 import * as z from "zod";
 import type { CodeChangeState, User } from "@sentry/junior-plugin-api";
 import { codeChangeUrl, codeRepositoryUrl } from "@/chat/code/links";
-import { getDb } from "@/chat/db";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
@@ -111,8 +111,10 @@ function bucketActivity(
  * returned function sums each tree once, child Conversations included, so a
  * change linked to two Conversations of one tree pays for that tree once.
  */
-async function readTreeCosts(conversationIds: readonly string[]) {
-  const db = getDb();
+async function readTreeCosts(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+) {
   const conversations = juniorConversations;
   const ids = [...new Set(conversationIds)];
   const links = ids.length
@@ -194,12 +196,14 @@ function changeScopeFilter(args: {
 }
 
 /** Read windowed code summary and activity buckets for an optional scope. */
-export async function readCodeWindows(args: {
-  nowMs: number;
-  repositoryId?: string;
-  userId?: string;
-}) {
-  const db = getDb();
+export async function readCodeWindows(
+  db: JuniorDatabase,
+  args: {
+    nowMs: number;
+    repositoryId?: string;
+    userId?: string;
+  },
+) {
   const windowEnd = new Date(args.nowMs);
   const windowStart = new Date(args.nowMs - WINDOW_DAYS * DAY_MS);
   const activityStart = startOfUtcDay(
@@ -241,7 +245,7 @@ export async function readCodeWindows(args: {
     (row) => row.state === "closed" && inWindow(row.closedAt),
   );
   const createdConversationIds = created.flatMap((row) => row.conversationIds);
-  const treeCost = await readTreeCosts(createdConversationIds);
+  const treeCost = await readTreeCosts(db, createdConversationIds);
   const changeCosts = created.map((row) => treeCost(row.conversationIds));
   const activityHours = bucketActivity(rows, {
     end: activityHourEnd,
@@ -336,12 +340,12 @@ export function codeChangeReport(change: {
 
 /** Read code activity created by Junior across installed code plugins. */
 export async function readCodeOverview(
+  db: JuniorDatabase,
   nowMs = Date.now(),
 ): Promise<CodeOverviewReport> {
-  const db = getDb();
   const changes = juniorCodeChanges;
   const repositories = juniorCodeRepositories;
-  const windows = await readCodeWindows({ nowMs });
+  const windows = await readCodeWindows(db, { nowMs });
   const windowStart = windows.windowStart;
   const created =
     sql<number>`count(*) filter (where ${changes.openedAt} >= ${windowStart})`.mapWith(
@@ -405,6 +409,7 @@ export async function readCodeOverview(
         )
     : [];
   const treeCost = await readTreeCosts(
+    db,
     repositoryChanges.flatMap((change) => change.conversationIds),
   );
   const repositoryCosts = new Map<string, number[]>();
@@ -475,14 +480,17 @@ function afterPersonCodeCursor(
  * Read person-scoped code activity and recent code changes: the ones linked
  * to the person's Conversations, and the ones that credit them as requester.
  */
-export async function readPersonCodeOverview(args: {
-  /** `nextCursor` of the previous page. */
-  cursor?: string | undefined;
-  nowMs?: number;
-  userId: string;
-  /** The reader. A change's stack shows only when they may read its source. */
-  viewer?: User | undefined;
-}): Promise<CodePersonReport> {
+export async function readPersonCodeOverview(
+  db: JuniorDatabase,
+  args: {
+    /** `nextCursor` of the previous page. */
+    cursor?: string | undefined;
+    nowMs?: number;
+    userId: string;
+    /** The reader. A change's stack shows only if they may read its source. */
+    viewer?: User | undefined;
+  },
+): Promise<CodePersonReport> {
   const nowMs = args.nowMs ?? Date.now();
   const after = args.cursor
     ? decodePageCursor(
@@ -491,9 +499,8 @@ export async function readPersonCodeOverview(args: {
         "Invalid code change cursor.",
       )
     : undefined;
-  const db = getDb();
   const [windows, changes] = await Promise.all([
-    readCodeWindows({ nowMs, userId: args.userId }),
+    readCodeWindows(db, { nowMs, userId: args.userId }),
     db
       .select({
         change: codeChangeReportColumns,
@@ -568,15 +575,18 @@ export async function readPersonCodeOverview(args: {
  * Read the code changes that one person merged most recently, by their
  * normalized email, in one statement.
  */
-export async function readPersonMergedChanges(args: {
-  email: string;
-  limit: number;
-}) {
-  const userId = getDb()
+export async function readPersonMergedChanges(
+  db: JuniorDatabase,
+  args: {
+    email: string;
+    limit: number;
+  },
+) {
+  const userId = db
     .select({ id: juniorUsers.id })
     .from(juniorUsers)
     .where(eq(juniorUsers.primaryEmailNormalized, args.email));
-  const rows = await getDb()
+  const rows = await db
     .select({ change: codeChangeReportColumns })
     .from(juniorCodeChanges)
     .innerJoin(

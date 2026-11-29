@@ -1,3 +1,4 @@
+import type { JuniorSqlExecutor } from "@/db/db";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import {
@@ -6,7 +7,6 @@ import {
 } from "@/api/conversations/cursor";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationEventPageAfter } from "@/api/conversations/event-page";
-import { getSqlExecutor } from "@/chat/db";
 import {
   mcpConversation,
   mcpConversationIdSchema,
@@ -41,11 +41,12 @@ const AFTER_MESSAGE_LIMIT = 20;
  * from. The cursor stops at the last returned Message when more are left.
  */
 async function readMessagesAfter(
+  executor: JuniorSqlExecutor,
   conversationId: string,
   afterSeq: number,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   // Participants can see private content.
-  const page = await readConversationEventPageAfter(getSqlExecutor(), {
+  const page = await readConversationEventPageAfter(executor, {
     afterSeq,
     canExposePayload: true,
     conversationId,
@@ -125,7 +126,11 @@ export function registerGetConversationTool(
           "The cursor is not valid. Omit `after` to read the current state.",
         );
       }
-      const detail = (await isConversationParticipant(user, conversationId))
+      const detail = (await isConversationParticipant(
+        app.sql.db(),
+        user,
+        conversationId,
+      ))
         ? await readConversationDetail(app, conversationId, {
             limit: RECENT_EVENT_LIMIT,
             viewer: user,
@@ -139,7 +144,7 @@ export function registerGetConversationTool(
           ? undefined
           : detail.eventHistory.status === "expired"
             ? { messages: [], hasMore: false, seq: afterSeq }
-            : await readMessagesAfter(conversationId, afterSeq);
+            : await readMessagesAfter(app.sql, conversationId, afterSeq);
       const lastReply = newer
         ? undefined
         : mcpMessages(detail.events)

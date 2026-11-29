@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
 import { viewerSnoozeResource } from "@/chat/inbox-snoozes/subject";
@@ -26,7 +26,9 @@ import { requireViewer } from "../viewer";
  * Create authenticated routes for the viewer's Inbox snoozes. The snoozed
  * rows are listed by `GET /api/inbox-items?for=viewer&snoozed=true`.
  */
-export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
+export function createInboxSnoozeRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.post(
@@ -100,7 +102,7 @@ export function createInboxSnoozeRoutes(): Hono<JuniorApiEnv> {
     requireViewer,
     validateRequest("json", inboxSnoozeWakesClearSchema, "Invalid items."),
     async (context) => {
-      await clearInboxWakeReasons(getDb(), {
+      await clearInboxWakeReasons(options.app.sql.db(), {
         inboxItemIds: context.req.valid("json").inboxItemIds,
         userId: context.get("viewer").id,
       });

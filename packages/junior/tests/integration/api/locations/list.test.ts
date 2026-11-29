@@ -180,7 +180,9 @@ describe("locations API", () => {
       await recordTurnFailure("slack:C1:retried-child", "retried-child-1");
       await recordTurnFailure("slack:C1:failed-stopped", "failed-stopped-1");
 
-      const directory = await readLocationDirectoryFromSql();
+      const directory = await readLocationDirectoryFromSql(
+        getAppContext().sql.db(),
+      );
       expect(directory.locations).toHaveLength(2);
       expect(
         directory.locations.find(

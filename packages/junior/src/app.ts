@@ -715,6 +715,7 @@ async function mountApp({
         conversations: createAcpConversations({
           conversationStore: work.conversationStore,
           coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
+          sql: context.sql,
           eventStore: getConversationEventStore(),
           queue: conversationWorkQueue,
           state,
