@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.325.0
+
+Junior now presents clearer conversation and event behavior, prevents oversized sequences, improves guidance, and keeps review evaluations within runtime limits.
+
+### New Features ✨
+
+Conversations use consistent stored statuses and roll-ups; Core Turns receive richer context and review handling.
+
+#### Conversations
+
+- Read stored Conversation status by @dcramer with @sentry-junior in [#4746](https://github.com/getsentry/junior/pull/4746)
+- Store each Conversation's status by @dcramer with @sentry-junior in [#4692](https://github.com/getsentry/junior/pull/4692)
+
+#### Core
+
+- Review core Turn tool calls with main's Guardian by @thomasjiangcy with @sentry-junior in [#4725](https://github.com/getsentry/junior/pull/4725)
+- Send main's Turn context and current instruction on core Turns by @thomasjiangcy with @sentry-junior in [#4721](https://github.com/getsentry/junior/pull/4721)
+
+### Bug Fixes 🐛
+
+- (conversations) Reject event seqs past the seq column's range by @MathurAditya724 with @sentry-junior in [#4745](https://github.com/getsentry/junior/pull/4745)
+
+### Documentation 📚
+
+- Say that a child agent's Quiet Events start a Turn by @sentry-junior in [#4741](https://github.com/getsentry/junior/pull/4741)
+
+### Internal Changes 🔧
+
+- (evals) Split the PR review evals so shard 3/4 fits its budget by @dcramer with @sentry-junior in [#4716](https://github.com/getsentry/junior/pull/4716)
+
 ## 0.324.0
 
 Junior now builds applications with owned resources, adds wake and Linear capabilities, clarifies failures and documentation, and requires context-based runtime setup.
