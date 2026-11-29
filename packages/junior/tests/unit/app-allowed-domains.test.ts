@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { buildSlackReplyFooter } from "@/chat/slack/footer";
@@ -94,7 +95,7 @@ describe("createApp dashboard links", () => {
     });
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({

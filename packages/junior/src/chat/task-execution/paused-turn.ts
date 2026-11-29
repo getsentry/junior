@@ -741,7 +741,7 @@ async function failStrandedTurnWithFallback(
     location: routing.location,
     source: failed.source,
   });
-  await sendSlackReply({
+  await sendSlackReply(app, {
     ...target,
     conversationId: args.conversationId,
     replyAttribution,

@@ -497,7 +497,7 @@ export function createSlackTurnRuntime<
         throw new Error("Slack fallback error reply requires a channel id");
       }
       const threadTs = getThreadTs(args.message);
-      await sendSlackReply({
+      await sendSlackReply(deps.app, {
         channelId,
         conversationId: args.conversationId,
         text: buildTurnErrorResponse(args.error, args.eventId),

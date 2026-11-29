@@ -463,7 +463,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           );
           try {
             await beforeFirstResponsePost();
-            await sendSlackReply({
+            await sendSlackReply(deps.app, {
               ...replyTarget,
               conversationId,
               replyAttribution: options.execution?.dispatch?.replyAttribution,
@@ -645,7 +645,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             });
         if (configReply) {
           await beforeFirstResponsePost();
-          await sendSlackReply({
+          await sendSlackReply(deps.app, {
             ...replyTarget,
             conversationId,
             text: configReply.text,
@@ -845,7 +845,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             if (outcomes) {
               for (const outcome of outcomes) {
                 // oxlint-disable-next-line no-await-in-loop -- Post to one destination at a time, so a failed post stops the rest.
-                const messageIds = await sendSlackReply({
+                const messageIds = await sendSlackReply(deps.app, {
                   cards,
                   channelId: outcome.destination.channelId,
                   formatting: {
@@ -869,7 +869,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 );
               }
             } else {
-              slackMessageTs = await sendSlackReply({
+              slackMessageTs = await sendSlackReply(deps.app, {
                 ...replyTarget,
                 cards,
                 conversationId,

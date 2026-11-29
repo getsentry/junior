@@ -2,6 +2,7 @@
 // Destination as main's system Turns do: one installation per workspace,
 // plugin formatting from the Location defaults, and long text split into
 // more posts.
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { SlackDestination } from "@sentry/junior-plugin-api";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
@@ -14,9 +15,12 @@ import { DeliveryRetryableError } from "@/delivery/deliver";
  * Creates the sender of replies to Slack Destinations. A Slack failure that a
  * later try can fix throws `DeliveryRetryableError`.
  */
-export function createSlackSender(args: {
-  getSlackAdapter: () => SlackAdapter;
-}) {
+export function createSlackSender(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    getSlackAdapter: () => SlackAdapter;
+  },
+) {
   return async (reply: {
     conversationId: string;
     destination: SlackDestination;
@@ -32,7 +36,7 @@ export function createSlackSender(args: {
         adapter: args.getSlackAdapter(),
         installation: { teamId },
         task: async () =>
-          sendSlackReply({
+          sendSlackReply(app, {
             channelId,
             threadTs,
             conversationId: reply.conversationId,

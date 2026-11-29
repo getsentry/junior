@@ -80,7 +80,7 @@ export async function readConversationEvents(
               ...pageArgs,
               beforeSeq: position.seq,
             });
-  return await conversationEventPageReport(executor, {
+  return await conversationEventPageReport(app, executor, {
     conversationId,
     eventHistory: conversationEventHistory({
       canExposePayload,
@@ -168,6 +168,7 @@ async function readMessageSeq(
 
 /** Attach mentions and signed cursors to one bounded page of events. */
 export async function conversationEventPageReport(
+  app: Pick<AppContext, "plugins">,
   executor: JuniorSqlDatabase,
   args: {
     conversationId: string;
@@ -185,7 +186,9 @@ export async function conversationEventPageReport(
   return {
     events: (
       await attachConversationMentions(executor, conversationId, {
-        events: page.events.map(formatConversationEventText),
+        events: page.events.map((event) =>
+          formatConversationEventText(app, event),
+        ),
       })
     ).events,
     eventHistory: args.eventHistory,

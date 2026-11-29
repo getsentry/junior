@@ -29,7 +29,7 @@ import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
-import { getPlugins, getRegistrations } from "./registry";
+import { getRegistrations } from "./registry";
 
 export interface PluginRouteRegistration extends PluginRoute {
   pluginName: string;
@@ -191,7 +191,7 @@ export function getPluginRoutes(options: {
   const seen = new Set<string>();
   const methodsByPath = new Map<string, Set<PluginRouteMethod>>();
 
-  for (const plugin of getPlugins()) {
+  for (const plugin of options.app.plugins) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.routes;
     if (!hook) {
@@ -347,9 +347,10 @@ function trustedSlackConversationUrl(
 
 /** Resolve the first plugin conversation URL for finalized Slack footers. */
 export function getPluginSlackConversationLink(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
 ): SlackConversationLink | undefined {
-  for (const plugin of getPlugins()) {
+  for (const plugin of app.plugins) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.slackConversationLink;
     if (!hook) {

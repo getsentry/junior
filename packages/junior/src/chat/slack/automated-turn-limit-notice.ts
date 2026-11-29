@@ -21,12 +21,15 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * Post the stop notice to the Conversation Location when known. A child
  * agent posts none: its parent sees it as stopped in `listAgents`.
  */
-async function postAutomatedTurnLimitNotice(args: {
-  conversationId: string;
-  maxTurns: number;
-  /** Source of the Turn that hit the limit. */
-  source?: Source | undefined;
-}): Promise<void> {
+async function postAutomatedTurnLimitNotice(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    conversationId: string;
+    maxTurns: number;
+    /** Source of the Turn that hit the limit. */
+    source?: Source | undefined;
+  },
+): Promise<void> {
   try {
     const conversation = await getConversationStore().get({
       conversationId: args.conversationId,
@@ -52,7 +55,7 @@ async function postAutomatedTurnLimitNotice(args: {
       });
       return;
     }
-    await sendSlackReply({
+    await sendSlackReply(app, {
       // The Location is the only Slack channel this path knows.
       ...resolveSlackReplyTarget({
         destination: location,
@@ -101,7 +104,7 @@ export async function stopAtAutomatedTurnLimit(
     nowMs,
     stoppedAtMs: nowMs,
   });
-  await postAutomatedTurnLimitNotice({
+  await postAutomatedTurnLimitNotice(app, {
     conversationId: args.conversationId,
     maxTurns: args.maxTurns,
     source: args.source,

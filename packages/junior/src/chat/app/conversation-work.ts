@@ -117,7 +117,7 @@ export function createConversationWork(
   const conversationTurnWorker = createConversationTurnWorker(
     options.app,
     options.agentRunner,
-    createSlackSystemTurnDelivery({
+    createSlackSystemTurnDelivery(options.app, {
       getSlackAdapter: options.getSlackAdapter,
       state: options.state,
     }),

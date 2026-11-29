@@ -892,7 +892,9 @@ async function mountApp({
   const engineCtx = createEngineContext(chatConfig);
   const turnEnds = turnEndedConsumer(
     engineCtx,
-    createDeploymentDelivery({ getSlackAdapter: getProductionSlackAdapter }),
+    createDeploymentDelivery(context, {
+      getSlackAdapter: getProductionSlackAdapter,
+    }),
     chatConfig.bot.userName,
   );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {

@@ -97,7 +97,7 @@ async function postRunNotice(
   if (!postsRunNotices(resume.run?.dispatch)) {
     return;
   }
-  await sendSlackReply({
+  await sendSlackReply(resume.app, {
     channelId: resume.channelId,
     conversationId: resume.conversationId,
     replyAttribution: resume.run?.dispatch?.replyAttribution,
@@ -559,7 +559,7 @@ async function resumeSlackTurnInContext(
           for (const outcome of outcomes) {
             slackMessageTs.push(
               // oxlint-disable-next-line no-await-in-loop -- Post to one destination at a time, so a failed post stops the rest.
-              ...(await sendSlackReply({
+              ...(await sendSlackReply(args.app, {
                 cards,
                 channelId: outcome.destination.channelId,
                 formatting: {
@@ -574,7 +574,7 @@ async function resumeSlackTurnInContext(
             );
           }
         } else {
-          slackMessageTs = await sendSlackReply({
+          slackMessageTs = await sendSlackReply(args.app, {
             cards,
             channelId: runArgs.channelId,
             ...(replyTeamId

@@ -1,5 +1,6 @@
 // Runs what follows a core Turn's end on this deployment: the queue consumer
 // of the messages that a Turn ended, with the Delivery that sends its replies.
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
@@ -14,10 +15,13 @@ import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
  * Creates the Delivery of this deployment. It sends replies to Slack
  * Destinations. Other platforms have no sender yet, so their replies fail.
  */
-export function createDeploymentDelivery(args: {
-  getSlackAdapter: () => SlackAdapter;
-}): Delivery {
-  const sendToSlack = createSlackSender(args);
+export function createDeploymentDelivery(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    getSlackAdapter: () => SlackAdapter;
+  },
+): Delivery {
+  const sendToSlack = createSlackSender(app, args);
   return {
     send: async (reply) => {
       const { destination } = reply;

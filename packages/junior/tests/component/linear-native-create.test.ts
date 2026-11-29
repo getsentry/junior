@@ -185,7 +185,7 @@ describe("Linear MCP create annotations", () => {
             title: "Linear MCP create issue",
           },
         ]);
-        await sendSlackReply({
+        await sendSlackReply(getAppContext(), {
           channelId: "C123",
           conversationId,
           text: "Created the issue.",

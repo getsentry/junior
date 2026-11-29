@@ -198,7 +198,7 @@ describe("event automations", () => {
     expect(messageCardText(cards[0]!)).toContain(
       "Review fixes.\nCheck the parser and report unresolved errors.",
     );
-    await sendSlackReply({
+    await sendSlackReply(getAppContext(), {
       channelId: "C123",
       conversationId,
       text: "Updated the trigger.",

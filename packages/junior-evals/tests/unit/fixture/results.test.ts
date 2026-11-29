@@ -36,7 +36,7 @@ function read(texts: string[], text = answer) {
 
 describe("slackCallReplies", () => {
   it("reads the posts of one split reply as one reply", () => {
-    const posts = splitSlackReplyText(answer);
+    const posts = splitSlackReplyText({ plugins: [] }, answer);
     expect(posts).toHaveLength(3);
 
     const { replies, visibleMessages } = read(posts);
@@ -70,7 +70,7 @@ describe("slackCallReplies", () => {
       ),
       "```",
     ].join("\n");
-    const posts = splitSlackReplyText(code);
+    const posts = splitSlackReplyText({ plugins: [] }, code);
     // Delivery closes the block at the end of a post and opens it again in
     // the next post.
     expect(posts.length).toBeGreaterThan(1);
@@ -94,7 +94,7 @@ describe("slackCallReplies", () => {
       "```",
     ];
     const code = [...block(1), ...block(2)].join("\n");
-    const posts = splitSlackReplyText(code);
+    const posts = splitSlackReplyText({ plugins: [] }, code);
     // The cut is between the blocks, so each post keeps whole fences.
     expect(posts).toHaveLength(2);
     expect(posts[1]).toMatch(/^```ts\nconsole\.log\("step 2 line 1"\)/);
