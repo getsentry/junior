@@ -299,7 +299,7 @@ describe("child Turns on the Conversation loop", () => {
         await harness.processUntilRun(childId);
 
         expect(seen).toEqual([
-          { agents: [expect.objectContaining({ status: "running" })] },
+          { agents: [expect.objectContaining({ status: "working" })] },
           [childId],
         ]);
       } finally {
@@ -308,7 +308,7 @@ describe("child Turns on the Conversation loop", () => {
     },
   );
 
-  it("shows a child as running while its Watch Event waits in the mailbox", async () => {
+  it("shows a child as working while its Watch Event waits in the mailbox", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness();
     try {
@@ -346,7 +346,7 @@ describe("child Turns on the Conversation loop", () => {
         Object.fromEntries(
           agents.map((agent) => [agent.conversation_id, agent.status]),
         ),
-      ).toEqual({ [childId]: "running", [threadId]: "running" });
+      ).toEqual({ [childId]: "working", [threadId]: "working" });
       await expect(
         listUnreportedSiblingAgents(
           slackParentConversationId,
