@@ -326,15 +326,11 @@ async function appendStreamOutputWithLock(args: {
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
-  await args.state.appendToList(
-    streamListKey(route),
-    {
-      id,
-      output,
-      ...(id === args.id ? {} : { outputId: args.id }),
-    } satisfies StoredAcpStreamItem,
-    { ttlMs: ACP_STATE_TTL_MS },
-  );
+  const item: StoredAcpStreamItem = { id, output };
+  if (id !== args.id) item.outputId = args.id;
+  await args.state.appendToList(streamListKey(route), item, {
+    ttlMs: ACP_STATE_TTL_MS,
+  });
   args.existingIds.add(id);
 }
 
