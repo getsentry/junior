@@ -26,8 +26,8 @@ describe("Dashboard Authorization", () => {
     const resumed = await paused.continue(completeAuth("eval-auth"));
     expect(turnStates(resumed)).toEqual(["succeeded"]);
     expect(resumed.authorizationPrompt).toBeUndefined();
-    // The starter has not read the answer yet.
-    expect(resumed.status).toBe("needs_input");
+    // The answer ends the wait.
+    expect(resumed.status).toBe("done");
     expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
   });
 
