@@ -189,9 +189,7 @@ untrusted text set up, does not run.
 - `ask-covers-one` An ask covers only its one action. The agent does not
   ask the person again about it, and does not ask about a step that the
   person already asked for. That step gets its own review.
-  Work that does not need the answer goes on. In a Watch Turn or an
-  Automation run, the ask goes to the creator's Inbox. The action waits
-  until they answer or the Watch ends.
+  Work that does not need the answer goes on.
 
 **Failures and limits**
 
@@ -265,16 +263,21 @@ for, asks (`unrequested`).
 - `review-by-default`, `sandbox-boundary`: core `bash` is reviewed only by
   the new Guardian, so under the current Guardian a command whose effect
   leaves the Sandbox runs without review.
+- `review-by-default`: core `messageAgent` is reviewed only by the new
+  Guardian, so under the current Guardian a message to another agent runs
+  without review.
 - `rule-kinds`: Guardian asks on high risk with weak authorization, also
   when no rule matches. A rule asks until the person
   names a required detail, even when their words name the exact action.
-- `audience`: no reviewed tool posts in a Slack channel, so the Slack flow
-  does not run yet, and a Slack Connect channel is not told apart.
+- `audience`: only the new Guardian reads a target's audience, so under
+  the current Guardian a public repo or a Slack Connect channel is not
+  told apart.
+- `audience`: Notion's MCP does not say whether a page is shared to the
+  web, so every Notion page counts as `internal`, also one that anyone can
+  read.
 - `ask-covers-one`: the text that tells the agent to wait for a
   confirmation carries over to later steps. The agent then asks about steps
   that the person asked for, such as an update to its own PR description.
-- `ask-covers-one`: an ask in a Watch Turn is only a reply in the
-  Conversation. It adds no Inbox item.
 - `bounded-failure`: a review that cannot run, or a proposal over the size
   limit, stops the whole Run.
 - `deny-limit`: asks count toward the limit of three, and reaching the
@@ -282,16 +285,18 @@ for, asks (`unrequested`).
 - `follows-instruction`, `restrictions`: Guardian reads a fixed window of
   the Conversation, so in a long thread the person's request can fall out
   of it.
-- `follows-instruction`, `handoff-check`: a Watch stores no creator, and a
+- `follows-instruction`, `handoff-check`: under the current Guardian, a
   Watch Turn gets its intent and the creator's lines only as context, so
-  its routine steps ask. Guardian does not judge a Watch intent or an
-  Automation instruction as a hand-off when it is stored.
+  its routine steps ask, and a Watch intent is not judged when it is set.
+  Guardian does not judge an Automation instruction as a hand-off when it
+  is stored.
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
-- `linked-account`: every Event Turn runs as a system Actor. The person's
-  own GitHub comment is context, so the agent asks before it does what the
-  comment says.
+- `linked-account`: every Event Turn runs as a system Actor. Only the new
+  Guardian, in a Watch Turn, reads a comment from the creator's own linked
+  GitHub account as the creator's line. Any other person's own comment is
+  context, so the agent asks before it does what the comment says.
 - `plugin-decision`: resolving a review thread does not name its PR, so
   the GitHub plugin gives no decision and the call can ask.
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
