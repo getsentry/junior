@@ -271,7 +271,7 @@ async function turnTools(
       }),
     },
   });
-  const sandbox = createAgentSandbox({
+  const sandbox = createAgentSandbox(deps.app, {
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId

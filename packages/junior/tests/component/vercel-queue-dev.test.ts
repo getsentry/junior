@@ -45,7 +45,9 @@ const mocks = vi.hoisted(() => {
     queueClient: { handleCallback, send },
     handleCallback,
     processPluginTask: vi.fn(async (_message: unknown) => undefined),
-    processWorkspaceSnapshotJob: vi.fn(async (_message: unknown) => undefined),
+    processWorkspaceSnapshotJob: vi.fn(
+      async (_app: unknown, _message: unknown) => undefined,
+    ),
   };
 });
 
@@ -145,7 +147,8 @@ describe("Workspace snapshot Vercel queue integration", () => {
     const routeHandler = vi.fn(async () => new Response());
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
-    expect(createVercelWorkspaceSnapshotJobCallback()).toBe(routeHandler);
+    const app = getAppContext();
+    expect(createVercelWorkspaceSnapshotJobCallback(app)).toBe(routeHandler);
     const { handler, retry } = lastPushCallback();
     const metadata = queueMetadata({
       consumerGroup: "workspace-snapshots",
@@ -165,7 +168,10 @@ describe("Workspace snapshot Vercel queue integration", () => {
     const signedMessage = mocks.send.mock.lastCall?.[1];
     if (!signedMessage) throw new Error("Expected signed queue message");
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
-    expect(mocks.processWorkspaceSnapshotJob).toHaveBeenCalledWith(message);
+    expect(mocks.processWorkspaceSnapshotJob).toHaveBeenCalledWith(
+      app,
+      message,
+    );
 
     await expect(
       handler({ ...signedMessage, profileHash: "tampered" }, metadata),

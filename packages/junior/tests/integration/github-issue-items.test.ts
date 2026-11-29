@@ -620,7 +620,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       // Pat's dismiss from a Slack card is the last one. Its webhook closes
       // the item while the dismiss waits on GitHub, and the item still
       // closes as Pat's dismiss, as the first close.
-      await actOnInboxItem({
+      await actOnInboxItem(getAppContext(), {
         action: "dismiss",
         delivery: {
           queue: createConversationWorkQueueTestAdapter(),

@@ -162,7 +162,7 @@ describe("user search API", () => {
 
   it("ranks exact, then prefix, then substring matches, and returns only picker fields", async () => {
     const viewer = await userSearch("ana@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: viewer.viewer,
       instructions: null,
       name: "Launch",
@@ -240,7 +240,7 @@ describe("user search API", () => {
 
   it("returns ten Users unless asked for fewer, up to a hard cap", async () => {
     const viewer = await userSearch("ana@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: viewer.viewer,
       instructions: null,
       name: "Launch",
@@ -283,7 +283,7 @@ describe("user search API", () => {
   it("finds Users for any place the viewer can read, with or without Slack", async () => {
     const owner = await userSearch("ana@example.com");
     const outsider = await userSearch("ben@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: owner.viewer,
       instructions: null,
       name: "Secret",

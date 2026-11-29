@@ -98,9 +98,13 @@ describe("user customization tool", () => {
     });
 
     await updateCustomization(runtime, "Keep replies short.");
-    expect(await readUserCustomization(user.id)).toBe("Keep replies short.");
+    expect(await readUserCustomization(getAppContext(), user.id)).toBe(
+      "Keep replies short.",
+    );
     await updateCustomization(runtime, "");
-    expect(await readUserCustomization(user.id)).toBeUndefined();
+    expect(
+      await readUserCustomization(getAppContext(), user.id),
+    ).toBeUndefined();
 
     await expect(
       updateCustomization(

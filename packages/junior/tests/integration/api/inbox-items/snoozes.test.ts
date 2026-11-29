@@ -77,7 +77,7 @@ function pullRequestEvent(
 describe("snoozes", () => {
   let fixture: ConversationFixture;
   const publisher = () =>
-    createEventAppPublisher({
+    createEventAppPublisher(getAppContext(), {
       conversationWork: () => ({ queue: fixture.queue }),
     });
   const heartbeat = () =>
@@ -85,7 +85,7 @@ describe("snoozes", () => {
       app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
-      dispatchForIdentity: createIdentityDispatcher({
+      dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
         conversationWorkQueue: () => fixture.queue,
       }),
       events: publisher(),

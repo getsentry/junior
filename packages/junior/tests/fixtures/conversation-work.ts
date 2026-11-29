@@ -616,10 +616,10 @@ export async function runTestHeartbeat(
     app: getAppContext(),
     sendPluginTask: sendVercelPluginTask,
     conversationWorkQueue: queue,
-    dispatchForIdentity: createIdentityDispatcher({
+    dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => queue,
     }),
-    events: createEventAppPublisher({
+    events: createEventAppPublisher(getAppContext(), {
       conversationWork: () => ({ queue }),
     }),
     nowMs,

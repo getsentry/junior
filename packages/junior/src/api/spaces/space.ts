@@ -32,6 +32,7 @@ export function createSpaceRoutes(options: {
     validateRequest("query", spaceListQuerySchema, "Invalid query parameters."),
     async (context) => {
       const spaces = await listSpaces(
+        options.app,
         context.get("viewer").id,
         context.req.valid("query"),
       );
@@ -55,7 +56,7 @@ export function createSpaceRoutes(options: {
     validateRequest("json", createSpaceBodySchema, "Invalid request body."),
     async (context) => {
       const body = context.req.valid("json");
-      const space = await createSpace({
+      const space = await createSpace(options.app, {
         creator: context.get("viewer"),
         name: body.name,
         instructions: body.instructions ?? null,
@@ -66,7 +67,11 @@ export function createSpaceRoutes(options: {
   );
 
   app.get("/:spaceId", requireViewer, spaceParamsValidator, async (context) =>
-    spaceResponse(context.get("viewer").id, context.req.valid("param").spaceId),
+    spaceResponse(
+      options.app,
+      context.get("viewer").id,
+      context.req.valid("param").spaceId,
+    ),
   );
 
   app.patch(
@@ -86,9 +91,9 @@ export function createSpaceRoutes(options: {
           "A Space's visibility is set when it is created. Create a new Space for a different audience.",
         );
       }
-      await requireMemberSpace(viewerUserId, spaceId);
-      await updateSpace(spaceId, changes);
-      return await spaceResponse(viewerUserId, spaceId);
+      await requireMemberSpace(options.app, viewerUserId, spaceId);
+      await updateSpace(options.app, spaceId, changes);
+      return await spaceResponse(options.app, viewerUserId, spaceId);
     },
   );
 

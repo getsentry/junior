@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
@@ -15,12 +16,15 @@ import { ownerConversationId, type InboxItem } from "./store";
  * added it, so the plugin does the work. The action starts no Turn. Throws
  * when the plugin fails, so the person can retry the same action.
  */
-export async function runPluginInboxItemAction(args: {
-  action: string;
-  delivery: InboxItemDelivery;
-  item: InboxItem;
-  nowMs: number;
-}): Promise<void> {
+export async function runPluginInboxItemAction(
+  app: Pick<AppContext, "sql">,
+  args: {
+    action: string;
+    delivery: InboxItemDelivery;
+    item: InboxItem;
+    nowMs: number;
+  },
+): Promise<void> {
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
   // A plugin adds items only for a Conversation.
@@ -29,7 +33,7 @@ export async function runPluginInboxItemAction(args: {
   const plugin = getPlugins().find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
-  const events = createEventAppPublisher({
+  const events = createEventAppPublisher(app, {
     conversationWork: () => ({ queue: args.delivery.queue }),
   });
   await hook({

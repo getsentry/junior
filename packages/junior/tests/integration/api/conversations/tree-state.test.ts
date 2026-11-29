@@ -317,7 +317,7 @@ describe("conversation tree roll-up", () => {
   it("shows the roll-up of the Lead's tree in its Space list row", async () => {
     const fixture = await createStatusFixture(failingAgentRunner);
     const viewer = await resolveViewerUser(webTestActor.email);
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: viewer!,
       instructions: null,
       name: "Release",

@@ -55,7 +55,7 @@ async function spaceLead(
   name = "Deploys",
   visibility: "private" | "public" = "public",
 ) {
-  const space = await createSpace({
+  const space = await createSpace(getAppContext(), {
     creator: member,
     instructions: null,
     visibility,
@@ -133,7 +133,7 @@ describe("Lead", () => {
 
   it("keeps one public root for each Space, named for the Space", async () => {
     const ana = await signedInViewer("lead-ana@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: ana,
       instructions: null,
       visibility: "public",
@@ -153,13 +153,15 @@ describe("Lead", () => {
     );
 
     // A Space's name is its root's title.
-    await updateSpace(space.id, { name: "Billing cutover" });
+    await updateSpace(getAppContext(), space.id, { name: "Billing cutover" });
     expect(
       await getConversationStore().get({
         conversationId: first.conversationId,
       }),
     ).toMatchObject({ title: "Billing cutover" });
-    expect((await readSpace(ana.id, space.id))?.name).toBe("Billing cutover");
+    expect((await readSpace(getAppContext(), ana.id, space.id))?.name).toBe(
+      "Billing cutover",
+    );
   });
 
   it("starts Space work as a child Conversation that runs as the member who asked", async () => {
@@ -303,7 +305,12 @@ describe("Lead", () => {
     });
 
     await expect(
-      setConversationSpace(conversationId, target(first), null),
+      setConversationSpace(
+        getAppContext(),
+        conversationId,
+        target(first),
+        null,
+      ),
     ).resolves.toBeUndefined();
     // Its work takes the Lead's Destination, as every child stores its
     // parent's.
@@ -328,9 +335,19 @@ describe("Lead", () => {
 
     // A move checks the Space that the caller read.
     await expect(
-      setConversationSpace(conversationId, target(second), null),
+      setConversationSpace(
+        getAppContext(),
+        conversationId,
+        target(second),
+        null,
+      ),
     ).resolves.toBe("moved");
-    await setConversationSpace(conversationId, target(second), first.space.id);
+    await setConversationSpace(
+      getAppContext(),
+      conversationId,
+      target(second),
+      first.space.id,
+    );
     expect(await treeRows([conversationId, child])).toMatchObject({
       [conversationId]: {
         parentConversationId: second.lead.conversationId,
@@ -341,7 +358,12 @@ describe("Lead", () => {
 
     // Out of the Space, the work is a plain root again, with a Destination
     // of its own.
-    await setConversationSpace(conversationId, null, second.space.id);
+    await setConversationSpace(
+      getAppContext(),
+      conversationId,
+      null,
+      second.space.id,
+    );
     const left = await treeRows([conversationId, child]);
     expect(left).toMatchObject({
       [conversationId]: {
@@ -374,7 +396,7 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
     await expect(
-      setConversationSpace(secret, target(first), null),
+      setConversationSpace(getAppContext(), secret, target(first), null),
     ).resolves.toBe("private");
     expect((await treeRows([secret]))[secret]).toMatchObject({
       parentConversationId: null,
@@ -384,6 +406,7 @@ describe("Lead", () => {
     // A Space's root is a `thread`, but it never moves.
     await expect(
       setConversationSpace(
+        getAppContext(),
         first.lead.conversationId,
         target(second),
         first.space.id,
@@ -403,6 +426,7 @@ describe("Lead", () => {
     }))!.destination!;
 
     await setConversationSpace(
+      getAppContext(),
       slack,
       { rootConversationId: lead.conversationId, spaceId: space.id },
       null,
@@ -441,9 +465,9 @@ describe("Lead", () => {
 
     // Out of the Space it is a plain root with its own local Destination,
     // and later Slack input keeps that one.
-    await expect(setConversationSpace(slack, null, space.id)).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      setConversationSpace(getAppContext(), slack, null, space.id),
+    ).resolves.toBe(undefined);
     const own = (await treeRows([slack]))[slack]!.destinationId;
     expect(own).not.toBe(rows[lead.conversationId]!.destinationId);
     await getConversationStore().recordActivity({

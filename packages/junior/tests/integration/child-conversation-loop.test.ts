@@ -903,6 +903,7 @@ describe("child Turns on the Conversation loop", () => {
       for (const headSha of ["abc123", "def456"]) {
         await expect(
           ingestEvent(
+            getAppContext(),
             {
               data: { pullRequest: 3796, repo: "getsentry/junior" },
               eventKey: `github:merge-conflict:getsentry/junior#3796:${headSha}`,

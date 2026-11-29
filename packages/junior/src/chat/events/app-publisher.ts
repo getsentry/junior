@@ -1,6 +1,6 @@
+import type { AppContext } from "@/app/context-types";
 import type { Event, EventData } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { getDb } from "@/chat/db";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import {
   collectEventAutomationMatchKeys,
@@ -38,12 +38,15 @@ export type EventAppPublisher = {
 };
 
 /** Build the core event publisher used by plugin routes. */
-export function createEventAppPublisher(args: {
-  conversationWork: () => {
-    queue?: ConversationWorkQueue;
-    state?: StateAdapter | undefined;
-  };
-}): EventAppPublisher {
+export function createEventAppPublisher(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationWork: () => {
+      queue?: ConversationWorkQueue;
+      state?: StateAdapter | undefined;
+    };
+  },
+): EventAppPublisher {
   return {
     async hasMatch(events) {
       const work = args.conversationWork();
@@ -65,13 +68,13 @@ export function createEventAppPublisher(args: {
         ),
         eventAutomationTeamId
           ? findMatchingEventAutomations(
-              getDb(),
+              app.sql.db(),
               events,
               eventAutomationTeamId,
               getEventCatalog(),
             )
           : Promise.resolve([]),
-        hasInboxSnoozeMatch(getDb(), events),
+        hasInboxSnoozeMatch(app.sql.db(), events),
       ]);
       return (
         snoozed ||
@@ -89,7 +92,7 @@ export function createEventAppPublisher(args: {
           state: work.state,
         }),
         eventAutomationTeamId
-          ? collectEventAutomationMatchKeys(getDb(), {
+          ? collectEventAutomationMatchKeys(app.sql.db(), {
               catalog: getEventCatalog(),
               ...(input.data ? { data: input.data } : undefined),
               eventTypes: input.eventTypes,
@@ -98,7 +101,7 @@ export function createEventAppPublisher(args: {
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve([] as string[]),
-        collectInboxSnoozeMatchKeys(getDb(), {
+        collectInboxSnoozeMatchKeys(app.sql.db(), {
           eventTypes: input.eventTypes,
           identifiers: input.identifiers,
           namespace: input.namespace,
@@ -111,20 +114,20 @@ export function createEventAppPublisher(args: {
       const queue = work.queue ?? getVercelConversationWorkQueue();
       const eventAutomationTeamId = await resolveBotSlackTeamId();
       await Promise.all([
-        ingestEvent(event, {
+        ingestEvent(app, event, {
           queue,
           // Junior runs one Slack bot, so every Watch is in this workspace.
           slackTeamId: eventAutomationTeamId,
           state: work.state,
         }),
         eventAutomationTeamId
-          ? ingestEventAutomations(event, {
+          ? ingestEventAutomations(app, event, {
               queue,
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve(),
         // Snoozes belong to Users, not to a Slack workspace.
-        fireInboxSnoozeTriggers(getDb(), event),
+        fireInboxSnoozeTriggers(app.sql.db(), event),
       ]);
     },
   };

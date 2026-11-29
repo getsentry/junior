@@ -400,7 +400,7 @@ describe("conversation auto-archive API", () => {
     });
     // A Space's Lead is not a feed row, so it stays however long it has
     // been quiet.
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: viewer,
       instructions: null,
       visibility: "public",

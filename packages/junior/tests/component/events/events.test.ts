@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createHmac } from "node:crypto";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { createMemoryState } from "@chat-adapter/state-memory";
@@ -108,6 +109,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-1:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -183,6 +185,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-multi:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -404,6 +407,7 @@ describe("event delivery", () => {
     });
 
     await ingestEvent(
+      getAppContext(),
       {
         eventKey: "delivery-2:merged",
         eventType: "pull_request.merged",
@@ -448,6 +452,7 @@ describe("event delivery", () => {
     ].entries()) {
       await expect(
         ingestEvent(
+          getAppContext(),
           {
             eventKey: `github:delivery-issue-${index}:${eventType}`,
             eventType,
@@ -493,13 +498,13 @@ describe("event delivery", () => {
     };
 
     await expect(
-      ingestEvent(event, {
+      ingestEvent(getAppContext(), event, {
         nowMs: 1_500,
         queue,
       }),
     ).resolves.toEqual({ enqueued: 1 });
     await expect(
-      ingestEvent(event, {
+      ingestEvent(getAppContext(), event, {
         nowMs: 1_600,
         queue,
       }),
@@ -532,6 +537,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-4:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -575,6 +581,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-draft",
           eventType: "pull_request.opened",
@@ -591,6 +598,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-ready",
           eventType: "pull_request.opened",
@@ -699,6 +707,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-5:check-suite-1",
           eventType: "pull_request.checks.failed",
@@ -858,6 +867,7 @@ describe("event delivery", () => {
 
     await expect(
       ingestEvent(
+        getAppContext(),
         {
           eventKey: "delivery-5:check-suite-1",
           eventType: "pull_request.checks.failed",

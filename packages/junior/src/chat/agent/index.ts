@@ -633,12 +633,12 @@ async function executeAgentRunInPrivacyContext(
       }
     };
     const [configurationValues, space] = await Promise.all([
-      resolveConversationConfiguration({
+      resolveConversationConfiguration(app, {
         configuration: policy.configuration,
         conversationId,
         locationConfiguration: policy.locationConfiguration,
       }),
-      readConversationSpace(conversationId),
+      readConversationSpace(app, conversationId),
     ]);
 
     // Match the history source the agent will actually receive so crash retries
@@ -702,7 +702,7 @@ async function executeAgentRunInPrivacyContext(
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
-    const promptTurnContextPromise = loadPromptTurnContext({
+    const promptTurnContextPromise = loadPromptTurnContext(app, {
       context: createPromptHookContext({ actor, app, run }),
       currentActor: actor,
       existingTurnMessages: currentTurnMessages,

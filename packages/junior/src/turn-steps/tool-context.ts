@@ -47,7 +47,7 @@ export async function buildTurnToolContext(
       })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, turn.conversationId)),
-    readConversationSpace(turn.conversationId),
+    readConversationSpace(deps.app, turn.conversationId),
   ]);
   const behavior = turnBehavior({
     kind: conversation?.kind ?? "thread",

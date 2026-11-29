@@ -376,6 +376,7 @@ const STATIC_TOOL_BINDERS = {
     ),
   userLookup: (run) =>
     createUserLookupTool(
+      run.context.app,
       slackOf(run).teamId,
       userLookupIdentityProviders(),
       run.context.egress,

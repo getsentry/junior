@@ -537,7 +537,7 @@ async function resumeSlackTurnInContext(
       const cards = await loadPendingMessageCards(args.app, conversationId);
       const deliveryState = await getDeliveryConversation();
       // Plugin reply formatting reads the configuration that the Run did.
-      const configuration = await resolveConversationConfiguration({
+      const configuration = await resolveConversationConfiguration(args.app, {
         configuration: savedRun.environment?.configuration,
         conversationId,
         locationConfiguration: savedRun.environment?.locationConfiguration,

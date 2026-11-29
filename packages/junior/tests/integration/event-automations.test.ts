@@ -272,6 +272,7 @@ describe("event automations", () => {
     const created = await createTask("Address the requested changes.");
     const db = fixture.sql.db();
     await ingestEventAutomations(
+      getAppContext(),
       {
         eventKey: "github:delivery-2:review.changes_requested",
         eventType: "pull_request.review.changes_requested",
@@ -363,7 +364,9 @@ describe("event automations", () => {
       "paused",
       automationRevision(firstTask),
     );
-    expect(await ingestEventAutomations(event, options)).toEqual({
+    expect(
+      await ingestEventAutomations(getAppContext(), event, options),
+    ).toEqual({
       dispatched: 1,
     });
     expect(queue.sentRecords()).toHaveLength(1);
@@ -375,14 +378,26 @@ describe("event automations", () => {
     );
 
     const concurrent = await Promise.all([
-      ingestEventAutomations({ ...event, eventKey: "after-resume" }, options),
-      ingestEventAutomations({ ...event, eventKey: "after-resume" }, options),
+      ingestEventAutomations(
+        getAppContext(),
+        { ...event, eventKey: "after-resume" },
+        options,
+      ),
+      ingestEventAutomations(
+        getAppContext(),
+        { ...event, eventKey: "after-resume" },
+        options,
+      ),
     ]);
     expect(
       concurrent.reduce((total, result) => total + result.dispatched, 0),
     ).toBe(2);
     await expect(
-      ingestEventAutomations({ ...event, eventKey: "after-resume" }, options),
+      ingestEventAutomations(
+        getAppContext(),
+        { ...event, eventKey: "after-resume" },
+        options,
+      ),
     ).resolves.toEqual({
       dispatched: 0,
     });
@@ -548,6 +563,7 @@ describe("event automations", () => {
       );
 
       await ingestEventAutomations(
+        getAppContext(),
         {
           eventKey: `github:dispatch-access-${channelId}`,
           eventType: "pull_request.review.changes_requested",
@@ -719,6 +735,7 @@ describe("event automations", () => {
 
     await expect(
       ingestEventAutomations(
+        getAppContext(),
         {
           ...common,
           eventKey: "github:delivery-changes",
@@ -729,6 +746,7 @@ describe("event automations", () => {
     ).resolves.toEqual({ dispatched: 1 });
     await expect(
       ingestEventAutomations(
+        getAppContext(),
         {
           ...common,
           eventKey: "github:delivery-commented",
@@ -763,6 +781,7 @@ describe("event automations", () => {
 
     await expect(
       ingestEventAutomations(
+        getAppContext(),
         {
           eventKey: "github:mixed-case-match",
           eventType: "pull_request.review.changes_requested",
@@ -788,6 +807,7 @@ describe("event automations", () => {
 
     await expect(
       ingestEventAutomations(
+        getAppContext(),
         {
           eventKey: "github:workspace-match",
           eventType: "pull_request.review.changes_requested",

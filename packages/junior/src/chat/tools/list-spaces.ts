@@ -62,7 +62,7 @@ function spaceMatch(space: Space): z.output<typeof spaceMatchSchema> {
  * only a Conversation in it (`policies/conversation-access.md`).
  */
 export function createListSpacesTool(
-  context: Pick<ToolRuntimeContext, "resolveActorIdentity" | "spaceId">,
+  context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity" | "spaceId">,
 ) {
   return zodTool({
     ...listSpacesToolDefinition,
@@ -73,7 +73,7 @@ export function createListSpacesTool(
           "This person has no linked User, so they have no Spaces. No change to the call can fix this.",
         );
       }
-      const spaces = await listSpaces(user.id, {
+      const spaces = await listSpaces(context.app, user.id, {
         archived: false,
         membership: input.membership ?? "all",
       });

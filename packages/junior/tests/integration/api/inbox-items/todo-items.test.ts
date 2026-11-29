@@ -430,7 +430,7 @@ describe("To-dos for a person in the Inbox", () => {
     const ana = await user("ana@example.com");
     const bob = await user("bob@example.com");
     const cy = await user("cy@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: ana,
       instructions: null,
       name: "Payroll audit",
@@ -482,7 +482,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   function publisher() {
-    return createEventAppPublisher({
+    return createEventAppPublisher(getAppContext(), {
       conversationWork: () => ({ queue: fixture.queue }),
     });
   }

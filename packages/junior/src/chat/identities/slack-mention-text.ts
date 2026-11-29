@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { parseMarkdown, walkAst } from "chat";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 
 // Slack-only syntax: user, channel, and special mentions, and labeled links.
@@ -42,11 +42,12 @@ const slackIdentity = alias(juniorIdentities, "slack_mention_identity");
  * handle in sort order, so the result is stable.
  */
 async function readSlackPeople(
+  app: Pick<AppContext, "sql">,
   slackUserIds: string[],
   provider: string,
 ): Promise<Map<string, { handle?: string; name?: string }>> {
   if (slackUserIds.length === 0) return new Map();
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       handle: juniorIdentities.handle,
@@ -159,6 +160,7 @@ function replaceToken(
  * plain words, and `<url|label>` becomes a Markdown link.
  */
 export async function replaceSlackMentions<T>(
+  app: Pick<AppContext, "sql">,
   value: T,
   provider: string,
 ): Promise<T> {
@@ -173,7 +175,7 @@ export async function replaceSlackMentions<T>(
   const userIds = new Set(
     matches.flatMap((match) => match.groups?.["user"] ?? []),
   );
-  const people = await readSlackPeople([...userIds], provider);
+  const people = await readSlackPeople(app, [...userIds], provider);
   return mapStrings(value, (text) => {
     let result = "";
     let cursor = 0;
