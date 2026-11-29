@@ -1,7 +1,5 @@
 import { SlackActionError } from "@/chat/slack/client";
 import { listChannelMessages } from "@/chat/slack/channel";
-import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import {
   parseSlackTimestampParam,
   slackTimestampParam,
@@ -11,7 +9,6 @@ import {
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
 import {
-  readSlackConversationLocation,
   resolveOptionalSlackChannelRef,
   slackChannelRefParam,
 } from "@/chat/slack/tool-support/channel-target";
@@ -29,37 +26,13 @@ const booleanInput = (description: string) =>
     )
     .describe(description);
 
-/**
- * Accept numeric Slack ts bounds, or the Conversation id of a Slack thread in
- * the target channel, which bounds at its stored thread ts.
- */
-async function normalizeRangeTimestamp(
+/** Accept numeric Slack ts bounds, with surrounding whitespace trimmed. */
+function normalizeRangeTimestamp(
   field: "oldest" | "latest",
   value: number | string | undefined,
-  target: { channelId: SlackChannelId; teamId: SlackTeamId },
-): Promise<
-  { ok: true; value: SlackMessageTs | undefined } | { ok: false; error: string }
-> {
-  if (value === undefined) {
-    return { ok: true, value: undefined };
-  }
-
-  const trimmed = String(value).trim();
-  if (!trimmed) {
-    return parseSlackTimestampParam(field, value);
-  }
-
-  const timestamp = parseSlackTimestampParam(field, trimmed);
-  if (timestamp.ok && timestamp.value) {
-    return timestamp;
-  }
-
-  const location = await readSlackConversationLocation(trimmed, target.teamId);
-  if (location?.threadTs && location.channelId === target.channelId) {
-    return { ok: true, value: location.threadTs };
-  }
-
-  return timestamp;
+) {
+  const trimmed = typeof value === "string" ? value.trim() || value : value;
+  return parseSlackTimestampParam(field, trimmed);
 }
 
 export const slackChannelListMessagesToolDefinition = zodToolDefinition({
@@ -151,18 +124,16 @@ export function createSlackChannelListMessagesTool(context: SlackToolContext) {
         throw new ToolInputError(access.error);
       }
 
-      const normalizedOldest = await normalizeRangeTimestamp(
+      const normalizedOldest = normalizeRangeTimestamp(
         "oldest",
         oldest ?? undefined,
-        { channelId: targetChannelId, teamId: context.teamId },
       );
       if (!normalizedOldest.ok) {
         throw new ToolInputError(normalizedOldest.error);
       }
-      const normalizedLatest = await normalizeRangeTimestamp(
+      const normalizedLatest = normalizeRangeTimestamp(
         "latest",
         latest ?? undefined,
-        { channelId: targetChannelId, teamId: context.teamId },
       );
       if (!normalizedLatest.ok) {
         throw new ToolInputError(normalizedLatest.error);

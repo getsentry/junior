@@ -222,60 +222,36 @@ describe("slack channel tools", () => {
     expect(String(historyCalls[0]?.params["limit"])).toBe("150");
   });
 
-  it("bounds channel history at the stored threads of Conversation ids", async () => {
+  it("lists the channel of a Conversation id from its stored Location", async () => {
     queueSlackApiResponse("conversations.history", {
       body: conversationsHistoryPage({
         messages: [{ ts: "1700000000.300000", text: "hello", user: "U1" }],
       }),
     });
-    // Conversation ids carry no Slack thread. Each bound is the stored
-    // thread ts of its Conversation.
+    // The id carries no Slack channel. It comes from the stored Location.
     const { getConversationStore } = await import("@/chat/db");
-    for (const [conversationId, threadTs] of [
-      ["conversation-oldest", "1690000000.000000"],
-      ["conversation-latest", "1710000000.000000"],
-    ] as const) {
-      await getConversationStore().recordActivity({
-        conversationId,
-        destination: {
-          platform: "slack",
-          teamId: "T123",
-          channelId: "C123",
-          threadTs,
-        },
-        nowMs: Date.parse("2026-08-16T00:00:00.000Z"),
-        source: "slack",
-        visibility: "public",
-      });
-    }
+    await getConversationStore().recordActivity({
+      conversationId: "conversation-thread",
+      destination: {
+        platform: "slack",
+        teamId: "T123",
+        channelId: "C123",
+        threadTs: "1700000000.000000",
+      },
+      nowMs: Date.parse("2026-08-16T00:00:00.000Z"),
+      source: "slack",
+      visibility: "public",
+    });
     const tool = createSlackChannelListMessagesTool(
       createContext("list channel messages"),
     );
 
-    const result = await executeTool(tool, {
-      oldest: "conversation-oldest",
-      latest: " conversation-latest ",
-    });
-
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      count: 1,
-    });
+    await expect(
+      executeTool(tool, { channel_id: "conversation-thread" }),
+    ).resolves.toMatchObject({ channel_id: "C123", count: 1 });
     expect(
       getCapturedSlackApiCalls("conversations.history")[0]?.params,
-    ).toMatchObject({
-      channel: "C123",
-      oldest: "1690000000.000000",
-      latest: "1710000000.000000",
-    });
-
-    // A Conversation id names the channel of its stored Location.
-    queueSlackApiResponse("conversations.history", {
-      body: conversationsHistoryPage({ messages: [] }),
-    });
-    await expect(
-      executeTool(tool, { channel_id: "conversation-latest" }),
-    ).resolves.toMatchObject({ channel_id: "C123" });
+    ).toMatchObject({ channel: "C123" });
   });
 
   it("normalizes numeric channel history timestamps before calling Slack", async () => {

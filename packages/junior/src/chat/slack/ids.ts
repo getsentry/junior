@@ -56,7 +56,7 @@ export function parseSlackChannelId(
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Parse an exact Slack channel id or a Slack channel mention (`<#C123|name>`). */
+/** Parse an exact Slack channel id or a channel mention (`<#C123|name>`). */
 export function parseSlackChannelIdOrMention(
   value: unknown,
 ): SlackChannelId | undefined {

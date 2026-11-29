@@ -5,10 +5,6 @@ import {
   type SlackChannelId,
   type SlackTeamId,
 } from "@/chat/slack/ids";
-import {
-  parseSlackMessageTs,
-  type SlackMessageTs,
-} from "@/chat/slack/timestamp";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
@@ -32,27 +28,6 @@ export const slackChannelRefParam = z
   );
 
 /**
- * Read the stored Slack Location of a Conversation in this workspace, such as
- * a Conversation id that the model passes.
- */
-export async function readSlackConversationLocation(
-  conversationId: string,
-  teamId: SlackTeamId,
-): Promise<
-  { channelId: SlackChannelId; threadTs?: SlackMessageTs } | undefined
-> {
-  const conversation = await getConversationStore().get({ conversationId });
-  const location = conversation?.location;
-  if (location?.provider !== "slack" || location.teamId !== teamId) {
-    return undefined;
-  }
-  const channelId = parseSlackChannelId(location.channelId);
-  if (!channelId) return undefined;
-  const threadTs = parseSlackMessageTs(location.threadTs);
-  return { channelId, ...(threadTs ? { threadTs } : undefined) };
-}
-
-/**
  * Resolve a channel reference from a tool param value.
  *
  * Prefer id-bearing forms. Plain names may match one known destination already
@@ -70,14 +45,24 @@ export async function resolveSlackChannelRef(input: {
     );
   }
 
-  const channelId =
-    parseSlackChannelIdOrMention(trimmed) ??
-    (await readSlackConversationLocation(trimmed, input.teamId))?.channelId;
+  const channelId = parseSlackChannelIdOrMention(trimmed);
   if (channelId) {
     return { channelId };
   }
 
-  const known = await getConversationStore().findSlackDestinationByName({
+  // A Conversation id names the channel of its stored Location.
+  const conversations = getConversationStore();
+  const location = (await conversations.get({ conversationId: trimmed }))
+    ?.location;
+  const locationChannelId =
+    location?.provider === "slack" && location.teamId === input.teamId
+      ? parseSlackChannelId(location.channelId)
+      : undefined;
+  if (locationChannelId) {
+    return { channelId: locationChannelId };
+  }
+
+  const known = await conversations.findSlackDestinationByName({
     teamId: input.teamId,
     channelName: trimmed,
   });
