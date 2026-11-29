@@ -219,6 +219,47 @@ describe("a waiting Turn", () => {
     );
   });
 
+  it("keeps a clear from an earlier step for a later step that asks to wait", async () => {
+    const lookup: ToolDefinition = {
+      name: "lookup",
+      description: "Looks up the PRs.",
+      parameters: { type: "object", properties: {} },
+      replay: "safe",
+      execute: async () => {
+        await clearWait(harness.engineCtx, {
+          conversationId: harness.conversationId,
+          reason: REASON,
+        });
+        return { content: [{ type: "text", text: "Two PRs." }] };
+      },
+    };
+    await startHarness([lookup, waitTool(REASON)]);
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [{ name: "lookup", arguments: {}, id: "call-1" }],
+      }),
+      signInCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Two PRs." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Open my PRs." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+      clearedWaitReasons: null,
+    });
+    const calls = await modelCalls();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.messages.at(-1)).toEqual(
+      expect.objectContaining({
+        role: "user",
+        parts: [expect.objectContaining({ text: RESUME_NOTE })],
+      }),
+    );
+  });
+
   it("ends superseded instead of waiting when another person's input replaces it", async () => {
     let replacing: Awaited<ReturnType<TurnHarness["send"]>> | undefined;
     await startHarness([

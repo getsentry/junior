@@ -78,7 +78,8 @@ export const juniorTurns = pgTable(
     waitReasons: jsonb("wait_reasons").$type<string[]>(),
     waitUntil: timestamptz("wait_until"),
     // Reasons that cleared while the Turn was queued or running, before it
-    // could wait on them. Its next commit reads them and sets them to null.
+    // could wait on them. Its next step that asks to wait reads them and
+    // sets them to null.
     clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
     // Reasons whose clear queued the Turn again. The host's prompt layout
     // reads them on the next step. Its next commit sets them to null.

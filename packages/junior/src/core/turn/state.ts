@@ -585,7 +585,9 @@ export async function commitStep(
     attempts: 0,
     leaseOwner: null,
     leaseExpiresAt: null,
-    clearedWaitReasons: null,
+    // A clear holds until a tool batch asks to wait, as any step before it
+    // can run while the clear lands.
+    ...(step.outcome === "waiting" ? { clearedWaitReasons: null } : undefined),
     resumedWaitReasons: null,
     updatedAt: sql`now()`,
   };
