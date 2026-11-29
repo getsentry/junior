@@ -18,7 +18,7 @@ const {
   updateUserSettings,
   updateViewerDisplayName,
 } = vi.hoisted(() => ({
-  readUserSettings: vi.fn(async (_userId: string) => ({
+  readUserSettings: vi.fn(async (_app: unknown, _userId: string) => ({
     autoArchiveDefault: false,
     autoArchiveGraceHours: 24,
   })),
@@ -27,6 +27,7 @@ const {
   ),
   updateUserSettings: vi.fn(
     async (
+      _app: unknown,
       _userId: string,
       settings: {
         autoArchiveDefault?: boolean;
@@ -558,10 +559,14 @@ describe("dashboard routes", () => {
       autoArchiveGraceHours: 72,
       user: { name: "Person" },
     });
-    expect(updateUserSettings).toHaveBeenCalledWith("user:person@sentry.io", {
-      autoArchiveDefault: true,
-      autoArchiveGraceHours: 72,
-    });
+    expect(updateUserSettings).toHaveBeenCalledWith(
+      getAppContext(),
+      "user:person@sentry.io",
+      {
+        autoArchiveDefault: true,
+        autoArchiveGraceHours: 72,
+      },
+    );
 
     const tooLong = await app.fetch(
       new Request("http://localhost/api/me", {

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import * as z from "zod";
@@ -18,7 +19,6 @@ import {
 } from "@/api/schema/inbox-item";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   canActOnInboxItem,
   canAnswerInboxItem,
@@ -381,16 +381,17 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
+  app: Pick<AppContext, "sql">,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,
 ): Promise<InboxItemPayload[]> {
-  const db = getDb();
+  const db = app.sql.db();
   const [roots, hidden, mentions, related, snoozes, views, asks] =
     await Promise.all([
       readItemRoots(db, items, viewer),
       readHiddenOwners(db, items, viewer),
-      readInboxItemMentions(getSqlExecutor(), items),
+      readInboxItemMentions(app.sql, items),
       readRelatedReviewWork(db, reader, viewer, items),
       readViewerInboxSnoozes(db, {
         inboxItemIds: items
@@ -436,6 +437,7 @@ function actionErrorResponse(error: unknown): Response {
 
 /** Create the authenticated Inbox routes. */
 export function createInboxItemRoutes(services: {
+  app: AppContext;
   delivery: InboxItemDelivery;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -467,7 +469,7 @@ export function createInboxItemRoutes(services: {
       const after = query.cursor
         ? decodeCursor(query.cursor, filters)
         : undefined;
-      const db = getDb();
+      const db = services.app.sql.db();
       // A person in the Conversation sees every item linked to it.
       const reader = filters.conversationId
         ? await inboxItemReaderForUserInConversation(
@@ -489,7 +491,7 @@ export function createInboxItemRoutes(services: {
         const page = closed.slice(0, query.limit);
         const last = page.at(-1);
         return jsonResponse(inboxItemListSchema, {
-          items: await inboxItemPayloads(page, viewer, reader),
+          items: await inboxItemPayloads(services.app, page, viewer, reader),
           ...(closed.length > query.limit && last
             ? { nextCursor: encodeCursor(last, filters, viewer) }
             : undefined),
@@ -537,6 +539,7 @@ export function createInboxItemRoutes(services: {
       const last = page.at(-1);
       return jsonResponse(inboxItemListSchema, {
         items: await inboxItemPayloads(
+          services.app,
           [...page, ...archived.slice(0, ARCHIVED_LIMIT)],
           viewer,
           reader,
@@ -561,7 +564,7 @@ export function createInboxItemRoutes(services: {
     async (context) => {
       const viewer = context.get("viewer");
       const query = context.req.valid("query");
-      const db = getDb();
+      const db = services.app.sql.db();
       // One query counts the badge, both bundles, and the Automation alerts.
       // The snoozed count runs only when the request asks for it.
       const [subjects, snoozed] = await Promise.all([
@@ -615,7 +618,10 @@ export function createInboxItemRoutes(services: {
   app.get("/waiting-conversations", requireViewer, async (context) => {
     const viewer = context.get("viewer");
     return jsonResponse(inboxItemWaitingConversationsSchema, {
-      conversations: await listWaitingConversations(getDb(), viewer.id),
+      conversations: await listWaitingConversations(
+        services.app.sql.db(),
+        viewer.id,
+      ),
     });
   });
   app.get(
@@ -630,6 +636,7 @@ export function createInboxItemRoutes(services: {
           context.req.valid("param").id,
         );
         const [payload] = await inboxItemPayloads(
+          services.app,
           [item],
           viewer,
           inboxItemReaderForUser(viewer),
@@ -663,11 +670,12 @@ export function createInboxItemRoutes(services: {
             : undefined),
         });
         // The viewer acted on the item, so it no longer says why it woke.
-        await clearInboxWakeReasons(getDb(), {
+        await clearInboxWakeReasons(services.app.sql.db(), {
           inboxItemIds: [id],
           userId: viewer.id,
         });
         const [payload] = await inboxItemPayloads(
+          services.app,
           [item],
           viewer,
           inboxItemReaderForUser(viewer),

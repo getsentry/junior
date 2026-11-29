@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { createSpace, listSpaces, updateSpace } from "@/chat/spaces/store";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
@@ -21,7 +21,9 @@ import {
 import { readConversationRollUps } from "../conversations/tree-state";
 
 /** Create the routes that list, create, read, and change Spaces. */
-export function createSpaceRoutes(): Hono<JuniorApiEnv> {
+export function createSpaceRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get(
@@ -35,7 +37,7 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
       );
       // A Space shows the roll-up of its root's tree.
       const trees = await readConversationRollUps(
-        getDb(),
+        options.app.sql.db(),
         spaces.map((space) => space.rootConversationId),
       );
       return jsonResponse(spaceListSchema, {

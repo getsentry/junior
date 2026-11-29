@@ -1,3 +1,4 @@
+import type { JuniorDatabase } from "@/db/db";
 import {
   and,
   asc,
@@ -10,7 +11,6 @@ import {
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
-import { getDb } from "@/chat/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import {
   juniorCodeChanges,
@@ -43,6 +43,7 @@ const linked = alias(juniorConversations, "linked_conversation");
  * `junior_code_repositories_search_idx` in one statement.
  */
 export async function readCodeChangeSearchFromSql(
+  db: JuniorDatabase,
   query: string,
   viewerUserId: string,
 ): Promise<MentionableCodeChange[]> {
@@ -60,7 +61,6 @@ export async function readCodeChangeSearchFromSql(
   // syntax.
   const everyTerm = terms.map((term) => `${term}:*`).join(" & ");
   const anyTerm = terms.map((term) => `${term}:*`).join(" | ");
-  const db = getDb();
   const changeDocument = codeChangeSearchDocument(juniorCodeChanges);
   const repositoryDocument = codeRepositorySearchDocument(
     juniorCodeRepositories,

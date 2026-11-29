@@ -275,7 +275,11 @@ describe("personal spend API", () => {
 
       // Seeded Slack spend is 0.25 + 0.17; the web conversation adds 0.05.
       expect(
-        await readPersonalSpendFromSql("alice@example.com", nowMs),
+        await readPersonalSpendFromSql(
+          getAppContext().sql.db(),
+          "alice@example.com",
+          nowMs,
+        ),
       ).toMatchObject({
         sevenDaysUsd: 0.47,
         thirtyDaysUsd: 0.47,

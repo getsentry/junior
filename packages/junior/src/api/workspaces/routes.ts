@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import {
@@ -93,13 +93,15 @@ function handleValidationError(error: unknown): never {
 }
 
 /** Create authenticated native Workspace list and admin routes. */
-export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
+export function createWorkspaceRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async () => {
     const [baselineSnapshot, workspaces] = await Promise.all([
       baselineSnapshotView(),
-      listWorkspaces(getDb()),
+      listWorkspaces(options.app.sql.db()),
     ]);
     return jsonResponse(workspaceListSchema, {
       baselineSnapshot,
@@ -133,7 +135,7 @@ export function createWorkspaceRoutes(): Hono<JuniorApiEnv> {
     ),
     async (context) => {
       const { id } = context.req.valid("param");
-      const workspace = await getWorkspace(getDb(), id);
+      const workspace = await getWorkspace(options.app.sql.db(), id);
       if (!workspace) throwApiError(404, "Workspace not found.");
       return jsonResponse(workspaceSchema, detailView(workspace));
     },

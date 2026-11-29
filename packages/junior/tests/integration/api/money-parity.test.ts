@@ -93,10 +93,14 @@ describe("money totals in micro-USD", () => {
       const bound = costs.length * 0.5e-6;
       expect(Math.abs(expected - floatTotal(costs))).toBeLessThanOrEqual(bound);
 
-      const spend = await readPersonalSpendFromSql(ALICE.email, NOW_MS);
+      const spend = await readPersonalSpendFromSql(
+        getAppContext().sql.db(),
+        ALICE.email,
+        NOW_MS,
+      );
       expect(spend.sevenDaysUsd).toBe(expected);
 
-      const people = await readPeopleListFromSql();
+      const people = await readPeopleListFromSql(getAppContext().sql.db());
       expect(people.people[0]?.windows[7].costUsd).toBe(expected);
 
       const stats = await readConversationStatsFromSql(getAppContext());

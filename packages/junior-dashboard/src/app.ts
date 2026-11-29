@@ -714,7 +714,8 @@ export function createDashboardApp(
     return (
       (options.mockConversations
         ? mockUserSettingsByEmail.get(viewer.email)
-        : await readUserSettings(viewer.id)) ?? DEFAULT_USER_SETTINGS
+        : await readUserSettings(options.app, viewer.id)) ??
+      DEFAULT_USER_SETTINGS
     );
   }
   async function dashboardIdentity(
@@ -804,8 +805,8 @@ export function createDashboardApp(
     }
     const avatarUrl = await viewerAvatarUrl(updated.id);
     const savedSettings = changesSettings
-      ? await updateUserSettings(viewer.id, settings)
-      : await readUserSettings(viewer.id);
+      ? await updateUserSettings(options.app, viewer.id, settings)
+      : await readUserSettings(options.app, viewer.id);
     if (!savedSettings) {
       return jsonResponse(
         apiErrorSchema,

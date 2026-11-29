@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   readAutomationEventCatalog,
   previewAutomationSchedule,
@@ -38,7 +39,6 @@ import {
 } from "@/api/schema/automation";
 import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
-import { getSqlExecutor } from "@/chat/db";
 import { attachAutomationMentions } from "./mentions";
 import {
   readViewerAutomationExecutions,
@@ -90,7 +90,9 @@ const automationListCursorSchema = z
   .strict();
 
 /** Create authenticated native task list and action routes. */
-export function createAutomationRoutes(): Hono<JuniorApiEnv> {
+export function createAutomationRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
     "/",
@@ -117,7 +119,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
       return jsonResponse(automationListPageSchema, {
         ...list,
         automations: await attachAutomationMentions(
-          getSqlExecutor(),
+          options.app.sql,
           list.automations,
         ),
         ...(next
@@ -318,7 +320,7 @@ export function createAutomationRoutes(): Hono<JuniorApiEnv> {
     return automation
       ? jsonResponse(
           automationSummarySchema,
-          (await attachAutomationMentions(getSqlExecutor(), [automation]))[0]!,
+          (await attachAutomationMentions(options.app.sql, [automation]))[0]!,
         )
       : jsonResponse(
           apiErrorSchema,

@@ -159,9 +159,13 @@ describe("people profile API", () => {
         });
       }
 
-      const rootReport = await readPeopleProfileFromSql("owner@example.com", {
-        viewer: await signedInViewer("owner@example.com"),
-      });
+      const rootReport = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "owner@example.com",
+        {
+          viewer: await signedInViewer("owner@example.com"),
+        },
+      );
       expect(rootReport.recentConversations).toHaveLength(2);
       expect(rootReport.recentConversations).toEqual(
         expect.arrayContaining([
@@ -202,7 +206,7 @@ describe("people profile API", () => {
           tokens: 8,
         }),
       );
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(getAppContext().sql.db());
       expect(
         directory.people.find(
           (person) => person.actor.email === "owner@example.com",
@@ -211,9 +215,13 @@ describe("people profile API", () => {
         windows: { 90: { conversations: 1, durationMs: 800 } },
       });
 
-      const report = await readPeopleProfileFromSql("child@example.com", {
-        viewer: await signedInViewer("OWNER@example.com"),
-      });
+      const report = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "child@example.com",
+        {
+          viewer: await signedInViewer("OWNER@example.com"),
+        },
+      );
 
       expect(report.recentConversations).toEqual([
         expect.objectContaining({
@@ -267,6 +275,7 @@ describe("people profile API", () => {
       });
 
       const malformed = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
         "malformed@example.com",
         { viewer: await signedInViewer("owner@example.com") },
       );
@@ -290,7 +299,10 @@ describe("people profile API", () => {
     try {
       await seedPeople(fixture);
 
-      const report = await readPeopleProfileFromSql("ALICE@example.com");
+      const report = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "ALICE@example.com",
+      );
 
       expect(report).toMatchObject({
         actor: {
@@ -348,7 +360,10 @@ describe("people profile API", () => {
         locationId: expect.any(String),
       });
 
-      const untrusted = await readPeopleProfileFromSql("untrusted@example.com");
+      const untrusted = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "untrusted@example.com",
+      );
       expect(untrusted).toMatchObject({
         actor: {
           email: "untrusted@example.com",
@@ -358,7 +373,10 @@ describe("people profile API", () => {
         },
       });
 
-      const blank = await readPeopleProfileFromSql("  ");
+      const blank = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "  ",
+      );
       expect(blank).toMatchObject({
         actor: {
           email: "",
@@ -369,7 +387,10 @@ describe("people profile API", () => {
       });
 
       await seedDisplayNameBackfill(fixture);
-      const backfilled = await readPeopleProfileFromSql("nameless@example.com");
+      const backfilled = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "nameless@example.com",
+      );
       expect(backfilled).toMatchObject({
         actor: {
           email: "nameless@example.com",
@@ -420,7 +441,10 @@ describe("people profile API", () => {
         updatedAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
-      const report = await readPeopleProfileFromSql("web@example.com");
+      const report = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "web@example.com",
+      );
       expect(report.totals.conversations).toBe(1);
       expect(report.actor).toEqual({
         email: "web@example.com",
@@ -431,7 +455,7 @@ describe("people profile API", () => {
         email: "web@example.com",
         fullName: "Web Example",
       });
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(getAppContext().sql.db());
       expect(directory.people.map((person) => person.actor)).toEqual([
         { email: "web@example.com", fullName: "Web Example" },
       ]);
@@ -535,7 +559,11 @@ describe("people profile API", () => {
       // The seed Conversation has no Turn, so it does not count.
       // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
-        () => readPeopleProfileFromSql("aggregate@example.com"),
+        () =>
+          readPeopleProfileFromSql(
+            getAppContext().sql.db(),
+            "aggregate@example.com",
+          ),
         { statements: 10, serialRounds: 2 },
       );
       expect(report.totals).toMatchObject({
@@ -551,7 +579,7 @@ describe("people profile API", () => {
         durationMs: 10_000,
         tokens: 15_000,
       });
-      const directory = await readPeopleListFromSql();
+      const directory = await readPeopleListFromSql(getAppContext().sql.db());
       expect(directory.people).toEqual([
         expect.objectContaining({
           actor: expect.objectContaining({
