@@ -22,6 +22,11 @@ import {
   NOW,
   resetMockConversationViewerState,
 } from "../src/mock-reporting/fixtures";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const DASHBOARD_QA_CHILD_IDS = [
   "junior:internal:dashboard-qa:advisor-plan",

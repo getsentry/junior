@@ -208,20 +208,12 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
+useAppContext({
+  env: {
     AI_FAST_MODEL: "test-fast-model",
     AI_MODEL: "test-model",
     JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+  },
 });
 
 vi.mock("@/chat/pi/client", () => ({
@@ -336,7 +328,8 @@ vi.mock("@/chat/services/mcp-auth-orchestration", () => {
   };
 });
 
-vi.mock("@/chat/skills", () => {
+vi.mock("@/chat/skills", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/chat/skills")>();
   const metadata = {
     name: "demo-skill",
     description: "Demo skill",
@@ -345,6 +338,7 @@ vi.mock("@/chat/skills", () => {
   };
 
   return {
+    ...actual,
     discoverSkills: async () => [metadata],
     findSkillByName: () => null,
     loadSkillsByName: async () => [
@@ -495,8 +489,6 @@ import {
   userMessage,
 } from "@/chat/services/context-compaction";
 import { useAppContext } from "../../fixtures/app-context";
-
-useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,

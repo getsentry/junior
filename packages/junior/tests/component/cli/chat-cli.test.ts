@@ -65,7 +65,6 @@ describe("chat cli", () => {
     restoreEnv("JUNIOR_STATE_ADAPTER", ORIGINAL_STATE_ADAPTER);
     restoreEnv("REDIS_URL", ORIGINAL_REDIS_URL);
     restoreEnv("DATABASE_URL", ORIGINAL_DATABASE_URL);
-    vi.resetModules();
   });
 
   it("returns usage for invalid argument forms", async () => {

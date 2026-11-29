@@ -5,6 +5,9 @@ import {
   normalizeShortTitle,
   resolveTaskTitle,
 } from "@/chat/services/short-title";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("normalizeShortTitle", () => {
   it("collapses whitespace and caps length", () => {

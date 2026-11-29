@@ -5,6 +5,9 @@ import {
 } from "@/chat/child-agents/errors";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("startAgent", () => {
   it("normalizes nullable optional fields before invoking the runtime control", async () => {

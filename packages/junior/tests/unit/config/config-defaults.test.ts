@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("install config defaults", () => {
   it("returns an empty object when no defaults are set", () => {

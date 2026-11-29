@@ -4,7 +4,7 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { userCustomizationSchema } from "@/api/schema";
 import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { SUITE_EXPERIMENTAL } from "../../../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../../../fixtures/suite-experimental";
 import { patchConfig } from "../../../fixtures/config";
 
 function authenticatedApi(email = "person@example.com") {

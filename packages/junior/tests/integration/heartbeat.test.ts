@@ -126,20 +126,19 @@ describe("plugin heartbeat", () => {
   beforeEach(async () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
-    process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
-    process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
-    process.env["JUNIOR_SECRET"] = "dispatch-secret";
-    installTestAppContext();
+    installTestAppContext({
+      env: {
+        JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
+        JUNIOR_BASE_URL: "https://junior.example.com",
+        JUNIOR_SECRET: "dispatch-secret",
+      },
+    });
     await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     global.fetch = originalFetch;
     await disconnectStateAdapter();
-    delete process.env["JUNIOR_SCHEDULER_SECRET"];
-    delete process.env["CRON_SECRET"];
-    delete process.env["JUNIOR_BASE_URL"];
-    delete process.env["JUNIOR_SECRET"];
     vi.restoreAllMocks();
     vi.useRealTimers();
   });

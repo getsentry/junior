@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildConversationContext } from "@/chat/slack/thread-context";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("buildConversationContext", () => {
   it("returns undefined for an empty conversation", () => {

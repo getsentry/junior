@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
 
@@ -183,19 +184,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    AGENT_TURN_TIMEOUT_MS: "10000",
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+useAppContext({
+  env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
 vi.mock("@/chat/capabilities/factory", () => ({
@@ -286,7 +276,6 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
-import { installTestAppContext } from "../../fixtures/app-context";
 
 const TEST_DESTINATION = {
   platform: "slack",
@@ -314,7 +303,6 @@ describe("paused turn composition", () => {
     promptMode.value = "settlesAfterAbort";
     promptSettled.value = false;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });

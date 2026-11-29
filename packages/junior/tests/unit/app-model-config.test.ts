@@ -1,12 +1,19 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig, getSlackReactionConfig } from "@/chat/config";
+import {
+  botConfig,
+  getSlackReactionConfig,
+  type BotConfig,
+} from "@/chat/config";
 import { useConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
 
-const originalBotConfig = { ...botConfig };
+useAppContext();
+
+let originalBotConfig: BotConfig;
 
 beforeEach(() => {
-  useConfig();
+  originalBotConfig = { ...useConfig().config.bot };
 });
 
 describe("createApp model config", () => {

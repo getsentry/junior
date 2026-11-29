@@ -13,7 +13,7 @@ import type {
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { coreRegistrations } from "@/chat/plugins/core-registrations";
+import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import {
@@ -234,7 +234,7 @@ function loadCliPlugins(args: {
   validateConfiguredCommands?: (plugins: PluginRegistration[]) => void;
 }): PluginRegistration[] {
   const pluginSet = args.pluginSet;
-  const coreCliPlugins = coreRegistrations().filter((plugin) => plugin.cli);
+  const coreCliPlugins = coreCliRegistrations();
   if (!pluginSet) {
     return coreCliPlugins;
   }

@@ -6,7 +6,6 @@ import { Hono, type Context } from "hono";
 import {
   botConfig,
   getChatConfig,
-  installChatConfig,
   type BotModelConfig,
   type RuntimeLimits,
 } from "@/chat/config";
@@ -474,7 +473,7 @@ export interface JuniorApp {
   app: Hono;
   /**
    * The app services. `context.close()` releases them and puts back the
-   * context and config that the app replaced.
+   * context that the app replaced.
    */
   context: AppContext;
 }
@@ -517,30 +516,23 @@ export async function createApp(
     plugins,
     pluginConfig,
   });
-  const restorePrevious = () => {
-    installAppContext(previousAppContext);
-    installChatConfig(previousChatConfig);
-  };
   const context: AppContext = {
     ...services,
-    // Closing the app puts back the context and config that it replaced,
-    // unless a later context replaced this one.
+    // Closing the app puts back the context that it replaced, unless a later
+    // context replaced this one.
     close: async () => {
       try {
         await services.close();
       } finally {
         const installed = installAppContext(undefined);
-        if (installed === context) {
-          restorePrevious();
-        } else {
-          installAppContext(installed);
-        }
+        installAppContext(
+          installed === context ? previousAppContext : installed,
+        );
       }
     },
   };
-  // Module getters read these until callers take the context.
+  // Module getters read it until callers take the context.
   const previousAppContext = installAppContext(context);
-  const previousChatConfig = installChatConfig(config);
   try {
     // Fail at startup on a bad database config, not on the first request.
     context.sql.db();
@@ -554,7 +546,7 @@ export async function createApp(
       virtualConfig,
     });
   } catch (error) {
-    restorePrevious();
+    installAppContext(previousAppContext);
     // Startup failed before any request, so nothing waits on the close.
     void context.close().catch(() => undefined);
     throw error;

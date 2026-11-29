@@ -179,17 +179,40 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { ConfigInput } from "@/config";
-import { useConfig } from "../../fixtures/config";
 
-// Install config for one test: memory state, a fixed base URL, and the given
-// sandbox settings.
+const SANDBOX_PLUGIN_CONFIG: PluginCatalogConfig = {
+  inlineManifests: [
+    {
+      manifest: {
+        name: "sentry",
+        displayName: "Sentry",
+        description: "Sentry",
+        configKeys: [],
+        commandEnv: { SENTRY_READ_ONLY: "1" },
+        credentials: {
+          type: "oauth-bearer",
+          domains: ["sentry.io"],
+          authTokenEnv: "SENTRY_AUTH_TOKEN",
+          authTokenPlaceholder: "host_managed_credential",
+        },
+      },
+    },
+  ],
+};
+
+// Install a context for one test: the Sentry plugin, memory state, a fixed
+// base URL, and the given sandbox settings.
 function useSandboxConfig(sandbox: ConfigInput["sandbox"] = {}): void {
-  useConfig({
-    deployment: { configuredBaseUrl: "https://junior.example.com" },
-    secrets: { juniorSecret: "test-secret" },
-    state: { adapter: "memory" },
-    sandbox,
+  installTestAppContext({
+    options: {
+      deployment: { configuredBaseUrl: "https://junior.example.com" },
+      secrets: { juniorSecret: "test-secret" },
+      state: { adapter: "memory" },
+      sandbox,
+    },
+    pluginConfig: SANDBOX_PLUGIN_CONFIG,
   });
 }
 interface SandboxFixtureOptions {
@@ -561,27 +584,6 @@ async function expectWorkspaceToDelegate(
 
 describe("createTestSandbox", () => {
   beforeEach(() => {
-    installTestAppContext({
-      pluginConfig: {
-        inlineManifests: [
-          {
-            manifest: {
-              name: "sentry",
-              displayName: "Sentry",
-              description: "Sentry",
-              configKeys: [],
-              commandEnv: { SENTRY_READ_ONLY: "1" },
-              credentials: {
-                type: "oauth-bearer",
-                domains: ["sentry.io"],
-                authTokenEnv: "SENTRY_AUTH_TOKEN",
-                authTokenPlaceholder: "host_managed_credential",
-              },
-            },
-          },
-        ],
-      },
-    });
     recordedSpans.length = 0;
     sandboxGetMock.mockReset();
     sandboxCreateMock.mockReset();

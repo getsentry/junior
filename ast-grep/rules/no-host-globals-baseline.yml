@@ -97,7 +97,6 @@ ignores:
   - packages/junior/src/chat/agent/index.ts
   - packages/junior/src/chat/agent/prompt.ts
   - packages/junior/src/chat/agent/resume.ts
-  - packages/junior/src/chat/agent/skills.ts
   - packages/junior/src/chat/agent/tools.ts
   - packages/junior/src/chat/app/factory.ts
   - packages/junior/src/chat/app/production.ts
@@ -393,7 +392,6 @@ ignores:
   - packages/junior/src/chat/workspaces/tools/list.ts
   - packages/junior/src/chat/workspaces/tools/switch.ts
   - packages/junior/src/cli/chat-core-engine.ts
-  - packages/junior/src/cli/chat.ts
   - packages/junior/src/cli/context.ts
   - packages/junior/src/dashboard-routes.ts
   - packages/junior/src/delivery/compat__turn-ended.ts
@@ -489,7 +487,7 @@ metadata:
     packages/junior/src/api/user-settings.ts: 3
     packages/junior/src/api/versions.ts: 2
     packages/junior/src/api/workspaces/routes.ts: 3
-    packages/junior/src/app.ts: 29
+    packages/junior/src/app.ts: 26
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/context.ts: 3
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 10
@@ -498,7 +496,6 @@ metadata:
     packages/junior/src/chat/agent/index.ts: 18
     packages/junior/src/chat/agent/prompt.ts: 5
     packages/junior/src/chat/agent/resume.ts: 2
-    packages/junior/src/chat/agent/skills.ts: 2
     packages/junior/src/chat/agent/tools.ts: 10
     packages/junior/src/chat/app/factory.ts: 3
     packages/junior/src/chat/app/production.ts: 15
@@ -542,7 +539,7 @@ metadata:
     packages/junior/src/chat/code/links.ts: 3
     packages/junior/src/chat/code/plugin-code-changes.ts: 7
     packages/junior/src/chat/codemode/bridge.ts: 2
-    packages/junior/src/chat/config.ts: 23
+    packages/junior/src/chat/config.ts: 18
     packages/junior/src/chat/configuration/conversation.ts: 2
     packages/junior/src/chat/configuration/defaults.ts: 3
     packages/junior/src/chat/conversations/agent-config.ts: 2
@@ -727,7 +724,7 @@ metadata:
     packages/junior/src/chat/services/subscribed-reply-policy.ts: 3
     packages/junior/src/chat/services/turn-session-routing.ts: 1
     packages/junior/src/chat/sign-in/auth.ts: 8
-    packages/junior/src/chat/skills.ts: 6
+    packages/junior/src/chat/skills.ts: 7
     packages/junior/src/chat/slack/adapter-context.ts: 2
     packages/junior/src/chat/slack/annotation-details.ts: 2
     packages/junior/src/chat/slack/app-home.ts: 6
@@ -794,7 +791,6 @@ metadata:
     packages/junior/src/chat/workspaces/tools/list.ts: 2
     packages/junior/src/chat/workspaces/tools/switch.ts: 2
     packages/junior/src/cli/chat-core-engine.ts: 2
-    packages/junior/src/cli/chat.ts: 3
     packages/junior/src/cli/context.ts: 3
     packages/junior/src/dashboard-routes.ts: 4
     packages/junior/src/delivery/compat__turn-ended.ts: 2

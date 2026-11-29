@@ -6,6 +6,9 @@ import {
   stripLeadingBotMention,
 } from "@/chat/runtime/thread-context";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("stripLeadingBotMention", () => {
   it("strips the Slack adapter's normalized bot user id mention", () => {

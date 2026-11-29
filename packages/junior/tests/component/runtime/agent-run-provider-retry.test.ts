@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -556,19 +557,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    AGENT_TURN_TIMEOUT_MS: "10000",
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+useAppContext({
+  env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
 vi.mock("@/chat/capabilities/factory", () => ({
@@ -706,7 +696,6 @@ import {
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import type { AgentHistory } from "@/chat/agent/types";
-import { installTestAppContext } from "../../fixtures/app-context";
 
 /** Commit an earlier Turn, then start `turnId` after it. */
 async function committedEarlierTurn(
@@ -772,7 +761,6 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = false;
     sessionLogState.toolExecutionAppendCalls = 0;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });
