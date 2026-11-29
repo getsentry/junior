@@ -1,4 +1,5 @@
 import { getAppContext } from "@/app/context";
+import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { listUnreportedSiblingAgents } from "@/chat/child-agents/list";
@@ -788,6 +789,13 @@ describe("child Turns on the Conversation loop", () => {
       const runCount = harness.runs.length;
       await harness.drain(childId);
       expect(harness.runs).toHaveLength(runCount);
+      // The dropped reply's queued work ended, so the child does not show
+      // as working.
+      await expect(
+        readConversationTreeStates(getDb(), [childId]),
+      ).resolves.toEqual(
+        new Map([[childId, expect.objectContaining({ treeState: "idle" })]]),
+      );
     } finally {
       await harness.close();
     }
