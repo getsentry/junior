@@ -31,7 +31,7 @@ import type {
   InboundMessage,
 } from "@/chat/task-execution/state";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { scheduleInput } from "@/core/turn/schedule";
+import { appendInput } from "@/core/turn/schedule";
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -161,38 +161,37 @@ async function inputFacts(message: InboundMessage): Promise<InputFacts> {
 }
 
 /**
- * Schedules a mailbox message as a core input. The message id is the
- * idempotency key, so a redelivery writes nothing and is a `duplicate`.
- * `startDelayMs` holds a new Turn so that inputs sent soon after join it, as
- * main's delayed wake does. Call it outside a transaction, as
- * `scheduleInput` requires.
+ * Appends a mailbox message as a core input that waits for placement. The
+ * message id is the idempotency key, so a redelivery writes nothing and is
+ * a `duplicate`. The placement rules apply a stop and the Event batching
+ * window. Call it outside a transaction, as `appendInput` requires.
  */
-export async function scheduleInboundMessage(
+export async function appendCoreInboundMessage(
   message: InboundMessage,
-  options: { startDelayMs?: number | undefined } = {},
 ): Promise<AppendInboundMessageResult> {
   const facts = await inputFacts(message);
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
-  const engineCtx = createEngineContext(getChatConfig());
-  const { duplicate } = await scheduleInput(engineCtx, {
-    conversationId: message.conversationId,
-    actorIdentityId: facts.actorIdentityId,
-    groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
-    payload: turnInputPayloadSchema.parse({
-      text: facts.text,
-      actor: facts.actor,
-    }),
-    idempotencyKey: message.inboundMessageId,
-    sentAt: new Date(message.createdAtMs),
-    source: facts.source,
-    destination: facts.destination,
-    delivery: message.delivery,
-    ...(message.traceContext
-      ? { traceContext: message.traceContext }
-      : undefined),
-    startDelayMs: options.startDelayMs,
-  });
+  const { duplicate } = await appendInput(
+    createEngineContext(getChatConfig()),
+    {
+      conversationId: message.conversationId,
+      actorIdentityId: facts.actorIdentityId,
+      groupKey: turnGroupKey(facts.actorIdentityId, facts.source),
+      payload: turnInputPayloadSchema.parse({
+        text: facts.text,
+        actor: facts.actor,
+      }),
+      idempotencyKey: message.inboundMessageId,
+      sentAt: new Date(message.createdAtMs),
+      source: facts.source,
+      destination: facts.destination,
+      delivery: message.delivery,
+      ...(message.traceContext
+        ? { traceContext: message.traceContext }
+        : undefined),
+    },
+  );
   return { status: duplicate ? "duplicate" : "appended" };
 }

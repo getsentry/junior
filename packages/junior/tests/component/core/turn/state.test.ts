@@ -13,13 +13,8 @@ import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs } from "@/core/turn/inbox";
-import {
-  claimTurn,
-  commitStep,
-  failTurn,
-  holdsLease,
-  stopTurns,
-} from "@/core/turn/state";
+import { stopTurns } from "@/core/turn/schedule";
+import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
   juniorConversationEvents,
   juniorConversations,
@@ -32,6 +27,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
@@ -114,6 +112,7 @@ describe("Turn state", () => {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
@@ -236,9 +235,9 @@ describe("Turn state", () => {
   it("cancels a running Turn and fences out its lease holder", async () => {
     const claimed = (await claim())!;
 
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([
-      turnId,
-    ]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+      turnIds: [turnId],
+    });
     const cancelled = await readTurn();
     expect(cancelled).toMatchObject({
       state: "cancelled",
@@ -253,9 +252,9 @@ describe("Turn state", () => {
   });
 
   it("cancels a queued Turn so no worker can claim it", async () => {
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([
-      turnId,
-    ]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+      turnIds: [turnId],
+    });
     const cancelled = await readTurn();
     expect(cancelled).toMatchObject({
       state: "cancelled",
@@ -361,7 +360,11 @@ describe("Turn state", () => {
         failureCode: "model_execution_failed",
       }),
     ).resolves.toBe(false);
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
+      turnIds: [],
+      dropped: [],
+      returned: [],
+    });
     await expect(readTurn()).resolves.toEqual(completed);
   });
 

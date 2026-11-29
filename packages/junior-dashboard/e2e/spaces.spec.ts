@@ -54,7 +54,7 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
     name: "Conversation details",
   });
   const work = details.getByRole("region", { exact: true, name: "Agents" });
-  await work.getByRole("button", { name: "Show finished" }).click();
+  await work.getByRole("button", { name: "Show more" }).click();
   await expect(
     work.getByRole("link", { name: /Plan the billing migration/ }),
   ).toBeVisible();
@@ -72,6 +72,37 @@ test("the pane lists the viewer's Spaces, and a Space page shows its details", a
   await expect(page).toHaveURL(/\/conversations\//);
   await page.getByRole("link", { name: "Back to Space" }).click();
   await expect(page).toHaveURL(`${dashboard.baseURL}${BILLING}`);
+});
+
+test("the command palette finds a Space by its name and opens its page", async ({
+  dashboard,
+  page,
+}) => {
+  await page.setViewportSize(desktop);
+  await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Go to conversation" });
+  await palette.getByRole("combobox").fill("billing");
+  // The Space shows apart from the Conversation in it that also matches.
+  const space = palette
+    .getByRole("group", { name: "Spaces" })
+    .getByRole("option", { name: "Billing migration" });
+  await expect(space).toBeVisible();
+  await expect(
+    palette
+      .getByRole("group", { name: "Conversations" })
+      .getByRole("option", { name: /Plan the billing migration/ }),
+  ).toBeVisible();
+  await screenshot(page, "palette-space", {
+    target: palette,
+    view: "desktop",
+  });
+
+  await space.click();
+  await expect(page).toHaveURL(`${dashboard.baseURL}${BILLING}`);
+  await expect(
+    page.getByRole("heading", { name: "Billing migration" }),
+  ).toBeVisible();
 });
 
 test("the pane marks the Space of an open Conversation", async ({
@@ -138,7 +169,7 @@ test("each pane row shows what its Space's Conversations need", async ({
 }) => {
   // One state for each Space, as the API rolls them up for the viewer.
   const states: Record<string, object> = {
-    "Billing migration": { latestTurnFailed: true, treeState: "needs_you" },
+    "Billing migration": { latestTurnFailed: false, treeState: "needs_you" },
     "Mobile app": { latestTurnFailed: true, treeState: "working" },
     "Pricing launch": { latestTurnFailed: false, treeState: "working" },
   };
@@ -159,12 +190,12 @@ test("each pane row shows what its Space's Conversations need", async ({
     await expect(
       row("Billing migration").getByRole("img", { name: "Waiting on you" }),
     ).toBeVisible();
-    // A failure outranks work that still runs.
+    // A failure shows red, also while work still runs.
     await expect(
-      row("Mobile app").getByRole("img", { name: "A Thread failed" }),
+      row("Mobile app").getByRole("img", { name: "Failed" }),
     ).toBeVisible();
     await expect(
-      row("Pricing launch").getByRole("status", { name: "Working" }),
+      row("Pricing launch").getByRole("img", { name: "Working" }),
     ).toBeVisible();
   };
   await page.setViewportSize(desktop);
@@ -198,7 +229,7 @@ test("another Space's page does not show the last Space's Threads", async ({
   });
   await details
     .getByRole("region", { exact: true, name: "Agents" })
-    .getByRole("button", { name: "Show finished" })
+    .getByRole("button", { name: "Show more" })
     .click();
   await expect(billingRow).toBeVisible();
 
@@ -226,7 +257,7 @@ test("another Space's page does not show the last Space's Threads", async ({
   // Each Space's details start with finished Threads folded.
   await details
     .getByRole("region", { exact: true, name: "Agents" })
-    .getByRole("button", { name: "Show finished" })
+    .getByRole("button", { name: "Show more" })
     .click();
   await expect(
     details.getByRole("link", { name: /SDK changelog summary 8/ }),

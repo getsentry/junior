@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,7 +54,13 @@ function viewerApp(fixture: ConversationFixture) {
     context.set("viewer", await signedInViewer(fixture.actor.email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return app;
 }
 
@@ -207,6 +214,7 @@ describe("continue a dashboard conversation in Slack", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue: fixture.queue,
         runtime: createNoopSlackWebhookRuntime(),

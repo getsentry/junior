@@ -6,6 +6,9 @@ import { createEncryptionKeyring } from "@/chat/encryption/keyring";
 import { encryptSecret } from "@/chat/encryption/secret";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import { loadConfig } from "@/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("StateAdapterTokenStore", () => {
   function createAdapter(overrides: Partial<StateAdapter> = {}) {

@@ -5,6 +5,7 @@
  * bounded run projection rather than live runtime internals or queue
  * payloads.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
@@ -89,6 +90,7 @@ export type SendPluginTask = (
 ) => Promise<void>;
 
 interface ProcessPluginTaskOptions {
+  app: AppContext;
   /** Queue delivery of this message, when the queue reports it. */
   deliveryCount?: number | undefined;
   /** Publishes the Events of a started task. */
@@ -429,7 +431,7 @@ async function loadPluginRun(
 function taskPluginContext(
   plugin: PluginRegistration,
   message: SessionPluginTaskMessage,
-  options: ProcessPluginTaskOptions = {},
+  options: ProcessPluginTaskOptions,
 ): PluginTaskContext {
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
@@ -441,7 +443,7 @@ function taskPluginContext(
   });
   return {
     db: getDb(),
-    embedder: createPluginEmbedder(pluginName, {
+    embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
       onCost,
       signal: options.signal,
     }),
@@ -453,7 +455,7 @@ function taskPluginContext(
     }),
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
-    model: createPluginModel(pluginName, plugin.model, {
+    model: createPluginModel(options.app.config.bot, pluginName, plugin.model, {
       onCost,
       signal: options.signal,
     }),
@@ -539,7 +541,7 @@ export async function scheduleSessionCompletedPluginTasks(
  */
 export async function processPluginTask(
   message: PluginTaskQueueMessage,
-  options: ProcessPluginTaskOptions = {},
+  options: ProcessPluginTaskOptions,
 ): Promise<void> {
   if ("payload" in message) {
     const { events, sendPluginTask } = options;
@@ -566,6 +568,7 @@ export async function processPluginTask(
         if (isConversationMetadataTask(message)) {
           await updateConversationMetadata({
             conversationId: params.conversationId,
+            models: options.app.config.bot,
             turnId: params.sessionId,
           });
           return;

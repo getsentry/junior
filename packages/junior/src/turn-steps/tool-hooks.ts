@@ -5,7 +5,7 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { EngineContext } from "@/core/engine-context";
 import type { ToolExecutionHooks, ToolResult } from "@/core/tool";
-import { checkTurnLimits } from "./limits";
+import { checkTurnLimits, type TurnLimits } from "./limits";
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
@@ -14,6 +14,7 @@ import { checkTurnLimits } from "./limits";
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
+  limits: TurnLimits;
   turnId: string;
   /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
@@ -22,7 +23,12 @@ export function turnToolHooks(options: {
 }): ToolExecutionHooks {
   return {
     async beforeBatch(calls, signal) {
-      const limited = await checkTurnLimits(options.ctx, options.turnId, calls);
+      const limited = await checkTurnLimits(
+        options.ctx,
+        options.turnId,
+        calls,
+        options.limits,
+      );
       if (limited) {
         return limited;
       }

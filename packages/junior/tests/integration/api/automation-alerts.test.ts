@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
@@ -102,7 +103,13 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return {
     ...api(fixture, viewer),
     /** The open alerts of an Automation. */
@@ -159,6 +166,7 @@ describe("Automation alerts", () => {
   let fixture: ConversationFixture;
   const heartbeat = () =>
     runHeartbeat({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher({

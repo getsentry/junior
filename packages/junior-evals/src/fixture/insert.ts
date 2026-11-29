@@ -6,6 +6,7 @@
  * they never run turns and they contain no assertions. Add one when a test
  * needs a new kind of setup data.
  */
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
@@ -437,7 +438,10 @@ export async function insertMemory(args: {
       }),
       userId: identity.userId,
     },
-    { embedder: createPluginEmbedder("memory"), now: nextMemoryMs },
+    {
+      embedder: createPluginEmbedder(getAppContext().config.bot, "memory"),
+      now: nextMemoryMs,
+    },
   );
   const input = {
     content: args.content,

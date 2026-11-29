@@ -17,6 +17,7 @@ import {
   createPluginAppFixture,
   type PluginAppFixture,
 } from "../../fixtures/plugin-app";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   EVAL_MCP_AUTH_PROVIDER,
@@ -32,19 +33,18 @@ const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
 const ANSWER = "The budget is ready.";
 
 let pluginApp: PluginAppFixture | undefined;
-let previousBaseUrl: string | undefined;
 
 beforeEach(async () => {
-  previousBaseUrl = process.env["JUNIOR_BASE_URL"];
-  process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
   pluginApp = await createPluginAppFixture([EVAL_AUTH_PLUGIN_ROOT]);
+  // Built after the fixture changes the working directory to the app.
+  installTestAppContext({
+    env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+  });
 });
 
 afterEach(async () => {
   await disconnectStateAdapter();
   await pluginApp?.cleanup();
-  if (previousBaseUrl === undefined) delete process.env["JUNIOR_BASE_URL"];
-  else process.env["JUNIOR_BASE_URL"] = previousBaseUrl;
 });
 
 /**

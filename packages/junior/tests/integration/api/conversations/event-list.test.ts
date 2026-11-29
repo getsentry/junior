@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -98,7 +99,7 @@ function turn(index: number, createdAtMs: number, replies = 1) {
 
 /** Read the default detail, then every earlier page through its cursors. */
 async function readDefaultDetailAndHistory(conversationId: string) {
-  const app = createJuniorApi();
+  const app = createJuniorApi({ app: getAppContext() });
   const response = await app.request(
     `http://localhost/api/conversations/${conversationId}`,
   );
@@ -149,7 +150,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -252,7 +253,7 @@ describe("conversation event list API", () => {
     expect(history).toEqual(seqs(0, 614));
 
     // Event pages without a `limit` hold the same number of events.
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const readPage = async (query: string) =>
       conversationEventPageSchema.parse(
         await (
@@ -291,7 +292,7 @@ describe("conversation event list API", () => {
       ),
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const readPage = async (query: string) => {
       const response = await app.request(
         `http://localhost/api/conversations/${conversationId}/events?${query}&limit=4`,
@@ -373,7 +374,7 @@ describe("conversation event list API", () => {
         },
       })),
     ]);
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const read = async (limit: number) =>
       conversationDetailReportSchema.parse(
         await (
@@ -464,7 +465,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       `http://localhost/api/conversations/${conversationId}`,
     );
     expect(response.status).toBe(200);
@@ -517,7 +518,7 @@ describe("conversation event list API", () => {
       message("latest-message", 4),
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -585,7 +586,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -635,7 +636,7 @@ describe("conversation event list API", () => {
       message("latest-message", 4),
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -679,7 +680,7 @@ describe("conversation event list API", () => {
       message("second-message", 2),
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${firstConversationId}?limit=1`,
     );
@@ -758,7 +759,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
     );
@@ -814,7 +815,7 @@ describe("conversation event list API", () => {
       context.set("viewer", viewer);
       await next();
     });
-    participantApi.route("/", createJuniorApi());
+    participantApi.route("/", createJuniorApi({ app: getAppContext() }));
 
     const participantHistoryResponse = await participantApi.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
@@ -869,7 +870,7 @@ describe("conversation event list API", () => {
       message("expired-message-2", 3),
     ]);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );

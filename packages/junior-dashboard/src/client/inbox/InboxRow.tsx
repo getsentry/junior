@@ -15,11 +15,11 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { ConversationStatusText } from "../conversations/ConversationListStatusIcon";
+import { PrivateConversationIcon } from "../conversations/PrivateConversationIcon";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../conversations/ConversationStateIcon";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
 import {
   ConversationCast,
   useConversationDensity,
@@ -94,7 +94,8 @@ import { snoozeText, wakeReasonText } from "./snoozeSentences";
 import type { InboxBundle } from "./inboxItemFormat";
 import { formatCompactAge } from "../time";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
-import { SpaceChip } from "../spaces/SpaceTile";
+import { SpaceChip } from "../spaces/SpaceChip";
+import { canPinConversation } from "../conversations/conversationMenuItems";
 import {
   itemConversationId,
   itemOwnerLinkLabel,
@@ -302,7 +303,7 @@ function ConversationInboxRow(
           tooltip={actions.archived ? "Restore" : "Archive"}
         />
       ) : null}
-      {participant && !actions.archived ? (
+      {participant && !actions.archived && canPinConversation(conversation) ? (
         <RowActionButton
           disabled={actions.pending.pin}
           icon={
@@ -523,7 +524,7 @@ function InboxRowBody(
     ? `${asksShown ? `${regionId}-asks ` : ""}${regionId}`
     : regionId;
   const state = conversation
-    ? conversationDisplayState(conversation)
+    ? statusIndicatorState({ ...conversation, waitsOnViewer: waiting })
     : undefined;
   // Comfortable rows show images, linked work, links and files under the
   // head.
@@ -816,13 +817,10 @@ function InboxRowBody(
               </span>
             ) : null}
             <span className="flex items-center gap-1">
-              {conversation ? (
-                <ConversationStatusText
-                  isPrivate={conversation.visibility === "private"}
-                  status={conversation.status}
-                />
+              {conversation?.visibility === "private" ? (
+                <PrivateConversationIcon />
               ) : null}
-              <ConversationStateIcon state={state} />
+              <StatusIndicator state={state} />
               {state === "working" ? null : formatCompactAge(props.time)}
             </span>
           </span>
@@ -941,7 +939,8 @@ function ExpandedActions(props: {
           <ButtonLabel look={props.look}>Wake</ButtonLabel>
         </Button>
       ) : null}
-      {props.conversation?.isParticipant ? (
+      {props.conversation?.isParticipant &&
+      canPinConversation(props.conversation) ? (
         <ExpandedPin conversation={props.conversation} look={props.look} />
       ) : null}
       {props.open ? <RowOwnerLink look={props.look} open={props.open} /> : null}

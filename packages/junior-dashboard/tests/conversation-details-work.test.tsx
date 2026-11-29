@@ -66,7 +66,7 @@ describe("a child Conversation's state", () => {
         archivedAt: "2026-08-03T07:00:00.000Z",
         status: "running",
       }),
-    ].map(childState);
+    ].map((child) => childState(child, false));
     expect(states).toEqual([
       "done",
       "running",
@@ -80,15 +80,20 @@ describe("a child Conversation's state", () => {
     ]);
   });
 
-  it("shows a failed Thread that waits on the viewer as waiting on you", () => {
+  it("shows a Thread as waiting on you only for an open ask", () => {
+    const failed = thread("Retry the export", {
+      lastResult: "failed",
+      treeState: "needs_you",
+    });
+    expect(childState(failed, true)).toBe("needs_you");
+    expect(childState(failed, false)).toBe("failed");
+    // An answer that the viewer has not read is not an ask.
     expect(
       childState(
-        thread("Retry the export", {
-          lastResult: "failed",
-          treeState: "needs_you",
-        }),
+        thread("Summarize the cutover", { treeState: "needs_you" }),
+        false,
       ),
-    ).toBe("needs_you");
+    ).toBe("done");
   });
 
   it("reads why a child is blocked from its latest blocked update", () => {

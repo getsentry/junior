@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createAgentRunner,
   type AgentRunner,
@@ -35,7 +36,7 @@ function assistantMessage(text: string): AssistantMessage {
 export const realAgentRunner: AgentRunner = {
   run: async (run) => {
     const { executeAgentRun } = await import("@/chat/agent");
-    return await executeAgentRun(run);
+    return await executeAgentRun(getAppContext(), run);
   },
 };
 
@@ -67,10 +68,13 @@ export function createModelAgentRunnerForRun(
   streamForRun: (run: AgentRun) => AgentRequestStreamFn,
   binders?: AgentToolBinders,
 ): AgentRunner {
-  return createAgentRunner(async (run) => {
-    const { executeAgentRun } = await import("@/chat/agent");
-    return await executeAgentRun(run, streamForRun(run));
-  }, binders);
+  return createAgentRunner(
+    async (app, run) => {
+      const { executeAgentRun } = await import("@/chat/agent");
+      return await executeAgentRun(app, run, streamForRun(run));
+    },
+    { app: getAppContext(), ...binders },
+  );
 }
 
 /**

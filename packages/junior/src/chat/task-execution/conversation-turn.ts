@@ -1,4 +1,5 @@
 /** Run a mailbox Turn and store its assistant Messages. */
+import type { AppContext } from "@/app/context-types";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
   isPersonInput,
@@ -67,7 +68,6 @@ import {
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
-import { botConfig } from "@/chat/config";
 import {
   latestConversationMessageSeq,
   normalizeConversationText,
@@ -174,6 +174,7 @@ function turnAnswerText(reply: AgentRunResult): TurnAnswerText | undefined {
  * to the Watches of any Conversation, by default the production queue.
  */
 export function createConversationTurnWorker(
+  app: AppContext,
   agentRunner: AgentRunner,
   deliverMessage?: DeliverMessage,
   updates?: { queue: ConversationWorkQueue; state?: StateAdapter | undefined },
@@ -559,6 +560,7 @@ export function createConversationTurnWorker(
             });
           }
           await commitAssistantMessage({
+            assistantName: app.config.bot.userName,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
             conversation,
@@ -634,6 +636,7 @@ export function createConversationTurnWorker(
                 context:
                   conversationLocation?.provider === "slack"
                     ? await buildTurnThreadContext({
+                        assistantName: app.config.bot.userName,
                         conversation,
                         conversationId: context.conversationId,
                         excludeMessageIds: inputMessageIds,
@@ -783,12 +786,12 @@ export function createConversationTurnWorker(
                 const automatedTurnLimit =
                   await recordFinishedTurnForAutomatedLimit({
                     conversationId: context.conversationId,
-                    maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                     source,
                   });
                 await stopAtAutomatedTurnLimit({
                   conversationId: context.conversationId,
-                  maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                  maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,
                   update: automatedTurnLimit,
                 });
@@ -842,6 +845,7 @@ export function createConversationTurnWorker(
             return { status: "paused" };
           }
           await runTurnEndTasks({
+            app,
             behavior,
             completed: completedSuccessfully,
             conversationId: context.conversationId,

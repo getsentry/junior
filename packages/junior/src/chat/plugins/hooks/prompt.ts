@@ -181,6 +181,7 @@ function missingContextNote(
 export async function getPluginUserPromptContributions(args: {
   context: Pick<
     ToolRuntimeContext,
+    | "app"
     | "conversationId"
     | "locationId"
     | "destination"

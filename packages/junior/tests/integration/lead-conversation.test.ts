@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createWebSource, type User } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { canReadConversation } from "@/api/conversations/access";
@@ -95,9 +96,8 @@ async function startAgent(
   const spawn = bindSpawnAgent(
     personRun(args.conversationId, args.person, args.turnId ?? "lead-turn"),
     {
-      ...(args.maxAgentDepth === undefined
-        ? undefined
-        : { maxAgentDepth: args.maxAgentDepth }),
+      maxAgentDepth:
+        args.maxAgentDepth ?? getAppContext().config.bot.maxAgentDepth,
       queue: args.queue,
       state: args.state,
     },

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import {
+  getConversationStoppedAtMs,
+  resumeConversationTree,
+} from "@/chat/conversations/stop-state";
 import { getConversationStore } from "@/chat/db";
 import { getSpaceLead } from "@/chat/lead/conversation";
 import { closeConversationFixture } from "../../fixtures/conversation";
@@ -107,7 +110,8 @@ describe("Space archive API", () => {
 
     // A retry after a failed stop stops the tree again, though the stop
     // added activity after what the page saw.
-    const firstStopMs = await getConversationStoppedAtMs(first);
+    await resumeConversationTree(first, Date.now());
+    expect(await getConversationStoppedAtMs(first)).toBeUndefined();
     expect(
       (
         await request(
@@ -122,16 +126,12 @@ describe("Space archive API", () => {
         )
       ).status,
     ).toBe(200);
-    expect(await getConversationStoppedAtMs(first)).toBeGreaterThan(
-      firstStopMs ?? 0,
-    );
+    expect(await getConversationStoppedAtMs(first)).toBeDefined();
 
     // A second Space archive stops the Space again too.
-    const retryStopMs = await getConversationStoppedAtMs(first);
+    await resumeConversationTree(first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(await getConversationStoppedAtMs(first)).toBeGreaterThan(
-      retryStopMs ?? 0,
-    );
+    expect(await getConversationStoppedAtMs(first)).toBeDefined();
 
     // A restore of the Lead as any root restores the Space row too.
     expect(

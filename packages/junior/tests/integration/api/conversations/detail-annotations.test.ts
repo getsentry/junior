@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { encodeObjectImageRef } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
@@ -17,7 +18,7 @@ import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import {
   checkRuns,
@@ -107,7 +108,7 @@ describe("conversation detail annotations", () => {
 
   it("shows each annotation's stored object to anyone who can read the Conversation, and reads no provider", async () => {
     // createApp installs its plugins; the next test starts without them.
-    useAppContext();
+    installTestAppContext();
     stubGitHubApp();
     const attachment =
       "https://github.com/user-attachments/assets/0f8c2d6e-5a4b-4c3d-9e8f-7a6b5c4d3e2f";
@@ -235,7 +236,7 @@ describe("conversation detail annotations", () => {
   });
 
   it("shows a Sentry issue that the plugin cache holds, and reads no provider", async () => {
-    useAppContext();
+    installTestAppContext();
     vi.stubEnv("SENTRY_READ_TOKEN", "org-read-token");
     const issueUrl = "https://sentry.sentry.io/issues/4567/";
     mswServer.use(
@@ -329,7 +330,7 @@ describe("conversation detail annotations", () => {
 
   it("refreshes an open page when the provider changes an annotated object, and only then", async () => {
     // createApp installs its plugins; the next test starts without them.
-    useAppContext();
+    installTestAppContext();
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/36`, () =>
@@ -382,7 +383,7 @@ describe("conversation detail annotations", () => {
 
   it("refreshes an open page when a check event and its patch change the checks", async () => {
     // createApp installs its plugins; the next test starts without them.
-    useAppContext();
+    installTestAppContext();
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/37`, () =>
@@ -482,7 +483,7 @@ async function annotatedPullRequestPage(number: number) {
     context.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi());
+  api.route("/", createJuniorApi({ app: getAppContext() }));
   return {
     poll: (etag: string) =>
       api.request(`http://localhost/api/conversations/${conversationId}`, {

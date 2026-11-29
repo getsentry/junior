@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -71,12 +72,14 @@ describe("conversation list API media", () => {
       // query for them.
       const plain = conversationFeedSchema.parse(
         await (
-          await createJuniorApi().request("http://localhost/api/conversations")
+          await createJuniorApi({ app: getAppContext() }).request(
+            "http://localhost/api/conversations",
+          )
         ).json(),
       );
       expect(plain.conversations.some((item) => item.media)).toBe(false);
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/conversations?include=media",
       );
       expect(response.status).toBe(200);

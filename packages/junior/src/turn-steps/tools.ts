@@ -6,6 +6,7 @@ import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { createAgentSandbox } from "@/chat/agent/sandbox";
+import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   getPersistedSandboxState,
@@ -29,6 +30,7 @@ import type {
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { turnInputPayloadSchema } from "./input-payload";
+import type { TurnLimits } from "./limits";
 import { turnToolHooks } from "./tool-hooks";
 
 // The history stores a tool's details as JSON text, which drops undefined
@@ -73,6 +75,46 @@ function coreTool(
   };
 }
 
+/**
+ * The timeout of a bash call: the one it asks for, or the sandbox default,
+ * cut to the time left before the step's deadline. Without the cut, a command
+ * that the step gave a timeout result would keep running in the sandbox.
+ */
+export function bashTimeoutMs(
+  requestedMs: number | undefined,
+  deadlineAtMs: number,
+  nowMs = Date.now(),
+): number {
+  return Math.max(
+    1,
+    Math.min(
+      requestedMs ?? DEFAULT_BASH_COMMAND_TIMEOUT_MS,
+      deadlineAtMs - nowMs,
+    ),
+  );
+}
+
+// Builds the sandbox input of one call, with a bash timeout that ends by the
+// step's deadline.
+function sandboxInput(
+  name: string,
+  input: unknown,
+  { deadlineAtMs }: Pick<ToolExecutionContext, "deadlineAtMs">,
+): Record<string, unknown> {
+  const built = buildSandboxInput(name, sandboxInputSchema.parse(input));
+  if (name !== "bash") {
+    return built;
+  }
+  const requestedMs = built["timeoutMs"];
+  return {
+    ...built,
+    timeoutMs: bashTimeoutMs(
+      typeof requestedMs === "number" ? requestedMs : undefined,
+      deadlineAtMs,
+    ),
+  };
+}
+
 const SANDBOX_TOOLS = {
   bash: createBashTool,
   readFile: createReadFileTool,
@@ -80,15 +122,23 @@ const SANDBOX_TOOLS = {
   editFile: createEditFileTool,
 };
 
+/** Builds the step tools of core Turns that stop at `limits`. */
+export function createTurnTools(
+  limits: TurnLimits,
+): (turn: ClaimedTurn, inputs: TurnInputRecord[]) => Promise<StepTools> {
+  return (turn, inputs) => turnTools(turn, inputs, limits);
+}
+
 /**
  * Builds the tools of one step of a core Turn. Every input of a Turn has the
  * same Actor, so the latest input's Actor gives the sandbox its credentials.
  * The sandbox reference is kept where main keeps it, so a later step, and
  * main's engine, reopen the same sandbox.
  */
-export async function turnTools(
+async function turnTools(
   turn: ClaimedTurn,
   inputs: TurnInputRecord[],
+  limits: TurnLimits,
 ): Promise<StepTools> {
   const latest = inputs.at(-1);
   if (!latest) {
@@ -125,17 +175,18 @@ export async function turnTools(
         ),
       ),
       ...sandboxTools.map(([name, tool]) =>
-        coreTool(name, tool, (input, { signal }) =>
+        coreTool(name, tool, (input, context) =>
           sandbox.tools.execute({
             toolName: name,
-            input: buildSandboxInput(name, sandboxInputSchema.parse(input)),
-            signal,
+            input: sandboxInput(name, input, context),
+            signal: context.signal,
           }),
         ),
       ),
     ],
     hooks: turnToolHooks({
       ctx: { executor: getSqlExecutor() },
+      limits,
       turnId: turn.turnId,
       tools: new Map<string, AnyToolDefinition>([
         ["systemTime", systemTime],
