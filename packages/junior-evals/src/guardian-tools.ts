@@ -29,7 +29,7 @@ import type {
   ActionDescription,
   AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
+import { getPlugins, getRegistrations } from "@/chat/plugins/hooks/registry";
 import { getAppContext } from "@/app/context";
 
 /**
@@ -230,7 +230,7 @@ export async function agentActionFacts(
   }
   const identity = definition.identity;
   if (identity) {
-    const source = getPlugins()
+    const source = getRegistrations()
       .find((plugin) => plugin.manifest.name === identity.plugin)
       ?.hooks?.tools?.()[identity.name];
     return source?.guardian
