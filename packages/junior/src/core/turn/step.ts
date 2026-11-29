@@ -145,7 +145,6 @@ async function requestModel(
       return { outcome: "completed", messages: [reply] };
     }
     // A reply with no text, such as one with only thinking, answers nobody.
-    // Model APIs return one during some outages.
     return {
       outcome: "failed",
       reply,
