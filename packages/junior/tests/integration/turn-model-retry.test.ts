@@ -21,9 +21,13 @@ import {
   MAX_ATTEMPTS,
   messageTurnId,
   storedReply,
-  userText,
 } from "../fixtures/turn-engine";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 
 let harness: TurnHarness;
 
@@ -166,7 +170,8 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
     // Compat: the second claim of step 0 writes main's rows again,
@@ -175,6 +180,8 @@ describe("advanceTurn after a failed model request", () => {
     expect(types).toEqual([
       "message",
       "turn_started",
+      "structured_event",
+      "user_message",
       "user_message",
       "assistant_message",
     ]);

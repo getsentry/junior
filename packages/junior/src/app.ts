@@ -925,6 +925,7 @@ async function mountApp({
   app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
+        app: context,
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
         tools: createTurnTools(chatConfig.bot),

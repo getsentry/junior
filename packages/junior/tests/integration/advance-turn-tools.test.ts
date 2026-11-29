@@ -9,15 +9,12 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createTurnTools } from "@/turn-steps/tools";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import {
-  sendCallReply,
-  sendTool,
-  storedReply,
-  userText,
-} from "../fixtures/turn-engine";
+import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
 import {
   createTurnHarness,
   ONE_STEP_LEASE_MS,
+  personText,
+  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 
@@ -101,7 +98,8 @@ describe("advanceTurn with tools", () => {
     });
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("Send it."),
+      turnContext(),
+      personText("Send it."),
       storedReply(call),
       expect.objectContaining({ role: "toolResult", isError: false }),
       storedReply(done),
@@ -128,7 +126,8 @@ describe("advanceTurn with tools", () => {
       leaseExpiresAt: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("Send it."),
+      turnContext(),
+      personText("Send it."),
       storedReply(call),
     ]);
     expect(executed).toEqual([]);
@@ -176,7 +175,8 @@ describe("advanceTurn with tools", () => {
       stepSeq: 1,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
     // The stop wakes the Conversation, and that wake finds nothing to run.
@@ -195,7 +195,8 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
       expect.objectContaining({
         role: "toolResult",
@@ -228,7 +229,8 @@ describe("advanceTurn with tools", () => {
       leaseEpoch: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
       expect.objectContaining({ role: "toolResult", isError: true }),
     ]);
@@ -278,7 +280,8 @@ describe("advanceTurn with tools", () => {
       stepSeq: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       expect.objectContaining({ role: "toolResult", isError: false }),
       storedReply(done),
@@ -309,7 +312,8 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       expect.objectContaining({ role: "toolResult" }),
     ]);

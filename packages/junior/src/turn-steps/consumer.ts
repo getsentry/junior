@@ -5,6 +5,7 @@
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { QueueConsumer } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
@@ -39,16 +40,18 @@ export function createGatewayModelClient(): ModelClient {
 
 /**
  * The queue consumer of wakes. The host mounts it on `engineCtx.queue`, and
- * gives the model client, the bot settings and the tools that its steps use.
- * It builds the prompt layouts once.
+ * gives the app's services, the model client, the bot settings and the tools
+ * that its steps use. It builds the prompt layouts once.
  */
 export async function turnWakeConsumer(
   engineCtx: EngineContext,
   {
+    app,
     client,
     bot,
     tools,
   }: {
+    app: AppContext;
     client: ModelClient;
     bot: BotConfig;
     tools: AdvanceTurnOptions["tools"];
@@ -56,7 +59,10 @@ export async function turnWakeConsumer(
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
     engineCtx,
-    await buildTurnPromptLayouts(bot.userName),
+    await buildTurnPromptLayouts(
+      { executor: engineCtx.executor, app },
+      bot.userName,
+    ),
   );
   const modelSettings = turnModelSettings({
     executor: engineCtx.executor,

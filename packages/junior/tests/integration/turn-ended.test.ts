@@ -23,6 +23,8 @@ import type { LocalJuniorSqlFixture } from "../fixtures/sql";
 import {
   createTurnHarness,
   ONE_STEP_LEASE_MS,
+  personText,
+  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -36,7 +38,6 @@ import {
   testInputs,
   promptForEveryTurn,
   testPrompt,
-  userText,
   type TurnEngine,
 } from "../fixtures/turn-engine";
 
@@ -143,7 +144,8 @@ describe("advanceTurn at the end of a Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       danglingResult(
         "call-1",
@@ -153,7 +155,8 @@ describe("advanceTurn at the end of a Turn", () => {
         "call-2",
         "The previous Turn ended before this call returned, so there is no result. Call it again if you still need it.",
       ),
-      userText("Did it send?"),
+      turnContext(),
+      personText("Did it send?"),
       storedReply(checked),
     ]);
   });

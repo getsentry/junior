@@ -29,9 +29,14 @@ import {
   startTurnEngine,
   storedReply,
   type TurnEngine,
-  userText,
 } from "../fixtures/turn-engine";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  instructionText,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 
 // Delivery of core Turn replies to their Destination: core sends a Turn-ended
 // message, and the host's consumer sends the Turn's replies with a recording
@@ -532,8 +537,9 @@ describe("Turn delivery", () => {
       { text: "Three, and none failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
-      userText("And how many failed?"),
+      turnContext(),
+      personText("How many Turns?"),
+      personText("And how many failed?"),
       storedReply(answer),
     ]);
     // The second request reads both inputs and not the dropped reply.
@@ -541,7 +547,7 @@ describe("Turn delivery", () => {
     const texts = redo!.messages.flatMap((message) =>
       message.parts.map((part) => part.text),
     );
-    expect(texts).toContain("And how many failed?");
+    expect(texts).toContain(instructionText("And how many failed?"));
     expect(texts).not.toContain("Three.");
     const discarded = await findDiscardedUsage(engineCtx, turnId);
     expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);

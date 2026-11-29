@@ -182,6 +182,7 @@ export async function appendCoreInboundMessage(
       payload: turnInputPayloadSchema.parse({
         text: facts.text,
         actor: facts.actor,
+        source: facts.source,
       }),
       idempotencyKey: message.inboundMessageId,
       sentAt: new Date(message.createdAtMs),

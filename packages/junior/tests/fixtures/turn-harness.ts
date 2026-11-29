@@ -8,6 +8,8 @@
 // shared database.
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { expect } from "vitest";
+import { getAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
@@ -32,7 +34,7 @@ import {
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
-import { LEASE_MS, staticTools } from "./turn-engine";
+import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
@@ -63,6 +65,36 @@ export const ACTOR = {
   teamId: "T123",
   userId: "U123",
 } as const satisfies TurnInputPayload["actor"];
+
+/**
+ * Matches the text of the Turn context that the host's layout adds before
+ * the inputs of a step, with each of `sections` in it, in order.
+ */
+export function turnContextText(...sections: string[]) {
+  const escaped = sections.map((section) =>
+    section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  return expect.stringMatching(
+    new RegExp(
+      `^<runtime-turn-context>\\n${escaped.map((section) => `[^]*${section}`).join("")}[^]*</runtime-turn-context>$`,
+    ),
+  );
+}
+
+/** Matches the stored Turn context, with each of `sections` in its text. */
+export function turnContext(...sections: string[]) {
+  return userText(turnContextText(...sections));
+}
+
+/** The prompt text of a person's input that `ACTOR` sent from Slack. */
+export function instructionText(text: string): string {
+  return `<current-instruction author_id="${ACTOR.userId}">\n${text}\n</current-instruction>`;
+}
+
+/** Matches the stored form of a person's input that `ACTOR` sent from Slack. */
+export function personText(text: string) {
+  return userText(instructionText(text));
+}
 
 /** An input that `append` stored: its inbox row and its idempotency key. */
 type AppendedInput = { inputId: string; idempotencyKey: string };
@@ -178,6 +210,7 @@ export async function createTurnHarness({
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
+      app: getAppContext(),
       client: emulatedModelClient(),
       bot: getChatConfig().bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
@@ -207,12 +240,13 @@ export async function createTurnHarness({
   };
 
   async function append(input: HarnessInput): Promise<AppendedInput> {
+    const source = input.source ?? slackSource;
     const payload: TurnInputPayload = {
       text: input.text,
       actor: input.actor ?? ACTOR,
+      source,
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
-    const source = input.source ?? slackSource;
     await appendInput(engineCtx, {
       conversationId,
       actorIdentityId,
