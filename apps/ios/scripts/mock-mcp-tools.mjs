@@ -179,28 +179,18 @@ export function createMockMcpTools({ app, origin }) {
     }
   }
 
-  // The Conversations that wait on the viewer. The dashboard mock has no
-  // viewer state, so this stands in for the server's `needs_you`. It checks
-  // only each Conversation, not its child agents.
-  async function readWaitingIds() {
-    const waiting = await apiJson("GET", "/inbox-items/waiting-conversations");
-    return new Set(waiting.conversations.map((row) => row.conversationId));
-  }
-
-  function mcpConversation(summary, waitingIds) {
+  function mcpConversation(summary) {
     const id = summary.conversationId;
     const running = summary.turnActive && !stopped.has(id);
     return {
       conversationId: id,
       title: summary.displayTitle,
       summary: summary.summary,
-      status: stopped.has(id) ? "done" : summary.status,
+      status: stopped.has(id) ? "stopped" : summary.status,
       turnActive: running,
-      treeState: waitingIds.has(id)
-        ? "needs_you"
-        : running
-          ? "working"
-          : "done",
+      treeState: stopped.has(id)
+        ? "stopped"
+        : (summary.treeState ?? (running ? "working" : summary.status)),
       watching: summary.watching,
       surface: summary.surface,
       channelName: summary.channelNameRedacted
@@ -385,15 +375,8 @@ export function createMockMcpTools({ app, origin }) {
       async run({ q, status }) {
         const query = new URLSearchParams({ status });
         if (q) query.set("q", q);
-        const [feed, waitingIds] = await Promise.all([
-          apiJson("GET", `/conversations?${query}`),
-          readWaitingIds(),
-        ]);
-        return {
-          conversations: feed.conversations.map((row) =>
-            mcpConversation(row, waitingIds),
-          ),
-        };
+        const feed = await apiJson("GET", `/conversations?${query}`);
+        return { conversations: feed.conversations.map(mcpConversation) };
       },
     },
     {
@@ -429,7 +412,7 @@ export function createMockMcpTools({ app, origin }) {
               .filter((message) => message.role === "assistant")
               .at(-1);
         return {
-          conversation: mcpConversation(detail, await readWaitingIds()),
+          conversation: mcpConversation(detail),
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,

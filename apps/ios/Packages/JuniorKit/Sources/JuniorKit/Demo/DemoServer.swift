@@ -320,8 +320,8 @@ public actor DemoServer {
     conversations[index].pending = []
     conversations[index].replyAt = nil
     conversations[index].summary["turnActive"] = false
-    conversations[index].summary["status"] = "done"
-    conversations[index].summary["treeState"] = "done"
+    conversations[index].summary["status"] = "stopped"
+    conversations[index].summary["treeState"] = "stopped"
     return .object([
       "conversationId": id, "status": "requested", "stoppedInboundMessageIds": .array(dropped),
       "stoppedMessages": .array([]),
