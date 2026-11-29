@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import {
   defineJuniorPlugin,
@@ -173,7 +174,7 @@ describe("plugin inbox items", () => {
     // A reply cannot close it: the plugin closes it when the provider state
     // changes. No item can match, so the reply check stops early.
     let checkedReply = false;
-    await closeInboxItemsAnsweredByReply({
+    await closeInboxItemsAnsweredByReply(getAppContext(), {
       canAnswer: async () => {
         checkedReply = true;
         return false;
@@ -234,6 +235,7 @@ describe("plugin inbox items", () => {
     // the plugin notice. Its own dedupe keys are in another namespace.
     await conversation("slack:C1:1.000002", "public");
     const agent = {
+      app: getAppContext(),
       conversationId: "slack:C1:1.000002",
       resolveActorIdentity: async () => ({
         identity: { id: ana.identityId } as any,

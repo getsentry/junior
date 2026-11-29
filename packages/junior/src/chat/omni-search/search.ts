@@ -61,7 +61,12 @@ export async function omniSearch(
         )
       : [],
     query && wants("inboxItems")
-      ? searchInboxItemsForUser(input.viewer, query, OMNI_SEARCH_SOURCE_LIMIT)
+      ? searchInboxItemsForUser(
+          app,
+          input.viewer,
+          query,
+          OMNI_SEARCH_SOURCE_LIMIT,
+        )
       : [],
     query && wants("memories")
       ? searchPublicMemories(input.text, OMNI_SEARCH_SOURCE_LIMIT)

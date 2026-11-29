@@ -57,7 +57,11 @@ export function registerSearchInboxItemsTool(
       const items = await searchInboxItems(
         app.sql.db(),
         conversationId
-          ? await inboxItemReaderForUserInConversation(user, conversationId)
+          ? await inboxItemReaderForUserInConversation(
+              app,
+              user,
+              conversationId,
+            )
           : inboxItemReaderForUser(user),
         {
           ...(conversationId ? { conversationId } : undefined),

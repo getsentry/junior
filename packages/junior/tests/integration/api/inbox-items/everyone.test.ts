@@ -154,6 +154,7 @@ describe("inbox item in a private Conversation", () => {
       });
     const add = createAskUserQuestionTool(
       {
+        app: getAppContext(),
         conversationId: privateId,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${ana.id}` } as any,

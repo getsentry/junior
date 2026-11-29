@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   eventMatches,
   type Event,
@@ -6,7 +7,6 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
-import { getSqlExecutor } from "@/chat/db";
 import { mapBounded } from "@/chat/fan-out";
 import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/chat/inbox-items/subjects";
 import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
@@ -82,11 +82,12 @@ async function resolvedTodos(
  * woken snooze pushes to its User. Returns the number of items woken.
  */
 async function fireTriggers(
-  db: JuniorDatabase,
+  app: Pick<AppContext, "sql">,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
 ): Promise<number> {
+  const db = app.sql.db();
   const triggers = (
     await listFiringInboxSnoozeTriggers(db, {
       eventTypes: [event.eventType],
@@ -113,7 +114,7 @@ async function fireTriggers(
   // changes nothing. Its change closes its item (`syncTodoInboxItems`).
   const todos = await resolvedTodos(db, [...resolving.values()]);
   await mapBounded(todos, (todo) =>
-    setTodoStatusByUser(getSqlExecutor(), {
+    setTodoStatusByUser(app.sql, {
       assignedOnly: true,
       conversationId: todo.conversationId,
       id: todo.id,
@@ -149,12 +150,12 @@ async function fireTriggers(
 
 /** Fire the snooze triggers that one published Event matches. */
 export async function fireInboxSnoozeTriggers(
-  db: JuniorDatabase,
+  app: Pick<AppContext, "sql">,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
   await fireTriggers(
-    db,
+    app,
     {
       data: event.data,
       eventType: event.eventType,
@@ -235,7 +236,7 @@ export async function scheduleInboxSnoozeTimer(
  * Returns the number of items woken.
  */
 export async function runInboxSnoozeTimers(
-  db: JuniorDatabase,
+  app: Pick<AppContext, "sql">,
   nowMs: number,
 ): Promise<number> {
   const state = getStateAdapter();
@@ -246,7 +247,7 @@ export async function runInboxSnoozeTimers(
   });
   if (timerIds.length === 0) return 0;
   const woken = await fireTriggers(
-    db,
+    app,
     {
       eventType: SNOOZE_TIMER_EVENT_TYPE,
       identifiers: timerIds,

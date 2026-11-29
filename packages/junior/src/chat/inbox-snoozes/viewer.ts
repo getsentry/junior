@@ -124,7 +124,7 @@ async function visibleRowItems(
     if (
       item?.status === "open" &&
       inRow &&
-      (await canUserReadInboxItem(item, user))
+      (await canUserReadInboxItem(app, item, user))
     ) {
       const links = await readSubjectLinks(app.sql.db(), [item]);
       return [
@@ -138,7 +138,7 @@ async function visibleRowItems(
     return [];
   }
   if (!root) return [];
-  const reader = await inboxItemReaderForUserInConversation(user, root);
+  const reader = await inboxItemReaderForUserInConversation(app, user, root);
   const rows = await app.sql
     .db()
     .select({

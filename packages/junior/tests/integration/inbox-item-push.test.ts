@@ -178,6 +178,7 @@ async function turnTools(
     visibility: "public",
   });
   const context = {
+    app: getAppContext(),
     conversationId,
     resolveActorIdentity: async () => ({
       identity: { id: `identity:${ana.id}` } as Identity,

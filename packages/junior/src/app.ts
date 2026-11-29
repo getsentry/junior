@@ -615,6 +615,7 @@ async function mountApp({
     );
   }
   const pluginRoutes = getPluginRoutes({
+    app: context,
     dispatchForIdentity,
     events,
     // The queue is chosen below, before any route runs.

@@ -87,6 +87,7 @@ describe("inbox items of a Conversation", () => {
     // active Participants: only Ben.
     const tool = createAskUserQuestionTool(
       {
+        app: getAppContext(),
         conversationId: "local:web:shared",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
@@ -257,6 +258,7 @@ describe("inbox items of a Conversation", () => {
     });
     const tool = createAskUserQuestionTool(
       {
+        app: getAppContext(),
         conversationId: "local:web:private",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,

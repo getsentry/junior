@@ -87,6 +87,7 @@ export async function addItem(
 ) {
   const tool = createAskUserQuestionTool(
     {
+      app: getAppContext(),
       conversationId,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${user.id}` } as Identity,
@@ -119,6 +120,7 @@ export async function updateItem(
 ) {
   const tool = createUpdateInboxItemTool(
     {
+      app: getAppContext(),
       conversationId,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${user.id}` } as Identity,

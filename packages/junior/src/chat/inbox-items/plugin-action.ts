@@ -50,7 +50,7 @@ export async function runPluginInboxItemAction(
     nowMs: args.nowMs,
     inboxItems: {
       forConversation: (conversationId) =>
-        createPluginInboxItems({
+        createPluginInboxItems(app, {
           conversationId,
           plugin: pluginName,
           show: args.delivery.show,
