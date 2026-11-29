@@ -57,7 +57,11 @@ export function todosRegistration(
     },
     hooks: {
       tools: () => ({
-        updateTodos: createUpdateTodosTool(undefined, findSlackMentionedUserId),
+        updateTodos: createUpdateTodosTool(
+          app,
+          undefined,
+          findSlackMentionedUserId,
+        ),
       }),
       // The model's own changes are in its tool results. A Turn context shows
       // the changes that others made after the version that history shows,
@@ -80,7 +84,7 @@ export function todosRegistration(
       async purgeConversations(ctx) {
         await deleteTodos(todosDb(ctx.db), ctx.conversationIds);
       },
-      parentAgentField: () => parentTodosField,
+      parentAgentField: () => parentTodosField(app),
     },
   };
 }

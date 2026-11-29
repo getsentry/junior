@@ -58,6 +58,7 @@ describe("To-dos for a person in the Inbox", () => {
   /** The `updateTodos` tool of the agent in one Conversation. */
   function agentTodos(conversationId: string) {
     const tool = createUpdateTodosTool(
+      getAppContext(),
       { conversationId },
       createSlackInboxItemToolServices(() => fixture.queue).findMentionedUserId,
     );

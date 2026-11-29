@@ -44,6 +44,7 @@ async function createHarness() {
     () => work.queue,
   );
   const tool = createUpdateTodosTool(
+    getAppContext(),
     { conversationId: parentConversationId },
     findMentionedUserId,
   );
@@ -53,6 +54,7 @@ async function createHarness() {
   };
   const childListAgents = createListAgentsTool(getAppContext(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
+    getAppContext(),
     childContext,
     findMentionedUserId,
   );
