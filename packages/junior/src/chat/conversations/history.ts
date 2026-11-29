@@ -569,6 +569,9 @@ export const newConversationEventSchema = z
 /** An event to append; the store assigns `seq` and current history version. */
 export type NewConversationEvent = z.output<typeof newConversationEventSchema>;
 
+/** Largest event `seq`: the column is a Postgres `integer`. */
+export const MAX_CONVERSATION_EVENT_SEQ = 2_147_483_647;
+
 /** Bounded observational page over the durable conversation event log. */
 export interface ConversationEventQuery {
   /** Exclusive lower bound on `seq`. */
