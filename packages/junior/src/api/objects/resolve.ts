@@ -493,13 +493,18 @@ export async function resolveObjectLinks(
   );
   const [prefetched] = await Promise.all([
     prefetchLinks(viewer, links, pageRead),
-    // Read every kept card of the page at once.
+    // Read every kept card of the page at once. A failed read only costs
+    // the per-card reads.
     batched
-      ? keptCards.getMany(
-          links.flatMap(({ linkType, url }) =>
-            linkType.cacheCards ? [cardKey(url)] : [],
-          ),
-        )
+      ? keptCards
+          .getMany(
+            links.flatMap(({ linkType, url }) =>
+              linkType.cacheCards ? [cardKey(url)] : [],
+            ),
+          )
+          .catch((error: unknown) => {
+            logException(error, "object_link.kept_cards.failed");
+          })
       : undefined,
   ]);
   const results = await mapBounded(links, async ({ linkType, parsed, url }) => {
