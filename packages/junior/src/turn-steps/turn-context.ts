@@ -37,6 +37,7 @@ import {
   findTurnInputs,
   type UnreadInput,
 } from "@/core/turn/inbox";
+import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -76,6 +77,28 @@ function turnDestination(
   return ownLocalDestination(conversationId);
 }
 
+/** Reads where the Turn acts, and its Conversation's Location. */
+export async function readTurnDestination(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+): Promise<{ destination: Destination; location: Location | undefined }> {
+  const [destination, [conversation]] = await Promise.all([
+    findTurnDestination({ executor }, turn.turnId),
+    executor
+      .db()
+      .select({ location: juniorConversations.location })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, turn.conversationId)),
+  ]);
+  const location = conversation?.location
+    ? locationSchema.parse(conversation.location)
+    : undefined;
+  return {
+    destination: turnDestination(turn.conversationId, destination, location),
+    location,
+  };
+}
+
 /** What the Turn context reads: the database and the app's services. */
 export type TurnContextDeps = Pick<EngineContext, "executor"> & {
   app: AppContext;
@@ -105,26 +128,19 @@ async function promptHookContext(
   // Every input of a Turn has the same Actor.
   const latest = inputs.at(-1)!;
   const { actor } = turnInputPayloadSchema.parse(latest.payload);
-  const db = executor.db();
-  const [destination, [conversation]] = await Promise.all([
-    findTurnDestination({ executor }, turn.turnId),
-    db
-      .select({ location: juniorConversations.location })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, turn.conversationId)),
-  ]);
-  const location = conversation?.location
-    ? locationSchema.parse(conversation.location)
-    : undefined;
+  const { destination, location } = await readTurnDestination(
+    { executor },
+    turn,
+  );
   return {
     app,
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
     source: latest.source,
-    destination: turnDestination(turn.conversationId, destination, location),
+    destination,
     actor,
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(db, latest.actorIdentityId),
+      readIdentityByIdFromSql(executor.db(), latest.actorIdentityId),
     userText: requestText(inputs),
   };
 }

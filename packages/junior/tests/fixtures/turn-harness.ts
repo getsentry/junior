@@ -11,6 +11,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { getAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
+import { getSqlExecutor } from "@/chat/db";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/chat/conversations/location";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
@@ -34,6 +35,7 @@ import {
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnTools } from "@/turn-steps/tools";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -58,6 +60,12 @@ const MAX_ROUNDS = 20;
  */
 export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
+
+/** The host's step tools, as the app builds them, with the app's limits. */
+export function hostTurnTools(): AdvanceTurnOptions["tools"] {
+  const app = getAppContext();
+  return createTurnTools({ executor: getSqlExecutor(), app }, app.config.bot);
+}
 
 /** The Actor that sends a harness's inputs unless a test names another. */
 export const ACTOR = {
@@ -194,11 +202,17 @@ export async function createTurnHarness({
     providerTenantId: ACTOR.teamId,
     updatedAt: new Date(),
   });
-  await db
-    .insert(juniorConversations)
-    .values(
-      buildJuniorSqlConversation({ conversationId, location, kind: "thread" }),
-    );
+  await db.insert(juniorConversations).values(
+    // No legacy destination or actor, as main's Conversation store writes
+    // a row, so its reads, such as Guardian's, accept it.
+    buildJuniorSqlConversation({
+      conversationId,
+      location,
+      kind: "thread",
+      destination: null,
+      actor: null,
+    }),
+  );
 
   const queue = createInProcessQueue();
   const recording = createRecordingDelivery();

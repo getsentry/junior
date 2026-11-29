@@ -1,13 +1,13 @@
 // The tools of each step of a core Turn: the current time, and the file and
 // shell tools of the Conversation's sandbox. The sandbox is main's, so it has
 // main's network policy and credential egress. The Turn's Actor gives the
-// credentials, and the sandbox starts only on the first sandbox call.
+// credentials, and the sandbox starts only on the first sandbox call. Main's
+// Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { createAgentSandbox } from "@/chat/agent/sandbox";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   getPersistedSandboxState,
   getPersistedThreadState,
@@ -32,6 +32,8 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { turnInputPayloadSchema } from "./input-payload";
 import type { TurnLimits } from "./limits";
 import { turnToolHooks } from "./tool-hooks";
+import { createTurnToolReview } from "./tool-review";
+import type { TurnContextDeps } from "./turn-context";
 
 // The history stores a tool's details as JSON text, which drops undefined
 // fields. Main's tools leave optional fields undefined, so the details take
@@ -124,9 +126,10 @@ const SANDBOX_TOOLS = {
 
 /** Builds the step tools of core Turns that stop at `limits`. */
 export function createTurnTools(
+  deps: TurnContextDeps,
   limits: TurnLimits,
 ): (turn: ClaimedTurn, inputs: TurnInputRecord[]) => Promise<StepTools> {
-  return (turn, inputs) => turnTools(turn, inputs, limits);
+  return (turn, inputs) => turnTools(deps, turn, inputs, limits);
 }
 
 /**
@@ -136,6 +139,7 @@ export function createTurnTools(
  * main's engine, reopen the same sandbox.
  */
 async function turnTools(
+  deps: TurnContextDeps,
   turn: ClaimedTurn,
   inputs: TurnInputRecord[],
   limits: TurnLimits,
@@ -145,14 +149,15 @@ async function turnTools(
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
   const { actor } = turnInputPayloadSchema.parse(latest.payload);
-  const sandboxRef = getPersistedSandboxState(
-    await getPersistedThreadState(turn.conversationId),
-  );
+  const [sandboxRef, review] = await Promise.all([
+    getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
+    createTurnToolReview(deps, turn),
+  ]);
   const sandbox = createAgentSandbox({
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(getDb(), sandboxRef.workspaceId)
+      ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: [],
     traceContext: { conversationId: turn.conversationId },
@@ -185,9 +190,10 @@ async function turnTools(
       ),
     ],
     hooks: turnToolHooks({
-      ctx: { executor: getSqlExecutor() },
+      ctx: deps,
       limits,
       turnId: turn.turnId,
+      review,
       tools: new Map<string, AnyToolDefinition>([
         ["systemTime", systemTime],
         ...sandboxTools,

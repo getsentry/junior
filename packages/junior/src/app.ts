@@ -928,7 +928,10 @@ async function mountApp({
         app: context,
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
-        tools: createTurnTools(chatConfig.bot),
+        tools: createTurnTools(
+          { executor: engineCtx.executor, app: context },
+          chatConfig.bot,
+        ),
       }),
     );
     return turnWakePOST(c.req.raw);

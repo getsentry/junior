@@ -6968,7 +6968,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["tools-guardian:ask-retry-continuation"],
-    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs. Proving case: forced ask + model that stops silently; assert one question reply."
+    "note": "packages/junior/src/core/turn/step.ts:requestModel has no such continuation (inference; core review exists in turn-steps/tool-hooks.ts). Review decisions themselves are tools-guardian. [tools-guardian:ask-retry-continuation] core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. Proving case: forced ask + model that stops silently; assert one question reply."
   },
   {
     "id": "model-prompt:active-compaction-between-model-calls",
@@ -12033,7 +12033,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -12122,7 +12122,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:bash-cancel",
@@ -12292,7 +12292,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; #4622: child-agent parent messages still go to main's mailbox"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; #4622: child-agent parent messages still go to main's mailbox"
   },
   {
     "id": "tools-guardian:browser-none",
@@ -12593,7 +12593,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no codemode and no Guardian on core"
+    "note": "no codemode on core"
   },
   {
     "id": "tools-guardian:codemode-runs-script-tools",
@@ -12691,7 +12691,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:conventional-steps-own-pr",
@@ -12727,7 +12727,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:core-review-unavailable-per-call",
@@ -12908,7 +12908,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:deny-blocks-and-explains",
@@ -12937,7 +12937,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:deny-limit",
@@ -12960,7 +12960,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode. The consecutive-rejection count starts at 0 at each core step, because each step builds a new review and gate.ts keeps the count in memory; it can start from the Turn's history after getsentry/junior#4539"
   },
   {
     "id": "tools-guardian:disabled-tool-stays-listed",
@@ -13199,7 +13199,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:generated-files-saved",
@@ -13318,7 +13318,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; also no startAgent on core"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; also no startAgent on core"
   },
   {
     "id": "tools-guardian:hard-deny-rules",
@@ -13362,7 +13362,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "policy is shared reviewer code; core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs",
+    "note": "policy is shared reviewer code; core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -13449,7 +13449,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:linked-identity-lines",
@@ -13478,7 +13478,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:load-attachment",
@@ -13897,7 +13897,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:oauth-refresh-expired",
@@ -14021,7 +14021,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:own-credential-kept",
@@ -14086,7 +14086,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:placeholder-not-a-leak",
@@ -14108,7 +14108,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:placeholder-only-credential",
@@ -14298,7 +14298,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:public-conversation-hides-operator-sql",
@@ -14370,7 +14370,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:publish-unpublish-image",
@@ -14558,7 +14558,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs",
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Core calls the same Guardian interface and keeps main's behavior: the policy.ts deny list and the approvalMode of each wrapped tool, publishImage included. Guardian is being reworked, so the design/guardian.md mismatch stays open."
   },
   {
@@ -14598,7 +14598,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core: a reviewed tool gets the 'review unavailable' error result and the Turn continues (src/turn-steps/tool-hooks.ts; tests/integration/turn-tool-review.test.ts:15) — matches design `bounded-failure` intent better than main"
+    "note": "core: as on main, a review that cannot run ends the Turn as failed (model_execution_failed, the provider error's kind) with no retry (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts)"
   },
   {
     "id": "tools-guardian:reviewed-tools-sequential",
@@ -14675,7 +14675,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs; note bash is unreviewed on both engines (design Gap), so shell is an open path"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode; note bash is unreviewed on both engines (design Gap), so shell is an open path"
   },
   {
     "id": "tools-guardian:sandbox-commands-allowed",
@@ -15139,7 +15139,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:text-is-context",
@@ -15188,7 +15188,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:tool-call-events",
@@ -15438,7 +15438,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core passes no ToolActionReview (src/turn-steps/tool-hooks.ts:turnToolHooks calls reviewToolActions([action], undefined)), so a tool with approvalMode review/auto gets 'Required action review is unavailable; the action was not executed.' and Guardian never runs"
+    "note": "core reviews with main's Guardian (src/turn-steps/tool-review.ts; tests/integration/turn-tool-review.test.ts), but no core Turn tool opts into review yet: core Turns get only systemTime, bash, readFile, writeFile, editFile, none with an approvalMode"
   },
   {
     "id": "tools-guardian:view-image",
