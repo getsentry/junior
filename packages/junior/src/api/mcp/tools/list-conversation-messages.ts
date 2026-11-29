@@ -86,7 +86,7 @@ export function registerListConversationMessagesTool(
         return mcpToolResult({ messages: [] });
       }
       // Participants can see private content.
-      const page = await readConversationEventPage(app.sql, {
+      const page = await readConversationEventPage(app, {
         beforeSeq,
         canExposePayload: true,
         conversationId,

@@ -71,7 +71,7 @@ function editTool(
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      agentHooks: createPluginHookRunner({
+      agentHooks: createPluginHookRunner(getAppContext(), {
         toolRun: {
           models: getAppContext().config.bot,
           conversationId: CONVERSATION_ID,
@@ -265,7 +265,7 @@ describe("afterToolExecute plugin hooks", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        agentHooks: createPluginHookRunner({
+        agentHooks: createPluginHookRunner(getAppContext(), {
           toolRun: {
             models: getAppContext().config.bot,
             conversationId: CONVERSATION_ID,

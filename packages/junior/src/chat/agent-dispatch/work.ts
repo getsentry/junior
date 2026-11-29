@@ -442,7 +442,7 @@ async function persistBlockedDispatchTurn(
 
 /** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchConversationWorker(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   options: AgentDispatchConversationWorkerOptions,
 ): (
   context: ConversationWorkerContext,
@@ -578,7 +578,7 @@ export function createAgentDispatchConversationWorker(
       const blockingError = getDispatchBlockingError(error);
       if (blockingError) {
         await persistBlockedDispatchTurn(app, dispatch, blockingError);
-        await indexEndedTurnEvents({
+        await indexEndedTurnEvents(app, {
           conversationId: context.conversationId,
           turnId: getDispatchTurnId(dispatch.id),
         });
@@ -592,7 +592,7 @@ export function createAgentDispatchConversationWorker(
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
-      await indexEndedTurnEvents({
+      await indexEndedTurnEvents(app, {
         conversationId: context.conversationId,
         turnId: getDispatchTurnId(dispatch.id),
       });

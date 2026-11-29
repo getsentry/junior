@@ -626,7 +626,7 @@ async function mountApp({
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
-    pluginApiRoutes = getPluginApiRoutes();
+    pluginApiRoutes = getPluginApiRoutes(context);
     // Fail at load when two link types claim the same URLs.
     readObjectLinkTypes(plugins);
   }
@@ -932,7 +932,7 @@ async function mountApp({
     | ReturnType<typeof createVercelCacheWarmupCallback>
     | undefined;
   app.post(JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE, (c) => {
-    cacheWarmupPOST ??= createVercelCacheWarmupCallback();
+    cacheWarmupPOST ??= createVercelCacheWarmupCallback(context);
     return cacheWarmupPOST(c.req.raw);
   });
   let backgroundCompactionPOST:
@@ -993,7 +993,7 @@ async function mountApp({
   });
 
   app.get("/api/internal/retention", (c) => {
-    return retentionGET(c.req.raw);
+    return retentionGET(c.req.raw, context);
   });
 
   app.get(JUNIOR_AUTO_ARCHIVE_ROUTE, (c) => {

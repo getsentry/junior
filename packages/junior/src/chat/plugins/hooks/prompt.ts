@@ -1,4 +1,5 @@
 /** Plugin hooks that add to the prompt and format Markdown. */
+import type { AppContext } from "@/app/context-types";
 import {
   type PromptHistoryMessage,
   promptContextSchema,
@@ -178,29 +179,32 @@ function missingContextNote(
 }
 
 /** Collect request-scoped plugin prompt contributions. */
-export async function getPluginUserPromptContributions(args: {
-  context: Pick<
-    ToolRuntimeContext,
-    | "app"
-    | "conversationId"
-    | "locationId"
-    | "destination"
-    | "actor"
-    | "resolveActorIdentity"
-    | "source"
-    | "userText"
-  >;
-  /** Read the model history that the prompt replays, for one plugin. */
-  historyMessages?: (pluginName: string) => PromptHistoryMessage[];
-  turnId?: string;
-}): Promise<PluginPromptContributionContext[]> {
+export async function getPluginUserPromptContributions(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  args: {
+    context: Pick<
+      ToolRuntimeContext,
+      | "app"
+      | "conversationId"
+      | "locationId"
+      | "destination"
+      | "actor"
+      | "resolveActorIdentity"
+      | "source"
+      | "userText"
+    >;
+    /** Read the model history that the prompt replays, for one plugin. */
+    historyMessages?: (pluginName: string) => PromptHistoryMessage[];
+    turnId?: string;
+  },
+): Promise<PluginPromptContributionContext[]> {
   const { historyMessages } = args;
   const contributions: PluginPromptContributionContext[] = [];
   let totalChars = 0;
   let totalContextBytes = 0;
   // Core registrations go first, so app plugins cannot use up the shared
   // budget before them.
-  const registrations = [...coreRegistrations(), ...getPlugins()];
+  const registrations = [...coreRegistrations(app), ...getPlugins()];
   const outcomes = await runPluginHooksAtOnce(registrations, (plugin) => {
     const hook = plugin.hooks?.userPrompt;
     return (

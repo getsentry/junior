@@ -148,6 +148,7 @@ describe("context compaction projection reset", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         modelId: "openai/gpt-5.4",
@@ -203,6 +204,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          app: getAppContext(),
           contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
@@ -347,6 +349,7 @@ describe("context compaction projection reset", () => {
     const compact = (currentContext: PiMessage) =>
       compactActiveContextIfNeeded(
         {
+          app: getAppContext(),
           contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
@@ -424,6 +427,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          app: getAppContext(),
           contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",

@@ -262,7 +262,7 @@ async function turnTools(
       return { requester, review, skills };
     }),
   ]);
-  const pluginHookRunner = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(
@@ -328,6 +328,7 @@ async function turnTools(
     ),
     ...createAnswerTools(
       {
+        app: deps.app,
         platform:
           toolContext.location?.provider === "slack" ? "slack" : "local",
         listedTools,

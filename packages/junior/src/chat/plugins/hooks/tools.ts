@@ -1,4 +1,5 @@
 /** Plugin tools for one Turn. */
+import type { AppContext } from "@/app/context-types";
 import {
   missingToolAnnotationKeys,
   type PluginSandbox,
@@ -109,12 +110,11 @@ function pluginToolDefinitions(
 }
 
 /** Model-facing definitions of every plugin tool, with no Turn. */
-export function getStaticPluginToolDefinitions(): Record<
-  string,
-  AnyToolDefinition
-> {
+export function getStaticPluginToolDefinitions(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(app)) {
     Object.assign(definitions, pluginToolDefinitions(plugin));
   }
   return definitions;
@@ -130,7 +130,7 @@ export function getPluginTools(
     context.attachmentStorage,
     context.conversationId,
   );
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(context.app)) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.tools;
     if (!hook) {

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   asc,
@@ -249,7 +250,7 @@ export async function selectExpiredRoots(
  * survive.
  */
 export async function purgeConversationTree(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     rootConversationId: string;
     scrubMetadata?: boolean;
@@ -259,10 +260,10 @@ export async function purgeConversationTree(
   },
 ): Promise<PurgeTreeResult> {
   return await withConversationMutationLock(
-    executor,
+    app.sql,
     args.rootConversationId,
     async () => {
-      const initialRoots = await executor
+      const initialRoots = await app.sql
         .db()
         .select({
           conversationId: juniorConversations.conversationId,
@@ -277,10 +278,10 @@ export async function purgeConversationTree(
       ) {
         return { purged: false, conversations: 0 };
       }
-      const tree = await discoverConversationTree(executor, initialRoot);
+      const tree = await discoverConversationTree(app.sql, initialRoot);
 
       return await withConversationEventLock(
-        executor,
+        app.sql,
         args.rootConversationId,
         async () => {
           // Parent links are immutable, and the root mutation lock prevents live
@@ -290,14 +291,14 @@ export async function purgeConversationTree(
           /* oxlint-disable no-await-in-loop -- Take event locks in tree order so writers cannot deadlock. */
           for (const conversation of tree.slice(1)) {
             await withConversationEventLock(
-              executor,
+              app.sql,
               conversation.conversationId,
               async () => undefined,
             );
           }
           /* oxlint-enable no-await-in-loop */
 
-          const roots = await executor
+          const roots = await app.sql
             .db()
             .select({
               conversationId: juniorConversations.conversationId,
@@ -321,7 +322,7 @@ export async function purgeConversationTree(
             : args.scrubMetadata;
           const ids = tree.map((conversation) => conversation.conversationId);
           if (args.retention) {
-            const currentActivity = await executor
+            const currentActivity = await app.sql
               .db()
               .select({
                 conversationId: juniorConversations.conversationId,
@@ -345,13 +346,13 @@ export async function purgeConversationTree(
             }
           }
           // The outbox rows go with their events.
-          await executor
+          await app.sql
             .db()
             .delete(juniorConversationEvents)
             .where(inArray(juniorConversationEvents.conversationId, ids));
-          await deleteMessageLinks(executor, ids);
+          await deleteMessageLinks(app.sql, ids);
           await purgeTurns({ executor }, ids);
-          await executor
+          await app.sql
             .db()
             .delete(juniorAgentBindings)
             .where(
@@ -361,13 +362,13 @@ export async function purgeConversationTree(
               ),
             );
           // No agent can act on an item after its Conversation is purged.
-          await dismissOpenInboxItems(executor.db(), {
+          await dismissOpenInboxItems(app.sql.db(), {
             ownerConversationIds: ids,
             nowMs: args.nowMs,
             reason: "Conversation purged",
           });
-          await purgePluginConversationContent(executor.db(), ids);
-          await requestAttachmentDeletion(executor, ids, args.nowMs);
+          await purgePluginConversationContent(app, app.sql.db(), ids);
+          await requestAttachmentDeletion(app.sql, ids, args.nowMs);
           const scrubMetadata = args.retention
             ? !isPublic
             : resolvedScrubMetadata;
@@ -375,7 +376,7 @@ export async function purgeConversationTree(
           // each Conversation row, so an embedding write that holds a share
           // lock commits first and is deleted below, and a later one finds
           // no metadata. See `writeConversationEmbeddings`.
-          await executor
+          await app.sql
             .db()
             .update(juniorConversations)
             .set({
@@ -392,11 +393,11 @@ export async function purgeConversationTree(
             })
             .where(inArray(juniorConversations.conversationId, ids));
           if (scrubMetadata) {
-            await executor
+            await app.sql
               .db()
               .delete(juniorConversationBriefs)
               .where(inArray(juniorConversationBriefs.conversationId, ids));
-            await executor
+            await app.sql
               .db()
               .delete(juniorConversationEmbeddings)
               .where(inArray(juniorConversationEmbeddings.conversationId, ids));
@@ -406,7 +407,7 @@ export async function purgeConversationTree(
             // now. An open item of an Automation also stays, because a later
             // run can still change it. A later purge deletes it after it
             // closes.
-            await executor
+            await app.sql
               .db()
               .delete(juniorInboxItems)
               .where(
@@ -415,7 +416,7 @@ export async function purgeConversationTree(
                   inArray(
                     juniorInboxItems.id,
                     joinInboxItemOwner(
-                      executor
+                      app.sql
                         .db()
                         .select({ id: juniorInboxItems.id })
                         .from(juniorInboxItems)
@@ -434,14 +435,14 @@ export async function purgeConversationTree(
                 ),
               );
             // A question holds the content of its item, so it goes with it.
-            await executor
+            await app.sql
               .db()
               .delete(juniorQuestions)
               .where(
                 and(
                   inArray(juniorQuestions.conversationId, ids),
                   notExists(
-                    executor
+                    app.sql
                       .db()
                       .select({ id: juniorInboxItems.id })
                       .from(juniorInboxItems)
@@ -450,7 +451,7 @@ export async function purgeConversationTree(
                 ),
               );
           }
-          await touchConversationDetail(executor.db(), ids);
+          await touchConversationDetail(app.sql.db(), ids);
           return { purged: true, conversations: ids.length };
         },
       );

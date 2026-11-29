@@ -152,7 +152,7 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -197,7 +197,7 @@ async function readConversationDetailFromSql(
   > => {
     if (isPurged) return { events: [] };
     if (afterSeq !== undefined) {
-      const newer = await readConversationEventPageAfter(executor, {
+      const newer = await readConversationEventPageAfter(app, {
         afterSeq,
         canExposePayload,
         conversationId,
@@ -208,7 +208,7 @@ async function readConversationDetailFromSql(
         return { appended: true, events: newer.events };
       }
     }
-    return readConversationEventPage(executor, {
+    return readConversationEventPage(app, {
       canExposePayload,
       conversationId,
       latestTurns: options.latestTurns,
@@ -304,7 +304,7 @@ async function readConversationDetailFromSql(
       // request, which reports the same failure on its own route. So a failed
       // page must not fail the detail.
       options.unreadPage && unreadAfterSeq !== undefined
-        ? readConversationEventPageAround(executor, {
+        ? readConversationEventPageAround(app, {
             canExposePayload,
             conversationId,
             limit: options.limit,
@@ -417,7 +417,7 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */

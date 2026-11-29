@@ -3,7 +3,6 @@ import type { ConversationReportEvent } from "@/api/schema/conversation";
 import { transcriptEntriesFromReportEvents } from "@/chat/conversations/transcript-entries";
 import { generateCatchUp } from "@/chat/catch-up/generate";
 import type { AppContext } from "@/app/context-types";
-import type { JuniorSqlExecutor } from "@/db/db";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "../http";
 import type {
@@ -19,7 +18,7 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
-  executor: JuniorSqlExecutor,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   range: ConversationCatchUpBody,
 ): Promise<{ events: ConversationReportEvent[]; omittedEarlierRows: boolean }> {
@@ -28,7 +27,7 @@ async function readUnreadEvents(
   let beforeSeq: number | undefined = range.throughSeq + 1;
   while (beforeSeq !== undefined && beforeSeq > range.afterSeq + 1) {
     // oxlint-disable-next-line no-await-in-loop -- Each page reads back from the oldest row of the page before.
-    const page = await readConversationEventPage(executor, {
+    const page = await readConversationEventPage(app, {
       beforeSeq,
       canExposePayload: true,
       conversationId,
@@ -52,7 +51,7 @@ async function readUnreadEvents(
  * place and nothing is stored to share.
  */
 export async function catchUpOnConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   range: ConversationCatchUpBody,
@@ -70,7 +69,7 @@ export async function catchUpOnConversation(
   }
 
   const { events, omittedEarlierRows } = await readUnreadEvents(
-    app.sql,
+    app,
     conversationId,
     range,
   );

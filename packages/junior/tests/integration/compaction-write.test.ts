@@ -6,10 +6,8 @@ import {
 } from "@/chat/conversations/projection";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
-import {
-  estimateReplacementTokens,
-  type ActiveContextCompactionArgs,
-} from "@/chat/services/context-compaction";
+import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
+import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
 import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
 import {
   compactWithPreparedSummary,
@@ -85,6 +83,7 @@ function args(
   extra: Partial<ActiveContextCompactionArgs> = {},
 ): ActiveContextCompactionArgs {
   return {
+    app: getAppContext(),
     contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
     conversationId,
     mode: "active",

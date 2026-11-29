@@ -172,7 +172,7 @@ async function loadTurnContext(
     userCustomization,
     askerTimezone,
   ] = await Promise.all([
-    getPluginUserPromptContributions({
+    getPluginUserPromptContributions(deps.app, {
       context,
       historyMessages: (pluginName) =>
         pluginPromptHistoryMessages(ctx.history, pluginName),

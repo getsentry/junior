@@ -832,7 +832,7 @@ async function executeAgentRunInPrivacyContext(
       shouldPromptAgent,
       turnContexts,
       userContentParts: promptUserContentParts,
-    } = await assemblePrompt({
+    } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
       botName: bot.userName,
       promptMode: behavior.promptMode,
@@ -903,6 +903,7 @@ async function executeAgentRunInPrivacyContext(
       // A ready background summary replaces history without a model call.
       const compaction = await compactWithPreparedSummary(
         {
+          app,
           conversationId,
           modelId: activeModelId,
           contextWindowTokens: bot.contextWindowTokens,

@@ -68,6 +68,9 @@ function memoryToolContext(
   };
 }
 
+/** The registration name of this core feature. */
+export const MEMORY_REGISTRATION_NAME = "memory";
+
 /** Build the Memory registration for these settings. */
 export function createMemoryRegistration(
   options: MemoryOptions = {},
@@ -75,7 +78,7 @@ export function createMemoryRegistration(
   const modelId = memoryModelId(options);
   return defineJuniorPlugin({
     manifest: {
-      name: "memory",
+      name: MEMORY_REGISTRATION_NAME,
       displayName: "Memory",
       description: "Long-term memory storage and recall",
     },

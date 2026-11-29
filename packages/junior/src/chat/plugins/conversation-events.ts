@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   ConversationEventPresentation,
   PluginConversationEventDefinition,
@@ -73,13 +74,16 @@ export function createPluginConversationEvents(args: {
 }
 
 /** Render a stored plugin event through its currently registered definition. */
-export function renderPluginConversationEvent(args: {
-  content: Record<string, unknown>;
-  name: string;
-  namespace: string;
-  version: number;
-}): ConversationEventPresentation | undefined {
-  const plugin = getRegistrations().find(
+export function renderPluginConversationEvent(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  args: {
+    content: Record<string, unknown>;
+    name: string;
+    namespace: string;
+    version: number;
+  },
+): ConversationEventPresentation | undefined {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === args.namespace,
   );
   const definition = plugin?.conversationEvents?.find(

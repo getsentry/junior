@@ -112,7 +112,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.get("/api/plugin-reports", async () =>
     jsonResponse(
       pluginOperationalReportFeedSchema,
-      await readPluginOperationalReportFeed(),
+      await readPluginOperationalReportFeed(options.app),
     ),
   );
   app.get("/api/stats", async () =>
@@ -194,7 +194,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/spaces",
     createSpaceConfigurationRoutes({ app: options.app }),
   );
-  app.route("/api/user-pages", createUserPageRoutes());
+  app.route("/api/user-pages", createUserPageRoutes({ app: options.app }));
   app.route(
     "/api/user-customization",
     createUserCustomizationRoutes({ app: options.app }),

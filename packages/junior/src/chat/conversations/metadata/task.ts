@@ -12,7 +12,6 @@ import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { completeObject } from "@/chat/core-model";
-import { getSqlExecutor } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import {
   getUserMessageInstructionText,
@@ -179,8 +178,7 @@ type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
  * metadata already covers it. Returns the event seq that the metadata covers.
  */
 async function storeMetadataThroughTurn(
-  db: JuniorDatabase,
-  executor: ReturnType<typeof getSqlExecutor>,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     models: MetadataModels;
@@ -189,6 +187,7 @@ async function storeMetadataThroughTurn(
   },
 ): Promise<number> {
   const { conversationId, terminalSeq, turnId } = args;
+  const db = app.sql.db();
   const embed = createConversationEmbedder({
     cost: { conversationId, turnId },
     modelId: args.models.embeddingModelId,
@@ -209,7 +208,7 @@ async function storeMetadataThroughTurn(
     return previous.throughSeq;
   }
   const input = await conversationMetadataInputFromSql(
-    executor,
+    app,
     conversationId,
     terminalSeq,
   );
@@ -254,7 +253,7 @@ async function storeMetadataThroughTurn(
  * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
  */
 export async function updateConversationMetadata(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     models: MetadataModels;
@@ -298,7 +297,7 @@ export async function updateConversationMetadata(
       };
       /* oxlint-disable no-await-in-loop -- Each pass needs the metadata that the pass before stored. MAX_PASSES caps the loop. */
       for (let pass = 1; ; pass++) {
-        const throughSeq = await storeMetadataThroughTurn(db, executor, {
+        const throughSeq = await storeMetadataThroughTurn(app, {
           conversationId,
           models: args.models,
           ...turn,

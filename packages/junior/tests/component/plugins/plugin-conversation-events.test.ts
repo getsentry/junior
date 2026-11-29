@@ -155,7 +155,7 @@ describe("plugin conversation events", () => {
       turnId: sessionId,
     };
 
-    await getPluginUserPromptContributions(request);
+    await getPluginUserPromptContributions(getAppContext(), request);
     await eventStore.replaceHistory(conversationId, {
       createdAtMs: 2_000,
       data: {
@@ -164,12 +164,12 @@ describe("plugin conversation events", () => {
         replacementHistory: [],
       },
     });
-    await getPluginUserPromptContributions(request);
+    await getPluginUserPromptContributions(getAppContext(), request);
     await eventStore.append(conversationId, [
       turnContext("prompt-event-demo", 3_000),
     ]);
     // Another Turn of the same Conversation emits its own event.
-    await getPluginUserPromptContributions({
+    await getPluginUserPromptContributions(getAppContext(), {
       ...request,
       turnId: `${sessionId}:next`,
     });
@@ -296,7 +296,7 @@ describe("plugin conversation events", () => {
       { app: getAppContext() },
     );
 
-    await getPluginOperationalReports(Date.now());
+    await getPluginOperationalReports(getAppContext(), Date.now());
 
     expect(observedDays).toHaveLength(7);
     expect(observedDays?.at(-1)).toEqual({
@@ -324,7 +324,7 @@ describe("plugin conversation events", () => {
       { activity: "preserve" },
     );
 
-    await getPluginOperationalReports(Date.now());
+    await getPluginOperationalReports(getAppContext(), Date.now());
 
     expect(observedDays?.at(-4)).toEqual({
       costUsd: 0,

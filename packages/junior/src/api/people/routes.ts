@@ -132,7 +132,7 @@ export function createPeopleRoutes(options: {
       const viewer = context.get("viewer");
       return jsonResponse(
         pluginOperationalReportFeedSchema,
-        await readPeoplePluginReports({ email, viewer }),
+        await readPeoplePluginReports(options.app, { email, viewer }),
       );
     },
   );

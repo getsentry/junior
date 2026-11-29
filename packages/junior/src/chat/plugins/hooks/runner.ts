@@ -1,4 +1,5 @@
 /** Plugin hooks around tool calls and Sandbox setup. */
+import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
   OwnedObjectAnnotation,
@@ -115,6 +116,7 @@ function normalizeEnv(value: unknown): Record<string, string> {
 
 /** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   input: {
     actor?: Actor | undefined;
     /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
@@ -126,7 +128,7 @@ export function createPluginHookRunner(
     };
   } = {},
 ): PluginHookRunner {
-  const loaded = getRegistrations();
+  const loaded = getRegistrations(app);
 
   return {
     async afterToolExecute(tool) {

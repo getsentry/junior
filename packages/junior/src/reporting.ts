@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -126,13 +127,15 @@ export async function readRuntimeInfoReport(): Promise<RuntimeInfoReport> {
 }
 
 /** Read sanitized operational summaries contributed by plugins. */
-export async function readPluginOperationalReportFeed(): Promise<PluginOperationalReportFeed> {
+export async function readPluginOperationalReportFeed(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const { getPluginOperationalReports } =
     await import("@/chat/plugins/hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     source: "plugins",
     generatedAt: new Date(nowMs).toISOString(),
-    reports: await getPluginOperationalReports(nowMs),
+    reports: await getPluginOperationalReports(app, nowMs),
   });
 }

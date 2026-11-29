@@ -281,10 +281,12 @@ export function getPluginRoutes(options: {
 }
 
 /** Collect authenticated product API route apps of plugins and core features. */
-export function getPluginApiRoutes(): PluginApiRouteRegistration[] {
+export function getPluginApiRoutes(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];
 
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(app)) {
     const pluginName = plugin.manifest.name;
     const hook = plugin.hooks?.apiRoutes;
     if (!hook) {
