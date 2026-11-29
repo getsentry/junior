@@ -499,7 +499,7 @@ metadata:
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/context.ts: 3
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 10
-    packages/junior/src/chat/agent-dispatch/store.ts: 7
+    packages/junior/src/chat/agent-dispatch/store.ts: 6
     packages/junior/src/chat/agent-dispatch/work.ts: 4
     packages/junior/src/chat/agent/index.ts: 18
     packages/junior/src/chat/agent/prompt.ts: 5
