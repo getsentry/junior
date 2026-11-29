@@ -10,7 +10,7 @@ import {
   clearWaitReason,
   endExpiredWaits,
   waitExpired,
-} from "@/core/turn/state";
+} from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 

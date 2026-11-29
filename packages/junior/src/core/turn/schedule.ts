@@ -33,7 +33,6 @@ import {
   findOpenTurns,
   findTurn,
   findTurnsEndedSince,
-  resumeTurns,
   supersedeTurn,
   type TurnFailure,
   type TurnLease,
@@ -45,6 +44,7 @@ import {
   type PlacementPlan,
   type PlacementRules,
 } from "@/core/turn/place";
+import { resumeTurns } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
