@@ -19,6 +19,8 @@ import {
 } from "../fixtures/turn-harness";
 
 const REASON = "sign-in:github";
+// The host's note on the step after the wait clears.
+const RESUME_NOTE = `The wait on ${REASON} cleared. Continue the work that waited for it.`;
 
 let harness: TurnHarness;
 
@@ -77,9 +79,58 @@ describe("a waiting Turn", () => {
       personText("Open my PRs."),
       storedReply(call),
       expect.objectContaining({ role: "toolResult", toolName: "signIn" }),
+      expect.objectContaining({
+        role: "user",
+        content: [expect.objectContaining({ text: RESUME_NOTE })],
+      }),
       storedReply(done),
     ]);
     expect(harness.sends()).toEqual([
+      { text: "Two PRs.", destination: harness.destination },
+    ]);
+  });
+
+  it("runs on after another Turn replied, with a note that its wait cleared", async () => {
+    await startHarness([waitTool(REASON)]);
+    await setModelReplies([
+      signInCallReply(),
+      createAssistantMessage({ type: "text", text: "Hi Sam." }),
+      createAssistantMessage({ type: "text", text: "Two PRs." }),
+    ]);
+    const { turnId } = await waitForSignIn();
+    await harness.send({
+      text: "Hello?",
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+
+    await clearWait(harness.engineCtx, {
+      conversationId: harness.conversationId,
+      reason: REASON,
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+      resumedWaitReasons: null,
+    });
+    const resumed = (await modelCalls())[2]!.messages;
+    expect(resumed.slice(-2)).toEqual([
+      expect.objectContaining({
+        role: "assistant",
+        parts: [expect.objectContaining({ text: "Hi Sam." })],
+      }),
+      expect.objectContaining({
+        role: "user",
+        parts: [
+          expect.objectContaining({
+            text: RESUME_NOTE,
+          }),
+        ],
+      }),
+    ]);
+    expect(harness.sends()).toEqual([
+      { text: "Hi Sam.", destination: harness.destination },
       { text: "Two PRs.", destination: harness.destination },
     ]);
   });
@@ -194,8 +245,7 @@ describe("a waiting Turn", () => {
     let calls = 0;
     await startHarness([
       waitTool(REASON, {
-        // The second call clears the reason before its own step commits,
-        // and the first person writes again.
+        // The second call clears the reason before its own step commits.
         onCall: async () => {
           calls += 1;
           if (calls !== 2) return;
@@ -203,7 +253,6 @@ describe("a waiting Turn", () => {
             conversationId: harness.conversationId,
             reason: REASON,
           });
-          await harness.append({ text: "Signed in." });
         },
       }),
     ]);

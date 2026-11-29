@@ -80,6 +80,8 @@ export type ClaimedTurn = TurnLease & {
   stepSeq: number;
   /** Claims of this step so far, including this one. */
   attempts: number;
+  /** Wait reasons whose clear queued the Turn again since its last commit. */
+  resumedFrom: string[];
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
@@ -448,6 +450,9 @@ export async function claimTurn(
         conversationId: juniorTurns.conversationId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
+        resumedFrom: sql<
+          string[]
+        >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
       });
   const [claimed] = await executor.transaction(() =>
     withConversationEventLock(executor, turn.conversationId, claim),
@@ -581,6 +586,7 @@ export async function commitStep(
     leaseOwner: null,
     leaseExpiresAt: null,
     clearedWaitReasons: null,
+    resumedWaitReasons: null,
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>

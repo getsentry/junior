@@ -301,14 +301,25 @@ async function runClaimedStep(
           // Only a model request picks and builds the prompt and reads the
           // model settings. A tool batch must follow its tool calls, so the
           // inputs wait for the model request after the batch.
-          request: async () => ({
-            ...(await assemblePrompt(
+          request: async () => {
+            const assembled = await assemblePrompt(
               await prompt(claim),
               { turn: claim, history, inputs: unread },
               { signal },
-            )),
-            model: await modelSettings(claim),
-          }),
+            );
+            // The step after a wait can follow other Turns' replies. With no
+            // host message after them, the model has nothing to answer.
+            if (
+              claim.resumedFrom.length > 0 &&
+              assembled.messages.at(-1)?.role === "assistant"
+            ) {
+              throw new TurnFailedError(
+                "The Turn resumed after a wait, but no prompt message follows the last reply",
+                { failureCode: "agent_run_failed" },
+              );
+            }
+            return { ...assembled, model: await modelSettings(claim) };
+          },
           tools: stepTools.definitions,
           hooks: stepTools.hooks,
           client,

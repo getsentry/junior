@@ -95,18 +95,21 @@ export async function clearWaitReason(
     })
     .where(and(ofTurn, inArray(juniorTurns.state, ["queued", "running"])));
   return (
-    (await resumeTurns({ executor }, and(ofTurn, waitsOnAny([reason])))) > 0
+    (await resumeTurns({ executor }, and(ofTurn, waitsOnAny([reason])), [
+      reason,
+    ])) > 0
   );
 }
 
 /**
  * Queues the waiting Turns that `where` matches again, behind the Turns that
- * came while they waited. Call it under the Conversation lock. Returns how
- * many it queued.
+ * came while they waited, with the wait reasons that `cleared`. Call it under
+ * the Conversation lock. Returns how many it queued.
  */
 export async function resumeTurns(
   { executor }: Pick<EngineContext, "executor">,
   where: SQL | undefined,
+  cleared?: string[],
 ): Promise<number> {
   const rows = await executor
     .db()
@@ -116,6 +119,7 @@ export async function resumeTurns(
       priority: TURN_PRIORITY.resumed,
       waitReasons: null,
       waitUntil: null,
+      resumedWaitReasons: cleared ?? null,
       updatedAt: sql`now()`,
     })
     .where(and(where, eq(juniorTurns.state, "waiting")))
