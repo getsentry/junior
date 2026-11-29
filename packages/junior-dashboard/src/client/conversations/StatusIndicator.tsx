@@ -59,13 +59,14 @@ const LABELS: Record<StatusIndicatorState, string> = {
   working: "Working",
 };
 
-// Working is a ring that sends a soft ripple out. Under reduced motion only
+// Amber and red are small solid dots. Working is a ring, 1px wider so its
+// hole stays open, that sends a soft ripple out. Under reduced motion only
 // the ring shows.
 const DOT_CLASSES: Record<StatusIndicatorState, string> = {
-  failed: "bg-dashboard-failed shadow-dashboard-failed",
-  needs_you: "bg-dashboard-needs-you shadow-dashboard-needs-you",
+  failed: "size-1.5 bg-dashboard-failed",
+  needs_you: "size-1.5 bg-dashboard-needs-you",
   working:
-    "relative border-[1.5px] border-dashboard-text-muted after:absolute after:-inset-[1.5px] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
+    "relative size-[7px] border-[1.5px] border-dashboard-text-muted after:absolute after:-inset-[1.5px] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
 };
 
 /**
@@ -89,7 +90,7 @@ export function StatusIndicator(props: {
       role="img"
       title={label}
     >
-      <span className={cn("size-2 rounded-full", DOT_CLASSES[props.state])} />
+      <span className={cn("rounded-full", DOT_CLASSES[props.state])} />
     </span>
   );
 }
