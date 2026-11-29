@@ -41,7 +41,6 @@ ignores:
   - packages/junior/src/chat/app/production.ts
   - packages/junior/src/chat/app/services.ts
   - packages/junior/src/chat/attachments/model-input.ts
-  - packages/junior/src/chat/attachments/storage.ts
   - packages/junior/src/chat/automations/alert-items.ts
   - packages/junior/src/chat/automations/block-run.ts
   - packages/junior/src/chat/automations/blocked-notice.ts
@@ -249,9 +248,7 @@ ignores:
   - packages/junior/src/cli/context.ts
   - packages/junior/src/dashboard-routes.ts
   - packages/junior/src/deployment.ts
-  - packages/junior/src/handlers/artifacts.ts
   - packages/junior/src/handlers/oauth-callback.ts
-  - packages/junior/src/handlers/retention.ts
   - packages/junior/src/handlers/sandbox-egress-signals.ts
   - packages/junior/src/handlers/scheduler-auth.ts
   - packages/junior/src/personal-tokens/store.ts
@@ -266,7 +263,7 @@ ignores:
   - packages/junior/src/turn-steps/sign-in-ended.ts
 metadata:
   baseline:
-    packages/junior/src/api.ts: 4
+    packages/junior/src/api.ts: 2
     packages/junior/src/api/acp/conversations.ts: 2
     packages/junior/src/api/conversations/attachments.ts: 2
     packages/junior/src/api/conversations/cancel-pending-messages.ts: 2
@@ -282,7 +279,7 @@ metadata:
     packages/junior/src/api/objects/slack-message.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 2
     packages/junior/src/api/user-customization/routes.ts: 2
-    packages/junior/src/app.ts: 19
+    packages/junior/src/app.ts: 17
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 4
     packages/junior/src/chat/agent-dispatch/store.ts: 2
@@ -293,7 +290,6 @@ metadata:
     packages/junior/src/chat/app/production.ts: 15
     packages/junior/src/chat/app/services.ts: 2
     packages/junior/src/chat/attachments/model-input.ts: 2
-    packages/junior/src/chat/attachments/storage.ts: 3
     packages/junior/src/chat/automations/alert-items.ts: 3
     packages/junior/src/chat/automations/block-run.ts: 3
     packages/junior/src/chat/automations/blocked-notice.ts: 3
@@ -501,9 +497,7 @@ metadata:
     packages/junior/src/cli/context.ts: 3
     packages/junior/src/dashboard-routes.ts: 2
     packages/junior/src/deployment.ts: 2
-    packages/junior/src/handlers/artifacts.ts: 4
     packages/junior/src/handlers/oauth-callback.ts: 5
-    packages/junior/src/handlers/retention.ts: 2
     packages/junior/src/handlers/sandbox-egress-signals.ts: 2
     packages/junior/src/handlers/scheduler-auth.ts: 2
     packages/junior/src/personal-tokens/store.ts: 6
