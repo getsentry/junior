@@ -52,21 +52,14 @@ async function readReplyText(
   events: ConversationEventStore,
   turn: EndedTurn,
 ): Promise<string> {
-  // An edit without `turnId`, from a stale writer, still belongs to the
-  // reply that it edits, as in message projection.
-  const replyIds = new Set<string>();
   const replies = (
     await readTurnEvents(events, turn, ["message", "message_updated"])
-  ).flatMap((event) => {
-    const data = event.data;
-    if (data.type !== "message" && data.type !== "message_updated") return [];
-    const isReply =
-      isTurnReply({ meta: data.meta, role: data.role }, turn.turnId) ||
-      (data.meta?.["turnId"] === undefined && replyIds.has(data.messageId));
-    if (!isReply) return [];
-    replyIds.add(data.messageId);
-    return [data.text];
-  });
+  ).flatMap((event) =>
+    (event.data.type === "message" || event.data.type === "message_updated") &&
+    isTurnReply({ meta: event.data.meta, role: event.data.role }, turn.turnId)
+      ? [event.data.text]
+      : [],
+  );
   return replies.at(-1) ?? "";
 }
 
