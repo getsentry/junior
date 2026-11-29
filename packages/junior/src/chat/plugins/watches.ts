@@ -7,21 +7,14 @@ import {
 import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
-/** The Conversation that owns the Watches, with its stored parent. */
-type WatchOwner = {
-  conversationId: string;
-  parentConversationId?: string | undefined;
-};
-
 /**
  * Let a plugin create Watches for one Conversation on its own resources,
  * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
   plugin: PluginRegistration,
-  owner: WatchOwner,
+  conversationId: string,
 ): PluginEventToolContext {
-  const { conversationId } = owner;
   const pluginName = plugin.manifest.name;
   const canSubscribe =
     Boolean(plugin.events) && plugin.events?.isEnabled?.() !== false;
@@ -59,11 +52,7 @@ export function createPluginWatches(
           registration,
           input.resource.identifier,
         ),
-        // A child agent reports to its parent only when a Turn ends, so a
-        // Quiet Event on its Watch would never reach the parent.
-        ...(owner.parentConversationId
-          ? undefined
-          : { quietEvents: input.quietEvents }),
+        quietEvents: input.quietEvents,
         resourceType: input.resource.type,
       });
       // Quiet Events never wake the Conversation, so the agent does not
@@ -82,11 +71,10 @@ export function createPluginWatches(
  */
 export function createPluginConversationWatches(
   plugin: PluginRegistration,
-  owner: WatchOwner,
+  conversationId: string,
 ): PluginConversationWatches {
-  const { conversationId } = owner;
   return {
-    ...createPluginWatches(plugin, owner),
+    ...createPluginWatches(plugin, conversationId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
       const watches = await listWatches({ conversationId });

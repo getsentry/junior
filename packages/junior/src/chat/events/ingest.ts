@@ -3,6 +3,7 @@ import { eventSchema } from "@sentry/junior-plugin-api";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
+import { readConversationLineage } from "@/chat/conversations/lineage";
 import {
   addQuietEventNote,
   enqueueEventNotification,
@@ -76,10 +77,12 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
+  const quietIn = await quietConversations(subscriptions, event.eventType);
+  const isQuiet = (subscription: Watch) =>
+    quietIn.has(subscription.conversationId) &&
+    isQuietEvent(subscription, event.eventType);
   const ordered = [...subscriptions].sort(
-    (left, right) =>
-      Number(isQuietEvent(left, event.eventType)) -
-      Number(isQuietEvent(right, event.eventType)),
+    (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
   );
   let enqueued = 0;
   const errors: unknown[] = [];
@@ -101,7 +104,7 @@ export async function ingestEvent(
         waitDeadlineMs,
         deliver: async (current) => {
           if (options.admit && !(await options.admit(current))) return false;
-          if (isQuietEvent(current, event.eventType)) {
+          if (isQuiet(current)) {
             quiet = true;
             if (!turnConversations.has(current.conversationId)) {
               await addQuietEventNote({ event, subscription: current });
@@ -134,4 +137,32 @@ export async function ingestEvent(
     throw new AggregateError(errors, "Failed to deliver one or more watches");
   }
   return { enqueued };
+}
+
+/**
+ * Return the Conversations whose Watches may get this Event quietly: those
+ * with no parent now. A child agent reports to its parent only when a Turn
+ * ends, so each of its Watch Events starts one. A root can become a Lead's
+ * child after it creates a Watch, so the parent is read at delivery.
+ */
+async function quietConversations(
+  subscriptions: readonly Watch[],
+  eventType: string,
+): Promise<Set<string>> {
+  const conversationIds = [
+    ...new Set(
+      subscriptions
+        .filter((subscription) => isQuietEvent(subscription, eventType))
+        .map((subscription) => subscription.conversationId),
+    ),
+  ];
+  const lineages = await Promise.all(
+    // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
+    conversationIds.map(readConversationLineage),
+  );
+  return new Set(
+    conversationIds.filter(
+      (_, index) => !lineages[index]?.at(-1)?.parentConversationId,
+    ),
+  );
 }

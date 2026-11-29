@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
+import { getSpaceLead } from "@/chat/lead/conversation";
+import { setConversationSpace } from "@/chat/spaces/conversations";
+import { createSpace } from "@/chat/spaces/store";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -22,11 +26,14 @@ import {
   createConversationWorkQueueTestAdapter,
   type ConversationWorkQueueTestAdapter,
 } from "../fixtures/conversation-work";
+import { createConversationFixture } from "../fixtures/conversation";
 import {
   createHarness,
   finishRun,
   startThread,
+  type Harness,
 } from "../fixtures/thread-input";
+import { signedInViewer } from "../fixtures/user";
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -61,11 +68,7 @@ async function watchPullRequest(input: {
  * Create the Watch that the GitHub plugin creates after Junior opens a ready
  * pull request. The plugin tests prove that `createPullRequest` passes these.
  */
-async function watchJuniorPullRequest(
-  owner: Parameters<typeof createPluginWatches>[1] = {
-    conversationId: CONVERSATION_ID,
-  },
-) {
+async function watchJuniorPullRequest(conversationId = CONVERSATION_ID) {
   const events = [
     "pull_request.comment.created",
     "pull_request.merge_conflict",
@@ -73,7 +76,7 @@ async function watchJuniorPullRequest(
     "pull_request.merged",
     "pull_request.closed_unmerged",
   ];
-  return await createPluginWatches(githubPlugin(), owner).subscribe({
+  return await createPluginWatches(githubPlugin(), conversationId).subscribe({
     events,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -323,6 +326,37 @@ describe("Quiet Events from GitHub", () => {
   });
 });
 
+const MERGED = {
+  eventKey: "github:getsentry/junior#691:pull_request.merged",
+  eventType: "pull_request.merged",
+  terminal: true,
+  trustedSummary: `${LABEL} was merged.`,
+};
+
+/** Ingest one Event on the pull request, as its webhook does. */
+async function ingestPullRequestEvent(
+  harness: Harness,
+  event: { eventKey: string; eventType: string; trustedSummary: string },
+) {
+  return await ingestEvent(
+    {
+      data: { pullRequest: 691, repo: "getsentry/junior" },
+      identifier: "getsentry/junior#691",
+      namespace: "github",
+      occurredAtMs: Date.now(),
+      ...event,
+    },
+    { queue: harness.queue, state: harness.state },
+  );
+}
+
+/** The input texts in the mailbox of one Conversation. */
+async function mailboxTexts(conversationId: string): Promise<string[]> {
+  return (
+    (await getConversationWorkState({ conversationId }))?.messages ?? []
+  ).map((message) => message.input.text);
+}
+
 // A child agent reports to its parent only when a Turn ends, so each Event
 // on its Watch starts a Turn, and its parent hears of the merge.
 describe("Quiet Events on a child agent's Watch", () => {
@@ -340,14 +374,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       const childId = await startThread(harness, "pr-owner");
       harness.onRun(finishRun);
       await harness.drain(childId);
-      const child = await harness.conversationStore.get({
-        conversationId: childId,
-      });
-      const watch = await watchJuniorPullRequest({
-        conversationId: childId,
-        parentConversationId: child?.parentConversationId,
-      });
-      expect(watch.events).toContain("pull_request.merged");
+      await watchJuniorPullRequest(childId);
 
       // The Events that the approval and merge webhooks ingest, close
       // together. They wait in one burst window, so they start one Turn.
@@ -357,25 +384,11 @@ describe("Quiet Events on a child agent's Watch", () => {
           eventType: "pull_request.review.approved",
           trustedSummary: `${LABEL} was approved.`,
         },
-        {
-          eventKey: "github:getsentry/junior#691:pull_request.merged",
-          eventType: "pull_request.merged",
-          terminal: true,
-          trustedSummary: `${LABEL} was merged.`,
-        },
+        MERGED,
       ]) {
-        await expect(
-          ingestEvent(
-            {
-              data: { pullRequest: 691, repo: "getsentry/junior" },
-              identifier: "getsentry/junior#691",
-              namespace: "github",
-              occurredAtMs: Date.now(),
-              ...event,
-            },
-            { queue: harness.queue, state: harness.state },
-          ),
-        ).resolves.toEqual({ enqueued: 1 });
+        await expect(ingestPullRequestEvent(harness, event)).resolves.toEqual({
+          enqueued: 1,
+        });
       }
       vi.setSystemTime(Date.now() + 60_000);
       const runsBefore = harness.runs.length;
@@ -393,15 +406,62 @@ describe("Quiet Events on a child agent's Watch", () => {
           source: expect.objectContaining({ kind: "event" }),
         }),
       ]);
-      const parentTexts = (
-        (
-          await getConversationWorkState({
-            conversationId: slackParentConversationId,
-          })
-        )?.messages ?? []
-      ).map((message) => message.input.text);
       expect(
-        parentTexts.filter((text) =>
+        (await mailboxTexts(slackParentConversationId)).filter((text) =>
+          text.includes("getsentry/junior#691 is merged."),
+        ),
+      ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  // A root that moves into a Space becomes its Lead's child. Its Watch from
+  // before the move then starts a Turn for the merge, so the Lead hears.
+  it("starts a Turn for a merge on a root that moved into a Space after it watched", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    const harness = await createHarness();
+    try {
+      const { actor } = await createConversationFixture();
+      const { conversationId: rootId } = await createAndEnqueueConversation(
+        {
+          actor,
+          idempotencyKey: "pr-owner-root",
+          message: "Fix the cache refresh.",
+          visibility: "public",
+        },
+        { queue: harness.queue, state: harness.state },
+      );
+      harness.onRun(finishRun);
+      await harness.drain(rootId);
+      await watchJuniorPullRequest(rootId);
+      const space = await createSpace({
+        creator: await signedInViewer(actor.email),
+        description: null,
+        name: "Caches",
+        visibility: "public",
+      });
+      const lead = await getSpaceLead(space.id);
+      await expect(
+        setConversationSpace(
+          rootId,
+          { leadConversationId: lead.conversationId, spaceId: space.id },
+          null,
+        ),
+      ).resolves.toBeUndefined();
+
+      await expect(ingestPullRequestEvent(harness, MERGED)).resolves.toEqual({
+        enqueued: 1,
+      });
+      vi.setSystemTime(Date.now() + 60_000);
+      harness.onRun((run) =>
+        finishRun(run, { finalText: "getsentry/junior#691 is merged." }),
+      );
+      await harness.drain(rootId);
+
+      expect(
+        (await mailboxTexts(lead.conversationId)).filter((text) =>
           text.includes("getsentry/junior#691 is merged."),
         ),
       ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);
