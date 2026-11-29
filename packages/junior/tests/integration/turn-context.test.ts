@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createLocalSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { addConversationNote } from "@/chat/conversations/notes";
 import { changeTodos } from "@/chat/todos/store";
@@ -12,6 +13,7 @@ import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   createTurnHarness,
   instructionText,
+  ONE_STEP_LEASE_MS,
   turnContextText,
   type TurnHarness,
 } from "../fixtures/turn-harness";
@@ -57,26 +59,40 @@ describe("the Turn context of a core Turn", () => {
     ]);
     expect(userTexts(call)).toEqual([
       turnContextText(
-        "<turn-input>",
         "<context>",
         `gen_ai.conversation.id: ${harness.conversationId}`,
       ),
       instructionText("How many Turns?"),
+    ]);
+    // Main states the sender only in Thread and Automation Turns.
+    expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
+  });
+
+  it("wraps local CLI input as an instruction with no author, as main does", async () => {
+    harness = await createTurnHarness();
+    await setModelReplies([reply("Hi.")]);
+    await harness.send({
+      text: "Hello from the terminal.",
+      source: createLocalSource("local:cli:chat"),
+    });
+
+    await harness.runUntilIdle();
+
+    const [call] = await modelCalls();
+    expect(userTexts(call)).toEqual([
+      turnContextText(),
+      "<current-instruction>\nHello from the terminal.\n</current-instruction>",
     ]);
   });
 
   it("shows a note saved between two Turns to the second Turn only", async () => {
     harness = await createTurnHarness();
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
-    const first = await harness.send({ text: "How many Turns?" });
+    await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    // A note takes its time from the app's clock, and a Turn its start from
-    // the database's. The test clock runs up to a minute off the database's,
-    // so the note takes the first Turn's end, which is between the starts.
-    const { endedAt } = await harness.turn(first.turnId);
     await addConversationNote({
       conversationId: harness.conversationId,
-      createdAtMs: endedAt!.getTime(),
+      createdAtMs: Date.now(),
       key: randomUUID(),
       text: "The deploy finished.",
     });
@@ -165,8 +181,33 @@ describe("the Turn context of a core Turn", () => {
 
     const [, afterTool] = await modelCalls();
     expect(userTexts(afterTool)).toEqual([
-      turnContextText("<turn-input>"),
+      turnContextText(),
       instructionText("Send it."),
+    ]);
+  });
+
+  it("shows the notes once, also when an input arrives in the running Turn", async () => {
+    harness = await createTurnHarness({
+      tools: [sendTool([])],
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    await setModelReplies([sendCallReply(), reply("Sent.")]);
+    await addConversationNote({
+      conversationId: harness.conversationId,
+      createdAtMs: Date.now(),
+      key: randomUUID(),
+      text: "The deploy finished.",
+    });
+    await harness.send({ text: "Send it." });
+    await harness.runWake();
+    await harness.send({ text: "Also send it to Sam." });
+
+    await harness.runUntilIdle();
+
+    const calls = await modelCalls();
+    expect(contextBlocks(calls.at(-1))).toEqual([
+      turnContextText("<conversation-notes>", "- The deploy finished."),
+      expect.not.stringContaining("<conversation-notes>"),
     ]);
   });
 });

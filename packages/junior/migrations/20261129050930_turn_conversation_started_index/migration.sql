@@ -1,1 +1,0 @@
-CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_turns_conversation_started_idx" ON "junior_turns" ("conversation_id","started_at");

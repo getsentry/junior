@@ -5210,7 +5210,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Core reads Conversation notes into the next Turn's context (packages/junior/src/turn-steps/conversation-notes.ts); no case proves a quiet Event note on core."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -7598,7 +7598,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core reads notes with packages/junior/src/turn-steps/conversation-notes.ts:loadCoreTurnConversationNotes: notes saved after the previous core Turn started and before this one started, by junior_turns.started_at, only on the Turn's first step. A note's time is the app clock and started_at is the database clock, so a note saved near a Turn start can land on the wrong side. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Core reads notes with main's loadTurnConversationNotes (packages/junior/src/turn-steps/turn-context.ts), which finds the window through the compat turn_started rows, only on the Turn's first step. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
@@ -7741,7 +7741,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core adds failedTurnNote for each core Turn that failed (junior_turns.state, failure_code, failure_event_id) between the previous Turn's start and this Turn's start (packages/junior/src/turn-steps/conversation-notes.ts). Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Core reads the failed-Turn note with main's loadTurnConversationNotes, from the compat turn_failed row that packages/junior/src/delivery/compat__turn-ended.ts writes. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:gated-answer-past-limit",
@@ -8848,7 +8848,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core now adds main's block before the inputs of each step that reads new inputs (packages/junior/src/turn-steps/turn-context.ts, rendered by buildTurnContextPrompt), with plugin-context, conversation-notes, user-customization, asker-timezone, turn-input, and bootstrap context/runtime. Core still leaves out disabled-tools, configuration and channel-details. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
+    "note": "Core now adds main's block before the inputs of each step that reads new inputs (packages/junior/src/turn-steps/turn-context.ts, rendered by buildTurnContextPrompt), with plugin-context, conversation-notes, user-customization, asker-timezone, and bootstrap context/runtime. Core still leaves out disabled-tools, configuration and channel-details. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -10735,7 +10735,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core reads Conversation notes into the next Turn's context with packages/junior/src/turn-steps/conversation-notes.ts:loadCoreTurnConversationNotes. No case proves a dismiss note on core."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). No case proves a dismiss note on core."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",

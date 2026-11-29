@@ -17,7 +17,7 @@ import {
  * before it calls the model, so without this note the model cannot see it.
  * The note has the error reference, never the raw error.
  */
-export function failedTurnNote(
+function failedTurnNote(
   failureCode: ConversationTurnFailureCode,
   eventId: string | undefined,
 ): string {
@@ -32,7 +32,7 @@ export function failedTurnNote(
 }
 
 /** Most notes that one Turn shows. Older notes in the window are dropped. */
-export const MAX_CONVERSATION_NOTES_PER_TURN = 20;
+const MAX_CONVERSATION_NOTES_PER_TURN = 20;
 
 /**
  * Attach a core-written note to a Conversation. It does not start a Turn or

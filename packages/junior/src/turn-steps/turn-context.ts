@@ -1,8 +1,8 @@
 // The Turn context of a core Turn: main's `<runtime-turn-context>` block,
 // one user message before the inputs of each step that reads new inputs. It
 // holds the plugin prompt contributions, such as recalled memories, the
-// Conversation notes, the sender's user customization and timezone, who
-// sent the input, and the session context until the history has it.
+// Conversation notes, the sender's user customization and timezone, and the
+// session context until the history has it.
 import {
   destinationSchema,
   type Destination,
@@ -17,6 +17,7 @@ import {
   type PromptHookContext,
 } from "@/chat/agent/prompt";
 import { ownLocalDestination } from "@/chat/conversations/destination";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
@@ -34,7 +35,6 @@ import {
 import { findTurnDestination } from "@/core/turn/inbox";
 import { juniorConversations, juniorTurnInbox } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { loadCoreTurnConversationNotes } from "./conversation-notes";
 import { turnInputPayloadSchema } from "./input-payload";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
@@ -133,7 +133,6 @@ async function loadTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
 ): Promise<string | null> {
-  const { executor } = deps;
   const context = await promptHookContext(deps, ctx);
   const { actor } = context;
   const [
@@ -148,7 +147,15 @@ async function loadTurnContext(
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    loadCoreTurnConversationNotes({ executor }, ctx.turn),
+    // Main's loader reads the compat `turn_started` and `turn_failed` rows,
+    // and gives every step of a Turn the same notes, so only the first step
+    // shows them.
+    ctx.turn.stepSeq === 0
+      ? loadTurnConversationNotes({
+          conversationId: ctx.turn.conversationId,
+          turnId: ctx.turn.turnId,
+        })
+      : undefined,
     isUserActor(actor) ? loadUserCustomization(context) : undefined,
     loadAskerTimezone(actor, context),
   ]);
@@ -157,8 +164,6 @@ async function loadTurnContext(
     conversationNotes,
     includeSessionContext: !hasRuntimeTurnContext(ctx.history),
     pluginPromptContributions,
-    // Core has no sender kind yet, so any Source but a person's is an agent.
-    turnInput: isInstructionInput(context.source) ? "person" : "agent",
     userCustomization,
     runtime: { conversationId: ctx.turn.conversationId },
     actor: isUserActor(actor) ? actor : undefined,

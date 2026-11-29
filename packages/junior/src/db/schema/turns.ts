@@ -112,10 +112,5 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
-    // Turn context: a Conversation's Turns by start, for its notes window.
-    index("junior_turns_conversation_started_idx").on(
-      table.conversationId,
-      table.startedAt,
-    ),
   ],
 );
