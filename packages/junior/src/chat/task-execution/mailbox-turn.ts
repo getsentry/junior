@@ -72,9 +72,13 @@ export function turnInputFactsFromConversationMessage(
     visibility?: ConversationPrivacy | undefined;
   },
 ): TurnInputFacts | undefined {
-  // A parent message's Turn always saved its Actor and Source. Without
-  // them, it fails closed instead of becoming a person's input.
-  if (isSavedParentMessage(message.meta)) {
+  // A parent message's Turn always saved its Actor and Source. Either fact
+  // marks a parent message, and without both it fails closed instead of
+  // becoming a person's input.
+  if (
+    isSavedParentMessage(message.meta) ||
+    args.savedSource?.kind === "parent_message"
+  ) {
     return args.savedActor &&
       args.savedSource?.kind === "parent_message" &&
       message.author

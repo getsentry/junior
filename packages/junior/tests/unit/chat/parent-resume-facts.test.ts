@@ -41,4 +41,18 @@ describe("turnInputFactsFromConversationMessage", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("keeps a parent task whose saved Message lost its flag", () => {
+    // A writer from before the flag can drop it. The saved Source still
+    // marks the Turn, so it never becomes a person's web input.
+    const facts = turnInputFactsFromConversationMessage(
+      { ...parentTask, meta: {} },
+      {
+        conversationId: "child",
+        savedActor: EVENT_SYSTEM_ACTOR,
+        savedSource: { kind: "parent_message" },
+      },
+    );
+    expect(facts?.source).toEqual({ kind: "parent_message" });
+  });
 });

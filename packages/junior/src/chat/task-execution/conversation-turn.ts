@@ -287,7 +287,9 @@ export function createConversationTurnWorker(
         );
       }
       savedMessageIsEvent = isEventConversationMessage(userMessage);
-      fromParent = isSavedParentMessage(userMessage.meta);
+      fromParent =
+        isSavedParentMessage(userMessage.meta) ||
+        savedTurn?.source?.kind === "parent_message";
       fromChildAgent = isChildAgentEvent(userMessage.meta);
       // Resume has no new input. Restore Source and Actor from the Turn.
       // TODO(dcramer): Remove the saved Message fallback after no deployed Turn
