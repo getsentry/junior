@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createOAuthWork } from "./oauth-work";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -27,6 +28,7 @@ export async function runMcpOauthCallbackRoute(args: {
     args.provider,
     testWaitUntil,
     {
+      botName: getAppContext().config.bot.userName,
       conversationWorkQueue: work.queue,
       ...(args.conversationWorkQueue
         ? { conversationWorkQueue: args.conversationWorkQueue }

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createConversationWork } from "@/chat/app/conversation-work";
@@ -13,6 +14,7 @@ export function createOAuthWork(agentRunner: AgentRunner) {
   const queue = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
   const work = createConversationWork({
+    app: getAppContext(),
     agentRunner,
     queue,
     conversationStore: getConversationStore(),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createPluginAnnotations,
   listConversationAnnotations,
@@ -71,6 +72,7 @@ async function requestDetails(
     }),
     waitUntil: waitUntil.fn,
     services: {
+      app: getAppContext(),
       getSlackAdapter: () =>
         createJuniorSlackAdapter({
           botToken: "xoxb-test-token",

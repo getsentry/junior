@@ -8,6 +8,9 @@ import {
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { createJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("viewer user", () => {
   // Each test has its own database, so the identity cache must start empty.

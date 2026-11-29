@@ -13,7 +13,7 @@ describe("conversation queue transport", () => {
     const send = vi.fn(async () => ({ messageId: "msg_123" }));
     const queue = createVercelConversationWorkQueue({
       topic: "junior_test_work",
-      client: { send },
+      client: { messagingSystem: "vercel_queue", send },
     });
 
     await expect(

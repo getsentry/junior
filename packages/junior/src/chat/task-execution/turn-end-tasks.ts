@@ -3,6 +3,7 @@
  * and Conversation metadata. A failure is logged, so this work never changes
  * the Turn's outcome.
  */
+import type { AppContext } from "@/app/context-types";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
@@ -14,12 +15,13 @@ import {
 } from "@/chat/plugins/task-runner";
 
 async function runTask(
+  app: AppContext,
   message: PluginTaskQueueMessage,
   conversationId: string,
   turnId: string,
 ): Promise<void> {
   try {
-    await processPluginTask(message);
+    await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
       conversationId,
@@ -37,6 +39,7 @@ async function runTask(
  * metadata when its behavior asks for it, as a Thread's does.
  */
 export async function runTurnEndTasks(args: {
+  app: AppContext;
   behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
   completed: boolean;
   conversationId: string;
@@ -47,7 +50,7 @@ export async function runTurnEndTasks(args: {
   if (args.completed && behavior.sessionTasks) {
     try {
       await scheduleSessionCompletedPluginTasks(params, async (message) => {
-        await runTask(message, conversationId, turnId);
+        await runTask(args.app, message, conversationId, turnId);
       });
     } catch (error) {
       logException(
@@ -64,6 +67,7 @@ export async function runTurnEndTasks(args: {
   await indexEndedTurnEvents({ conversationId, turnId });
   if (args.completed && behavior.conversationMetadata) {
     await runTask(
+      args.app,
       { ...CONVERSATION_METADATA_TASK, params },
       conversationId,
       turnId,

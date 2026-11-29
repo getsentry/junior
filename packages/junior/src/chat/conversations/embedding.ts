@@ -27,7 +27,6 @@ import {
 } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
-import { botConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { embedTexts, type ConversationModelCost } from "@/chat/core-model";
 import type { ConversationMetadata } from "@/chat/conversations/metadata/store";
@@ -38,12 +37,14 @@ const MAX_EMBEDDED_CHARS = 8_000;
 const BACKFILL_BATCH_SIZE = 32;
 const EMBEDDING_WRITE_CONCURRENCY = 4;
 
-/** Create the embedder of the configured model that charges its cost to `cost`. */
+/** Create the embedder of the `modelId` model that charges its cost to `cost`. */
 export function createConversationEmbedder(args: {
   cost: ConversationModelCost;
+  /** The bot's `embeddingModelId`. */
+  modelId: string;
   operation: "conversation_embedding" | "conversation_search_embedding";
 }): PluginEmbedder {
-  const model = botConfig.embeddingModelId;
+  const model = args.modelId;
   return {
     model,
     provider: GEN_AI_PROVIDER_NAME,

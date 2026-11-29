@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -15,6 +16,9 @@ import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-
 import { textCharsForTokens } from "@/chat/services/token-estimate";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
@@ -32,7 +36,12 @@ const { runCacheWarmup } = await import("@/chat/cache-warming/warmup");
 const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
-const markTokens = getAgentBackgroundCompactionMarkTokens(model.id);
+// The mark reads the config of the test's app context.
+const markTokens = () =>
+  getAgentBackgroundCompactionMarkTokens(
+    model.id,
+    getAppContext().config.bot.contextWindowTokens,
+  );
 const context: Context = {
   systemPrompt: "Answer the person.",
   messages: [{ role: "user", content: "Hi.", timestamp: 1 }],
@@ -55,7 +64,8 @@ const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 // A summary at 30% of the prefix: a write of it costs more than a few reads
 // of the full prefix.
-const LONG_SUMMARY = `${SUMMARY} ${"z".repeat(textCharsForTokens(0.3 * markTokens))}`;
+const longSummary = () =>
+  `${SUMMARY} ${"z".repeat(textCharsForTokens(0.3 * markTokens()))}`;
 
 function assistant(text: string, timestamp: number): PiMessage {
   return {
@@ -154,9 +164,9 @@ async function endTurn(conversationId: string, requestContext = context) {
     usage: {
       input: 10,
       output: 10,
-      cacheRead: markTokens,
+      cacheRead: markTokens(),
       cacheWrite: 0,
-      totalTokens: markTokens + 20,
+      totalTokens: markTokens() + 20,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
     stopReason: "stop",
@@ -196,7 +206,7 @@ async function runFirstWarmup(
 ) {
   const warmupRequests: unknown[] = [];
   mockTitleModel("", {
-    cacheReadTokens: markTokens,
+    cacheReadTokens: markTokens(),
     onRequest: (request) => warmupRequests.push(request),
   });
   await commitTurn(conversationId, "ready", summaryText);
@@ -243,7 +253,7 @@ describe("cache warming compaction on idle", () => {
     const conversationId = "local:test:idle-compaction-deferred";
     await recordGaps(6 * MINUTE);
 
-    const warmupRequests = await runFirstWarmup(conversationId, LONG_SUMMARY);
+    const warmupRequests = await runFirstWarmup(conversationId, longSummary());
 
     expect(warmupRequests).toHaveLength(1);
     expect(await historyText(conversationId)).toContain(
@@ -258,7 +268,7 @@ describe("cache warming compaction on idle", () => {
     // Returns land before the current cache expires.
     await recordGaps(4.5 * MINUTE);
 
-    const warmupRequests = await runFirstWarmup(conversationId, LONG_SUMMARY);
+    const warmupRequests = await runFirstWarmup(conversationId, longSummary());
 
     expect(warmupRequests).toEqual([]);
     expect(await historyText(conversationId)).toContain(
@@ -274,7 +284,7 @@ describe("cache warming compaction on idle", () => {
 
     const warmupRequests = await runFirstWarmup(
       conversationId,
-      LONG_SUMMARY,
+      longSummary(),
       unstorableContext,
     );
 
@@ -288,7 +298,7 @@ describe("cache warming compaction on idle", () => {
     await recordGaps(30 * MINUTE);
     const warmupRequests: unknown[] = [];
     mockTitleModel("", {
-      cacheReadTokens: markTokens,
+      cacheReadTokens: markTokens(),
       onRequest: (request) => warmupRequests.push(request),
     });
     await commitTurn(conversationId, "running");
@@ -312,7 +322,7 @@ describe("cache warming compaction on idle", () => {
     await recordGaps(8 * MINUTE);
     const warmupRequests: unknown[] = [];
     mockTitleModel("", {
-      cacheReadTokens: markTokens,
+      cacheReadTokens: markTokens(),
       onRequest: (request) => warmupRequests.push(request),
     });
     await commitTurn(conversationId, "running");

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -183,6 +184,9 @@ import { executeAgentRun } from "@/chat/agent";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -237,7 +241,7 @@ describe("tool timeout continuation composition", () => {
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
     await recordTurnStart(conversationId, turnId);
-    const firstSlicePromise = executeAgentRun({
+    const firstSlicePromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -273,7 +277,7 @@ describe("tool timeout continuation composition", () => {
     const firstRecord = await getTurnRecord(conversationId, turnId);
     expect(firstRecord?.piMessages.slice(-2)).toEqual(abortedBatch);
 
-    const suspendedPromise = executeAgentRun({
+    const suspendedPromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });

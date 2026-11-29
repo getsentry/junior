@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
@@ -109,6 +110,7 @@ async function postChannelMessage(input: {
   return await handleSlackWebhookAndFlush({
     request: slackWebhookRequest(envelope),
     services: {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),

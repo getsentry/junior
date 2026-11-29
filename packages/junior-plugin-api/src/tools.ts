@@ -748,7 +748,8 @@ export interface PluginEventToolContext {
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for
-     * outcomes that a later Turn must know but that need no action.
+     * outcomes that a later Turn must know but that need no action. A child
+     * agent's Watch starts a Turn for them, so its parent hears.
      */
     quietEvents?: string[];
   }): Promise<WatchResult>;

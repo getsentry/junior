@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -59,7 +60,7 @@ function apiAs(viewer: Awaited<ReturnType<typeof signedInViewer>>) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 

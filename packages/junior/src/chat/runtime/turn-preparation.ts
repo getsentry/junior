@@ -5,6 +5,7 @@
  * into the state needed before agent execution. It owns conversation backfill,
  * memory/context rendering, vision hydration, and configuration; it should not execute the agent or post replies.
  */
+import type { BotConfig } from "@/chat/config";
 import type { Message, Thread } from "chat";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type {
@@ -71,6 +72,11 @@ export interface PrepareTurnStateDeps {
     messages: Message[],
     destination: PrepareTurnStateInput["destination"],
   ) => Promise<void>;
+  /** The bot name, the models that read images, and the context budget. */
+  bot: Pick<
+    BotConfig,
+    "contextWindowTokens" | "fastModelId" | "userName" | "visionModelId"
+  >;
 }
 
 function hasPendingImageHydration(
@@ -180,7 +186,7 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
     const existingState = await getPersistedThreadState(conversationId);
     const sandboxRef = getPersistedSandboxState(existingState);
     const conversation = coerceThreadConversationState(existingState);
-    if (isVisionEnabled()) {
+    if (isVisionEnabled(deps.bot)) {
       conversation.vision = await loadConversationVisionCache(conversationId);
     }
     await hydrateConversationMessages({ conversation, conversationId });
@@ -235,7 +241,7 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
       messageHasPotentialImageAttachment ||
       hasPendingImageHydration(conversation);
 
-    if (isVisionEnabled() && shouldHydrateVisionContext) {
+    if (isVisionEnabled(deps.bot) && shouldHydrateVisionContext) {
       await deps.hydrateConversationVisionContext(conversation, {
         conversationId,
         threadId: args.context.threadId,
@@ -256,7 +262,7 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
     await hydrateConversationMessages({ conversation, conversationId });
 
     if (
-      (await trimConversationMessages(conversation, () =>
+      (await trimConversationMessages(conversation, deps.bot, () =>
         loadThreadContextTrimFloor(conversationId),
       )) &&
       conversation.historyFromSeq !== undefined
@@ -268,13 +274,16 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
     }
 
     const conversationContext = buildConversationContext(conversation, {
+      assistantName: deps.bot.userName,
       excludeMessageIds: [userMessageId],
     }).text;
 
     setSpanAttributes({
       "app.backfill_source": backfillSource ?? "none",
-      "app.context_tokens_estimated":
-        estimateConversationMessagesTokens(conversation),
+      "app.context_tokens_estimated": estimateConversationMessagesTokens(
+        conversation,
+        deps.bot.userName,
+      ),
     });
 
     return {

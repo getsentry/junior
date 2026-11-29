@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { useConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("experimental features", () => {
   it("defaults experimental features off", () => {

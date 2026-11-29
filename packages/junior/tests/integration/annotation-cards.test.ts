@@ -14,7 +14,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
 import { patchConfig } from "../fixtures/config";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 import { createApp, defineJuniorPlugins } from "@/app";
 import * as z from "zod";
 import {
@@ -92,7 +92,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   const saveInputs: unknown[] = [];
   // What the provider shows now. Undefined means the provider is down.
   let liveStatus: string | undefined = "draft";
-  useAppContext({
+  installTestAppContext({
     plugins: [
       defineJuniorPlugin({
         manifest: {

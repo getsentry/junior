@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createLocalSource,
@@ -28,7 +29,9 @@ import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
 import { readStats } from "@/stats";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -57,7 +60,7 @@ describe("Workspace tools", () => {
   });
 
   it("runs Workspace tools through the real agent tool path", async () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -230,6 +233,7 @@ describe("Workspace tools", () => {
         message: "List the available Workspaces.",
       },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunner(
           createModelStream([
             {
@@ -351,6 +355,7 @@ describe("Workspace tools", () => {
       });
       const switchWorkspace = vi.fn().mockResolvedValue(undefined);
       const context = {
+        app: getAppContext(),
         conversationId: "local:test:workspace-stats",
         destination: {
           platform: "local",
@@ -427,6 +432,7 @@ describe("Workspace tools", () => {
       });
       const conversationId = "local:test:workspace-missing-snapshot";
       const context = {
+        app: getAppContext(),
         conversationId,
         destination: { platform: "local", conversationId },
         source: createLocalSource(conversationId),
@@ -492,6 +498,7 @@ describe("Workspace tools", () => {
     );
     const conversationId = "local:test:workspace-retry-snapshot";
     const context = {
+      app: getAppContext(),
       conversationId,
       destination: { platform: "local", conversationId },
       source: createLocalSource(conversationId),
@@ -543,6 +550,7 @@ describe("Workspace tools", () => {
     const switchWorkspace = vi.fn();
     const conversationId = "slack:CWORKSPACE:1700000000.100000";
     const context = {
+      app: getAppContext(),
       conversationId,
       destination: {
         platform: "slack",

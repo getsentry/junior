@@ -92,7 +92,13 @@ function renderResult(result: CodeModeResult): string {
  * @runBuilt codemode
  */
 export function createCodeModeTool(options: CodeModeToolOptions) {
-  const { countToolCall, modelOnlyTools, pipeline, scriptTools } = options;
+  const {
+    countToolCall,
+    maxToolCallsPerTurn,
+    modelOnlyTools,
+    pipeline,
+    scriptTools,
+  } = options;
   return zodTool({
     annotations: {
       destructiveHint: true,
@@ -121,6 +127,7 @@ export function createCodeModeTool(options: CodeModeToolOptions) {
       }
       const result = await runCodeModeScript({
         countToolCall,
+        maxToolCallsPerTurn,
         modelOnlyTools,
         pipeline,
         signal,

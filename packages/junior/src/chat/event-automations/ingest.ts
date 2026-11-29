@@ -37,7 +37,7 @@ import {
   findAutomationSkill,
   missingAutomationSkillReason,
 } from "@/chat/automations/skill";
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
@@ -174,9 +174,10 @@ export async function ingestEventAutomations(
             },
             extra: {
               "app.event.event_type": event.eventType,
-              "app.event_automation.max_runs": botConfig.maxEventAutomationRuns,
+              "app.event_automation.max_runs":
+                getChatConfig().bot.maxEventAutomationRuns,
               "app.event_automation.run_window_ms":
-                botConfig.eventAutomationRunWindowMs,
+                getChatConfig().bot.eventAutomationRunWindowMs,
               "app.event_automation.resource_type":
                 task.trigger.resourceType ?? "any",
               "app.task.id": task.id,

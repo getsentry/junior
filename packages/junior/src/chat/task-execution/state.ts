@@ -2136,6 +2136,17 @@ export async function stopConversationWork(args: {
         (args.sentAtOrBeforeMs === undefined ||
           message.createdAtMs <= args.sentAtOrBeforeMs),
     );
+    // Only person input sent after the stop waits, and no run took it yet.
+    // A stop request would cancel the run that takes it, so it runs.
+    const waiting = current.execution.pendingMessages;
+    if (
+      current.execution.runId === undefined &&
+      pendingMessages.length === 0 &&
+      waiting.length > 0 &&
+      waiting.every((message) => isPersonInput(message.source))
+    ) {
+      return { status: "no_work" };
+    }
     const inboundMessageIds = pendingMessages.map(
       (message) => message.inboundMessageId,
     );

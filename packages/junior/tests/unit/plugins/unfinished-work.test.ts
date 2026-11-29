@@ -5,11 +5,11 @@ import {
   listConversationWork,
   listUnfinishedWork,
 } from "@/chat/plugins/unfinished-work";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 describe("plugin unfinished work", () => {
   it("combines plugin signals and ignores conversations outside the candidate set", async () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -79,7 +79,7 @@ describe("plugin unfinished work", () => {
   });
 
   it("keeps successful plugin signals when one plugin fails", async () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

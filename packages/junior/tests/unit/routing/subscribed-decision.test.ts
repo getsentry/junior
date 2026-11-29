@@ -6,6 +6,9 @@ import {
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
 import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function makeInput(
   overrides: Partial<SubscribedDecisionInput> = {},

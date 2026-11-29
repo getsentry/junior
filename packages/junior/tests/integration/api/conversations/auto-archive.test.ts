@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,7 +54,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 
@@ -166,7 +167,7 @@ describe("conversation auto-archive API", () => {
     });
     const finishedAt = new Date(nowMs - 30 * hour).toISOString();
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
-    const juniorApp = await createApp({
+    const { app: juniorApp } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -755,7 +756,9 @@ describe("conversation auto-archive API", () => {
     }
 
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
-    const juniorApp = await createApp({ dashboard: { disabled: true } });
+    const { app: juniorApp } = await createApp({
+      dashboard: { disabled: true },
+    });
     const { app } = await authenticatedApi(viewer.email);
     const read = await app.request(
       `http://localhost/api/conversations/${readId}/read-position`,

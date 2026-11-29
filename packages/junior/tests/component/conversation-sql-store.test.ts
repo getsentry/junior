@@ -31,6 +31,9 @@ import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
 } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("conversation SQL store", () => {
   it("binds one provider conversation to an existing durable conversation", async () => {

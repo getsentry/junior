@@ -35,12 +35,19 @@ function formatInput(input: UnreadInput): InputPrompt {
 /** The prompt layout of each platform that core Turns reply on. */
 type TurnPromptLayouts = Readonly<Record<Platform, PromptLayout>>;
 
-async function platformPromptLayout(platform: Platform): Promise<PromptLayout> {
+async function platformPromptLayout(
+  platform: Platform,
+  botName: string,
+): Promise<PromptLayout> {
   return definePromptLayout({
     systemPrompt: [
       {
         name: "deployment",
-        text: await buildDeploymentSystemPrompt(platform, "conversation"),
+        text: await buildDeploymentSystemPrompt(
+          platform,
+          "conversation",
+          botName,
+        ),
       },
     ],
     messages: [inputs({ format: formatInput })],
@@ -52,12 +59,14 @@ async function platformPromptLayout(platform: Platform): Promise<PromptLayout> {
  * platform's deployment system prompt, then the unread inputs after the
  * history. Every Turn on a platform gets the same system prompt.
  */
-export async function buildTurnPromptLayouts(): Promise<TurnPromptLayouts> {
+export async function buildTurnPromptLayouts(
+  botName: string,
+): Promise<TurnPromptLayouts> {
   // One after another: when two imports of a module that a test mocks with
   // `vi.doMock` start at once, Vitest gives the second one the real module.
   // Tests that act as a `juniorNitro()` build mock `#junior/system-prompts`.
-  const slack = await platformPromptLayout("slack");
-  const local = await platformPromptLayout("local");
+  const slack = await platformPromptLayout("slack", botName);
+  const local = await platformPromptLayout("local", botName);
   return { slack, local };
 }
 

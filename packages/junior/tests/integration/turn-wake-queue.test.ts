@@ -15,15 +15,16 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import {
-  getQueueProvider,
+  createQueueProvider,
   type QueueConsumer,
   type QueueMessageMetadata,
 } from "@/chat/queue/provider";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import * as Sentry from "@/chat/sentry";
 import { setActiveSpanAttributes } from "@/core/telemetry";
-import { TURN_STEP_TOPIC } from "@/core/turn/topic";
-import { publishTurnStep, createTurnStepConsumer } from "@/core/turn/queue";
+import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { createWakeConsumer, publishWake } from "@/core/turn/wake";
+import { loadConfig } from "@/config";
 import { useConfig } from "../fixtures/config";
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
@@ -44,13 +45,18 @@ const { port, previousApiUrl } = await vi.hoisted(async () => {
 
 const LEASE_MS = 60_000;
 const CONSUMER_GROUP = "local";
-const CALLBACK_URL = `http://app.localhost/api/queue/${TURN_STEP_TOPIC}`;
+const CALLBACK_URL = `http://app.localhost/api/queue/${TURN_WAKE_TOPIC}`;
 
-type Run = { turnId: string; metadata: QueueMessageMetadata; atMs: number };
+type Run = {
+  conversationId: string;
+  metadata: QueueMessageMetadata;
+  atMs: number;
+};
 
-// The topic is fixed, so each test uses its own Turn id and reads only the
-// runs of that id. A message left by another test or run does not count.
-let turnId: string;
+// The topic is fixed, so each test uses its own Conversation id and reads
+// only the runs of that id. A message left by another test or run does not
+// count.
+let conversationId: string;
 let runs: Run[];
 let server: LocalVercelQueueServer | undefined;
 const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
@@ -85,7 +91,7 @@ afterAll(async () => {
 // scope does not have this client, so bind the client to each test.
 beforeEach(() => {
   if (client) Sentry.setCurrentClient(client);
-  turnId = `turn_${randomUUID()}`;
+  conversationId = `slack:C123:${randomUUID()}`;
   runs = [];
   spans.length = 0;
 });
@@ -98,33 +104,32 @@ afterEach(async () => {
 
 // The queue and lease parts of the engine context. The consumer only records
 // its runs, so it needs no database.
-const engineCtx = { queue: getQueueProvider(), leaseMs: LEASE_MS };
+const queue = createQueueProvider(loadConfig({ env: process.env }));
+const engineCtx = { queue, leaseMs: LEASE_MS };
 
-/** The step runner that the runner PR adds. It only records its runs. */
-const turnStep = createTurnStepConsumer(
-  engineCtx,
-  async (message, metadata) => {
-    setActiveSpanAttributes({
-      "app.turn.step_seq": 3,
-      "gen_ai.conversation.id": "slack:C123:1",
-    });
-    runs.push({ turnId: message.turnId, metadata, atMs: Date.now() });
-  },
-);
+/** A wake runner that only records its runs. */
+const turnWake = createWakeConsumer(engineCtx, async (message, metadata) => {
+  setActiveSpanAttributes({ "app.turn.id": "turn_1", "app.turn.step_seq": 3 });
+  runs.push({
+    conversationId: message.conversationId,
+    metadata,
+    atMs: Date.now(),
+  });
+});
 
 /**
- * Start a local queue server that pushes each Turn step message to the
+ * Start a local queue server that pushes each wake to the
  * consumer's callback, the way the app routes it. The SDK leases each message
  * for at least 30 seconds, so the server cuts leases to 1 second to redeliver
  * sooner.
  */
 async function startConsumer(consumer: QueueConsumer): Promise<void> {
-  const callback = getQueueProvider().createCallback(consumer);
+  const callback = queue.createCallback(consumer);
   server = await startLocalVercelQueueServer({
     consumers: [
       {
         consumerGroup: CONSUMER_GROUP,
-        topic: TURN_STEP_TOPIC,
+        topic: TURN_WAKE_TOPIC,
         url: CALLBACK_URL,
       },
     ],
@@ -142,23 +147,23 @@ async function stopConsumer(): Promise<void> {
   server = undefined;
 }
 
-const carriedPayloadSchema = z.looseObject({ turnId: z.string() });
+const carriedPayloadSchema = z.looseObject({ conversationId: z.string() });
 
-/** Returns the payload when it is a message of this test's Turn. */
-function thisTurnPayload(payload: unknown) {
+/** Returns the payload when it is a wake of this test's Conversation. */
+function thisConversationPayload(payload: unknown) {
   const parsed = carriedPayloadSchema.safeParse(payload);
-  return parsed.success && parsed.data.turnId === turnId
+  return parsed.success && parsed.data.conversationId === conversationId
     ? parsed.data
     : undefined;
 }
 
-/** Run each message of this test's Turn through a plain recording consumer. */
+/** Records the payload of each wake of this test's Conversation. */
 async function recordPayloads(): Promise<Record<string, unknown>[]> {
   const payloads: Record<string, unknown>[] = [];
   await startConsumer({
-    ...turnStep,
+    ...turnWake,
     handler: async (payload) => {
-      const carried = thisTurnPayload(payload);
+      const carried = thisConversationPayload(payload);
       if (carried) {
         payloads.push(carried);
       }
@@ -167,15 +172,15 @@ async function recordPayloads(): Promise<Record<string, unknown>[]> {
   return payloads;
 }
 
-function runsOfThisTurn(): Run[] {
-  return runs.filter((run) => run.turnId === turnId);
+function runsOfThisConversation(): Run[] {
+  return runs.filter((run) => run.conversationId === conversationId);
 }
 
-function spansOfThisTurn(op: string) {
+function spansOfThisConversation(op: string) {
   return spans.filter(
     (span) =>
       span.attributes?.["sentry.op"] === op &&
-      span.attributes["app.turn.id"] === turnId,
+      span.attributes["gen_ai.conversation.id"] === conversationId,
   );
 }
 
@@ -190,15 +195,15 @@ async function waitFor(check: () => boolean, timeoutMs = 10_000) {
 }
 
 function publishFromRequest(
-  options?: Parameters<typeof publishTurnStep>[2],
+  options?: Parameters<typeof publishWake>[2],
 ): Promise<void> {
   return Sentry.startSpan({ name: "http.server", op: "http.server" }, () =>
-    publishTurnStep(engineCtx, turnId, options),
+    publishWake(engineCtx, conversationId, options),
   );
 }
 
-describe("turn step queue on the local Vercel Queues server", () => {
-  it("sends a signed message with the Turn id", async () => {
+describe("turn wake queue on the local Vercel Queues server", () => {
+  it("sends a signed message with the Conversation id", async () => {
     const payloads = await recordPayloads();
 
     await publishFromRequest();
@@ -206,7 +211,7 @@ describe("turn step queue on the local Vercel Queues server", () => {
 
     expect(payloads).toEqual([
       {
-        turnId,
+        conversationId,
         traceContext: { sentryTrace: expect.any(String) },
         signature: expect.any(String),
         signatureVersion: "v1",
@@ -215,26 +220,26 @@ describe("turn step queue on the local Vercel Queues server", () => {
     ]);
   });
 
-  it("runs the step in a new trace that links to the publisher", async () => {
-    await startConsumer(turnStep);
+  it("runs the wake in a new trace that links to the publisher", async () => {
+    await startConsumer(turnWake);
 
     await publishFromRequest();
-    await waitFor(() => spansOfThisTurn("queue.process").length > 0);
+    await waitFor(() => spansOfThisConversation("queue.process").length > 0);
 
-    const [publish] = spansOfThisTurn("queue.publish");
-    const [processed] = spansOfThisTurn("queue.process");
-    expect(runsOfThisTurn()).toEqual([
+    const [publish] = spansOfThisConversation("queue.publish");
+    const [processed] = spansOfThisConversation("queue.process");
+    expect(runsOfThisConversation()).toEqual([
       expect.objectContaining({
-        turnId,
+        conversationId,
         metadata: expect.objectContaining({
           deliveryCount: 1,
-          topicName: TURN_STEP_TOPIC,
+          topicName: TURN_WAKE_TOPIC,
         }),
       }),
     ]);
     expect(publish).toMatchObject({
       attributes: expect.objectContaining({
-        "messaging.destination.name": TURN_STEP_TOPIC,
+        "messaging.destination.name": TURN_WAKE_TOPIC,
         "messaging.system": "vercel_queue",
         "messaging.message.id": expect.any(String),
         "messaging.message.body.size": expect.any(Number),
@@ -249,9 +254,10 @@ describe("turn step queue on the local Vercel Queues server", () => {
         }),
       ],
       attributes: expect.objectContaining({
+        "app.turn.id": "turn_1",
         "app.turn.step_seq": 3,
-        "gen_ai.conversation.id": "slack:C123:1",
-        "messaging.destination.name": TURN_STEP_TOPIC,
+        "gen_ai.conversation.id": conversationId,
+        "messaging.destination.name": TURN_WAKE_TOPIC,
         "messaging.system": "vercel_queue",
         "messaging.message.id": publish?.attributes?.["messaging.message.id"],
         "messaging.message.retry.count": 0,
@@ -260,26 +266,28 @@ describe("turn step queue on the local Vercel Queues server", () => {
   });
 
   it("holds a delayed message back", async () => {
-    await startConsumer(turnStep);
+    await startConsumer(turnWake);
 
     const sentAtMs = Date.now();
     await publishFromRequest({ delayMs: 1_500 });
-    await waitFor(() => runsOfThisTurn().length > 0);
+    await waitFor(() => runsOfThisConversation().length > 0);
 
     // The queue counts delays in whole seconds, so 1.5 s becomes 2 s.
-    expect(runsOfThisTurn()[0]!.atMs - sentAtMs).toBeGreaterThanOrEqual(1_900);
+    expect(runsOfThisConversation()[0]!.atMs - sentAtMs).toBeGreaterThanOrEqual(
+      1_900,
+    );
   });
 
   it("drops a second send with the same idempotency key", async () => {
-    await startConsumer(turnStep);
+    await startConsumer(turnWake);
 
-    const idempotencyKey = `${turnId}:1`;
+    const idempotencyKey = `${conversationId}:1`;
     await publishFromRequest({ idempotencyKey });
     await publishFromRequest({ idempotencyKey });
-    await waitFor(() => runsOfThisTurn().length > 0);
+    await waitFor(() => runsOfThisConversation().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(runsOfThisTurn()).toHaveLength(1);
+    expect(runsOfThisConversation()).toHaveLength(1);
   });
 
   it("acknowledges a changed message without running it", async () => {
@@ -287,28 +295,30 @@ describe("turn step queue on the local Vercel Queues server", () => {
     await publishFromRequest();
     await waitFor(() => payloads.length > 0);
     await stopConsumer();
-    await startConsumer(turnStep);
+    await startConsumer(turnWake);
 
-    // Change the signed Turn id, then send the real message after it.
-    const otherTurnId = `turn_${randomUUID()}`;
-    await getQueueProvider().send(TURN_STEP_TOPIC, {
+    // Change the signed Conversation id, then send the real message after it.
+    const otherConversationId = `slack:C123:${randomUUID()}`;
+    await queue.send(TURN_WAKE_TOPIC, {
       ...payloads[0],
-      turnId: otherTurnId,
+      conversationId: otherConversationId,
     });
-    await getQueueProvider().send(TURN_STEP_TOPIC, payloads[0]);
-    await waitFor(() => runsOfThisTurn().length > 0);
+    await queue.send(TURN_WAKE_TOPIC, payloads[0]);
+    await waitFor(() => runsOfThisConversation().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(runs.filter((run) => run.turnId === otherTurnId)).toEqual([]);
-    expect(runsOfThisTurn()).toHaveLength(1);
+    expect(
+      runs.filter((run) => run.conversationId === otherConversationId),
+    ).toEqual([]);
+    expect(runsOfThisConversation()).toHaveLength(1);
   });
 
   it("retries a message that it cannot check, and runs it once it can", async () => {
     const deliveries: number[] = [];
     await startConsumer({
-      ...turnStep,
+      ...turnWake,
       handler: (payload, metadata) => {
-        if (thisTurnPayload(payload)) {
+        if (thisConversationPayload(payload)) {
           deliveries.push(metadata.deliveryCount);
           // The consumer cannot check the first delivery.
           if (metadata.deliveryCount === 1) {
@@ -316,7 +326,7 @@ describe("turn step queue on the local Vercel Queues server", () => {
             useConfig();
           }
         }
-        return turnStep.handler(payload, metadata);
+        return turnWake.handler(payload, metadata);
       },
     });
     await publishFromRequest();
@@ -324,9 +334,9 @@ describe("turn step queue on the local Vercel Queues server", () => {
     await waitFor(() => deliveries.length > 0);
     vi.unstubAllEnvs();
     useConfig();
-    await waitFor(() => runsOfThisTurn().length > 0);
+    await waitFor(() => runsOfThisConversation().length > 0);
 
-    expect(runsOfThisTurn()).toEqual([
+    expect(runsOfThisConversation()).toEqual([
       expect.objectContaining({
         metadata: expect.objectContaining({ deliveryCount: 2 }),
       }),
@@ -343,15 +353,15 @@ describe("turn step queue on the local Vercel Queues server", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + QUEUE_SIGNATURE_MAX_AGE_MS + 1);
     await expect(
-      turnStep.handler(payloads[0], {
+      turnWake.handler(payloads[0], {
         consumerGroup: CONSUMER_GROUP,
         createdAt: new Date(),
         deliveryCount: 1,
         messageId: "expired",
-        topicName: TURN_STEP_TOPIC,
+        topicName: TURN_WAKE_TOPIC,
       }),
     ).resolves.toBeUndefined();
 
-    expect(runsOfThisTurn()).toEqual([]);
+    expect(runsOfThisConversation()).toEqual([]);
   });
 });
