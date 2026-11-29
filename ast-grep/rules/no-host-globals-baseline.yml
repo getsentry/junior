@@ -66,7 +66,6 @@ ignores:
   - packages/junior/src/chat/cache-warming/work-state.ts
   - packages/junior/src/chat/capabilities/factory.ts
   - packages/junior/src/chat/capabilities/jr-rpc-command.ts
-  - packages/junior/src/chat/child-agents/bindings.ts
   - packages/junior/src/chat/code/links.ts
   - packages/junior/src/chat/code/plugin-code-changes.ts
   - packages/junior/src/chat/config.ts
@@ -272,8 +271,6 @@ ignores:
   - packages/junior/src/chat/task-execution/vercel-callback.ts
   - packages/junior/src/chat/task-execution/vercel-queue.ts
   - packages/junior/src/chat/task-execution/worker.ts
-  - packages/junior/src/chat/todos/parent-agent.ts
-  - packages/junior/src/chat/todos/tools/update.ts
   - packages/junior/src/chat/tool-support/create-tools.ts
   - packages/junior/src/chat/tool-support/pi-tool-adapter.ts
   - packages/junior/src/chat/tool-support/registry.ts
@@ -359,7 +356,6 @@ metadata:
     packages/junior/src/chat/cache-warming/work-state.ts: 6
     packages/junior/src/chat/capabilities/factory.ts: 6
     packages/junior/src/chat/capabilities/jr-rpc-command.ts: 2
-    packages/junior/src/chat/child-agents/bindings.ts: 3
     packages/junior/src/chat/code/links.ts: 3
     packages/junior/src/chat/code/plugin-code-changes.ts: 7
     packages/junior/src/chat/config.ts: 16
@@ -565,8 +561,6 @@ metadata:
     packages/junior/src/chat/task-execution/vercel-callback.ts: 7
     packages/junior/src/chat/task-execution/vercel-queue.ts: 5
     packages/junior/src/chat/task-execution/worker.ts: 2
-    packages/junior/src/chat/todos/parent-agent.ts: 2
-    packages/junior/src/chat/todos/tools/update.ts: 5
     packages/junior/src/chat/tool-support/create-tools.ts: 11
     packages/junior/src/chat/tool-support/pi-tool-adapter.ts: 2
     packages/junior/src/chat/tool-support/registry.ts: 7

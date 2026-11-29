@@ -95,7 +95,7 @@ async function createChildAgentConversation(
   await assertCanGiveChildWork(input.parentConversationId);
   if (
     input.agentName &&
-    (await getAgentBinding({
+    (await getAgentBinding(app, {
       name: input.agentName,
       parentConversationId: input.parentConversationId,
     }))

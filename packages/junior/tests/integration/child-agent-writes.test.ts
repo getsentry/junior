@@ -94,7 +94,7 @@ describe("spawn and messageAgent", () => {
       await harness.processUntilRun(childId);
 
       await expect(
-        getAgentBinding({
+        getAgentBinding(getAppContext(), {
           name: harness.agentName,
           parentConversationId: slackParentConversationId,
         }),
