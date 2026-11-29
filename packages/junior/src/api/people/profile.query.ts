@@ -7,7 +7,6 @@ import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {
   juniorConversationMetrics,
   juniorConversations,
-  juniorDestinations,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
@@ -108,11 +107,8 @@ function surfaceExpression(table: typeof turnRoot) {
 /** The channel of a root that started in a Slack thread, or ''. */
 function channelExpression(table: typeof turnRoot) {
   return sql<string>`CASE
-    WHEN ${table.source} = 'slack' THEN coalesce(
-      ${table.location}->>'channelId',
-      ${juniorDestinations.providerDestinationId},
-      ''
-    )
+    WHEN ${table.source} = 'slack'
+      THEN coalesce(${table.location}->>'channelId', '')
     ELSE ''
   END`;
 }
@@ -286,10 +282,6 @@ export async function readPeopleProfileFromSql(
         })
         .from(roots)
         .innerJoin(turnRoot, personRootJoin(roots))
-        .leftJoin(
-          juniorDestinations,
-          eq(juniorDestinations.id, turnRoot.destinationId),
-        )
         .groupBy(channel, turnRoot.channelName, turnRoot.visibility, surface),
       getDb()
         .select({ surface, ...aggregate })

@@ -124,7 +124,7 @@ import {
   timerWatchCredentialSubject,
 } from "@/chat/events/notification";
 import { isEventConversationMessage } from "@/chat/events/actor";
-import { isWatchEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { StateAdapter } from "chat";
@@ -257,8 +257,11 @@ export function createConversationTurnWorker(
       inputMessageIds = resolved.batch.map(
         (entry) => entry.message.inboundMessageId,
       );
-      watchEventsOnly = messages.every((message) =>
-        isWatchEventMailboxMetadata(message.input.metadata),
+      watchEventsOnly = messages.every(
+        ({ input: { metadata } }) =>
+          // A Watch Event delivery names its Watch.
+          isEventMailboxMetadata(metadata) &&
+          metadata.event.subscriptionId !== undefined,
       );
       authorIdentityId = sharedAuthorIdentityId(messages);
       turnInputFacts = first;
