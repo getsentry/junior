@@ -210,7 +210,7 @@ describe("messageAgent", () => {
           {
             conversation_id: childId,
             name: "researcher",
-            status: "idle",
+            status: "done",
           },
         ],
       });
