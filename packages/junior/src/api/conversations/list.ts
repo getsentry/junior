@@ -70,7 +70,6 @@ import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-
 import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/chat/conversations/sql/conversation-tree";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
-import { hasUnexpiredAuthorizationRequest } from "@/chat/conversations/sql/authorization-wait";
 import { lastMessageAtSql } from "@/chat/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
 import { readSpaceRefs } from "@/chat/spaces/conversations";
@@ -378,14 +377,14 @@ export function conversationFeedVersionQuery(
   const rowState = (row: typeof juniorConversations) =>
     sql`case
       when ${conversationIsActiveSql(row)}
-      then concat('active:', ${ownedItemsVersion(row.conversationId)})
+      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
   // The tree's members, and the state of each one but the root, which its
-  // row holds, plus the root's live authorization requests. A running Thread
-  // hides its version, but a Turn can set its title and an archive hides it,
-  // so the tree holds both. A Lead's child row reads its Lead's whole tree:
-  // that moves the token for other Space work too, but never misses its own.
+  // row holds. A running Thread hides its version, but a Turn can set its
+  // title and status, and an archive hides it, so the tree holds all three.
+  // A Lead's child row reads its Lead's whole tree: that moves the token for
+  // other Space work too, but never misses its own.
   const feedRowTreeRoot = sql`coalesce(${juniorConversations.rootConversationId}, ${conversationId})`;
   const child = sql`${feedTree.conversationId} <> ${conversationId}`;
   const active = conversationIsActiveSql(feedTree);
@@ -402,7 +401,9 @@ export function conversationFeedVersionQuery(
         md5(string_agg(${feedTree.title}, ',' order by ${feedTree.conversationId}) filter (
           where ${child} and ${active} and ${feedTree.kind} = 'thread'
         )),
-        count(*) filter (where ${hasUnexpiredAuthorizationRequest(feedTree.conversationId)})
+        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.conversationId}) filter (
+          where ${child} and ${active}
+        ))
       )`,
     })
     .from(feedTree)
