@@ -222,6 +222,16 @@ describe("readConversationEvent", () => {
     expect(missing.value).toContain(
       `Conversation event not found: seq 999 in ${CURRENT_CONVERSATION_ID}`,
     );
+
+    // Past the int4 seq column: a fixable input error, not a failed query.
+    const pastColumn = await runScript(`
+      try {
+        await tools.readConversationEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
+      } catch (error) {
+        return error.message;
+      }
+    `);
+    expect(pastColumn.value).toContain("Invalid tool arguments: seq");
   });
 
   it("reads back a tool result that a prepared-summary swap cleared", async () => {

@@ -95,8 +95,10 @@ async function executeTool(
   options: { embedder?: PluginEmbedder } = {},
 ) {
   const tool = createSearchConversationEventsTool(toolContext, options);
-  if (!tool.execute) throw new Error("tool execute function missing");
-  return await tool.execute(input, {});
+  if (!tool.execute || !tool.prepareArguments) {
+    throw new Error("tool execute function missing");
+  }
+  return await tool.execute(tool.prepareArguments(input), {});
 }
 
 async function recordSlackConversation(args: {
@@ -266,6 +268,15 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: true,
     });
+    // Bounds past the int4 seq column fail as fixable input errors.
+    for (const bound of ["after_seq", "before_seq"]) {
+      await expect(
+        executeTool({
+          conversation_id: CURRENT_CONVERSATION_ID,
+          [bound]: Number.MAX_SAFE_INTEGER,
+        }),
+      ).rejects.toThrow(`Invalid tool arguments: ${bound}`);
+    }
     await expect(
       executeTool({
         conversation_id: CURRENT_CONVERSATION_ID,
