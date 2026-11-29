@@ -65,8 +65,12 @@ export async function executeTurn(
     return outcome;
   }
 
+  // Read before the save, so a failed read cannot fail a Turn that already
+  // delivered its result.
+  const liveWatch =
+    (await listWatches({ conversationId: run.conversationId })).length > 0;
   const saved = await saveResult(outcome.result);
-  await finishTurn(lifecycle, run, saved, outcome.result);
+  await finishTurn(lifecycle, run, saved, outcome.result, liveWatch);
   return { status: "completed" };
 }
 
@@ -77,6 +81,7 @@ async function finishTurn(
   run: AgentRun,
   saved: SavedTurnResult,
   result: AgentRunResult,
+  liveWatch: boolean,
 ): Promise<void> {
   const common = {
     conversationId: run.conversationId,
@@ -97,14 +102,13 @@ async function finishTurn(
       ...(saved.failureText ? { failureText: saved.failureText } : undefined),
     });
   } else {
-    const watches = await listWatches({ conversationId: run.conversationId });
     await lifecycle.complete({
       ...common,
       ...(saved.answer ? { answer: saved.answer } : undefined),
       ...(result.awaitingAnswer && saved.outcome !== "blocked"
         ? { awaitingAnswer: true }
         : undefined),
-      ...(watches.length > 0 ? { liveWatch: true } : undefined),
+      ...(liveWatch ? { liveWatch: true } : undefined),
       outcome: saved.outcome,
     });
   }
