@@ -398,8 +398,12 @@ describe("tool action review", () => {
     expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
   });
 
-  it("reviews setting a Watch only for the agent Guardian", async () => {
-    const reviewed = async (agentReviews: boolean) => {
+  it("reviews a Watch or an agent message only for the agent Guardian", async () => {
+    const reviewed = async (
+      agentReviews: boolean,
+      toolName: string,
+      input: Record<string, unknown>,
+    ) => {
       const requests: ReviewRequest[] = [];
       const actionReview = createToolActionReview({
         context: {
@@ -425,16 +429,24 @@ describe("tool action review", () => {
       });
       await reviewToolAction(
         "tool-call",
-        "watchEvents",
-        // Like the real watchEvents tool, it has no approval mode.
+        toolName,
+        // Like the real watchEvents and messageAgent tools, it has no
+        // approval mode.
         definition(),
-        { identifier: "acme/app#1", intent: "Tell the thread when it merges." },
+        input,
         actionReview,
       );
       return requests.length;
     };
-    expect(await reviewed(true)).toBe(1);
-    expect(await reviewed(false)).toBe(0);
+    const watch = {
+      identifier: "acme/app#1",
+      intent: "Tell the thread when it merges.",
+    };
+    const message = { to: "parent", text: "Merged." };
+    expect(await reviewed(true, "watchEvents", watch)).toBe(1);
+    expect(await reviewed(false, "watchEvents", watch)).toBe(0);
+    expect(await reviewed(true, "messageAgent", message)).toBe(1);
+    expect(await reviewed(false, "messageAgent", message)).toBe(0);
   });
 
   it("fails only the action that cannot be reviewed in a batch", async () => {
