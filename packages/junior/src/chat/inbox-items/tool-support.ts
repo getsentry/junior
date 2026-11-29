@@ -55,12 +55,7 @@ export const conversationIdsSchema = z
 /** Runtime context that the Inbox item tools read. */
 export type InboxItemToolContext = Pick<
   ToolRuntimeContext,
-  | "actorIsApp"
-  | "conversationId"
-  | "resolveActorIdentity"
-  | "source"
-  | "turnId"
-  | "watchCreator"
+  "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source" | "turnId"
 >;
 
 /** What app setup gives the Inbox item tools. */

@@ -621,7 +621,7 @@ metadata:
     packages/junior/src/chat/inbox-items/search.ts: 2
     packages/junior/src/chat/inbox-items/subject-links.ts: 4
     packages/junior/src/chat/inbox-items/tool-support.ts: 2
-    packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: 2
+    packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: 4
     packages/junior/src/chat/inbox-items/tools/search.ts: 2
     packages/junior/src/chat/inbox-items/tools/update.ts: 2
     packages/junior/src/chat/inbox-snoozes/triggers.ts: 5
