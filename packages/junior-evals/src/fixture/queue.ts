@@ -9,11 +9,12 @@
  * stopped at its deadline. The queue knows such a message because the worker
  * sends it during a delivery.
  *
- * A delivery only tells the worker to check a Conversation. So the fixture
- * starts a delayed delivery early when nothing else runs. If the product then
- * asks for more time, the queue waits for that time.
+ * A delivery only tells the worker to check a Conversation. So when nothing
+ * else runs, the fixture starts a delayed delivery and moves the eval clock to
+ * its due time. If the product still asks for more time, the queue waits.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import type {
   ConversationQueueMessage,
   ConversationQueueSendOptions,
@@ -38,8 +39,8 @@ export interface InProcessQueue extends ConversationWorkQueue {
   /** When the last delivery was due to start, or 0 before the first one. */
   latestStartAtMs(): number;
   /**
-   * Start the delayed delivery that is due first, now. Returns false when a
-   * delivery runs or is held, or when none can start early.
+   * Start the first due delayed delivery now, at its due time on the eval
+   * clock. Returns false when a delivery runs or is held, or none can start.
    */
   startDelayedDelivery(): boolean;
   /** Hold deliveries until `release()`, so inputs form one mailbox batch. */
@@ -62,7 +63,7 @@ export interface InProcessQueue extends ConversationWorkQueue {
   sentConversationIds(): string[];
   /** Failures from deliveries since the last call. */
   takeErrors(): unknown[];
-  /** Stop starting deliveries. Running deliveries finish. */
+  /** Stop starting deliveries. Running ones finish; delayed ones settle. */
   close(): void;
 }
 
@@ -180,6 +181,8 @@ export function createInProcessQueue(): InProcessQueue {
         .filter((wait) => wait.canStartEarly)
         .sort((left, right) => left.dueAtMs - right.dueAtMs);
       if (!next) return false;
+      const clock = installTestClock();
+      clock.set(Math.max(Date.now(), next.dueAtMs));
       next.startNow();
       return true;
     },
@@ -201,6 +204,7 @@ export function createInProcessQueue(): InProcessQueue {
     close() {
       closed = true;
       queue.release();
+      for (const wait of delayed) wait.startNow();
     },
   };
   return queue;

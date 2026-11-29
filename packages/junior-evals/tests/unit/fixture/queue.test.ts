@@ -54,12 +54,14 @@ describe("createInProcessQueue", () => {
     expect(requeued).toEqual([]);
   });
 
-  it("starts a delayed delivery early only when no delivery runs", async () => {
+  it("starts a delayed delivery early only when no delivery runs, at its due time", async () => {
     const queue = createInProcessQueue();
     let finishFirst = () => {};
     const delivered: string[] = [];
+    let startedAtMs = 0;
     queue.connect(async (message) => {
       delivered.push(message.conversationId);
+      if (message.conversationId === "c2") startedAtMs = Date.now();
       if (message.conversationId === "c1") {
         await new Promise<void>((resolve) => {
           finishFirst = resolve;
@@ -68,6 +70,7 @@ describe("createInProcessQueue", () => {
     });
 
     await queue.send(message("c1"));
+    const dueAtMs = Date.now() + 60_000;
     await queue.send(message("c2"), { delayMs: 60_000 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(queue.startDelayedDelivery()).toBe(false);
@@ -78,6 +81,21 @@ describe("createInProcessQueue", () => {
     await drain(queue);
 
     expect(delivered).toEqual(["c1", "c2"]);
+    expect(startedAtMs).toBeGreaterThanOrEqual(dueAtMs);
+  });
+
+  it("settles delayed deliveries at close without running them", async () => {
+    const queue = createInProcessQueue();
+    let deliveries = 0;
+    queue.connect(async () => {
+      deliveries += 1;
+    });
+
+    await queue.send(message("c1"), { delayMs: 60_000 });
+    queue.close();
+    await drain(queue);
+
+    expect(deliveries).toBe(0);
   });
 
   it("waits for the delay of a message that an early delivery sent", async () => {
