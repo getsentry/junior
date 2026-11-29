@@ -26,11 +26,8 @@ import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
-import {
-  isInstructionInput,
-  turnContextFragment,
-  type TurnContextDeps,
-} from "./turn-context";
+import { isInstructionInput } from "./requester";
+import { turnContextFragment, type TurnContextDeps } from "./turn-context";
 
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an

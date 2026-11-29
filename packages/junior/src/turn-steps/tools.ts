@@ -1,8 +1,8 @@
 // The tools of each step of a core Turn: the current time, and the file and
 // shell tools of the Conversation's sandbox. The sandbox is main's, so it has
-// main's network policy and credential egress. The Turn's Actor gives the
-// credentials, and the sandbox starts only on the first sandbox call. Main's
-// Guardian reviews each call that needs review.
+// main's network policy and credential egress. The Turn's requester gives
+// the credentials, and the sandbox starts only on the first sandbox call.
+// Main's Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -27,10 +27,9 @@ import type {
   ToolDefinition,
   ToolExecutionContext,
 } from "@/core/tool";
-import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { turnInputPayloadSchema } from "./input-payload";
 import type { TurnLimits } from "./limits";
+import { findTurnRequester } from "./requester";
 import { turnToolHooks } from "./tool-hooks";
 import { createTurnToolReview } from "./tool-review";
 import type { TurnContextDeps } from "./turn-context";
@@ -128,30 +127,26 @@ const SANDBOX_TOOLS = {
 export function createTurnTools(
   deps: TurnContextDeps,
   limits: TurnLimits,
-): (turn: ClaimedTurn, inputs: TurnInputRecord[]) => Promise<StepTools> {
-  return (turn, inputs) => turnTools(deps, turn, inputs, limits);
+): (turn: ClaimedTurn) => Promise<StepTools> {
+  return (turn) => turnTools(deps, turn, limits);
 }
 
 /**
- * Builds the tools of one step of a core Turn. Every input of a Turn has the
- * same Actor, so the latest input's Actor gives the sandbox its credentials.
- * The sandbox reference is kept where main keeps it, so a later step, and
- * main's engine, reopen the same sandbox.
+ * Builds the tools of one step of a core Turn. The sandbox reference is kept
+ * where main keeps it, so a later step, and main's engine, reopen the same
+ * sandbox.
  */
 async function turnTools(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  inputs: TurnInputRecord[],
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const latest = inputs.at(-1);
-  if (!latest) {
-    throw new Error(`Turn ${turn.turnId} has no inputs`);
-  }
-  const { actor } = turnInputPayloadSchema.parse(latest.payload);
-  const [sandboxRef, review] = await Promise.all([
+  const [sandboxRef, { actor, review }] = await Promise.all([
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
-    createTurnToolReview(deps, turn),
+    findTurnRequester(deps, turn.turnId).then(async (requester) => ({
+      actor: requester.requester.payload.actor,
+      review: await createTurnToolReview(deps, turn, requester),
+    })),
   ]);
   const sandbox = createAgentSandbox({
     sandboxRef,

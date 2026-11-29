@@ -1,7 +1,6 @@
 // Action review of a core Turn's tool calls: main's Guardian, with the facts
 // of the step's Turn. Each step builds its review from the Turn's stored
 // inputs and history, so a rejection that one step saved reaches the next.
-import { asc, eq } from "drizzle-orm";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -26,38 +25,11 @@ import {
   findProviderError,
   getProviderErrorAttributes,
 } from "@/chat/services/provider-error";
-import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { juniorTurnInbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "./input-payload";
-import {
-  isInstructionInput,
-  readTurnDestination,
-  type TurnContextDeps,
-} from "./turn-context";
-
-// Every input of the Turn with its Source, oldest first, as core orders the
-// Turn's inputs.
-async function findSourcedTurnInputs(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-) {
-  const rows = await executor
-    .db()
-    .select({
-      payload: juniorTurnInbox.payload,
-      source: juniorTurnInbox.source,
-    })
-    .from(juniorTurnInbox)
-    .where(eq(juniorTurnInbox.turnId, turnId))
-    .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
-  return rows.map(({ payload, source }) => ({
-    payload: turnInputPayloadSchema.parse(payload),
-    source,
-  }));
-}
+import type { TurnRequester } from "./requester";
+import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
 // Ends the Turn as failed, as main ends a run whose review cannot run: main
 // stores it as a failed model execution with the provider error's kind, and
@@ -82,26 +54,19 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
 }
 
 /**
- * Builds the action review of one step of a core Turn. Its Actor is the
- * newest instruction input's, so an Event carried into a person's Turn is
- * evidence and not the requester. A review that cannot run ends the Turn.
+ * Builds the action review of one step of a core Turn, for the Turn's
+ * requester. A review that cannot run ends the Turn.
  */
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  { inputs, requester }: TurnRequester,
 ): Promise<ToolActionReview> {
-  const [inputs, turnMessages, { destination }] = await Promise.all([
-    findSourcedTurnInputs({ executor }, turn.turnId),
+  const [turnMessages, { destination }] = await Promise.all([
     loadTurnAgentHistory({ executor }, turn.turnId),
     readTurnDestination({ executor }, turn),
   ]);
-  const acting =
-    inputs.filter(({ source }) => isInstructionInput(source)).at(-1) ??
-    inputs.at(-1);
-  if (!acting) {
-    throw new Error(`Turn ${turn.turnId} has no inputs`);
-  }
-  const { actor } = acting.payload;
+  const { actor } = requester.payload;
   const userIntent =
     requesterIntentParts(
       inputs.map(({ payload }) => ({
@@ -123,7 +88,7 @@ export async function createTurnToolReview(
       conversationId: turn.conversationId,
       credentialContext: credentialContextForActor(actor),
       destination,
-      source: acting.source,
+      source: requester.source,
       userIntent: () => userIntent,
       evidence: () => buildToolActionEvidence(turnMessages),
       // A system Actor, such as an Event's, is not the author of the

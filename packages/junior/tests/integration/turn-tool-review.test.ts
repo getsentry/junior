@@ -4,6 +4,7 @@ import { getSqlExecutor } from "@/chat/db";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
+import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { DENIED_REASON, mockGuardianModel } from "../fixtures/guardian-model";
@@ -37,6 +38,7 @@ async function startHarness() {
         review: await createTurnToolReview(
           { executor: getSqlExecutor(), app },
           turn,
+          await findTurnRequester({ executor: getSqlExecutor() }, turn.turnId),
         ),
         tools: new Map<string, AnyToolDefinition>([
           [
