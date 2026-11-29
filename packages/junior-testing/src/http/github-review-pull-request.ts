@@ -244,6 +244,7 @@ function graphqlPullRequest(source: ReviewRepository) {
     mergeStateStatus: "CLEAN",
     reviewDecision: "REVIEW_REQUIRED",
     autoMergeRequest: null,
+    assignees: { nodes: [] },
     author: { login: pr.user.login },
     baseRefName: "main",
     headRefName: branch,
@@ -263,6 +264,7 @@ function graphqlPullRequest(source: ReviewRepository) {
     latestOpinionatedReviews: { nodes: [] },
     reviewRequests: { nodes: [] },
     reviews: { nodes: [], pageInfo: { hasNextPage: false }, totalCount: 0 },
+    updatedAt: "2026-05-27T00:05:00Z",
     commits: {
       totalCount: 1,
       nodes: [

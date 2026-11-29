@@ -48,6 +48,22 @@ it("serves the reviewed PR with passing checks and one diff for API and gh reads
     headRefOid: pr.head.sha,
     mergeStateStatus: "CLEAN",
   });
+  // The plugin's card parser drops a card without these fields.
+  const cards = await serve(
+    new Request("https://api.github.com/graphql", {
+      method: "POST",
+      body: JSON.stringify({
+        operationName: "PullRequestCards",
+        query: "query PullRequestCards { x }",
+        variables: { owner0: "getsentry", name0: "deploy-bot", number0: 12 },
+      }),
+    }),
+  ).then((r) => r.json());
+  expect(cards.data.p0.pullRequest).toMatchObject({
+    assignees: { nodes: [] },
+    number: 12,
+    updatedAt: expect.any(String),
+  });
   const diff = await serve(
     new Request(`${api}/pulls/12`, {
       headers: { accept: "application/vnd.github.v3.diff" },
