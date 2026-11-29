@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -55,7 +56,7 @@ describe("location detail API", () => {
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
       ).toMatchObject({ conversations: 1 });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         `http://localhost/api/locations/${destination?.id}`,
       );
       expect(response.status).toBe(200);
@@ -84,7 +85,7 @@ describe("location detail API", () => {
         await readLocationDetailFromSql(localDestination?.id ?? ""),
       ).toBeUndefined();
 
-      const missing = await createJuniorApi().request(
+      const missing = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/locations/missing",
       );
       expect(missing.status).toBe(404);

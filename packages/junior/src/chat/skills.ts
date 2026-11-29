@@ -4,7 +4,7 @@ import * as z from "zod";
 import { parse as parseYaml } from "yaml";
 import { getChatConfig } from "@/chat/config";
 import { skillRoots } from "@/chat/discovery";
-import { logWarn } from "@/chat/logging";
+import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import { getAppContext } from "@/app/context";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
@@ -277,6 +277,23 @@ function resolveSkillRoots(options?: DiscoverSkillsOptions): string[] {
     resolved.push(normalized);
   }
   return resolved;
+}
+
+/** Log the skills that discovery found and the installed plugins. */
+export function logSkillDiscovery(
+  availableSkills: readonly SkillMetadata[],
+): void {
+  const plugins = getAppContext().catalog.getProviders();
+  const roots = [
+    ...new Set(availableSkills.map((skill) => skill.skillPath)),
+  ].sort();
+  logInfo("startup.discovery.completed", {
+    "app.skill.count": availableSkills.length,
+    "app.skill.names": availableSkills.map((skill) => skill.name).sort(),
+    "app.file.directories": roots,
+    "app.plugin.count": plugins.length,
+    "app.plugin.names": plugins.map((plugin) => plugin.manifest.name).sort(),
+  });
 }
 
 function resolveSkillPlugin(

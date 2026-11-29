@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
@@ -31,6 +32,9 @@ import {
   defineJuniorPlugin,
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -177,6 +181,7 @@ function memoryToolsFor(args: {
     userId: args.userId,
   };
   return getPluginTools({
+    app: getAppContext(),
     turnTools: rootTurnTools,
     actor,
     conversationId: args.conversationId,
@@ -488,6 +493,7 @@ describe("memory host wiring", () => {
         user: { id: viewer.user.id },
       });
       const webTools = getPluginTools({
+        app: getAppContext(),
         turnTools: rootTurnTools,
         actor: webActor,
         conversationId: webConversationId,
@@ -576,7 +582,11 @@ describe("memory host wiring", () => {
         userText: "remember memory plugin facts",
         turnTools: rootTurnTools,
       };
-      const tools = getPluginTools({ ...turnContext, source });
+      const tools = getPluginTools({
+        app: getAppContext(),
+        ...turnContext,
+        source,
+      });
 
       expect(tools).toHaveProperty("memory_createMemory");
       await expect(
@@ -640,6 +650,7 @@ describe("memory host wiring", () => {
       // gets the same tool list, so the cached prompt stays valid, but it
       // cannot write memory.
       const eventTools = getPluginTools({
+        app: getAppContext(),
         ...turnContext,
         source: createEventSource({
           eventKey: "event-1",
@@ -651,8 +662,14 @@ describe("memory host wiring", () => {
       const agentToolsFor = (registry: typeof tools) =>
         createPiAgentTools(registry, new SkillSandbox([], []), {
           spanContext: {},
-          searchToolsCost: { owner: "none" },
-          codeMode: { countToolCall: () => 1 },
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
+          codeMode: {
+            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+            countToolCall: () => 1,
+          },
         });
       const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
         JSON.stringify(

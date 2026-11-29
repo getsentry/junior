@@ -9,7 +9,6 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { botConfig } from "@/chat/config";
 import { JUNIOR_VERSION } from "@/version";
 import { conversationOperations } from "../conversations/operations";
 import type { ApiOperation } from "../operation";
@@ -71,8 +70,8 @@ function createMcpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(botConfig.userName)
-        : readInstructions(botConfig.userName),
+        ? writeInstructions(context.app.config.bot.userName)
+        : readInstructions(context.app.config.bot.userName),
     },
   );
   for (const scope of scopes) {

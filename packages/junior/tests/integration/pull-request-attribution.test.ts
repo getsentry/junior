@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
@@ -119,6 +120,7 @@ async function prepare() {
   /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
+      app: getAppContext(),
       actor: run.actor,
       conversationId: run.conversationId,
       destination: run.destination,

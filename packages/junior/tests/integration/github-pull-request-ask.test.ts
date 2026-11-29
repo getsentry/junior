@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
@@ -74,7 +75,7 @@ function cardNode(fields: Record<string, unknown>) {
   };
 }
 
-let app: Awaited<ReturnType<typeof createApp>>;
+let app: Awaited<ReturnType<typeof createApp>>["app"];
 
 /** Send a signed GitHub webhook through the app route. */
 async function sendGitHubWebhook(
@@ -133,6 +134,7 @@ async function askStatus() {
 async function openPullRequest(): Promise<string> {
   const opened: string[] = [];
   await getPluginTools({
+    app: getAppContext(),
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,
@@ -192,7 +194,9 @@ describe("the ask of a Junior pull request", () => {
   });
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
-    app = await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    ({ app } = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
     // A pull request item needs a person Junior knows: one for nobody is
     // not added.
     await seedLinkedPerson({
@@ -308,10 +312,10 @@ describe("the ask of a Junior pull request", () => {
   });
   it("asks for the review, then the merge, on one item that reads its title from GitHub", async () => {
     const tasks = createPluginTaskQueueTestAdapter();
-    app = await createApp({
+    ({ app } = await createApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
       pluginTaskQueue: tasks.pluginTaskQueue,
-    });
+    }));
     await seedLinkedPerson({
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
@@ -493,7 +497,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       // A page reads only the caches. The next-action read of the review
       // webhook wrote the approval into the card, before its patch runs.
       const outbound = recordOutboundRequests();
@@ -555,7 +559,9 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("removes the person who dismisses from the requested reviewers, and a GitHub refusal keeps them", async () => {
-    app = await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    ({ app } = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
     await seedLinkedPerson({
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
@@ -688,7 +694,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       const dismiss = async () =>
         await api.request(
           `http://localhost/api/inbox-items/${review!.id}/actions`,
@@ -755,7 +761,9 @@ describe("the ask of a Junior pull request", () => {
     }
   });
   it("puts a requested reviewer from outside a private Conversation on the item, without the Conversation", async () => {
-    app = await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    ({ app } = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
     await seedLinkedPerson({
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
@@ -942,7 +950,7 @@ describe("the ask of a Junior pull request", () => {
         context.set("viewer", viewer);
         await next();
       });
-      api.route("/", createJuniorApi());
+      api.route("/", createJuniorApi({ app: getAppContext() }));
       const listed = (await (
         await api.request("http://localhost/api/inbox-items?for=viewer")
       ).json()) as { items: InboxItemPayload[] };

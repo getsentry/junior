@@ -1,7 +1,9 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -556,19 +558,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    AGENT_TURN_TIMEOUT_MS: "10000",
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+useAppContext({
+  env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
 vi.mock("@/chat/capabilities/factory", () => ({
@@ -682,20 +673,6 @@ vi.mock("@/chat/sandbox/sandbox", () => ({
     close: vi.fn(),
   })),
 }));
-
-vi.mock("@/app/context", () => {
-  const catalog = {
-    getMcpProviders: () => [],
-    getProviders: () => [],
-  };
-  const context = {
-    plugins: [],
-    catalog,
-    slackTeamDomains: { entries: new Map(), inflight: new Map() },
-    slackUsers: new Map(),
-  };
-  return { getAppContext: () => context };
-});
 
 vi.mock("@/chat/skills", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/skills")>()),
@@ -820,7 +797,7 @@ describe("agent run continuation", () => {
     );
 
     const result = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId: "conversation-active-compaction",
         turnId: "turn-active-compaction",
         instruction: {
@@ -877,7 +854,7 @@ describe("agent run continuation", () => {
     ];
 
     const result = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId: "conversation-preflight-compaction",
         turnId: "turn-preflight-compaction",
         instruction: {
@@ -899,7 +876,7 @@ describe("agent run continuation", () => {
   });
 
   it("continues from the last safe boundary after an HTTP request timeout", async () => {
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-1",
       turnId: "turn-1",
       instruction: {
@@ -984,7 +961,7 @@ describe("agent run continuation", () => {
   it("stops provider retry backoff when the host request is cancelled", async () => {
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     const controller = new AbortController();
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-cancelled-backoff",
       turnId: "turn-cancelled-backoff",
       instruction: {
@@ -1020,7 +997,7 @@ describe("agent run continuation", () => {
   it("aborts an active provider call when the host request is cancelled", async () => {
     agentMode.value = "pendingProviderCall";
     const controller = new AbortController();
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-cancelled-provider",
       turnId: "turn-cancelled-provider",
       instruction: {
@@ -1074,7 +1051,7 @@ describe("agent run continuation", () => {
     });
 
     const reply = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId: "slack:C123:1712345.0001",
         turnId: "turn-steering",
         instruction: {
@@ -1162,7 +1139,7 @@ describe("agent run continuation", () => {
     agentMode.value = "steeringDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: "conversation-steering-delivery",
       turnId: "turn-steering-delivery",
       instruction: {
@@ -1200,7 +1177,7 @@ describe("agent run continuation", () => {
     agentMode.value = "terminalDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: "conversation-terminal-delivery-yield",
       turnId: "turn-terminal-delivery-yield",
       instruction: {
@@ -1223,7 +1200,7 @@ describe("agent run continuation", () => {
     agentMode.value = "steeringDelivery";
     const delivered: Array<{ text: string }> = [];
 
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: "conversation-delivery-steering-yield",
       turnId: "turn-delivery-steering-yield",
       instruction: {
@@ -1309,7 +1286,7 @@ describe("agent run continuation", () => {
       repositoryState.availableAtBoundary = true;
       repositoryState.readFailure = readFailure;
 
-      const outcome = await executeAgentRun({
+      const outcome = await executeAgentRun(getAppContext(), {
         conversationId: `conversation-${reason}`,
         turnId: `turn-${reason}`,
         instruction: {
@@ -1432,7 +1409,7 @@ describe("agent run continuation", () => {
     const delivered: Array<{ text: string }> = [];
 
     const result = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId,
         turnId,
         instruction: { text: "Delete preview-42 after I confirm." },
@@ -1459,7 +1436,7 @@ describe("agent run continuation", () => {
   it("keeps steered messages when yielding after steering drain", async () => {
     agentMode.value = "cooperativeYield";
 
-    const outcome = await executeAgentRun({
+    const outcome = await executeAgentRun(getAppContext(), {
       conversationId: "conversation-yield-steering",
       turnId: "turn-yield-steering",
       instruction: {
@@ -1520,7 +1497,7 @@ describe("agent run continuation", () => {
       .spyOn(turnSessionState, "upsertTurnRecord")
       .mockRejectedValue(new Error("storage unavailable"));
 
-    const error = await executeAgentRun({
+    const error = await executeAgentRun(getAppContext(), {
       conversationId: "conversation-yield-persist-failure",
       turnId: "turn-yield-persist-failure",
       instruction: {
@@ -1553,7 +1530,7 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = true;
 
     const reply = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId: "conversation-tool-activity",
         turnId: "turn-tool-activity",
         instruction: {
@@ -1591,7 +1568,7 @@ describe("agent run continuation", () => {
     });
 
     const reply = finalReply(
-      await executeAgentRun({
+      await executeAgentRun(getAppContext(), {
         conversationId,
         turnId: sessionId,
         instruction: { text: "help me" },
@@ -1621,7 +1598,7 @@ describe("agent run continuation", () => {
     let injectRejected = false;
     let injectCompleted = false;
 
-    await executeAgentRun({
+    await executeAgentRun(getAppContext(), {
       conversationId: "conversation-steering-failure",
       turnId: "turn-steering-failure",
       instruction: {

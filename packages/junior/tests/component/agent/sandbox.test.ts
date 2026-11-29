@@ -23,7 +23,8 @@ vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: executeCustomCommandMock,
 }));
 
-vi.mock("@/chat/discovery", () => ({
+vi.mock("@/chat/discovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/discovery")>()),
   listReferenceFiles: () => ["/tmp/reference.md"],
 }));
 

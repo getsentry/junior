@@ -130,7 +130,7 @@ describe("event search index of ended Turns", () => {
       mockEmbeddings(() => [1, 0]);
       await indexConversationEvents({
         conversationId: longTurnId,
-        embedEvents: true,
+        embeddingModelId: "test-embedding-model",
         turnId: "turn-long",
       });
       const vectors = await getDb()

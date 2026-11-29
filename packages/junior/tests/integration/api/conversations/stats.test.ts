@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { StoredSlackActor } from "@/chat/actor";
@@ -324,7 +325,9 @@ describe("conversation stats API", () => {
       await seedDashboardScale();
       const response = await expectSqlBudget(
         () =>
-          createJuniorApi().request("http://localhost/api/conversations/stats"),
+          createJuniorApi({ app: getAppContext() }).request(
+            "http://localhost/api/conversations/stats",
+          ),
         { statements: 5, serialRounds: 1 },
       );
       expect(response.status).toBe(200);
@@ -580,7 +583,7 @@ describe("conversation stats API", () => {
           ),
         );
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/conversations/stats",
       );
       expect(response.status).toBe(200);
@@ -597,7 +600,10 @@ describe("conversation stats API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({ waitUntil: background.fn });
+    const api = createJuniorApi({
+      app: getAppContext(),
+      waitUntil: background.fn,
+    });
     const readStats = async () =>
       conversationStatsReportSchema.parse(
         await (

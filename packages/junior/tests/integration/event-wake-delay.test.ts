@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import { createWatch } from "@/chat/events/store";
@@ -152,6 +153,7 @@ describe("event wake delay", () => {
     const agentRuns: AgentRun[] = [];
     const run = requireConversationTurn(
       createConversationTurnWorker(
+        getAppContext(),
         createModelAgentRunnerForRun((agentRun) => {
           agentRuns.push(agentRun);
           return createModelStream([

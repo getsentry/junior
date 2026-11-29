@@ -6,10 +6,10 @@
  * authorization pause notices use `sendSlackReply` so the footer stays
  * consistent.
  */
+import type { AppContext } from "@/app/context-types";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
-import { botConfig } from "@/chat/config";
 import { configValueSchema } from "@/chat/configuration/types";
 import type {
   ConfigValue,
@@ -156,6 +156,7 @@ function createReadOnlyConfigService(
 }
 
 interface ResumeSlackTurnArgs {
+  app: AppContext;
   messageText: string;
   conversationId: string;
   turnId: string;
@@ -215,8 +216,8 @@ function getResumeLogContext(args: ResumeSlackTurnArgs): LogContext {
     messageConversationId: args.conversationId,
     ...actorLogContext(args.run?.actor, args.run?.credentialContext),
     destinationName: args.channelId,
-    assistantUserName: botConfig.userName,
-    modelId: botConfig.modelId,
+    assistantUserName: args.app.config.bot.userName,
+    modelId: args.app.config.bot.modelId,
   };
 }
 
@@ -415,6 +416,7 @@ async function resumeSlackTurnInContext(
   const status = createSlackWebApiAssistantStatusSession({
     channelId: args.channelId,
     threadTs: args.threadTs,
+    loadingMessages: args.app.config.bot.loadingMessages,
   });
   let processingReaction: ProcessingReaction | undefined;
   let deferredAuthInfo:
@@ -587,6 +589,7 @@ async function resumeSlackTurnInContext(
       const messageTs = slackMessageTs.at(-1);
       acceptedReply = { slackTs: messageTs };
       const recordedMessageId = recordDeliveredAssistantMessage({
+        assistantName: args.app.config.bot.userName,
         cards,
         conversation: deliveryState.conversation,
         sessionId: deliveryState.sessionId,

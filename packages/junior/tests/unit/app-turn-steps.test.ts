@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { JUNIOR_TURN_STEP_CALLBACK_ROUTE } from "@/deployment";
+import { JUNIOR_TURN_WAKE_CALLBACK_ROUTE } from "@/deployment";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
 
@@ -13,8 +13,8 @@ vi.mock("@/turn-steps/prompt", async (importOriginal) => ({
 }));
 
 describe("createApp core Turn steps", () => {
-  it("starts and serves its routes without building the Turn step consumer", async () => {
-    const app = await createApp({ plugins: defineJuniorPlugins([]) });
+  it("starts and serves its routes without building the wake consumer", async () => {
+    const { app } = await createApp({ plugins: defineJuniorPlugins([]) });
     const response = await app.fetch(
       createSlackWebhookTestClient({
         signingSecret: "test-signing-secret",
@@ -24,14 +24,14 @@ describe("createApp core Turn steps", () => {
     await expect(response.json()).resolves.toEqual({ challenge: "route-ok" });
     expect(buildTurnPromptLayouts).not.toHaveBeenCalled();
 
-    const step = await app.fetch(
-      new Request(`https://example.test${JUNIOR_TURN_STEP_CALLBACK_ROUTE}`, {
+    const wake = await app.fetch(
+      new Request(`https://example.test${JUNIOR_TURN_WAKE_CALLBACK_ROUTE}`, {
         method: "POST",
         body: "{}",
       }),
     );
 
-    expect(step.status).toBe(500);
+    expect(wake.status).toBe(500);
     expect(buildTurnPromptLayouts).toHaveBeenCalledTimes(1);
   });
 });

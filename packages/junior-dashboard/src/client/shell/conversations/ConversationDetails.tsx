@@ -45,10 +45,9 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
 
 /**
  * Show what a Conversation is and where its work stands, top to bottom:
- * where it came from, the summary, what needs the viewer, its Agents,
- * To-dos, and what it waits on, and its linked work. The footer holds the
- * Participants, the cost, and Usage and Memories, which open in place of
- * the details.
+ * one row with the Participants, the cost, and Usage and Memories, which
+ * open in place of the details; then where it came from, the summary, what
+ * needs the viewer, its Agents, To-dos, and its linked work.
  */
 export function ConversationDetails(props: {
   conversationId: string;
@@ -179,24 +178,52 @@ export function ConversationDetails(props: {
           bodyInset(panel),
         )}
       >
-        {origin || detail?.summary || props.context ? (
-          <div className="grid min-w-0 gap-2">
-            {origin ? <ConversationOrigin origin={origin} /> : null}
-            {detail?.summary ? (
-              <section
-                aria-label="Summary"
-                className="min-w-0 break-words font-sans text-sm leading-relaxed text-dashboard-text-subtle"
-                id="conversation-summary"
-              >
-                <ConversationSummary
-                  mentions={detail?.summaryMentions}
-                  summary={detail.summary}
-                />
-              </section>
-            ) : null}
-            {props.context}
-          </div>
-        ) : null}
+        <div className="grid min-w-0 gap-4">
+          <ConversationParticipants
+            conversationId={props.conversationId}
+            detail={detail}
+            participants={props.participants}
+            trailing={
+              // Memories load last, so they come first and push nothing when
+              // they arrive.
+              <div className="-mr-1.5 flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
+                {hasMemories ? (
+                  <ViewButton onClick={() => setView("memories")}>
+                    Memories
+                  </ViewButton>
+                ) : null}
+                {props.usage ? (
+                  <ViewButton onClick={() => setView("usage")}>
+                    Usage
+                  </ViewButton>
+                ) : null}
+                {props.cost ? (
+                  // The top padding balances the dotted underline, so the
+                  // cost text centers with the labels.
+                  <span className="flex px-1.5 pt-px">{props.cost}</span>
+                ) : null}
+              </div>
+            }
+          />
+          {origin || detail?.summary || props.context ? (
+            <div className="grid min-w-0 gap-2">
+              {origin ? <ConversationOrigin origin={origin} /> : null}
+              {detail?.summary ? (
+                <section
+                  aria-label="Summary"
+                  className="min-w-0 break-words font-sans text-sm leading-relaxed text-dashboard-text-subtle"
+                  id="conversation-summary"
+                >
+                  <ConversationSummary
+                    mentions={detail?.summaryMentions}
+                    summary={detail.summary}
+                  />
+                </section>
+              ) : null}
+              {props.context}
+            </div>
+          ) : null}
+        </div>
         <ConversationInboxItems
           conversationId={props.conversationId}
           highlight={props.highlightReview}
@@ -228,26 +255,6 @@ export function ConversationDetails(props: {
           links={props.links}
           repository={props.repository}
         />
-        <ConversationParticipants
-          conversationId={props.conversationId}
-          detail={detail}
-          participants={props.participants}
-          trailing={
-            <div className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-dashboard-text-muted">
-              {props.cost ? <span className="px-1.5">{props.cost}</span> : null}
-              {props.usage ? (
-                <FooterButton onClick={() => setView("usage")}>
-                  Usage
-                </FooterButton>
-              ) : null}
-              {hasMemories ? (
-                <FooterButton onClick={() => setView("memories")}>
-                  Memories
-                </FooterButton>
-              ) : null}
-            </div>
-          }
-        />
       </div>
       {task ? (
         <ConversationDrawer
@@ -267,10 +274,12 @@ export function ConversationDetails(props: {
   );
 }
 
-function FooterButton(props: { children: ReactNode; onClick(): void }) {
+function ViewButton(props: { children: ReactNode; onClick(): void }) {
+  // Browsers reset buttons to `text-rendering: auto`, which puts the baseline
+  // a pixel off the cost's on high-density screens.
   return (
     <Button
-      className="rounded-md px-1.5 py-0.5 text-xs text-dashboard-text-muted hover:text-dashboard-text"
+      className="rounded-md px-1.5 py-0.5 text-xs text-dashboard-text-muted [text-rendering:inherit] hover:text-dashboard-text"
       onClick={props.onClick}
       size="bare"
       variant="ghost"

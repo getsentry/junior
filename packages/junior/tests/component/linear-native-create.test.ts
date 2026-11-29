@@ -13,7 +13,7 @@ import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 import { mswServer } from "../msw/server";
 import * as z from "zod";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 describe("Linear MCP create annotations", () => {
   let manager: McpToolManager | undefined;
@@ -94,7 +94,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       const registration = linearPlugin();
-      useAppContext({ plugins: [registration] });
+      installTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
       const pluginHooks = createPluginHookRunner();
       const manifest = parseInlinePluginManifest(
@@ -261,7 +261,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     const registration = linearPlugin();
-    useAppContext({
+    installTestAppContext({
       plugins: [
         {
           ...registration,

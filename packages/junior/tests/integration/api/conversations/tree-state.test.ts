@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -554,7 +555,10 @@ describe("conversation tree state", () => {
     });
     bobApp.route(
       "/",
-      createJuniorApi({ conversationWorkQueue: fixture.queue }),
+      createJuniorApi({
+        app: getAppContext(),
+        conversationWorkQueue: fixture.queue,
+      }),
     );
     // A Space's members are the Participants of its Lead.
     const lead = await getSpaceLead(space.id);

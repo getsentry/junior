@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -36,7 +37,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 
@@ -583,17 +584,16 @@ describe("conversation archive API", () => {
       lastMessageAt: new Date(1_000),
     });
 
-    const unauthenticated = await createJuniorApi().request(
-      `http://localhost/api/conversations/${conversationId}/archive`,
-      {
-        body: JSON.stringify({
-          archived: true,
-          lastSeenAt: "1970-01-01T00:00:01.000Z",
-        }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      },
-    );
+    const unauthenticated = await createJuniorApi({
+      app: getAppContext(),
+    }).request(`http://localhost/api/conversations/${conversationId}/archive`, {
+      body: JSON.stringify({
+        archived: true,
+        lastSeenAt: "1970-01-01T00:00:01.000Z",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "PATCH",
+    });
     expect(unauthenticated.status).toBe(401);
 
     const { app } = await authenticatedApi("viewer@example.com");

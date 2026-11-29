@@ -16,7 +16,8 @@ import type {
  * providers still read all output before this limit applies.
  */
 const MAX_CAPTURED_OUTPUT_CHARS = 1_000_000;
-const DEFAULT_BASH_COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
+/** How long a bash command runs when its call gives no timeout. */
+export const DEFAULT_BASH_COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 // When a session stops, the provider ends its commands with SIGTERM (143) or
 // SIGKILL (137) and reports a normal exit, with no error.
 const SIGNAL_EXIT_CODES = new Set([137, 143]);

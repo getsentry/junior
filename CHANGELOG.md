@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.323.0
+
+Junior makes operational state easier to understand, stops unsafe work more reliably, improves mobile views, and requires care when rolling back database releases.
+
+### New Features ✨
+
+#### Dashboard
+
+- Move the Participants and cost row to the top of Conversation details by @dcramer with @sentry-junior in [#4696](https://github.com/getsentry/junior/pull/4696)
+- Show one status indicator for Conversations and Spaces by @dcramer with @sentry-junior in [#4642](https://github.com/getsentry/junior/pull/4642)
+
+### Bug Fixes 🐛
+
+Archiving halts agent work safely, pages load sooner, child-agent events run correctly, and obsolete space fields are removed.
+
+#### Agents
+
+- Keep a person's message sent after an archive's stop by @sentry-junior in [#4700](https://github.com/getsentry/junior/pull/4700)
+- Stop the archived tree when archiveAgent archives a child by @dcramer with @sentry-junior in [#4691](https://github.com/getsentry/junior/pull/4691)
+
+#### Other
+
+- (dashboard) Start the outline and waiting reads with the Conversation page by @sentry-junior in [#4620](https://github.com/getsentry/junior/pull/4620)
+- (events) Start a Turn for every Watch Event of a child agent by @dcramer with @sentry-junior in [#4708](https://github.com/getsentry/junior/pull/4708)
+- (spaces) Drop the legacy junior_spaces name, visibility, and archived_at columns by @dcramer with @sentry-junior in [#4686](https://github.com/getsentry/junior/pull/4686)
+
+### Documentation 📚
+
+Design and documentation clarify conversation status rules, lifecycle indicators, roll-ups, and the refreshed documentation experience.
+
+#### Design
+
+- Clarify which Turns can end quietly by @dcramer with @sentry-junior in [#4710](https://github.com/getsentry/junior/pull/4710)
+- Specify stored Conversation status and roll-ups by @dcramer with @sentry-junior in [#4640](https://github.com/getsentry/junior/pull/4640)
+
+#### Other
+
+- Restyle the docs site in Junior's Product style by @dcramer with @sentry-junior in [#4706](https://github.com/getsentry/junior/pull/4706)
+- Make conversation status a Lifecycle subpage of Conversations by @dcramer with @sentry-junior in [#4702](https://github.com/getsentry/junior/pull/4702)
+- Add the Conversation Status page by @dcramer with @sentry-junior in [#4690](https://github.com/getsentry/junior/pull/4690)
+
+### Internal Changes 🔧
+
+- (cleanup) Drop a stale tsconfig entry and an unused Inbox type by @sentry-junior in [#4674](https://github.com/getsentry/junior/pull/4674)
+- (dashboard) Measure the page height only after the page settles by @dcramer with @sentry-junior in [#4704](https://github.com/getsentry/junior/pull/4704)
+
 ## 0.322.0
 
 Junior expands user workflows, corrects stale and unsafe behavior, clarifies setup, and strengthens testing, data boundaries, screenshot stability, and queue deduplication.

@@ -19,8 +19,11 @@
     "resolveJsonModule": true,
     "allowJs": false,
     "noEmit": true,
+    // `@sentry/junior` maps to source, so a tsx run that imports both
+    // source and app files, such as the local CLI, loads one copy of Junior.
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@sentry/junior": ["./src/app.ts"]
     },
     "types": ["node", "vitest/globals"],
     "incremental": true

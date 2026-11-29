@@ -4,6 +4,7 @@
  * Plugins register named tasks. This module owns the shared signed message,
  * send path, and HTTP/local callback. Core keeps one topic and one runner.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
@@ -167,6 +168,7 @@ function logPluginTaskQueueMessageRejected(
 }
 
 interface PluginTaskCallbackOptions {
+  app: AppContext;
   events?: AppEventPublisher;
   sendPluginTask?: SendPluginTask;
   showInboxItem?: ShowInboxItem;
@@ -208,7 +210,7 @@ export async function sendVercelPluginTask(
 
 /** Create the HTTP callback for plugin tasks. */
 export function createVercelPluginTaskCallback(
-  options: PluginTaskCallbackOptions = {},
+  options: PluginTaskCallbackOptions,
 ): (request: Request) => Promise<Response> {
   return pluginTaskCallback(options).create();
 }

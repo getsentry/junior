@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
   EventPublisher,
@@ -99,6 +100,7 @@ async function dispatch(args: {
 
 /** Build the plugin-scoped heartbeat context that gates durable dispatch access. */
 export function createHeartbeatContext(args: {
+  app: AppContext;
   conversationWorkQueue: ConversationWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   /** Already bound to the plugin. */
@@ -132,7 +134,7 @@ export function createHeartbeatContext(args: {
     }),
     nowMs: args.nowMs,
     db: getDb(),
-    embedder: createPluginEmbedder(pluginName),
+    embedder: createPluginEmbedder(args.app.config.bot, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -34,7 +35,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -354,7 +355,12 @@ describe("conversation forks", () => {
     );
     expect((await owner.request(url, forkRequest("missing"))).status).toBe(409);
     expect(
-      (await createJuniorApi().request(url, forkRequest("reply"))).status,
+      (
+        await createJuniorApi({ app: getAppContext() }).request(
+          url,
+          forkRequest("reply"),
+        )
+      ).status,
     ).toBe(401);
     expect(
       await getDb()

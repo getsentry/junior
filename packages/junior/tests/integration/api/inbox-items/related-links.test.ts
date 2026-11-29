@@ -1,3 +1,5 @@
+import { getAppContext } from "@/app/context";
+import { user } from "../../../fixtures/slack-viewer";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -6,7 +8,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getConversationStore, getDb } from "@/chat/db";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
@@ -45,22 +46,6 @@ const REQUEST = {
     },
   ],
 };
-
-async function user(email: string): Promise<User> {
-  const resolved = await resolveViewerUserFromSql(getDb(), email);
-  if (!resolved) throw new Error(`no user for ${email}`);
-  return {
-    ...resolved,
-    identities: [
-      {
-        id: `identity:slack:${email}`,
-        provider: "slack",
-        providerSubjectId: `U-${email}`,
-        providerTenantId: "T123",
-      },
-    ],
-  };
-}
 
 async function slackConversation(
   conversationId: string,
@@ -154,7 +139,13 @@ function api(fixture: ConversationFixture, viewer: User) {
     request.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return (path: string) =>
     app.request(`http://localhost/api/inbox-items${path}`);
 }

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,6 +44,7 @@ function apiWithViewer(
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: storage,
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,

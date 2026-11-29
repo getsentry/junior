@@ -673,7 +673,7 @@ export function conversationLocation(
 export function conversationCost(
   conversation: Conversation | undefined,
   detail: ConversationDetailReport | undefined,
-  tooltipPlacement?: "above" | "below",
+  tooltip?: { align?: "left" | "right"; placement?: "above" | "below" },
 ): ReactNode {
   if (!conversation) return null;
   const costSummary = summarizeCost(
@@ -689,6 +689,7 @@ export function conversationCost(
   }
   return (
     <CostMetric
+      align={tooltip?.align}
       auxiliaryCosts={auxiliaryCosts}
       childAgentTotals={
         detail?.childAgentTotals ?? conversation.childAgentTotals
@@ -697,7 +698,7 @@ export function conversationCost(
       liveModelId={liveModelId(detail)}
       modelUsage={modelUsage}
       summary={costSummary}
-      tooltipPlacement={tooltipPlacement}
+      tooltipPlacement={tooltip?.placement}
     />
   );
 }

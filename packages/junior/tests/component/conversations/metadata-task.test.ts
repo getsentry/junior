@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   afterAll,
@@ -14,7 +15,6 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
-import { botConfig } from "@/chat/config";
 import { writeConversationMetadata } from "@/chat/conversations/metadata/store";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -28,6 +28,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const TEST = vi.hoisted(() => ({
   calls: [] as Array<{ modelId: string; prompt: string }>,
@@ -271,13 +274,13 @@ describe("Conversation metadata task", () => {
     const send = vi.fn();
     await scheduleSessionCompletedPluginTasks(task("turn-1").params, send);
     expect(send).toHaveBeenCalledWith(task("turn-1"));
-    await processPluginTask(task("turn-1"));
+    await processPluginTask(task("turn-1"), { app: getAppContext() });
 
     await expect(readMetadata()).resolves.toEqual({
       metadataThroughSeq: firstTurn.throughSeq,
       summary: "Metadata summary 1.",
     });
-    expect(TEST.calls[0]?.modelId).toBe(botConfig.fastModelId);
+    expect(TEST.calls[0]?.modelId).toBe(getAppContext().config.bot.fastModelId);
     // The embedded document is the title and the summary.
     expect(TEST.embedCalls).toEqual([
       { inputType: "document", texts: ["Metadata task\nMetadata summary 1."] },
@@ -285,7 +288,7 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toEqual([
       {
         conversationId,
-        model: botConfig.embeddingModelId,
+        model: getAppContext().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
     ]);
@@ -304,7 +307,7 @@ describe("Conversation metadata task", () => {
     ]);
 
     // A retry of a finished Turn calls no model.
-    await processPluginTask(task("turn-1"));
+    await processPluginTask(task("turn-1"), { app: getAppContext() });
     expect(TEST.calls).toHaveLength(1);
     expect(TEST.embedCalls).toHaveLength(1);
 
@@ -317,9 +320,9 @@ describe("Conversation metadata task", () => {
     // An embedding failure fails the task but keeps the metadata. The retry
     // embeds the stored metadata without generating it again.
     TEST.failNextEmbed = true;
-    await expect(processPluginTask(task("turn-2"))).rejects.toThrow(
-      "embedding provider unavailable",
-    );
+    await expect(
+      processPluginTask(task("turn-2"), { app: getAppContext() }),
+    ).rejects.toThrow("embedding provider unavailable");
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: secondTurn.throughSeq,
       summary: "Metadata summary 2.",
@@ -327,7 +330,7 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: firstTurn.throughSeq },
     ]);
-    await processPluginTask(task("turn-2"));
+    await processPluginTask(task("turn-2"), { app: getAppContext() });
     expect(TEST.calls).toHaveLength(2);
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: secondTurn.throughSeq },
@@ -350,8 +353,8 @@ describe("Conversation metadata task", () => {
       previousPiMessages: thirdTurn.piMessages,
       turnId: "turn-4",
     });
-    await processPluginTask(task("turn-4"));
-    await processPluginTask(task("turn-3"));
+    await processPluginTask(task("turn-4"), { app: getAppContext() });
+    await processPluginTask(task("turn-3"), { app: getAppContext() });
     expect(TEST.calls).toHaveLength(3);
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: fourthTurn.throughSeq,
@@ -379,7 +382,9 @@ describe("Conversation metadata task", () => {
       .update(juniorConversations)
       .set({ transcriptPurgedAt: new Date(30) })
       .where(eq(juniorConversations.conversationId, purgedConversationId));
-    await processPluginTask(task("purged-turn", purgedConversationId));
+    await processPluginTask(task("purged-turn", purgedConversationId), {
+      app: getAppContext(),
+    });
     expect(TEST.calls).toHaveLength(3);
     await expect(
       writeConversationMetadata(getDb(), {
@@ -402,7 +407,9 @@ describe("Conversation metadata task", () => {
       instruction: "Do not summarize this Task.",
       turnId: "child-turn",
     });
-    await processPluginTask(task("child-turn", childConversationId));
+    await processPluginTask(task("child-turn", childConversationId), {
+      app: getAppContext(),
+    });
     expect(TEST.calls).toHaveLength(3);
     await expect(readMetadata(childConversationId)).resolves.toMatchObject({
       summary: null,
@@ -423,7 +430,9 @@ describe("Conversation metadata task", () => {
       source: { kind: "parent_message" },
       turnId: "thread-turn",
     });
-    await processPluginTask(task("thread-turn", threadConversationId));
+    await processPluginTask(task("thread-turn", threadConversationId), {
+      app: getAppContext(),
+    });
     expect(TEST.calls).toHaveLength(4);
     await expect(readMetadata(threadConversationId)).resolves.toMatchObject({
       summary: "Metadata summary 4.",
@@ -466,10 +475,13 @@ describe("Conversation metadata task", () => {
         instruction: "Summarize this work.",
         turnId: "turn-1",
       });
-      await processPluginTask({
-        ...CONVERSATION_METADATA_TASK,
-        params: { conversationId, sessionId: "turn-1" },
-      });
+      await processPluginTask(
+        {
+          ...CONVERSATION_METADATA_TASK,
+          params: { conversationId, sessionId: "turn-1" },
+        },
+        { app: getAppContext() },
+      );
       const prompt = TEST.calls.at(-1)!.prompt;
       expect(prompt.split(CLOSE)).toHaveLength(2);
       const text = prompt

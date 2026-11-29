@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -8,7 +9,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { SUITE_EXPERIMENTAL } from "../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
 
 const CONVERSATION_ID = "local:user-customization:current";
@@ -36,6 +37,7 @@ function context(
       hasParent: false,
       personInput: true,
     }).tools,
+    app: getAppContext(),
     ...overrides,
   } as ToolRuntimeContext;
 }

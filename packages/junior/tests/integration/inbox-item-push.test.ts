@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -86,6 +87,7 @@ const queue = createConversationWorkQueueTestAdapter();
 const services = createSlackInboxItemToolServices(() => queue);
 const heartbeat = () =>
   runHeartbeat({
+    app: getAppContext(),
     sendPluginTask: sendVercelPluginTask,
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher({
@@ -211,7 +213,7 @@ async function setDelivery(
     context.set("viewer", ana);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const response = await app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
     {
@@ -709,6 +711,7 @@ describe("inbox item push", () => {
     });
     const heartbeat = (nowMs: number) =>
       runHeartbeat({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         conversationWorkQueue: fixture.queue,
         dispatchForIdentity: createIdentityDispatcher({

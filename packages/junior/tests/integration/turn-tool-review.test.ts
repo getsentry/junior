@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { getSqlExecutor } from "@/chat/db";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -23,6 +24,7 @@ describe("core Turn tool review", () => {
           { ...sendTool(executed), name: "note" },
         ],
         hooks: turnToolHooks({
+          limits: getAppContext().config.bot,
           ctx: { executor: getSqlExecutor() },
           turnId: turn.turnId,
           tools: new Map<string, AnyToolDefinition>([
