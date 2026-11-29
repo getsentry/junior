@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTurnResult } from "@/chat/services/turn-result";
+import { asksPerson, buildTurnResult } from "@/chat/services/turn-result";
 
 describe("buildTurnResult", () => {
   it("requires a completed answer after a progress message and tool result", () => {
@@ -360,7 +360,7 @@ describe("buildTurnResult", () => {
     expect(reply.diagnostics.outcome).toBe("success");
   });
 
-  it("ends waiting on an answer when a tool asked a person", () => {
+  it("finds a question that a tool asked a person", () => {
     const asked = {
       role: "toolResult",
       toolName: "askUserQuestion",
@@ -375,22 +375,9 @@ describe("buildTurnResult", () => {
       content: [{ type: "text", text: "{}" }],
       details: {},
     };
-    const result = (newMessages: unknown[]) =>
-      buildTurnResult({
-        newMessages,
-        userInput: "Ship it?",
-        toolCalls: ["askUserQuestion", "noReply"],
-        generatedFileCount: 0,
-        shouldTrace: false,
-        modelId: "test-model",
-        reasoningLevel: "medium",
-      });
-
-    expect(result([asked, noReply]).awaitingAnswer).toBe(true);
-    expect(
-      result([{ ...asked, isError: true }, noReply]).awaitingAnswer,
-    ).toBeUndefined();
-    expect(result([noReply]).awaitingAnswer).toBeUndefined();
+    expect(asksPerson([asked, noReply])).toBe(true);
+    expect(asksPerson([{ ...asked, isError: true }, noReply])).toBe(false);
+    expect(asksPerson([noReply])).toBe(false);
   });
 
   it("keeps a legacy marker reply silent when side-effect tools also ran", () => {

@@ -68,6 +68,11 @@ export interface AgentRunResult {
 
 export interface TurnResultInput {
   newMessages: unknown[];
+  /**
+   * A tool asked a person in any slice of the Turn, not only in
+   * `newMessages`. See `asksPerson`.
+   */
+  awaitingAnswer?: true | undefined;
   userInput: string;
   toolCalls: string[];
   sandboxRef?: SandboxRef | undefined;
@@ -242,7 +247,7 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
     text: primaryText,
     ...(blocked ? { blocked } : undefined),
     ...(noReply ? { noReply } : undefined),
-    ...(asksPerson(newMessages) ? { awaitingAnswer: true } : undefined),
+    ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
     sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {
@@ -354,7 +359,7 @@ function buildGatedTurnResult(
     ...(answered && "blocked" in answer
       ? { blocked: answer.blocked }
       : undefined),
-    ...(asksPerson(input.newMessages) ? { awaitingAnswer: true } : undefined),
+    ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
     sandboxRef: input.sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {
