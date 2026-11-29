@@ -672,6 +672,7 @@ export function createTools(
 
   const tools: ToolRegistry = {};
   for (const slot of coreToolSlots({
+    app: context.app,
     platform: slack ? "slack" : "local",
     listedTools,
   })) {

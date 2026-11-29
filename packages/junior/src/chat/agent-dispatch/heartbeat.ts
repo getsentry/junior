@@ -74,7 +74,7 @@ async function runPluginHeartbeats(args: {
 }): Promise<void> {
   let count = 0;
   /* oxlint-disable no-await-in-loop -- Plugin dispatches take the shared pending-append index lock, which does not wait. */
-  for (const plugin of getRegistrations()) {
+  for (const plugin of getRegistrations(args.app)) {
     const pluginName = plugin.manifest.name;
     if (count >= (args.limit ?? DEFAULT_PLUGIN_LIMIT)) {
       break;

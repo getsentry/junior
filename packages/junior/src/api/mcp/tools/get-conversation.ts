@@ -1,4 +1,4 @@
-import type { JuniorSqlExecutor } from "@/db/db";
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import {
@@ -41,12 +41,12 @@ const AFTER_MESSAGE_LIMIT = 20;
  * from. The cursor stops at the last returned Message when more are left.
  */
 async function readMessagesAfter(
-  executor: JuniorSqlExecutor,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   afterSeq: number,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {
   // Participants can see private content.
-  const page = await readConversationEventPageAfter(executor, {
+  const page = await readConversationEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
     conversationId,
@@ -144,7 +144,7 @@ export function registerGetConversationTool(
           ? undefined
           : detail.eventHistory.status === "expired"
             ? { messages: [], hasMore: false, seq: afterSeq }
-            : await readMessagesAfter(app.sql, conversationId, afterSeq);
+            : await readMessagesAfter(app, conversationId, afterSeq);
       const lastReply = newer
         ? undefined
         : mcpMessages(detail.events)

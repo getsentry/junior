@@ -140,7 +140,7 @@ export interface RunSandbox {
 export async function createRunSandbox(
   args: RunSandboxArgs,
 ): Promise<RunSandbox> {
-  const pluginHooks = createPluginHookRunner({
+  const pluginHooks = createPluginHookRunner(args.app, {
     actor: args.currentActor,
     actors: args.currentActors,
     toolRun: {

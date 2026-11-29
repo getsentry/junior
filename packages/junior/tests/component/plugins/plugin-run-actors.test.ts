@@ -132,11 +132,12 @@ vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
   return {
     ...actual,
     createPluginHookRunner: (
-      input: Parameters<typeof actual.createPluginHookRunner>[0] = {},
+      app: Parameters<typeof actual.createPluginHookRunner>[0],
+      input: Parameters<typeof actual.createPluginHookRunner>[1] = {},
     ) => {
       captured.actorsGetter = input.actors as (() => unknown[]) | undefined;
       captured.runActor = input.actor;
-      return actual.createPluginHookRunner(input);
+      return actual.createPluginHookRunner(app, input);
     },
   };
 });

@@ -180,6 +180,7 @@ async function sentTurn(
     sender: behavior.sender!,
     spawnAgent,
     systemPrompt: await buildDeploymentSystemPrompt(
+      getAppContext(),
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
       getAppContext().config.bot.userName,
@@ -244,7 +245,10 @@ describe("static tool registry", () => {
         ),
       );
 
-      const definitions = staticToolDefinitions({ platform, mode });
+      const definitions = staticToolDefinitions(getAppContext(), {
+        platform,
+        mode,
+      });
 
       expect(Object.keys(definitions)).toEqual(Object.keys(staticBuilt));
       expect(modelFacing(definitions)).toEqual(modelFacing(staticBuilt));

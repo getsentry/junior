@@ -229,14 +229,14 @@ type ResumeFailure = {
 };
 
 async function handleResumeFailure(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ResumeFailure,
 ): Promise<void> {
   try {
     await failResumedTurn(app, args);
   } finally {
     // Index even when the failure notice or a state write throws.
-    await indexEndedTurnEvents({
+    await indexEndedTurnEvents(app, {
       conversationId: args.resume.conversationId,
       turnId: args.resume.turnId,
     });
@@ -327,7 +327,7 @@ async function completeStoppedResume(
     outcome: "cancelled",
     turnId: resume.turnId,
   });
-  await indexEndedTurnEvents({
+  await indexEndedTurnEvents(resume.app, {
     conversationId: resume.conversationId,
     turnId: resume.turnId,
   });
@@ -828,7 +828,7 @@ async function resumeSlackTurnInContext(
         );
       }
     } else if (outcome.status === "completed") {
-      await indexEndedTurnEvents({
+      await indexEndedTurnEvents(args.app, {
         conversationId: runArgs.conversationId,
         turnId: runArgs.turnId,
       });
@@ -891,7 +891,7 @@ async function resumeSlackTurnInContext(
       failureCode: "persistence_failed",
       ...(eventId ? { eventId } : undefined),
     });
-    await indexEndedTurnEvents({
+    await indexEndedTurnEvents(args.app, {
       conversationId: runArgs.conversationId,
       turnId: runArgs.turnId,
     });

@@ -41,9 +41,11 @@ async function publishFinishedEvent(
   await ingestEvent(app, event, { queue });
 }
 
-function createSnapshotBuildHelpers() {
+function createSnapshotBuildHelpers(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
-  const pluginHooks = createPluginHookRunner();
+  const pluginHooks = createPluginHookRunner(app);
   const applyNetworkPolicy = async (sandbox: SandboxSession) => {
     const networkPolicy = buildSandboxEgressNetworkPolicy({
       credentialToken: createSandboxEgressCredentialToken({
@@ -73,7 +75,7 @@ function shouldStopJob(): boolean {
 
 /** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
 ): Promise<void> {
@@ -112,7 +114,7 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
   const { applyNetworkPolicy, prepareRepositories } =
-    createSnapshotBuildHelpers();
+    createSnapshotBuildHelpers(app);
 
   try {
     await resolveWorkspaceSnapshot({

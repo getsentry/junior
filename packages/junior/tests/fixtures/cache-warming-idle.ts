@@ -204,10 +204,10 @@ export async function runIdleWarmups(sinceMs: number): Promise<number[]> {
   for (let warmup = scheduledWarmup(); ;) {
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
     if (!horizonRan && Date.now() - sinceMs >= IDLE_HORIZON_MS) {
-      await runCacheWarmup(scheduledHorizon());
+      await runCacheWarmup(getAppContext(), scheduledHorizon());
       horizonRan = true;
     }
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(getAppContext(), warmup);
     const next = scheduledWarmup();
     if (next === warmup) return refreshedAtIdleMs;
     refreshedAtIdleMs.push(Date.now() - sinceMs);

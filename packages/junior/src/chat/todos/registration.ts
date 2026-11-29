@@ -2,7 +2,7 @@ import type {
   PluginRegistration,
   PromptMessage,
 } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
 import { parentTodosField } from "./parent-agent";
 import {
@@ -46,39 +46,41 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
  * in each Turn context, the snapshot in each compaction summary, the
  * parent's To-dos in a child's team listing, and purge.
  */
-export const todosRegistration: PluginRegistration = {
-  manifest: {
-    name: TODOS_REGISTRATION_NAME,
-    displayName: "To-dos",
-    description: "Durable work that outlives a Turn",
-  },
-  hooks: {
-    tools: () => ({
-      updateTodos: createUpdateTodosTool(undefined, findSlackMentionedUserId),
-    }),
-    // The model's own changes are in its tool results. A Turn context shows
-    // the changes that others made after the version that history shows,
-    // else every open To-do when history has not shown them for a while.
-    async userPrompt(ctx) {
-      if (!ctx.conversationId || !ctx.historyMessages) return undefined;
-      const todos = await listTodos(getSqlExecutor(), ctx.conversationId);
-      const history = ctx.historyMessages();
-      return promptMessages(
-        renderTodoDelta(todos, latestSeenTodosVersion(history)) ??
-          renderTodosReview(todos, history),
-      );
+export function todosRegistration(
+  app: Pick<AppContext, "sql">,
+): PluginRegistration {
+  return {
+    manifest: {
+      name: TODOS_REGISTRATION_NAME,
+      displayName: "To-dos",
+      description: "Durable work that outlives a Turn",
     },
-    async compactionContext(ctx) {
-      return promptMessages(
-        renderTodosSnapshot(
-          await listTodos(getSqlExecutor(), ctx.conversationId),
-        ),
-      );
+    hooks: {
+      tools: () => ({
+        updateTodos: createUpdateTodosTool(undefined, findSlackMentionedUserId),
+      }),
+      // The model's own changes are in its tool results. A Turn context shows
+      // the changes that others made after the version that history shows,
+      // else every open To-do when history has not shown them for a while.
+      async userPrompt(ctx) {
+        if (!ctx.conversationId || !ctx.historyMessages) return undefined;
+        const todos = await listTodos(app.sql, ctx.conversationId);
+        const history = ctx.historyMessages();
+        return promptMessages(
+          renderTodoDelta(todos, latestSeenTodosVersion(history)) ??
+            renderTodosReview(todos, history),
+        );
+      },
+      async compactionContext(ctx) {
+        return promptMessages(
+          renderTodosSnapshot(await listTodos(app.sql, ctx.conversationId)),
+        );
+      },
+      // Titles and notes come from the transcript, so they go with it.
+      async purgeConversations(ctx) {
+        await deleteTodos(todosDb(ctx.db), ctx.conversationIds);
+      },
+      parentAgentField: () => parentTodosField,
     },
-    // Titles and notes come from the transcript, so they go with it.
-    async purgeConversations(ctx) {
-      await deleteTodos(todosDb(ctx.db), ctx.conversationIds);
-    },
-    parentAgentField: () => parentTodosField,
-  },
-};
+  };
+}

@@ -1381,7 +1381,10 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   failureCode: "agent_run_failed",
                   turnId,
                 });
-                await indexEndedTurnEvents({ conversationId, turnId });
+                await indexEndedTurnEvents(deps.app, {
+                  conversationId,
+                  turnId,
+                });
               }
               runState = "released";
               return;
@@ -1470,7 +1473,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               );
             }
           } else if (conversationId) {
-            await indexEndedTurnEvents({ conversationId, turnId });
+            await indexEndedTurnEvents(deps.app, { conversationId, turnId });
           }
         } catch (error) {
           if (runState === "settled") {
@@ -1542,7 +1545,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               outcome: "cancelled",
               turnId,
             });
-            await indexEndedTurnEvents({ conversationId, turnId });
+            await indexEndedTurnEvents(deps.app, { conversationId, turnId });
             return;
           }
           const classifiedFailure =

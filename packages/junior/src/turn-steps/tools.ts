@@ -252,7 +252,7 @@ async function turnTools(
       return { requester, review, skills };
     }),
   ]);
-  const pluginHookRunner = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(

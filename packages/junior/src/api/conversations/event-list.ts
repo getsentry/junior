@@ -36,7 +36,7 @@ type ConversationEventsBoundary =
 
 /** Read one bounded page of reporting events before, after, or around a boundary. */
 export async function readConversationEvents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   boundary: ConversationEventsBoundary,
   options: {
@@ -67,16 +67,16 @@ export async function readConversationEvents(
     transcriptPurgedAtMs !== undefined
       ? { events: [] }
       : position.direction === "after"
-        ? await readConversationEventPageAfter(executor, {
+        ? await readConversationEventPageAfter(app, {
             ...pageArgs,
             afterSeq: position.seq,
           })
         : position.direction === "around"
-          ? await readConversationEventPageAround(executor, {
+          ? await readConversationEventPageAround(app, {
               ...pageArgs,
               seq: position.seq,
             })
-          : await readConversationEventPage(executor, {
+          : await readConversationEventPage(app, {
               ...pageArgs,
               beforeSeq: position.seq,
             });

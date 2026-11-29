@@ -110,6 +110,7 @@ async function platformPromptLayout(
       {
         name: "deployment",
         text: await buildDeploymentSystemPrompt(
+          deps.app,
           platform,
           "conversation",
           botName,

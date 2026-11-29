@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Compaction on idle: at a warmup slot of a large prefix, a ready background
  * summary can replace the history instead of a warmup. It waits for a slot
@@ -27,6 +28,7 @@ type IdleCompactionOutcome =
 
 /** What a warmup knows about the prefix of its idle period. */
 interface IdleCompactionInput {
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
   modelId: string;
   prefixTokens: number;
@@ -91,6 +93,7 @@ export async function compactOnIdle(
       { conversationId: input.conversationId },
       (fence) =>
         swapPreparedCompactionOnIdle({
+          app: input.app,
           beforeReplace: fence,
           conversationId: input.conversationId,
           modelId: input.modelId,

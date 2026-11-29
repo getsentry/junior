@@ -206,7 +206,7 @@ describe("cache warming definitions", () => {
       await deploy("dpl_old", oldPlugins);
       await endTurn(true, conversationId);
       const warmup = scheduledWarmup();
-      await runCacheWarmup(warmup);
+      await runCacheWarmup(getAppContext(), warmup);
       const snapshot = await state.get(
         `junior:cache_warming:snapshot:${conversationId}:${warmup.generation}`,
       );
@@ -280,7 +280,7 @@ describe("cache warming definitions", () => {
       await deploy("dpl_old", oldPlugins);
       await endTurn(true, oldConversationId);
       await deploy("dpl_new", newPlugins);
-      await runCacheWarmup(warmup);
+      await runCacheWarmup(getAppContext(), warmup);
 
       expect(warmupRequests).toHaveLength(1);
     } finally {

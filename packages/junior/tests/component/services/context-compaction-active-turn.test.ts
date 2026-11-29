@@ -81,6 +81,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-provider-usage",
         mode: "active",
@@ -108,6 +109,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-tool-details",
         mode: "active",
@@ -215,6 +217,7 @@ describe("active-turn context compaction", () => {
     ];
     const result = await compactActiveContextIfNeeded(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",

@@ -1400,9 +1400,13 @@ INSERT INTO junior_conversation_events (
         ]);
       }
 
-      await purgeConversation(fixture.sql, CONVERSATION_ID, {
-        nowMs: 5_000,
-      });
+      await purgeConversation(
+        { ...getAppContext(), sql: fixture.sql },
+        CONVERSATION_ID,
+        {
+          nowMs: 5_000,
+        },
+      );
 
       for (const conversationId of [CONVERSATION_ID, CHILD_CONVERSATION_ID]) {
         expect(await events.loadHistory(conversationId)).toEqual([]);

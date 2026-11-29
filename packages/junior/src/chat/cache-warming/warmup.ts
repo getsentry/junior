@@ -270,7 +270,7 @@ async function recordGap(
 // Start the idle period of a Turn that ended. Return none for an ending that
 // starts no idle period.
 async function startIdlePeriod(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   state: ConnectedState,
   conversationId: string,
   request: ModelRequest,
@@ -294,7 +294,7 @@ async function startIdlePeriod(
   };
   // Every idle start publishes, also one that Junior cannot warm, so a new
   // deployment stops old idle periods soon.
-  const definitions = await publishDefinitions(state, definitionsKey);
+  const definitions = await publishDefinitions(app, state, definitionsKey);
   const prefixTokens = cachedPrefixTokens(message);
   const ttlMs = cacheTtlMs(request);
   if (ttlMs === undefined || prefixTokens < MIN_WARMUP_PREFIX_TOKENS) {
@@ -427,7 +427,7 @@ async function recordSavings(
  * start the idle period of a Turn that it ends.
  */
 export async function recordModelCall(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
@@ -545,6 +545,7 @@ export interface CacheWarmingTurn {
  * prefix are in `TELEMETRY.md`.
  */
 export async function runCacheWarmup(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { conversationId } = message;
@@ -672,6 +673,7 @@ export async function runCacheWarmup(
       // the return. When no summary is ready, warm as before; the next
       // warmup checks again.
       const idleCompaction = await compactOnIdle({
+        app,
         conversationId,
         modelId: warm.modelId,
         prefixTokens: warm.prefixTokens,

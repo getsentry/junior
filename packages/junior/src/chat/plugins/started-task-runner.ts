@@ -88,7 +88,7 @@ function startedTaskContext(
 
 /** Run one delivery of a started task. */
 export async function processStartedPluginTask(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,
 ): Promise<void> {
@@ -97,7 +97,7 @@ export async function processStartedPluginTask(
     "app.plugin.task": message.name,
     "app.plugin.task.attempt": options.deliveryCount,
   };
-  const plugin = getRegistrations().find(
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === message.plugin,
   );
   const definition = startedTaskDefinition(plugin?.tasks, message.name);

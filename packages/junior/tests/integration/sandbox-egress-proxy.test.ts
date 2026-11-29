@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -963,11 +962,13 @@ describe("sandbox egress proxy integration", () => {
       },
     );
     const [
+      { getAppContext },
       { createPluginEgress },
       { SkillSandbox },
       { createPiAgentTools },
       toolsModule,
     ] = await Promise.all([
+      import("@/app/context"),
       import("@/chat/egress/plugin"),
       import("@/chat/sandbox/skill-sandbox"),
       import("@/chat/tool-support/pi-tool-adapter"),

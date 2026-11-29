@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -99,7 +100,7 @@ describe("Linear MCP create annotations", () => {
       const registration = linearPlugin();
       installTestAppContext({ plugins: [registration] });
       const conversationId = "local:test:linear-mcp-create-annotations";
-      const pluginHooks = createPluginHookRunner();
+      const pluginHooks = createPluginHookRunner(getAppContext());
       const manifest = parseInlinePluginManifest(
         {
           ...registration.manifest,
@@ -304,7 +305,7 @@ describe("Linear MCP create annotations", () => {
       ],
     });
     const conversationId = "local:test:linear-mcp-create-hook-failure";
-    const pluginHooks = createPluginHookRunner();
+    const pluginHooks = createPluginHookRunner(getAppContext());
     const manifest = parseInlinePluginManifest(
       {
         ...registration.manifest,

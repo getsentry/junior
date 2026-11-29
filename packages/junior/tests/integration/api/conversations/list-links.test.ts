@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -103,7 +103,7 @@ describe("conversation list API links", () => {
 
       // A transcript purge deletes where the messages use links, and marks
       // the links for attachment garbage collection.
-      await purgeConversation(getSqlExecutor(), publicId);
+      await purgeConversation(getAppContext(), publicId);
       expect(
         await fixture.sql.query(
           `SELECT 1 FROM junior_message_attachments WHERE conversation_id = $1`,

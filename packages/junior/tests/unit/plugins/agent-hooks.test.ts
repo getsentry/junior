@@ -202,7 +202,7 @@ function fakeSandbox(
 
 /** Operational reports of the test plugins, without the core Memory report. */
 async function testPluginReports() {
-  const reports = await getPluginOperationalReports(123);
+  const reports = await getPluginOperationalReports(getAppContext(), 123);
   return reports.filter((report) => report.pluginName !== "memory");
 }
 
@@ -377,7 +377,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "conversation-1",
@@ -427,7 +427,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "slack:C123:1712345.0001",
@@ -477,7 +477,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "conversation-1",
@@ -522,7 +522,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "conversation-1",
@@ -552,7 +552,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "conversation-1",
@@ -594,7 +594,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions({
+      getPluginUserPromptContributions(getAppContext(), {
         context: {
           app: getAppContext(),
           conversationId: "conversation-1",
@@ -1476,7 +1476,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const routes = getPluginApiRoutes().filter(
+    const routes = getPluginApiRoutes(getAppContext()).filter(
       (route) => route.pluginName !== "memory",
     );
 
@@ -1518,7 +1518,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(() => getPluginApiRoutes()).toThrow(
+    expect(() => getPluginApiRoutes(getAppContext())).toThrow(
       'Plugin apiRoutes hook from plugin "agent-demo" must return a fetch-compatible app',
     );
   });
@@ -1644,7 +1644,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const reports = await getPluginOperationalReports(123);
+    const reports = await getPluginOperationalReports(getAppContext(), 123);
     expect(reports[0]?.widgets?.[0]?.categories).toHaveLength(100);
     expect(reports[0]?.widgets?.[0]?.categories[0]?.id).toBe("day-2");
     expect(reports[0]?.widgets?.[0]?.categories.at(-1)?.id).toBe("day-101");
@@ -1762,7 +1762,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginProfileReports({ nowMs: 123, subject, viewer }),
+      getPluginProfileReports(getAppContext(), { nowMs: 123, subject, viewer }),
     ).resolves.toEqual([
       {
         pluginName: "agent-demo",
@@ -1828,7 +1828,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const runner = createPluginHookRunner({
+    const runner = createPluginHookRunner(getAppContext(), {
       actor: TEST_ACTOR,
     });
 
@@ -1906,7 +1906,9 @@ describe("agent plugin hooks", () => {
       runCommand,
     };
 
-    const finalize = await createPluginHookRunner().prepareWorkspace(
+    const finalize = await createPluginHookRunner(
+      getAppContext(),
+    ).prepareWorkspace(
       sandbox,
       [
         {
@@ -1948,16 +1950,19 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      createPluginHookRunner().prepareWorkspace(fakeSandbox([]), [
-        {
-          provider: "agent-demo",
-          repo: "example/demo",
-        },
-        {
-          provider: "missing-provider",
-          repo: "example/missing",
-        },
-      ]),
+      createPluginHookRunner(getAppContext()).prepareWorkspace(
+        fakeSandbox([]),
+        [
+          {
+            provider: "agent-demo",
+            repo: "example/demo",
+          },
+          {
+            provider: "missing-provider",
+            repo: "example/missing",
+          },
+        ],
+      ),
     ).rejects.toThrow(
       "Workspace repository providers have no preparation hook: missing-provider",
     );
@@ -1980,16 +1985,19 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      createPluginHookRunner().prepareWorkspace(fakeSandbox([]), [
-        {
-          provider: "github",
-          repo: "getsentry/sentry",
-        },
-        {
-          provider: "github",
-          repo: "acme/sentry",
-        },
-      ]),
+      createPluginHookRunner(getAppContext()).prepareWorkspace(
+        fakeSandbox([]),
+        [
+          {
+            provider: "github",
+            repo: "getsentry/sentry",
+          },
+          {
+            provider: "github",
+            repo: "acme/sentry",
+          },
+        ],
+      ),
     ).rejects.toThrow("Workspace checkout path collision: repos/sentry");
   });
 
@@ -2020,7 +2028,7 @@ describe("agent plugin hooks", () => {
     // getter reads live state, so mid-run growth (steering) is visible to
     // the next tool call without re-creating the hook runner.
     let liveActors: unknown[] = [TEST_ACTOR];
-    const runner = createPluginHookRunner({
+    const runner = createPluginHookRunner(getAppContext(), {
       actor: TEST_ACTOR,
       actors: () => liveActors as never,
     });
@@ -2033,10 +2041,16 @@ describe("agent plugin hooks", () => {
   });
 });
 
+// The context of each runtime, before the test installs its app context.
+type ContextWithoutApp = ToolRuntimeContext extends infer Context
+  ? Context extends unknown
+    ? Omit<Context, "app">
+    : never
+  : never;
+
 describe("getPluginTools channel resolution", () => {
   function capturePluginContext(
-    context: ToolRuntimeContext = {
-      app: getAppContext(),
+    context: ContextWithoutApp = {
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -2046,7 +2060,7 @@ describe("getPluginTools channel resolution", () => {
     },
   ) {
     let captured: ToolRegistrationHookContext | undefined;
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -2066,7 +2080,7 @@ describe("getPluginTools channel resolution", () => {
         }),
       ],
     });
-    getPluginTools(context);
+    getPluginTools({ ...context, app });
     if (!captured) {
       throw new Error("capture plugin tools hook was not called");
     }
@@ -2076,7 +2090,6 @@ describe("getPluginTools channel resolution", () => {
   it("passes runtime-owned destination directly to plugin hooks", () => {
     const source = slackSource("DDM");
     const ctx = capturePluginContext({
-      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source,
@@ -2099,7 +2112,6 @@ describe("getPluginTools channel resolution", () => {
   it("computes channelCapabilities from the Conversation Location", () => {
     // DM channel: canvas and reactions yes, standalone channel-post no
     const ctx = capturePluginContext({
-      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
@@ -2125,7 +2137,6 @@ describe("getPluginTools channel resolution", () => {
 
   it("exposes Slack context and Actor for a Parent message", () => {
     const ctx = capturePluginContext({
-      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "agent-invocation:invocation-1",
       source: { kind: "parent_message" },
@@ -2148,7 +2159,6 @@ describe("getPluginTools channel resolution", () => {
 
   it("creates a direct credential subject when channelId is a DM", () => {
     const ctx = capturePluginContext({
-      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
@@ -2171,7 +2181,6 @@ describe("getPluginTools channel resolution", () => {
 
   it("does not create a credential subject when channelId is not a DM", () => {
     const ctx = capturePluginContext({
-      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("CSOURCE"),
@@ -2190,7 +2199,6 @@ describe("getPluginTools channel resolution", () => {
 
   it("exposes conversationId to plugins", () => {
     const ctx = capturePluginContext({
-      app: getAppContext(),
       conversationId: "slack:DDM:1780479160.406339",
       destination: SLACK_DESTINATION,
       egress: TEST_EGRESS,

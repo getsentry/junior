@@ -458,7 +458,7 @@ export function createConversationTurnWorker(
               }
               throw error;
             }
-            await indexEndedTurnEvents({
+            await indexEndedTurnEvents(app, {
               conversationId: context.conversationId,
               turnId,
             });

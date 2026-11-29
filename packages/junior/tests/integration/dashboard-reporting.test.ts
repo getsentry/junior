@@ -498,10 +498,9 @@ describe("dashboard canonical event reporting", () => {
         usage: expect.objectContaining({ totalTokens: 30 }),
       },
     ]);
-    const { getConversationEventStore, getSqlExecutor } =
-      await import("@/chat/db");
+    const { getConversationEventStore } = await import("@/chat/db");
 
-    await purgeConversation(getSqlExecutor(), rootConversationId, {
+    await purgeConversation(getAppContext(), rootConversationId, {
       nowMs: 50,
     });
 
@@ -595,9 +594,13 @@ describe("dashboard canonical event reporting", () => {
         "junior_conversation_events",
       );
 
-      const purgePromise = purgeConversation(purger, rootConversationId, {
-        nowMs: Date.now(),
-      }).then(() => completionOrder.push("purge"));
+      const purgePromise = purgeConversation(
+        { ...getAppContext(), sql: purger },
+        rootConversationId,
+        {
+          nowMs: Date.now(),
+        },
+      ).then(() => completionOrder.push("purge"));
       await waitUntilApplicationWaitsOnLock(
         observer,
         "junior-append-purge-purger",

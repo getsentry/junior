@@ -40,7 +40,7 @@ function captureConversationTurnFailure(args: {
  * starter and Watches. The caller still acknowledges the input.
  */
 export async function failConversationTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -129,5 +129,5 @@ export async function failConversationTurn(
     reportAs: args.reportAs,
     turnId,
   });
-  await indexEndedTurnEvents({ conversationId, turnId });
+  await indexEndedTurnEvents(app, { conversationId, turnId });
 }

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Swap a background summary of history up to `markSeq` in place of a blocking
  * summary call: retained user messages, the summary, then later messages. A
@@ -29,8 +30,6 @@ import {
 } from "@/chat/services/context-budget";
 import {
   compactActiveContextIfNeeded,
-  estimateHistoryTokens,
-  estimateReplacementTokens,
   renderCompactionSummary,
   replacementSeqs,
   selectRetainedUserMessageEntries,
@@ -39,6 +38,10 @@ import {
   type ActiveContextCompactionArgs,
   type CompactContextResult,
 } from "@/chat/services/context-compaction";
+import {
+  estimateHistoryTokens,
+  estimateReplacementTokens,
+} from "@/chat/services/context-compaction-tokens";
 import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { trimToolResults } from "@/chat/services/tool-result-trimming";
@@ -269,6 +272,7 @@ async function swapPreparedCompaction(
  * estimated size. A running summary is not awaited: the caller warms instead.
  */
 export async function swapPreparedCompactionOnIdle(args: {
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
   beforeReplace: () => Promise<void>;
   conversationId: string;
   modelId: string;
@@ -300,6 +304,7 @@ export async function swapPreparedCompactionOnIdle(args: {
     });
     return await applyPreparedSummary(
       {
+        app: args.app,
         conversationId: args.conversationId,
         mode: "idle",
         modelId: args.modelId,
@@ -391,6 +396,7 @@ async function applyPreparedSummary(
     {
       message: userMessage(
         await appendPluginCompactionContext(
+          args.app,
           renderCompactionSummary(prepared.summary),
           args.conversationId,
         ),

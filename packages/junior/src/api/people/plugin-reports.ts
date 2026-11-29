@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   pluginOperationalReportFeedSchema,
@@ -6,10 +7,13 @@ import {
 import { findUserByEmail } from "@/chat/plugins/viewer";
 
 /** Read sanitized person-scoped plugin reports for one profile subject. */
-export async function readPeoplePluginReports(args: {
-  email: string;
-  viewer: User;
-}): Promise<PluginOperationalReportFeed> {
+export async function readPeoplePluginReports(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  args: {
+    email: string;
+    viewer: User;
+  },
+): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const subject = await findUserByEmail(args.email);
   if (!subject) {
@@ -23,7 +27,7 @@ export async function readPeoplePluginReports(args: {
     await import("@/chat/plugins/hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     generatedAt: new Date(nowMs).toISOString(),
-    reports: await getPluginProfileReports({
+    reports: await getPluginProfileReports(app, {
       nowMs,
       subject,
       viewer: args.viewer,

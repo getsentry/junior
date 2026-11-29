@@ -4,6 +4,7 @@
  * This module joins registered readers with the authenticated viewer and
  * validates every plugin response before it reaches the dashboard.
  */
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginUserPageContentSchema,
@@ -29,10 +30,11 @@ function viewerCanSeePage(
 
 /** List safe navigation metadata for the plugin user pages one viewer can see. */
 export function readPluginUserPageLinks(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
-    getRegistrations().flatMap((plugin) =>
+    getRegistrations(app).flatMap((plugin) =>
       (plugin.userPages ?? [])
         .filter((page) => viewerCanSeePage(page, viewer))
         .map((page) => ({
@@ -59,13 +61,16 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 }
 
 /** Read one registered plugin user page for the authenticated viewer. */
-export async function readPluginUserPage(input: {
-  email: string;
-  pageId: string;
-  pluginName: string;
-  query: PluginUserPageInput;
-}): Promise<PluginUserPageContent | undefined> {
-  const plugin = getRegistrations().find(
+export async function readPluginUserPage(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  input: {
+    email: string;
+    pageId: string;
+    pluginName: string;
+    query: PluginUserPageInput;
+  },
+): Promise<PluginUserPageContent | undefined> {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === input.pluginName,
   );
   const page = plugin?.userPages?.find(

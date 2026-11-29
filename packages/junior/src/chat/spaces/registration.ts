@@ -2,7 +2,7 @@ import type {
   PluginRegistration,
   PromptHistoryMessage,
 } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { readConversationSpace } from "./configuration";
 
 const TRUST =
@@ -32,33 +32,38 @@ function latestSentInstructions(
   return latest;
 }
 
+/** The name of the Space instructions core feature. */
+export const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
+
 /**
  * Core feature that gives each Conversation in a Space, its root and every
  * child agent, the instructions that its members saved. A Conversation gets
  * them on its first Turn, after compaction drops them, and on the next Turn
  * after members change or remove them.
  */
-export const spaceInstructionsRegistration: PluginRegistration = {
-  manifest: {
-    name: "space-instructions",
-    displayName: "Space instructions",
-    description: "Instructions that each Conversation in a Space follows",
-  },
-  hooks: {
-    async userPrompt(ctx) {
-      if (!ctx.conversationId) return undefined;
-      const sent = ctx.historyMessages
-        ? latestSentInstructions(ctx.historyMessages())
-        : undefined;
-      const space = await readConversationSpace(
-        getAppContext(),
-        ctx.conversationId,
-      );
-      const instructions = space?.instructions ?? null;
-      if (instructions === null) return sent ? [{ text: REMOVED }] : undefined;
-      if (instructions === sent) return undefined;
-      const lead = sent ? CHANGED_LEAD : SAVED_LEAD;
-      return [{ text: [lead, "", instructions].join("\n") }];
+export function spaceInstructionsRegistration(
+  app: Pick<AppContext, "sql">,
+): PluginRegistration {
+  return {
+    manifest: {
+      name: SPACE_INSTRUCTIONS_REGISTRATION_NAME,
+      displayName: "Space instructions",
+      description: "Instructions that each Conversation in a Space follows",
     },
-  },
-};
+    hooks: {
+      async userPrompt(ctx) {
+        if (!ctx.conversationId) return undefined;
+        const sent = ctx.historyMessages
+          ? latestSentInstructions(ctx.historyMessages())
+          : undefined;
+        const space = await readConversationSpace(app, ctx.conversationId);
+        const instructions = space?.instructions ?? null;
+        if (instructions === null)
+          return sent ? [{ text: REMOVED }] : undefined;
+        if (instructions === sent) return undefined;
+        const lead = sent ? CHANGED_LEAD : SAVED_LEAD;
+        return [{ text: [lead, "", instructions].join("\n") }];
+      },
+    },
+  };
+}

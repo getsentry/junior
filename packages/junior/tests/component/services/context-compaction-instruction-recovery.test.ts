@@ -64,6 +64,7 @@ describe("active context compaction instruction recovery", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
