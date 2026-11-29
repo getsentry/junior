@@ -15,6 +15,7 @@ import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
+import { resumeConversationTree } from "@/chat/conversations/stop-state";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
@@ -540,7 +541,7 @@ describe("conversation status", () => {
       await expect(storedStatus(conversationId)).resolves.toBe("failed");
     });
 
-    it("is stopped after a stop", async () => {
+    it("is stopped after a stop, until new work ends it", async () => {
       const fixture = await createStatusFixture();
       const conversationId = await fixture.start("stored-stopped");
       const stopped = await fixture.request(
@@ -549,6 +550,9 @@ describe("conversation status", () => {
       );
       expect(stopped.status).toBe(200);
       await expect(storedStatus(conversationId)).resolves.toBe("stopped");
+      // New work ends the stop. The next Turn, not the resume, sets working.
+      await resumeConversationTree(conversationId, Date.now() + 1000);
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
     });
 
     it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {

@@ -6,6 +6,7 @@ import type {
   ConversationTurnFailureReason,
 } from "./history";
 import { getConversationEventStore } from "@/chat/db";
+import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { turnEndStatus } from "@/chat/conversations/sql/stored-status";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import {
@@ -71,11 +72,6 @@ export interface FailConversationTurnInput {
 export interface TurnStart {
   seq: number;
   startedAtMs: number;
-}
-
-/** The idempotency key of a Turn's `turn_started` event. */
-export function turnStartedKey(turnId: string): string {
-  return `turn:${turnId}:started`;
 }
 
 /** Load the `turn_started` event of a Turn, when it started. */

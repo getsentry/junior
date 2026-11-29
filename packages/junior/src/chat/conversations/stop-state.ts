@@ -4,6 +4,7 @@
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
@@ -59,7 +60,7 @@ export async function resumeConversationTree(
       if (!stoppedAt || sentAtMs <= stoppedAt.getTime()) {
         return;
       }
-      await tx
+      const resumed = await tx
         .update(juniorConversations)
         .set({ stoppedAt: null, detailVersion: nextDetailVersion })
         .where(
@@ -67,7 +68,14 @@ export async function resumeConversationTree(
             inArray(juniorConversations.conversationId, subtree),
             lte(juniorConversations.stoppedAt, stoppedAt),
           ),
-        );
+        )
+        .returning({ conversationId: juniorConversations.conversationId });
+      // The next Turn sets `working`. A child agent with no new work waits.
+      await setConversationStatus(
+        tx,
+        resumed.map((row) => row.conversationId),
+        { status: "idle", replaces: "stopped" },
+      );
     }),
   );
 }

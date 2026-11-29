@@ -4,7 +4,7 @@
 // lifecycle events. This writes them when a core Turn reads inputs, with main's
 // shapes and idempotency keys.
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { turnStartedKey } from "@/chat/conversations/turn-lifecycle";
+import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";

@@ -6,7 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ConversationEventData } from "@/chat/conversations/history";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
-import { turnStartedKey } from "@/chat/conversations/turn-lifecycle";
+import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
 
 /** What one Conversation's own work needs. */
