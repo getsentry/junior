@@ -278,6 +278,7 @@ const STATIC_TOOL_BINDERS = {
       isEventEmbeddingsEnabled()
         ? {
             embedder: createConversationEmbedder({
+              modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
                 ...(run.context.turnId
@@ -292,7 +293,10 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.spawnAgent, run.modelCost)
+      ? createStartAgentTool(run.context.spawnAgent, {
+          cost: run.modelCost,
+          modelId: run.context.app.config.bot.fastModelId,
+        })
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
@@ -315,6 +319,7 @@ const STATIC_TOOL_BINDERS = {
         : undefined),
       conversationId: run.context.conversationId,
       embedder: createConversationEmbedder({
+        modelId: run.context.app.config.bot.embeddingModelId,
         cost: {
           conversationId: run.context.conversationId,
           ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),

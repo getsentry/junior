@@ -56,7 +56,7 @@ import {
   type LoadedConversation,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessQueue } from "./queue";
+import { createInProcessQueue, type InProcessQueue } from "./queue";
 import { startCoreTurnQueue } from "./turn-queue";
 import {
   BEFORE_FIRST_EVENT,
@@ -159,6 +159,27 @@ export interface FixtureAgent {
 }
 
 /** Create the Junior app for one test and the calls that drive it. */
+/**
+ * The API that the dashboard mounts after sign-in, on one deployment's
+ * context. Each request signs in as the person in `x-fixture-viewer`, or as
+ * the web person by default.
+ */
+function createViewerApi(
+  app: AppContext,
+  queue: InProcessQueue,
+): Hono<JuniorApiEnv> {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (request, next) => {
+    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
+    const viewer = await resolveViewerUser(email);
+    if (!viewer) throw new Error(`No dashboard user for ${email}`);
+    request.set("viewer", viewer);
+    await next();
+  });
+  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
+  return api;
+}
+
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
@@ -194,25 +215,17 @@ export async function createFixtureAgent(
       waitUntil: (task) => track(typeof task === "function" ? task() : task),
     });
     appContext = deployed.context;
-    return deployed.app;
+    return {
+      app: deployed.app,
+      api: createViewerApi(deployed.context, queue),
+    };
   };
-  let app = await deploy(options);
+  let { app, api } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const turnQueue = await startCoreTurnQueue({
     fetch: async (request) => await app.request(request),
     track,
   });
-  // The dashboard mounts the same API after sign-in. Each request signs in
-  // as the person in `x-fixture-viewer`, or as the web person by default.
-  const api = new Hono<JuniorApiEnv>();
-  api.use("*", async (request, next) => {
-    const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(email);
-    if (!viewer) throw new Error(`No dashboard user for ${email}`);
-    request.set("viewer", viewer);
-    await next();
-  });
-  api.route("/", createJuniorApi({ conversationWorkQueue: queue }));
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -937,7 +950,7 @@ export async function createFixtureAgent(
     if (closed) throw new Error("redeploy() needs an agent that is not closed");
     await waitForIdle();
     const previousContext = appContext;
-    app = await deploy(next);
+    ({ app, api } = await deploy(next));
     await previousContext?.close();
   };
 

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -41,6 +42,7 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,

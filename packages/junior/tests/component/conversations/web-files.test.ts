@@ -91,6 +91,7 @@ describe("web file delivery", () => {
     app.route(
       "/api/conversations",
       createConversationRoutes({
+        app: getAppContext(),
         attachmentStorage: storage,
         queue: fixture.queue,
         waitUntil: () => undefined,

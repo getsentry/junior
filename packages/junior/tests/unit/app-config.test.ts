@@ -5,7 +5,6 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig } from "@/chat/config";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { getAppContext, installAppContext } from "@/app/context";
@@ -895,7 +894,7 @@ describe("createApp plugin config", () => {
 
     expect(createDashboardApp).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentName: botConfig.userName,
+        agentName: getAppContext().config.bot.userName,
       }),
     );
 

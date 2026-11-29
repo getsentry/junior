@@ -72,41 +72,6 @@ export function getChatConfig(): ChatConfig {
   return getAppContext().config;
 }
 
-// The Proxy traps below all read the bot settings of the installed config.
-function currentBot(): BotConfig {
-  return getChatConfig().bot;
-}
-
-function isBotConfigKey(
-  bot: BotConfig,
-  key: string | symbol,
-): key is keyof BotConfig {
-  return Object.hasOwn(bot, key);
-}
-
-/**
- * Bot settings of the current config. Readers keep this object, so it
- * forwards every read and write to `getChatConfig().bot`.
- *
- * Temporary: callers read `botConfig` as a plain property, so reading the
- * installed context needs a read trap. Remove this Proxy once config is
- * passed in explicitly.
- */
-export const botConfig: BotConfig = new Proxy({} as BotConfig, {
-  defineProperty: (_, key, descriptor) =>
-    Reflect.defineProperty(currentBot(), key, descriptor),
-  deleteProperty: (_, key) => Reflect.deleteProperty(currentBot(), key),
-  get: (_, key) => {
-    const bot = currentBot();
-    return isBotConfigKey(bot, key) ? bot[key] : undefined;
-  },
-  getOwnPropertyDescriptor: (_, key) =>
-    Reflect.getOwnPropertyDescriptor(currentBot(), key),
-  has: (_, key) => Reflect.has(currentBot(), key),
-  ownKeys: () => Reflect.ownKeys(currentBot()),
-  set: (_, key, value) => Reflect.set(currentBot(), key, value),
-});
-
 export function getSlackBotToken(): string | undefined {
   return getChatConfig().slack.botToken;
 }

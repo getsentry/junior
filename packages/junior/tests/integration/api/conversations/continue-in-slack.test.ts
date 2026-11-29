@@ -54,7 +54,13 @@ function viewerApp(fixture: ConversationFixture) {
     context.set("viewer", await signedInViewer(fixture.actor.email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return app;
 }
 

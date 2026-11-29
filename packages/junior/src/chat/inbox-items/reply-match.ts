@@ -1,4 +1,4 @@
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
@@ -65,9 +65,9 @@ export async function matchReplyToInboxItems(args: {
   const result = await completeDecision({
     metadata: {
       conversationId: args.conversationId,
-      modelId: botConfig.decisionModelId,
+      modelId: getChatConfig().bot.decisionModelId,
     },
-    modelId: botConfig.decisionModelId,
+    modelId: getChatConfig().bot.decisionModelId,
     operation: "inbox_item_reply_match",
     cost: { conversationId: args.conversationId },
     questions: Object.fromEntries(

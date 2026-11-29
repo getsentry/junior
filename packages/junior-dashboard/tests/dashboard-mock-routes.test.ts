@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   actorDirectoryReportSchema,
@@ -85,6 +86,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves canonical detail, directory, and aggregate reports", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -291,6 +293,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves direct canonical event fixtures for every dashboard state", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -444,6 +447,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("nests shown Threads under their root and archives children for everyone", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -565,6 +569,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("loads canonical child conversations through the ordinary detail route", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -627,6 +632,7 @@ describe("dashboard mock sends", () => {
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -788,6 +794,7 @@ describe("dashboard mock Spaces", () => {
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],

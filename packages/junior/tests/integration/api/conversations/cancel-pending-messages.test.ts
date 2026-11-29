@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -106,7 +107,7 @@ describe("conversation cancel pending messages API", () => {
       context.set("viewer", await signedInViewer(actor.email));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
@@ -174,7 +175,7 @@ describe("conversation cancel pending messages API", () => {
       context.set("viewer", await signedInViewer(actor.email));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
@@ -223,7 +224,7 @@ describe("conversation cancel pending messages API", () => {
       context.set("viewer", await signedInViewer("stranger@example.com"));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
@@ -282,7 +283,7 @@ describe("conversation cancel pending messages API", () => {
       context.set("viewer", await signedInViewer(actor.email));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
@@ -315,7 +316,7 @@ describe("conversation cancel pending messages API", () => {
       context.set("viewer", await signedInViewer("owner@example.com"));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       "http://localhost/api/conversations/missing/pending-messages",

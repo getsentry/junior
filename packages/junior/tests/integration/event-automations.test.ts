@@ -241,7 +241,7 @@ describe("event automations", () => {
       userMessageId: "user-card",
     });
     await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     );
     const report = conversationDetailReportSchema.parse(await response.json());

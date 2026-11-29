@@ -17,7 +17,11 @@ import {
   readSavingsRefill,
   startSavingsRefill,
 } from "@/chat/cache-warming/savings-refill";
-import { readCacheHealth, warmedBreakerStates } from "./health";
+import {
+  readCacheHealth,
+  warmedBreakerStates,
+  type WarmedModels,
+} from "./health";
 import { readCacheWarmingSavings } from "./savings";
 import { validateRequest } from "../validation";
 import { requireAdmin } from "../viewer";
@@ -31,7 +35,9 @@ import { requireAdmin } from "../viewer";
  * close one before it closes by itself. A re-fill replaces counters that
  * everyone sees, so only a Junior admin can start one.
  */
-export function createCacheWarmingRoutes(): Hono<JuniorApiEnv> {
+export function createCacheWarmingRoutes(
+  models: WarmedModels,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get(
@@ -58,7 +64,7 @@ export function createCacheWarmingRoutes(): Hono<JuniorApiEnv> {
     async (context) =>
       jsonResponse(
         cacheHealthReportSchema,
-        await readCacheHealth(context.req.valid("query").window),
+        await readCacheHealth(context.req.valid("query").window, models),
       ),
   );
 
@@ -79,7 +85,7 @@ export function createCacheWarmingRoutes(): Hono<JuniorApiEnv> {
 
   app.get("/breakers", requireAdmin, async () =>
     jsonResponse(cacheWarmingBreakerListSchema, {
-      breakers: await warmedBreakerStates(),
+      breakers: await warmedBreakerStates(models),
     }),
   );
 

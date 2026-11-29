@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
@@ -34,6 +35,7 @@ async function createWebApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: storage,
       queue: fixture.queue,
       waitUntil: () => undefined,

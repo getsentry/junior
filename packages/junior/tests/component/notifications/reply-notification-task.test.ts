@@ -88,7 +88,7 @@ async function viewerApp() {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -103,6 +103,7 @@ async function viewerMessagesApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -193,6 +194,7 @@ async function actOnItem(id: string, action: "dismiss") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );

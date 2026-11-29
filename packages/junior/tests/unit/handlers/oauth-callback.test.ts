@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -235,7 +236,7 @@ describe("oauth callback handler", () => {
       ),
       "unknown",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(404);
@@ -249,7 +250,7 @@ describe("oauth callback handler", () => {
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -265,7 +266,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -290,7 +291,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -319,7 +320,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -347,7 +348,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -371,7 +372,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -402,7 +403,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -448,7 +449,7 @@ describe("oauth callback handler", () => {
       ),
       "example",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -506,7 +507,7 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -566,7 +567,7 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -599,7 +600,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -625,7 +626,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -650,7 +651,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -673,7 +674,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -694,7 +695,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -710,7 +711,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -726,7 +727,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -766,7 +767,7 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { catalog },
+      { botName: getAppContext().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);

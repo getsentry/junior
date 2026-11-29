@@ -101,11 +101,15 @@ describe("ACP prompts on the core Turn engine", () => {
       ],
       [
         TURN_ENDED_TOPIC,
-        turnEndedConsumer(engineCtx, {
-          send: async () => {
-            throw new Error("An ACP Turn has no Destination");
+        turnEndedConsumer(
+          engineCtx,
+          {
+            send: async () => {
+              throw new Error("An ACP Turn has no Destination");
+            },
           },
-        }),
+          getChatConfig().bot.userName,
+        ),
       ],
     ]);
     // Run each message that core sends, in order, as its consumer would.

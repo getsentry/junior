@@ -699,7 +699,10 @@ describe("spawn and messageAgent", () => {
           queue: harness.queue,
           state: harness.state,
         })!,
-        { owner: "none" },
+        {
+          cost: { owner: "none" },
+          modelId: getAppContext().config.bot.fastModelId,
+        },
       );
       await expect(
         tool.execute!(tool.prepareArguments({ task: "Check the deploy." }), {

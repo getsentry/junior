@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { automationTaskText } from "@/chat/automations/task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -457,7 +458,7 @@ describe("Automation edit API", () => {
         });
         expect(
           (
-            await createJuniorApi().request(url, {
+            await createJuniorApi({ app: getAppContext() }).request(url, {
               method: "PATCH",
               headers: { "content-type": "application/json" },
               body: JSON.stringify(input),

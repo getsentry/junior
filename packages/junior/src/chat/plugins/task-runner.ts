@@ -568,6 +568,7 @@ export async function processPluginTask(
         if (isConversationMetadataTask(message)) {
           await updateConversationMetadata({
             conversationId: params.conversationId,
+            models: options.app.config.bot,
             turnId: params.sessionId,
           });
           return;

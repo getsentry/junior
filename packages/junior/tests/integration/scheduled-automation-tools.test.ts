@@ -155,6 +155,7 @@ function createContext(
       visibility: channelId.startsWith("C") ? "public" : "private",
     });
   const runtime = {
+    app: getAppContext(),
     conversationId: "test:schedule-cards",
     source,
     destination: { platform: "slack", teamId, channelId },

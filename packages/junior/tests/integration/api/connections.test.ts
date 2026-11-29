@@ -35,7 +35,7 @@ function authenticatedApi(email: string) {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -124,7 +124,10 @@ describe("connections API", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      { catalog: getAppContext().catalog },
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();

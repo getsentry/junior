@@ -271,7 +271,6 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
@@ -367,7 +366,7 @@ describe("paused turn composition", () => {
     await upsertTurnRecord({
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       state: "paused",
       piMessages,
       resumeReason: "timeout",
@@ -401,7 +400,7 @@ describe("paused turn composition", () => {
     expect(sessionRecord).toMatchObject({
       state: "failed",
       resumeReason: "timeout",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       errorMessage: expect.stringContaining("execution limit"),
     });
   });

@@ -166,7 +166,7 @@ async function apiAs(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi());
+  api.route("/", createJuniorApi({ app: getAppContext() }));
   return api;
 }
 

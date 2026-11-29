@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -19,7 +20,7 @@ async function signedIn(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return async (query: string, conversationId?: string) => {
     const params = new URLSearchParams({
       q: query,
@@ -137,7 +138,7 @@ async function userSearch(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const request = (params: Record<string, string>) =>
     app.request(
       `http://localhost/api/people/user-search?${new URLSearchParams(params)}`,
@@ -373,7 +374,7 @@ describe("user search API", () => {
 
   it("requires a signed-in viewer", async () => {
     const app = new Hono<JuniorApiEnv>();
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
     const response = await app.request(
       "http://localhost/api/people/user-search?q=ca&conversationId=local:web:missing",
     );

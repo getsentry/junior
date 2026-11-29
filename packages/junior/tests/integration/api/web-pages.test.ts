@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -26,7 +27,7 @@ function signedInApi(email = "viewer@example.com") {
     context.set("viewer", testViewer(email));
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 

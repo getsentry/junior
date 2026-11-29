@@ -6,7 +6,6 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createConversationWork } from "@/chat/app/conversation-work";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { botConfig } from "@/chat/config";
 import {
   commitAcceptedReply,
   loadConversationProjection,
@@ -971,7 +970,7 @@ describe("durable queue contract", () => {
 
     it("fails once when the lost turn has no slice left to resume", async () => {
       const turnId = await seedDeadWorkerResidue("running", {
-        sliceId: botConfig.maxSlicesPerTurn,
+        sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       });
       const q = await slack();
       await expireDeadWorkerLease(q);

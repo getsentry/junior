@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -599,7 +600,7 @@ describe("cache warming gap segments", () => {
       minutesLater(7);
       await endTurnWith(0);
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/cache-warming/savings?days=1",
       );
       const { totals } = cacheWarmingSavingsReportSchema.parse(

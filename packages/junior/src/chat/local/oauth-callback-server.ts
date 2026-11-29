@@ -52,8 +52,9 @@ function decodeProvider(value: string | undefined): string | undefined {
 
 /** Start the loopback callback that completes OAuth in the local CLI process. */
 export async function startLocalOAuthCallbackServer(
-  catalog: AppContext["catalog"],
+  app: Pick<AppContext, "catalog" | "config">,
 ): Promise<LocalOAuthCallbackServer> {
+  const botName = app.config.bot.userName;
   let pendingAuthorization: PendingAuthorization | undefined;
 
   const completeAuthorization = (
@@ -134,9 +135,12 @@ export async function startLocalOAuthCallbackServer(
     try {
       const request = new Request(requestUrl, { method: "GET" });
       const response = mcpMatch
-        ? await handleMcpOAuthCallback(request, provider, waitUntil, {})
+        ? await handleMcpOAuthCallback(request, provider, waitUntil, {
+            botName,
+          })
         : await handlePluginOAuthCallback(request, provider, waitUntil, {
-            catalog,
+            botName,
+            catalog: app.catalog,
           });
       const body = Buffer.from(await response.arrayBuffer());
       await Promise.all(backgroundTasks);

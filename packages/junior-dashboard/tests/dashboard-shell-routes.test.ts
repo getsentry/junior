@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
@@ -38,6 +39,7 @@ vi.mock("@sentry/junior/api", async (importOriginal) => ({
 
 function dashboard(session: DashboardSession | null) {
   return createDashboardApp({
+    app: getAppContext(),
     agentName: "Junior",
     allowedDomains: ["sentry.io"],
     auth: auth(session),
@@ -158,7 +160,11 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the configured agent name from the dashboard shell", async () => {
-    const app = createDashboardApp({ agentName: "Marky", authRequired: false });
+    const app = createDashboardApp({
+      app: getAppContext(),
+      agentName: "Marky",
+      authRequired: false,
+    });
 
     const shell = await app.fetch(new Request("http://localhost/"));
     const html = await shell.text();
@@ -169,6 +175,7 @@ describe("dashboard shell routes", () => {
 
   it("escapes the configured agent name in HTML and inline JavaScript", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: '</script><script>alert("xss")</script>',
       authRequired: false,
     });
@@ -347,6 +354,7 @@ describe("dashboard shell routes", () => {
 
   it("serves the installable shell manifest without auth", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Marky",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -386,6 +394,7 @@ describe("dashboard shell routes", () => {
 
   it("serves the notification service worker for the dashboard scope without auth", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),

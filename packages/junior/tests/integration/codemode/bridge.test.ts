@@ -11,7 +11,6 @@ import {
   CODE_MODE_SCRIPT_TIMEOUT_MS,
   runCodeModeScript,
 } from "@/chat/codemode/bridge";
-import { botConfig } from "@/chat/config";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
@@ -599,7 +598,11 @@ describe("Code Mode bridge", () => {
   it("asks the model to wrap up when a script reaches the turn limit", async () => {
     const resume = turnCount();
     // Earlier calls and the codemode call leave one call in the budget.
-    for (let n = 1; n < botConfig.maxToolCallsPerTurn; n += 1) {
+    for (
+      let n = 1;
+      n < getAppContext().config.bot.maxToolCallsPerTurn;
+      n += 1
+    ) {
       resume.countToolCall();
     }
     let ran = 0;

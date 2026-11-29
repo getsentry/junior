@@ -12,7 +12,6 @@ import {
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
-import { botConfig } from "@/chat/config";
 import { createPluginDecider } from "@/chat/plugins/model";
 import { pullRequestDescriptionFixes } from "../../junior-github/src/tool-support/pull-request-description";
 
@@ -60,7 +59,7 @@ export const pullRequestDescriptionCheckHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: botConfig.decisionModelId,
+        model: getAppContext().config.bot.decisionModelId,
       },
     };
   },

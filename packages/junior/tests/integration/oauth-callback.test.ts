@@ -72,7 +72,10 @@ describe("oauth callback integration", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      { catalog: getAppContext().catalog },
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();
@@ -113,9 +116,7 @@ describe("oauth callback integration", () => {
       await import("@/chat/local/oauth-callback-server");
     const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
     const conversationId = "local:oauth:loopback";
-    const callback = await startLocalOAuthCallbackServer(
-      getAppContext().catalog,
-    );
+    const callback = await startLocalOAuthCallbackServer(getAppContext());
 
     try {
       const state = await createLocalOAuthState(callback.port);

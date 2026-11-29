@@ -72,7 +72,7 @@ function signedIn(viewer: NonNullable<Awaited<ReturnType<typeof person>>>) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return (q: string, sources = "inboxItems,automations") =>
     app.request(
       `http://localhost/api/search?${new URLSearchParams({ q, sources })}`,
