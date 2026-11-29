@@ -231,7 +231,8 @@ export function getPluginTools(
             ...(resolved?.user ? { userId: resolved.user.id } : undefined),
           });
         },
-        replaceSlackMentions,
+        replaceSlackMentions: async <T>(value: T, provider: string) =>
+          await replaceSlackMentions(context.app, value, provider),
         async findLinkedHandle(query: string, provider: string) {
           const teamId =
             slackToolContext?.teamId ??
@@ -240,7 +241,7 @@ export function getPluginTools(
               : undefined);
           // People are found through a Slack workspace's directory.
           if (!teamId) return { status: "not_found" } as const;
-          return await findLinkedHandle({
+          return await findLinkedHandle(context.app, {
             egress: context.egress,
             provider,
             providers: userLookupIdentityProviders(),

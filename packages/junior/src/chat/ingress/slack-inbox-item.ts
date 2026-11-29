@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
@@ -125,17 +126,20 @@ async function refreshCards(
  * `actOnInboxItem`. An expected failure, such as an item that is already
  * closed, goes to the person as an ephemeral message.
  */
-async function act(args: {
-  action: InboxItemAction;
-  answer?: (item: InboxItem) => UserInputAnswer;
-  inputTs: SlackMessageTs;
-  itemId: string;
-  kindAction?: string;
-  messageId: string;
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-  target: CardTarget;
-}): Promise<void> {
+async function act(
+  app: Pick<AppContext, "sql">,
+  args: {
+    action: InboxItemAction;
+    answer?: (item: InboxItem) => UserInputAnswer;
+    inputTs: SlackMessageTs;
+    itemId: string;
+    kindAction?: string;
+    messageId: string;
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+    target: CardTarget;
+  },
+): Promise<void> {
   const { services, target } = args;
   const actor = await resolveActingUser(services, args.payload, target);
   if (!actor) return;
@@ -158,7 +162,7 @@ async function act(args: {
       (args.action === "submit" || args.action === "done") &&
       isPluginInboxItem(current);
     recordOnly ||= pluginAnswer;
-    item = await actOnInboxItem({
+    item = await actOnInboxItem(app, {
       action: args.action,
       ...(recordOnly ? undefined : { exceptConversationId: conversationId }),
       // Two clicks can both see an open item. Only the click that closes it
@@ -261,12 +265,15 @@ async function openAnswerForm(args: {
 }
 
 /** Handle one click on an Inbox item card. */
-export async function handleSlackInboxItemClick(args: {
-  action: NonNullable<SlackInteractivePayload["actions"]>[number];
-  click: SlackInboxItemClick;
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-}): Promise<void> {
+export async function handleSlackInboxItemClick(
+  app: Pick<AppContext, "sql">,
+  args: {
+    action: NonNullable<SlackInteractivePayload["actions"]>[number];
+    click: SlackInboxItemClick;
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+  },
+): Promise<void> {
   const { click, payload, services } = args;
   const target = cardTarget(payload);
   if (click.kind === "answer") {
@@ -286,14 +293,14 @@ export async function handleSlackInboxItemClick(args: {
     target,
   };
   if (click.kind === "dismiss") {
-    await act({ ...common, action: "dismiss" });
+    await act(app, { ...common, action: "dismiss" });
     return;
   }
   if (click.kind === "action") {
-    await act({ ...common, action: "done", kindAction: click.action });
+    await act(app, { ...common, action: "done", kindAction: click.action });
     return;
   }
-  await act({
+  await act(app, {
     ...common,
     action: "submit",
     // A card can be stale. Accept the clicked label only while the item
@@ -313,10 +320,13 @@ export async function handleSlackInboxItemClick(args: {
 }
 
 /** Submit the answer of an Inbox item form. */
-export async function handleSlackInboxItemSubmission(args: {
-  payload: SlackInteractivePayload;
-  services: SlackInboxItemServices;
-}): Promise<void> {
+export async function handleSlackInboxItemSubmission(
+  app: Pick<AppContext, "sql">,
+  args: {
+    payload: SlackInteractivePayload;
+    services: SlackInboxItemServices;
+  },
+): Promise<void> {
   const view = args.payload.view;
   const formTarget = parseSlackInboxItemFormTarget(view?.private_metadata);
   const channelId = parseSlackChannelId(formTarget?.channelId);
@@ -325,7 +335,7 @@ export async function handleSlackInboxItemSubmission(args: {
   if (!view?.id || !formTarget || !channelId || !messageTs || !threadTs) {
     throw new Error("Slack inbox item form submission is incomplete");
   }
-  await act({
+  await act(app, {
     action: "submit",
     // `actOnInboxItem` rejects an answer to an item without a request.
     answer: (item) => {

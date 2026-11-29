@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -453,7 +454,10 @@ describe("child agent identity and concurrency", () => {
         "child-timer",
       )) as { id: string };
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(getAppContext(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       // The event batch waits for its burst window, as on a root.
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
@@ -529,7 +533,10 @@ describe("child agent identity and concurrency", () => {
         "child-timer-3",
       );
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(getAppContext(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       const stopAgent = createStopAgentTool(parentConversationId);
       await expect(
         stopAgent.execute!({ conversation_id: child.childConversationId }, {}),
@@ -540,7 +547,10 @@ describe("child agent identity and concurrency", () => {
         ],
       });
       clock.mockReturnValue(clock() + 600_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(getAppContext(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       await harness.drainQueuedWork();
       expect(harness.requests()).toHaveLength(2);
       await expect(
@@ -575,7 +585,10 @@ describe("child agent identity and concurrency", () => {
         "child-timer-4",
       );
       clock.mockReturnValue(clock() + 120_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue: harness.queue });
+      await runTimerWatchHeartbeat(getAppContext(), {
+        nowMs: clock(),
+        queue: harness.queue,
+      });
       clock.mockReturnValue(clock() + 120_000);
       await harness.drainQueuedWork();
       expect(harness.requests().map((request) => request.source.kind)).toEqual([
@@ -727,7 +740,7 @@ describe("child agent identity and concurrency", () => {
         { toolCallId: "toolu_owner" },
       )) as { item: { id: string } };
       const id = added.item.id;
-      await actOnInboxItem({
+      await actOnInboxItem(getAppContext(), {
         action: "submit",
         answer: { requestId: id, values: { q1: ["Bob"] } },
         delivery: { queue: harness.queue, show: async () => {} },

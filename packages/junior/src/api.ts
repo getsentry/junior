@@ -184,15 +184,21 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));
-  app.route("/api/search", createSearchRoutes());
+  app.route("/api/search", createSearchRoutes({ app: options.app }));
   app.route("/api/spaces", createSpaceRoutes({ app: options.app }));
   app.route(
     "/api/spaces",
     createSpaceArchiveRoutes({ app: options.app, queue }),
   );
-  app.route("/api/spaces", createSpaceConfigurationRoutes());
+  app.route(
+    "/api/spaces",
+    createSpaceConfigurationRoutes({ app: options.app }),
+  );
   app.route("/api/user-pages", createUserPageRoutes());
-  app.route("/api/user-customization", createUserCustomizationRoutes());
+  app.route(
+    "/api/user-customization",
+    createUserCustomizationRoutes({ app: options.app }),
+  );
   app.route("/api/automations", createAutomationRoutes({ app: options.app }));
   app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
   app.notFound(() =>

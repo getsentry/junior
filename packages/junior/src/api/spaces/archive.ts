@@ -36,7 +36,11 @@ export function createSpaceArchiveRoutes(options: {
       const viewerUserId = context.get("viewer").id;
       const { spaceId } = context.req.valid("param");
       const { archived } = context.req.valid("json");
-      const space = await requireMemberSpace(viewerUserId, spaceId);
+      const space = await requireMemberSpace(
+        options.app,
+        viewerUserId,
+        spaceId,
+      );
       const root = await getSpaceRoot(spaceId);
       if (archived !== (space.archivedAt !== null)) {
         // A Space archive applies whatever the root did since the page read
@@ -62,7 +66,7 @@ export function createSpaceArchiveRoutes(options: {
       if (archived) {
         await stopArchivedWork(options.app, root.conversationId, options.queue);
       }
-      return await spaceResponse(viewerUserId, spaceId);
+      return await spaceResponse(options.app, viewerUserId, spaceId);
     },
   );
 

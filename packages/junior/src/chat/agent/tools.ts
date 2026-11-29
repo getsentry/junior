@@ -159,7 +159,7 @@ export async function createRunSandbox(
     ? await getWorkspace(sqlExecutor.db(), args.state.sandboxRef.workspaceId)
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
-  const agentSandbox = createAgentSandbox({
+  const agentSandbox = createAgentSandbox(args.app, {
     sandboxRef: args.state.sandboxRef,
     rotateOldSession: args.rotateOldSession,
     workspace,

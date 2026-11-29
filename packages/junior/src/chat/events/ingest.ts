@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -19,6 +20,7 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
+  app: Pick<AppContext, "sql">,
   input: unknown,
   options: {
     /**
@@ -45,7 +47,7 @@ export async function ingestEvent(
   });
   if (subscriptions.length === 0) return { enqueued: 0 };
   // Only matched Watches pay for the lookups.
-  const author = await resolveEventAuthor(event);
+  const author = await resolveEventAuthor(app, event);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
       "app.event.event_type": event.eventType,

@@ -103,7 +103,7 @@ describe("event automation blocking", () => {
         },
       );
     const ingest = (eventKey: string) =>
-      ingestEventAutomations(changesRequestedEvent(eventKey), {
+      ingestEventAutomations(getAppContext(), changesRequestedEvent(eventKey), {
         queue,
         teamId,
       });
@@ -254,10 +254,14 @@ describe("event automation blocking", () => {
       const db = fixture.sql.db();
       const read = async () => (await getEventAutomation(db, automation.id))!;
       const ingest = (eventKey: string) =>
-        ingestEventAutomations(changesRequestedEvent(eventKey), {
-          queue,
-          teamId,
-        });
+        ingestEventAutomations(
+          getAppContext(),
+          changesRequestedEvent(eventKey),
+          {
+            queue,
+            teamId,
+          },
+        );
 
       expect(await ingest("github:skill-1")).toEqual({ dispatched: 1 });
       const dispatchId = queue
@@ -304,7 +308,7 @@ describe("event automation blocking", () => {
     const { automation } = await createTask("Add the release-train label.");
     const db = fixture.sql.db();
     const ingest = (eventKey: string, nowMs: number) =>
-      ingestEventAutomations(changesRequestedEvent(eventKey), {
+      ingestEventAutomations(getAppContext(), changesRequestedEvent(eventKey), {
         nowMs,
         queue,
         teamId,
@@ -413,6 +417,7 @@ describe("event automation blocking", () => {
       let dispatched = 0;
       for (let index = 0; index < copies; index += 1) {
         const result = await ingestEventAutomations(
+          getAppContext(),
           {
             eventKey,
             eventType: "deployment.failed",

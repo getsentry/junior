@@ -52,7 +52,7 @@ function createTestHeartbeatContext(
     ...args,
     conversationWorkQueue,
     sendPluginTask: sendVercelPluginTask,
-    dispatchForIdentity: createIdentityDispatcher({
+    dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => conversationWorkQueue,
     }),
     events: {
@@ -76,12 +76,12 @@ function testHeartbeat(
     sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
     dispatchForIdentity:
       options.dispatchForIdentity ??
-      createIdentityDispatcher({
+      createIdentityDispatcher(getAppContext(), {
         conversationWorkQueue: () => queue,
       }),
     events:
       options.events ??
-      createEventAppPublisher({
+      createEventAppPublisher(getAppContext(), {
         conversationWork: () => ({ queue }),
       }),
   });

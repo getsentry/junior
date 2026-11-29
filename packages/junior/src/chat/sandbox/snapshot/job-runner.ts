@@ -1,4 +1,5 @@
 /** Build Workspace snapshots in a background job. */
+import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { getDb } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
@@ -32,11 +33,12 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
+  app: Pick<AppContext, "sql">,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
   const queue = getVercelConversationWorkQueue();
-  await ingestEvent(event, { queue });
+  await ingestEvent(app, event, { queue });
 }
 
 function createSnapshotBuildHelpers() {
@@ -71,15 +73,16 @@ function shouldStopJob(): boolean {
 
 /** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
+  app: Pick<AppContext, "sql">,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
 ): Promise<void> {
-  const workspace = await getWorkspace(getDb(), message.workspaceId);
+  const workspace = await getWorkspace(app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {
       "app.workspace.id": message.workspaceId,
     });
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: message.workspaceId,
       resultId: message.profileHash,
       status: "failed",
@@ -96,12 +99,12 @@ export async function processWorkspaceSnapshotJob(
   }
 
   const before = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspace.id,
     value.hash,
   );
   if (before.ready) {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: before.ready.id,
       status: "ready",
@@ -127,12 +130,12 @@ export async function processWorkspaceSnapshotJob(
       return;
     }
     const afterFailure = await loadSnapshotsForProfile(
-      getDb(),
+      app.sql.db(),
       workspace.id,
       value.hash,
     );
     if (afterFailure.build?.status === "failed") {
-      await publishFinishedEvent({
+      await publishFinishedEvent(app, {
         workspaceId: workspace.id,
         resultId: afterFailure.build.id,
         status: "failed",
@@ -144,12 +147,12 @@ export async function processWorkspaceSnapshotJob(
   }
 
   const after = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspace.id,
     value.hash,
   );
   if (after.ready) {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: after.ready.id,
       status: "ready",
@@ -157,7 +160,7 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
   if (after.build?.status === "failed") {
-    await publishFinishedEvent({
+    await publishFinishedEvent(app, {
       workspaceId: workspace.id,
       resultId: after.build.id,
       status: "failed",

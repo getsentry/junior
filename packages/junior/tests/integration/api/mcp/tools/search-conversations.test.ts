@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -88,7 +89,7 @@ describe("searchConversations MCP tool", () => {
       email: MCP_TEST_VIEWER,
       title: "Billing notes",
     });
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: (await resolveViewerUser(MCP_TEST_VIEWER))!,
       instructions: null,
       name: "Billing migration",

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { PluginEgress } from "@sentry/junior-plugin-api";
 import {
@@ -63,6 +64,7 @@ export function userLookupToolDefinition(providers: [string, ...string[]]) {
 
 /** Create the tool that resolves people by identity provider and query. */
 export function createUserLookupTool(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   providers: [string, ...string[]],
   egress: PluginEgress,
@@ -71,7 +73,7 @@ export function createUserLookupTool(
     ...userLookupToolDefinition(providers),
     execute: async ({ provider, query }) => {
       try {
-        const result = await lookupUsers({
+        const result = await lookupUsers(app, {
           egress,
           provider,
           providers,

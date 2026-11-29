@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { parseSlackTeamId } from "@/chat/slack/ids";
@@ -16,7 +17,7 @@ export async function executeTool<TInput>(tool: any, input: TInput) {
 export function lookupTool() {
   const teamId = parseSlackTeamId("T0TEST");
   if (!teamId) throw new Error("invalid test team id");
-  return createUserLookupTool(teamId, ["slack", "github"], {
+  return createUserLookupTool(getAppContext(), teamId, ["slack", "github"], {
     fetch: async () => {
       throw new Error("userLookup tests make no provider requests");
     },

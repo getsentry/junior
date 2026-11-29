@@ -347,6 +347,7 @@ async function ingestPullRequestEvent(
   event: { eventKey: string; eventType: string; trustedSummary: string },
 ) {
   return await ingestEvent(
+    getAppContext(),
     {
       data: { pullRequest: 691, repo: "getsentry/junior" },
       identifier: "getsentry/junior#691",
@@ -452,7 +453,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       harness.onRun(finishRun);
       await harness.drain(rootId);
       await watchJuniorPullRequest(rootId);
-      const space = await createSpace({
+      const space = await createSpace(getAppContext(), {
         creator: await signedInViewer(actor.email),
         instructions: null,
         name: "Caches",
@@ -461,6 +462,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       const lead = await getSpaceRoot(space.id);
       await expect(
         setConversationSpace(
+          getAppContext(),
           rootId,
           { rootConversationId: lead.conversationId, spaceId: space.id },
           null,

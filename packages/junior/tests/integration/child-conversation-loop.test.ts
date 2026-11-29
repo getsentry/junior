@@ -905,6 +905,7 @@ describe("child Turns on the Conversation loop", () => {
 
       const mergeConflict = async (headSha: string) =>
         await ingestEvent(
+          getAppContext(),
           {
             data: { pullRequest: 3796, repo: "getsentry/junior" },
             eventKey: `github:merge-conflict:getsentry/junior#3796:${headSha}`,

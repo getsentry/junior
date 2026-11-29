@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace, updateSpace } from "@/chat/spaces/store";
@@ -21,7 +22,7 @@ describe("Space instructions", () => {
   });
 
   it("reach a Conversation in the Space on its first Turn and after each edit", async () => {
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: await signedInViewer(webTestActor.email),
       instructions: INSTRUCTIONS,
       name: "Billing",
@@ -37,14 +38,14 @@ describe("Space instructions", () => {
     // Only the first Turn's context in history has them.
     expect(modelInputText(agent).split(INSTRUCTIONS)).toHaveLength(2);
 
-    await updateSpace(space.id, { instructions: CHANGED });
+    await updateSpace(getAppContext(), space.id, { instructions: CHANGED });
     await agent.run("Now open the pull request.");
     expect(modelInputText(agent)).toContain(
       "Space members changed the instructions for this Space.",
     );
     expect(modelInputText(agent).split(CHANGED)).toHaveLength(2);
 
-    await updateSpace(space.id, { instructions: null });
+    await updateSpace(getAppContext(), space.id, { instructions: null });
     await agent.run("Thanks.");
     expect(modelInputText(agent)).toContain(
       "This Conversation no longer has Space instructions.",

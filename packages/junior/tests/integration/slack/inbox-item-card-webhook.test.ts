@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -581,7 +582,7 @@ describe("Slack webhook: Inbox item cards", () => {
       questions: [SHIP_QUESTION],
     });
 
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: { requestId: item.id, other: "x".repeat(3_000), values: {} },
       delivery: { queue, show: createInboxItemShow() },

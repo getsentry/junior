@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -170,14 +171,14 @@ describe("inbox item prompt inputs", () => {
     }))!.id;
 
     const delivery = { queue: fixture.queue, show: async () => {} };
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: { requestId: deployId, values: { q1: ["Deploy"] } },
       delivery,
       id: deployId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: {
         requestId: ownerId,
@@ -188,14 +189,14 @@ describe("inbox item prompt inputs", () => {
       id: ownerId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: { requestId: legacyId, values: { go: ["Yes"] } },
       delivery,
       id: legacyId,
       user: alice,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "dismiss",
       delivery,
       id: cleanupId,
@@ -326,7 +327,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
 
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: {
         requestId: deployId,

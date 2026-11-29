@@ -1,8 +1,8 @@
+import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import * as dbModule from "@/chat/db";
 import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
 import {
   createEventAutomation,
@@ -75,7 +75,7 @@ describe("event automation match data", () => {
           resourceType: "pull_request",
         },
       });
-      const publisher = createEventAppPublisher({
+      const publisher = createEventAppPublisher(getAppContext(), {
         conversationWork: () => ({ state: createMemoryState() }),
       });
 
@@ -138,9 +138,10 @@ describe("event automation match data", () => {
       // All copies of a webhook Event share one automations read and one
       // snooze trigger read. The automation for #8 does not match the #7
       // copy, and does not select the merged copy.
-      const db = getDb();
+      const { sql } = getAppContext();
+      const db = sql.db();
       const select = vi.spyOn(db, "select");
-      vi.spyOn(dbModule, "getDb").mockReturnValue(db);
+      vi.spyOn(sql, "db").mockReturnValue(db);
       const pullRequest8 = {
         ...event("write"),
         identifier: "getsentry/junior#8",

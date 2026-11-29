@@ -13,6 +13,7 @@
  * An Event author's text is never an instruction. The Watch or Automation
  * that the Event matched gives the job.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import {
@@ -21,7 +22,6 @@ import {
   type SlackActor,
 } from "@sentry/junior-plugin-api";
 import { getChatConfig } from "@/chat/config";
-import { getSqlExecutor } from "@/chat/db";
 import type { TagAuthor } from "@/chat/input-tags";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -206,11 +206,14 @@ async function linkedMemberDecision(args: {
  * is a current human member on the allowed domains. Handles, emails, and
  * display names never match.
  */
-async function accountDecision(args: {
-  listed: boolean;
-  provider: string;
-  subjectId?: string;
-}): Promise<Decision> {
+async function accountDecision(
+  app: Pick<AppContext, "sql">,
+  args: {
+    listed: boolean;
+    provider: string;
+    subjectId?: string;
+  },
+): Promise<Decision> {
   if (isCoreIdentityProvider(args.provider)) {
     return { trusted: false, reason: "core_provider" };
   }
@@ -219,7 +222,7 @@ async function accountDecision(args: {
   const teamId = await resolveBotSlackTeamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
   return await linkedMemberDecision({
-    linked: await findLinkedSlackUser(getSqlExecutor(), {
+    linked: await findLinkedSlackUser(app.sql, {
       provider: args.provider,
       providerSubjectId: args.subjectId,
       slackTeamId: teamId,
@@ -267,14 +270,17 @@ export async function isTrustedSlackAuthor(args: {
 }
 
 // A verified email must still be a valid email before any lookup.
-async function verifiedEmailDecision(value: string): Promise<Decision> {
+async function verifiedEmailDecision(
+  app: Pick<AppContext, "sql">,
+  value: string,
+): Promise<Decision> {
   const email = parseEmail(value)?.email;
   if (!email) return { trusted: false, reason: "invalid_email" };
   const teamId = await resolveBotSlackTeamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
   return await linkedMemberDecision({
     email,
-    linked: await findSlackUserByPrimaryEmail(getSqlExecutor(), {
+    linked: await findSlackUserByPrimaryEmail(app.sql, {
       normalizedEmail: email,
       slackTeamId: teamId,
     }),
@@ -290,6 +296,7 @@ async function verifiedEmailDecision(value: string): Promise<Decision> {
  * errors propagate.
  */
 export async function findTrustedUser(
+  app: Pick<AppContext, "sql">,
   author: { provider: string; subjectId: string } | { verifiedEmail: string },
 ): Promise<
   | { status: "trusted"; user: LinkedSlackUser["user"] }
@@ -297,9 +304,9 @@ export async function findTrustedUser(
 > {
   let decision: Decision;
   if ("subjectId" in author) {
-    decision = await accountDecision({ ...author, listed: false });
+    decision = await accountDecision(app, { ...author, listed: false });
   } else {
-    decision = await verifiedEmailDecision(author.verifiedEmail);
+    decision = await verifiedEmailDecision(app, author.verifiedEmail);
   }
   if (!decision.trusted)
     return { status: "untrusted", reason: decision.reason };
@@ -339,7 +346,10 @@ export type AuthorTrust =
  * Slack author. It never throws: a failed check gives an untrusted author,
  * so the Event still runs and the author's text stays context.
  */
-export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
+export async function resolveEventAuthor(
+  app: Pick<AppContext, "sql">,
+  event: Event,
+): Promise<AuthorTrust> {
   const author = event.author;
   if (!author) return { status: "system" };
   const facts: EventAuthorFacts = {
@@ -349,7 +359,7 @@ export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
     ...(author.text?.trim() ? { text: author.text.trim() } : undefined),
   };
   try {
-    const decision = await accountDecision({
+    const decision = await accountDecision(app, {
       listed: author.trusted === true,
       // An Event names an author only on the provider that published it.
       provider: event.namespace,
@@ -362,10 +372,7 @@ export async function resolveEventAuthor(event: Event): Promise<AuthorTrust> {
     return {
       status: "trusted",
       actor: decision.actor,
-      identityId: await resolveActorIdentityId(
-        getSqlExecutor(),
-        decision.actor,
-      ),
+      identityId: await resolveActorIdentityId(app.sql, decision.actor),
       ...facts,
     };
   } catch (error) {
