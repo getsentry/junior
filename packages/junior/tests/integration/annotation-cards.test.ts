@@ -273,7 +273,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   await expect(
     loadPendingMessageCards(getAppContext(), conversationId),
   ).resolves.toEqual([]);
-  await sendSlackReply({
+  await sendSlackReply(getAppContext(), {
     channelId: "C123",
     conversationId,
     text: "The object is ready.",
@@ -376,7 +376,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       facts: undefined,
     },
   ];
-  await sendSlackReply({
+  await sendSlackReply(getAppContext(), {
     channelId: "C123",
     conversationId,
     text: "Linked work",
@@ -483,7 +483,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   ])
     expect(mixedPost?.["text"]).toContain(type);
   patchConfig({ dashboard: undefined });
-  await sendSlackReply({
+  await sendSlackReply(getAppContext(), {
     channelId: "C123",
     conversationId,
     text: "Linked work",

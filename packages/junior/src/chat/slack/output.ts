@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/hooks/prompt";
 import { isTableRow, normalizeSlackReplyMarkdown } from "@/chat/slack/mrkdwn";
 
@@ -155,11 +156,12 @@ export function splitSlackText(text: string, maxChars: number): string[] {
 
 /** Split a normalized Slack reply into thread posts that fit Slack limits. */
 export function splitSlackReplyText(
+  app: Pick<AppContext, "plugins">,
   text: string,
   format?: PluginMarkdownFormat,
 ): string[] {
   const chunks: string[] = [];
-  let remaining = normalizeSlackReplyMarkdown(text, format);
+  let remaining = normalizeSlackReplyMarkdown(app, text, format);
   while (remaining.length > MAX_INLINE_CHARS) {
     const { chunk, rest } = takeChunk(remaining);
     chunks.push(chunk);

@@ -121,7 +121,11 @@ function relatedText(item: InboxItem): string | undefined {
  * item as another message. When the whole item is over Slack's markdown
  * limit, the body gets shorter, and the Inbox shows all of it.
  */
-function itemText(item: InboxItem, subjectUrl: string | undefined): string {
+function itemText(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+  subjectUrl: string | undefined,
+): string {
   const question = inboxItemQuestion(item.request);
   const related = relatedText(item);
   // The title and body of a question without a shared question come from
@@ -129,6 +133,7 @@ function itemText(item: InboxItem, subjectUrl: string | undefined): string {
   const fromFields = question !== undefined && !question.question;
   const render = (bodyChars: number) =>
     normalizeSlackReplyMarkdown(
+      app,
       [
         ...(fromFields ? [] : [titleText(item, subjectUrl)]),
         // A plugin item asks its body as the question, so it shows once.
@@ -136,7 +141,7 @@ function itemText(item: InboxItem, subjectUrl: string | undefined): string {
           ? []
           : [truncate(item.body, bodyChars)]),
         ...(related ? [related] : []),
-        ...(question ? [slackUserInputText(question)] : []),
+        ...(question ? [slackUserInputText(app, question)] : []),
       ].join("\n\n"),
     );
   const bodyChars = Math.min(item.body.length, MAX_BODY_CHARS);
@@ -280,7 +285,7 @@ export function buildSlackInboxItemCard(
   blocks: KnownBlock[];
   text: string;
 } {
-  const text = itemText(item, subjectUrl);
+  const text = itemText(app, item, subjectUrl);
   const link = getDashboardInboxItemLink(item.id);
   // Each part is its own element, so a long answer note cannot push the
   // element over the Slack limit and make the card update fail.

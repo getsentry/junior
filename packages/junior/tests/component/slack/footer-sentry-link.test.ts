@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type MockDsn = {
@@ -52,7 +53,7 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -83,16 +84,18 @@ describe("Slack footer Sentry links", () => {
       orgId: 456,
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(getAppContext(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 
   it("uses /organizations/{slug}/ for self-hosted DSN", () => {
@@ -105,17 +108,19 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(getAppContext(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          url: "https://sentry.example.com/organizations/my-org/explore/conversations/conversation-1/?project=4501",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 
   it("leaves the ID plain when the active DSN has no organization target", () => {
@@ -127,15 +132,17 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    expect(buildSlackReplyFooter({ conversationId: "conversation-1" })).toEqual(
-      {
-        items: [
-          {
-            label: "ID",
-            value: "conversation-1",
-          },
-        ],
-      },
-    );
+    expect(
+      buildSlackReplyFooter(getAppContext(), {
+        conversationId: "conversation-1",
+      }),
+    ).toEqual({
+      items: [
+        {
+          label: "ID",
+          value: "conversation-1",
+        },
+      ],
+    });
   });
 });

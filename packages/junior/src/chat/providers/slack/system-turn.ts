@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { DeliverMessage } from "@/chat/task-execution/assistant-message";
@@ -13,10 +14,13 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * TODO(dcramer): Replace this Location-taking function with Delivery bound to one
  * Location after Event work supplies Delivery before the Run.
  */
-export function createSlackSystemTurnDelivery(args: {
-  getSlackAdapter: () => SlackAdapter;
-  state?: StateAdapter | undefined;
-}): DeliverMessage {
+export function createSlackSystemTurnDelivery(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    getSlackAdapter: () => SlackAdapter;
+    state?: StateAdapter | undefined;
+  },
+): DeliverMessage {
   return async ({ conversationId, location, text, cards }) => {
     if (location.provider !== "slack") {
       throw new Error(
@@ -30,7 +34,7 @@ export function createSlackSystemTurnDelivery(args: {
         installation: { teamId: location.teamId },
         state: args.state,
         task: async () =>
-          await sendSlackReply({
+          await sendSlackReply(app, {
             ...resolveSlackReplyTarget({ destination: location, location }),
             cards,
             conversationId,

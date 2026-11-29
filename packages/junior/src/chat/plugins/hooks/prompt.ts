@@ -21,7 +21,6 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import * as z from "zod";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { invocationPluginContext, safeErrorMessage } from "./context";
-import { getPlugins } from "./registry";
 
 const PLUGIN_PROMPT_CONTEXT_MAX_BYTES = 8_000;
 
@@ -122,6 +121,7 @@ export interface PluginMarkdownFormat {
 
 /** Apply plugin Markdown rewrites before destination delivery formatting. */
 export function applyPluginFormatMarkdown(
+  app: Pick<AppContext, "plugins">,
   text: string,
   format: PluginMarkdownFormat = {},
 ): string {
@@ -138,7 +138,7 @@ export function applyPluginFormatMarkdown(
       ? format.mentions?.get(`${provider}:${handle}`.toLowerCase())
       : undefined;
   let transformed = text;
-  for (const plugin of getPlugins()) {
+  for (const plugin of app.plugins) {
     const hook = plugin.hooks?.formatMarkdown;
     if (!hook) {
       continue;
@@ -204,7 +204,7 @@ export async function getPluginUserPromptContributions(
   let totalContextBytes = 0;
   // Core registrations go first, so app plugins cannot use up the shared
   // budget before them.
-  const registrations = [...coreRegistrations(app), ...getPlugins()];
+  const registrations = [...coreRegistrations(app), ...app.plugins];
   const outcomes = await runPluginHooksAtOnce(registrations, (plugin) => {
     const hook = plugin.hooks?.userPrompt;
     return (

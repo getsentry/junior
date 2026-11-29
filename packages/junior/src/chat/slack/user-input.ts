@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { InputBlock, ModalView, PlainTextOption } from "@slack/types";
 import {
   escapeSlackMrkdwnText,
@@ -54,7 +55,10 @@ function fieldDetail(field: UserInputField): string {
  * request without a shared question shows each field's own question, so
  * each answer sits under its question.
  */
-export function slackUserInputText(request: UserInputRequest): string {
+export function slackUserInputText(
+  app: Pick<AppContext, "plugins">,
+  request: UserInputRequest,
+): string {
   const buttonField = buttonUserInputField(request);
   const optionNotes = buttonField
     ? buttonField.options
@@ -78,7 +82,7 @@ export function slackUserInputText(request: UserInputRequest): string {
           ...(buttonField ? optionNotes : [fieldDetail(field)]),
         ].join("\n"),
       );
-  return normalizeSlackReplyMarkdown(blocks.filter(Boolean).join("\n\n"));
+  return normalizeSlackReplyMarkdown(app, blocks.filter(Boolean).join("\n\n"));
 }
 
 function toOption(option: {

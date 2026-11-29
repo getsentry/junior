@@ -892,7 +892,7 @@ async function mountApp({
   // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
   const engineCtx = createEngineContext(chatConfig);
-  const deploymentDelivery = createDeploymentDelivery({
+  const deploymentDelivery = createDeploymentDelivery(context, {
     getSlackAdapter: getProductionSlackAdapter,
   });
   const turnEnds = turnEndedConsumer(

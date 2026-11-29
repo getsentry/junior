@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   buildSlackReplyBlocks,
@@ -11,7 +12,7 @@ useAppContext();
 describe("buildSlackReplyFooter", () => {
   it("returns a compact footer item for the conversation ID", () => {
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "  slack:C123:1700000000.000100  ",
       }),
     ).toEqual({
@@ -26,7 +27,7 @@ describe("buildSlackReplyFooter", () => {
 
   it("keeps ID as plain text when no conversation URL is available", () => {
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -40,7 +41,7 @@ describe("buildSlackReplyFooter", () => {
   });
 
   it("omits the footer when no items are available", () => {
-    expect(buildSlackReplyFooter({})).toBeUndefined();
+    expect(buildSlackReplyFooter(getAppContext(), {})).toBeUndefined();
   });
 
   it("links the conversation ID to the core dashboard", () => {
@@ -52,7 +53,7 @@ describe("buildSlackReplyFooter", () => {
     });
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -67,7 +68,7 @@ describe("buildSlackReplyFooter", () => {
     expect(
       buildSlackReplyBlocks(
         "",
-        buildSlackReplyFooter({
+        buildSlackReplyFooter(getAppContext(), {
           conversationId: "slack:C123:1700000000.000100",
         }),
       ),
@@ -94,7 +95,7 @@ describe("buildSlackReplyFooter", () => {
     );
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -117,7 +118,7 @@ describe("buildSlackReplyFooter", () => {
     });
 
     expect(
-      buildSlackReplyFooter({
+      buildSlackReplyFooter(getAppContext(), {
         conversationId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
@@ -133,7 +134,7 @@ describe("buildSlackReplyFooter", () => {
 
 describe("buildSlackReplyBlocks", () => {
   it("renders the reply body as a markdown block plus a context footer", () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -164,7 +165,7 @@ describe("buildSlackReplyBlocks", () => {
   });
 
   it("keeps the footer for replies with only attachments", () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
