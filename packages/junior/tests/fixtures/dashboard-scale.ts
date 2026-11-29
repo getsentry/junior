@@ -127,8 +127,8 @@ export async function seedDashboardScale(): Promise<void> {
 
     await db.execute(
       `insert into junior_spaces
-        (id, visibility, created_by_user_id, created_at, updated_at)
-      select 'scale-space-' || n, 'private', 'scale-user-' || (1 + n % $2),
+        (id, created_by_user_id, created_at, updated_at)
+      select 'scale-space-' || n, 'scale-user-' || (1 + n % $2),
         ${SEED_TIME}, ${SEED_TIME}
       from generate_series(1, $1) n`,
       [scale.spaces, scale.users],

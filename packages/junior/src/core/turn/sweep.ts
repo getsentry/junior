@@ -1,21 +1,31 @@
-// The last resort for Turns that no step message will reach. Every change
-// of a Turn writes first and publishes its message after, so a crash between
-// the two leaves the Turn waiting forever. The sweep sends that message
-// again. A step message sent twice claims nothing, so a false find costs one
-// message. Each find is a warning: when the sweep finds work, a publish or a
-// queue redelivery is failing.
+// The last resort for Turns and inputs that no wake will reach. Every change
+// writes first and publishes its wake after, so a crash between the two
+// leaves the work waiting forever. The sweep wakes its Conversation again,
+// once. A wake sent with nothing to do claims nothing, so a false find costs
+// one message. Each find is a warning: a publish or a redelivery is failing.
 import { logWarn } from "@/chat/logging";
 import type { EngineContext } from "@/core/engine-context";
 import { countMetric, withSpan } from "@/core/telemetry";
-import { publishTurnStep } from "@/core/turn/queue";
+import { findUnplacedConversations } from "@/core/turn/inbox";
 import { findStalledTurns } from "@/core/turn/state";
+import { publishWake } from "@/core/turn/wake";
 
-// Longer than any delay that core asks of the queue, so a Turn this old is
-// stalled, not waiting.
+// Longer than any delay that core asks of the queue, so a Turn or input this
+// old is stalled, not waiting.
 const STALE_MS = 5 * 60_000;
 const BATCH = 100;
 
-/** Sends the step message again for each Turn that no message will reach. */
+type Stalled = {
+  turnId?: string;
+  conversationId: string;
+  reason: string;
+  stalledMs: number;
+};
+
+/**
+ * Wakes, once each, the Conversations of Turns that no message will reach
+ * and of inputs that no placement will reach.
+ */
 export async function sweepTurns(
   ctx: Pick<EngineContext, "executor" | "queue">,
 ): Promise<void> {
@@ -23,30 +33,39 @@ export async function sweepTurns(
     "turn.sweep",
     {},
     async (span) => {
-      const turns = await findStalledTurns(ctx, {
-        staleMs: STALE_MS,
-        limit: BATCH,
-      });
-      for (const turn of turns) {
+      const options = { staleMs: STALE_MS, limit: BATCH };
+      const [turns, unplaced] = await Promise.all([
+        findStalledTurns(ctx, options),
+        findUnplacedConversations(ctx, options),
+      ]);
+      const byConversation = new Map<string, Stalled>();
+      for (const found of [
+        ...turns,
+        ...unplaced.map((conversation) => ({
+          ...conversation,
+          reason: "input_unplaced",
+        })),
+      ]) {
+        if (!byConversation.has(found.conversationId)) {
+          byConversation.set(found.conversationId, found);
+        }
+      }
+      for (const found of byConversation.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishTurnStep(ctx, turn.turnId);
-        reportRequeued(turn);
+        await publishWake(ctx, found.conversationId);
+        reportRequeued(found);
       }
       span.setAttributes({
-        "app.turn.sweep.requeued": turns.length,
-        "app.turn.sweep.batch_full": turns.length === BATCH,
+        "app.turn.sweep.requeued": byConversation.size,
+        "app.turn.sweep.batch_full":
+          turns.length === BATCH || unplaced.length === BATCH,
       });
     },
     { newTrace: true },
   );
 }
 
-function reportRequeued(found: {
-  turnId: string;
-  conversationId: string;
-  reason: string;
-  stalledMs: number;
-}): void {
+function reportRequeued(found: Stalled): void {
   countMetric("turn.sweep.requeued", {
     "app.turn.sweep.reason": found.reason,
   });

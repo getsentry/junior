@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { getSpaceLead } from "@/chat/lead/conversation";
+import { createSpace } from "@/chat/spaces/store";
 import {
   connectMcpTools,
   MCP_TEST_ORIGIN,
@@ -35,6 +38,7 @@ describe("searchConversations MCP tool", () => {
           {
             conversationId: "slack:C123:1700000000.000100",
             title: "Viewer launch plan",
+            kind: "thread",
             status: "done",
             turnActive: false,
             treeState: "done",
@@ -76,5 +80,51 @@ describe("searchConversations MCP tool", () => {
         }),
       ],
     });
+  });
+
+  it("labels a Space that the viewer is a member of", async () => {
+    await seedMcpConversation({
+      conversationId: "slack:C123:1700000000.000600",
+      email: MCP_TEST_VIEWER,
+      title: "Billing notes",
+    });
+    const space = await createSpace({
+      creator: (await resolveViewerUser(MCP_TEST_VIEWER))!,
+      description: null,
+      name: "Billing migration",
+      visibility: "private",
+    });
+    const lead = await getSpaceLead(space.id);
+    const call = await connectMcpTools();
+
+    const result = await call("searchConversations", { q: "billing" });
+
+    const { conversations } = result.structuredContent as {
+      conversations: {
+        conversationId: string;
+        kind: string;
+        space?: unknown;
+      }[];
+    };
+    const labels = conversations.map(({ conversationId, kind, space }) => ({
+      conversationId,
+      kind,
+      space,
+    }));
+    expect(labels).toHaveLength(2);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        {
+          conversationId: lead.conversationId,
+          kind: "lead",
+          space: { id: space.id, name: "Billing migration" },
+        },
+        {
+          conversationId: "slack:C123:1700000000.000600",
+          kind: "thread",
+          space: undefined,
+        },
+      ]),
+    );
   });
 });

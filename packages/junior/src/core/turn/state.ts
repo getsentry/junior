@@ -2,7 +2,7 @@
 // Turn, or takes over a running one whose lease expired. commitStep completes
 // it or queues it again (continue), as releaseTurn does. failTurn fails it.
 // cancelTurns ends a queued or running Turn. completed, failed and cancelled
-// are final. A lease covers one step.
+// are final. A lease covers one step. `not_before` holds a retry backoff.
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
@@ -10,7 +10,9 @@ import {
   asc,
   eq,
   exists,
+  gte,
   inArray,
+  isNull,
   lt,
   lte,
   ne,
@@ -77,11 +79,24 @@ export type ClaimedTurn = TurnLease & {
 };
 
 // Writers take the Conversation lock before the Turn row, in that order, so
-// they cannot deadlock, and a claim cannot start a Turn while `scheduleInput`
+// they cannot deadlock, and a claim cannot start a Turn while `placeInputs`
 // decides where an input goes. Lease times use the database clock, so hosts
 // agree on expiry.
 function leaseExpiry(leaseMs: number) {
   return sql`now() + ${leaseMs}::integer * interval '1 millisecond'`;
+}
+
+// A time `ms` after now, on the database clock.
+function afterMs(ms: number) {
+  return sql`now() + ${Math.ceil(ms)}::integer * interval '1 millisecond'`;
+}
+
+// The Turn is not waiting out a retry backoff.
+function pastNotBefore() {
+  return or(
+    isNull(juniorTurns.notBefore),
+    lte(juniorTurns.notBefore, sql`now()`),
+  );
 }
 
 function leaseFence(lease: TurnLease) {
@@ -93,15 +108,12 @@ function leaseFence(lease: TurnLease) {
 }
 
 /**
- * Inserts a queued Turn. It sends no step message: the caller publishes the
- * Turn after its transaction commits, so a worker can claim it.
+ * Inserts a queued Turn. It sends no wake: the caller publishes the Turn
+ * after its transaction commits, so a worker can claim it.
  */
 export async function createTurn(
   { executor }: Pick<EngineContext, "executor">,
-  args: {
-    conversationId: string;
-    priority: number;
-  },
+  args: { conversationId: string; priority: number },
 ): Promise<Turn> {
   const turnId = randomUUID();
   await executor
@@ -153,6 +165,25 @@ export async function findTurn(
     .from(juniorTurns)
     .where(eq(juniorTurns.id, turnId));
   return turn;
+}
+
+/** Finds the ids of a Conversation's Turns that ended at or after `since`. */
+export async function findTurnsEndedSince(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+  since: Date,
+): Promise<string[]> {
+  const turns = await executor
+    .db()
+    .select({ turnId: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.conversationId, conversationId),
+        gte(juniorTurns.endedAt, since),
+      ),
+    );
+  return turns.map((turn) => turn.turnId);
 }
 
 /** The usage of the model replies that a Turn paid for but did not keep. */
@@ -358,11 +389,11 @@ export async function supersedeTurn(
 }
 
 /**
- * Claims a Turn to run its next step: the Conversation's next queued Turn, or
- * a running Turn whose lease expired, so the queue's redelivery after a crash
- * resumes it. Any other Turn gets undefined, so one of two racing claims wins,
- * and a Conversation runs one Turn at a time, in order. Each claim moves
- * `lease_epoch` and `attempts` and holds the Conversation lock.
+ * Claims a Turn to run its next step: the Conversation's next queued Turn
+ * past its `not_before`, or a running Turn whose lease expired, so a wake
+ * after a crash resumes it. Any other Turn gets undefined, so a Conversation
+ * runs one Turn at a time, in order. Each claim moves `lease_epoch` and
+ * `attempts` under the Conversation lock. Its lease ends `leaseMs` later.
  */
 export async function claimTurn(
   {
@@ -386,6 +417,7 @@ export async function claimTurn(
         leaseExpiresAt: leaseExpiry(leaseMs),
         leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
         attempts: sql`${juniorTurns.attempts} + 1`,
+        notBefore: null,
         startedAt: sql`coalesce(${juniorTurns.startedAt}, now())`,
         updatedAt: sql`now()`,
       })
@@ -395,6 +427,7 @@ export async function claimTurn(
           or(
             and(
               eq(juniorTurns.state, "queued"),
+              pastNotBefore(),
               notExists(turnAhead({ executor })),
             ),
             and(
@@ -442,11 +475,11 @@ type StalledTurn = {
 };
 
 /**
- * Finds Turns that a claim could take now but that no message is likely to
- * reach: the next queued Turn of its Conversation, unchanged for `staleMs`,
- * and running Turns whose lease expired `staleMs` ago. The queue redelivers
- * a dead step's message soon after its lease expires, so only a Turn that
- * missed that redelivery is stalled.
+ * Finds Turns that a claim could take now but that no wake is likely to
+ * reach: the next queued Turn of its Conversation, unchanged for `staleMs`
+ * and past its `not_before`, and running Turns whose lease expired `staleMs`
+ * ago. The queue redelivers a dead invocation's wake soon after its lease
+ * expires, so only a Turn that missed that redelivery is stalled.
  */
 export async function findStalledTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -468,6 +501,7 @@ export async function findStalledTurns(
         and(
           eq(juniorTurns.state, "queued"),
           lt(juniorTurns.updatedAt, staleBefore),
+          pastNotBefore(),
           notExists(turnAhead({ executor })),
         ),
         and(
@@ -711,16 +745,19 @@ export async function failTurn(
 }
 
 /**
- * Queues a running Turn again after its invocation failed, so the queue's
- * retry can claim the step at once. The failed attempt still counts. A Turn
- * that another Turn supersedes ends instead, like at a commit. `discarded` is
- * the usage of the failed model reply that the retry drops. Returns the
- * Turn's new state, or undefined when the lease is lost.
+ * Queues a running Turn again after its invocation failed, so a retry can
+ * claim the step, at once or `delayMs` later. The failed attempt still
+ * counts. A Turn that another Turn supersedes ends instead, like at a commit.
+ * `discarded` is the usage of the failed model reply that the retry drops.
+ * Returns the Turn's new state, or undefined when the lease is lost.
  */
 export async function releaseTurn(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease & { conversationId: string },
-  discarded?: AgentTurnUsage,
+  {
+    discarded,
+    delayMs,
+  }: { discarded?: AgentTurnUsage | undefined; delayMs?: number } = {},
 ): Promise<TurnState | undefined> {
   return executor.transaction(() =>
     withConversationEventLock(executor, lease.conversationId, async () => {
@@ -728,6 +765,7 @@ export async function releaseTurn(
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         leaseOwner: null,
         leaseExpiresAt: null,
+        notBefore: delayMs ? afterMs(delayMs) : null,
         updatedAt: sql`now()`,
       };
       const rows = await executor

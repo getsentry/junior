@@ -11,6 +11,7 @@ import {
   type ToolCall,
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
+import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import { withSpan } from "@/core/telemetry";
@@ -56,8 +57,21 @@ export type StepInput<T> = {
    * error result, so the next step is a model request.
    */
   skipDanglingToolCalls: boolean;
+  /**
+   * Aborts when the lease is lost or when the invocation reaches
+   * `deadlineAtMs`. A deadline abort has a `StepDeadlineError` reason.
+   */
   signal: AbortSignal;
+  /** When the invocation stops the step, in epoch milliseconds. */
+  deadlineAtMs: number;
 };
+
+/**
+ * The abort reason of a step that reached its invocation's deadline with the
+ * lease held. A tool batch then ends its unfinished calls with timeout
+ * results, so the step can commit. Any other reason means the lease is lost.
+ */
+export class StepDeadlineError extends Error {}
 
 /**
  * What the step adds to the history, and what the Turn does next. `continue`:
@@ -191,51 +205,141 @@ async function runToolCalls(
   input: StepInput<unknown>,
 ): Promise<StepResult> {
   const hooks = input.hooks ?? {};
-  const checked = await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- One hook call per call of one model message, as the batch runs.
-    pending.calls.map(async (call) => {
-      const check = checkToolCall(call, pending.truncated, input);
-      if ("run" in check || !hooks.beforeCall) {
-        return check;
-      }
-      const result = await hooks.beforeCall(check.call, input.signal);
-      return result ? replaced(check, result) : check;
-    }),
+  const checks = pending.calls.map((call) =>
+    checkToolCall(call, pending.truncated, input),
   );
-  // A Turn stopped during beforeCall must reach no later hook or tool.
-  if (input.signal.aborted) {
-    throw input.signal.reason;
+  const checked = await beforeDeadline(
+    Promise.all(
+      // oxlint-disable-next-line junior/bounded-fan-out -- One hook call per call of one model message, as the batch runs.
+      checks.map(async (check) => {
+        if ("run" in check || !hooks.beforeCall) {
+          return check;
+        }
+        const result = await hooks.beforeCall(check.call, input.signal);
+        return result ? replaced(check, result) : check;
+      }),
+    ),
+    input.signal,
+  );
+  if (!checked) {
+    return finishToolCalls(checks.map(notStarted), hooks, input);
   }
   const ready = checked.flatMap((check) =>
     "run" in check ? [] : [check.call],
   );
   const batchResults =
     hooks.beforeBatch && ready.length > 0
-      ? await hooks.beforeBatch(ready, input.signal)
+      ? await beforeDeadline(
+          hooks.beforeBatch(ready, input.signal),
+          input.signal,
+        )
       : new Map<string, ToolResult>();
-  // A Turn stopped during beforeBatch must start no tool.
-  if (input.signal.aborted) {
-    throw input.signal.reason;
+  if (!batchResults) {
+    return finishToolCalls(checked.map(notStarted), hooks, input);
   }
-  const allowed = checked.map((check) => {
-    const result = batchResults.get(check.call.id);
-    return result && !("run" in check) ? replaced(check, result) : check;
-  });
+  return finishToolCalls(
+    checked.map((check) => {
+      const result = batchResults.get(check.call.id);
+      return result && !("run" in check) ? replaced(check, result) : check;
+    }),
+    hooks,
+    input,
+  );
+}
+
+/** Runs the calls that passed the before hooks, and gives the step's result. */
+async function finishToolCalls(
+  checked: CheckedToolCall[],
+  hooks: ToolExecutionHooks,
+  input: StepInput<unknown>,
+): Promise<StepResult> {
+  // A Turn stopped during a before hook must start no tool.
+  throwIfLeaseLost(input.signal);
   const results = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-    allowed.map((check) => runToolCall(check, hooks, input)),
+    checked.map((check) => runToolCall(check, hooks, input)),
   );
-  // An aborted tool returns an error result. Those results must not reach the
-  // history, so the step throws as it does for an aborted model request.
-  if (input.signal.aborted) {
-    throw input.signal.reason;
-  }
+  // A tool that the lost lease aborted returns an error result. Those results
+  // must not reach the history, so the step throws as it does for an aborted
+  // model request.
+  throwIfLeaseLost(input.signal);
   return {
     outcome: results.every(({ result }) => result.endsTurn === true)
       ? "completed"
       : "continue",
     messages: results.map(({ result, call }) => toResultMessage(call, result)),
   };
+}
+
+const DEADLINE = Symbol("deadline");
+
+/** Resolves when `signal` aborts for the step's deadline, and never before. */
+function untilDeadline(signal: AbortSignal): Promise<typeof DEADLINE> {
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      if (signal.reason instanceof StepDeadlineError) {
+        resolve(DEADLINE);
+      }
+    };
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+function throwIfLeaseLost(signal: AbortSignal): void {
+  if (signal.aborted && !(signal.reason instanceof StepDeadlineError)) {
+    throw signal.reason;
+  }
+}
+
+/**
+ * The value of a before hook, or undefined when the deadline comes first. A
+ * lost lease throws, so a stopped Turn reaches no later hook or tool.
+ */
+async function beforeDeadline<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+): Promise<T | undefined> {
+  let abandoned = false;
+  // A hook that fails after the deadline has no step left to fail.
+  work.catch((error: unknown) => {
+    if (abandoned) {
+      logException(error, "turn.step.error_after_abort");
+    }
+  });
+  let value: T | typeof DEADLINE;
+  try {
+    value = await Promise.race([work, untilDeadline(signal)]);
+  } catch (error) {
+    // A hook that rejects on the deadline's abort stops like one that hangs.
+    if (!(signal.reason instanceof StepDeadlineError)) {
+      throw error;
+    }
+    value = DEADLINE;
+  }
+  throwIfLeaseLost(signal);
+  if (value === DEADLINE) {
+    abandoned = true;
+    return undefined;
+  }
+  return value;
+}
+
+/** A call that the deadline stopped before it ran. */
+function notStarted(check: CheckedToolCall): CheckedToolCall {
+  return "run" in check
+    ? check
+    : { call: check.call, run: notStartedRun(check.call) };
+}
+
+function notStartedRun(call: ToolCall): ToolCallRun {
+  return errorRun(
+    "not_started",
+    `Tool call "${call.name}" did not start before the invocation limit. Call it again in a later step.`,
+  );
 }
 
 type ToolCallStatus =
@@ -247,7 +351,9 @@ type ToolCallStatus =
   | "replay_skipped"
   | "truncated"
   | "dangling_skipped"
-  | "replaced";
+  | "replaced"
+  | "timed_out"
+  | "not_started";
 
 type ToolCallRun = { status: ToolCallStatus; result: ToolResult };
 
@@ -283,7 +389,7 @@ function runToolCall(
     },
     async (span) => {
       const { status, result } =
-        "run" in check ? check.run : await executeToolCall(check, input);
+        "run" in check ? check.run : await executeBeforeDeadline(check, input);
       span.setAttribute("app.tool_call.outcome", status);
       return {
         call,
@@ -339,6 +445,32 @@ function checkToolCall(
   return { call: { ...call, arguments: args }, tool, args };
 }
 
+/**
+ * Runs a call, or gives a timeout result when the step reaches its deadline
+ * first. The step does not wait for a tool that ignores the abort.
+ */
+async function executeBeforeDeadline(
+  check: ReadyToolCall,
+  input: StepInput<unknown>,
+): Promise<ToolCallRun> {
+  if (input.signal.aborted) {
+    return notStartedRun(check.call);
+  }
+  const startedAtMs = Date.now();
+  const run = await Promise.race([
+    executeToolCall(check, input),
+    untilDeadline(input.signal),
+  ]);
+  if (run !== DEADLINE) {
+    return run;
+  }
+  const seconds = Math.round((Date.now() - startedAtMs) / 1000);
+  return errorRun(
+    "timed_out",
+    `Tool call "${check.call.name}" timed out after ${seconds} s at the invocation limit; run long work in the background and check it in a later step.`,
+  );
+}
+
 async function executeToolCall(
   { call, tool, args }: ReadyToolCall,
   input: StepInput<unknown>,
@@ -348,6 +480,7 @@ async function executeToolCall(
     const result = await tool.execute(args, {
       callId: call.id,
       signal: input.signal,
+      deadlineAtMs: input.deadlineAtMs,
     });
     return { status: result.isError ? "failed" : "completed", result };
   } catch (error) {

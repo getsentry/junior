@@ -135,6 +135,7 @@ async function seedTurn(
       payload: { text: "private input" },
       idempotencyKey: `slack-event:${conversationId}`,
       turnId,
+      delivery: "defer",
       sentAt: new Date(BASE_MS),
     });
   return turnId;
