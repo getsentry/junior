@@ -4906,7 +4906,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... reviewItemChange'. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
+    "note": "Core ingress now reads a web message's reviewItemChange: loadInboxItemInput renders the <question-answer> into the payload's runtimeInput, and the message text stays for the compat transcript (packages/junior/src/turn-steps/ingress.ts). Core-only case: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts. The dashboard meta (reviewItemChanges) is still not written on core. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
   },
   {
     "id": "intake:inbox-change-fanout",
@@ -8573,7 +8573,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput wraps only person input (Slack, web, local) in <current-instruction>; Event and other automated input passes through as ingress rendered it. Inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput wraps only person input (Slack, web, local) in <current-instruction>; a runtimeInput, such as an answer's <question-answer>, and Event and other automated input pass through as ingress rendered them. Inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
   },
   {
     "id": "model-prompt:session-affinity",
@@ -10388,7 +10388,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage renders a message's reviewItemChange with loadInboxItemInput into the payload's runtimeInput, and formatInput sends it unwrapped. Core-only cases: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts (ingress), packages/junior/tests/integration/turn-context.test.ts (prompt). No parity test yet."
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10433,7 +10433,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: renders a message's reviewItemChange into the payload's runtimeInput, but no case proves that the answer resumes work on core."
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",

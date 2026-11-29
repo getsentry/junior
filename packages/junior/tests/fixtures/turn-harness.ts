@@ -105,6 +105,7 @@ type SentInput = AppendedInput & { turnId: string };
 type HarnessInput = {
   text: string;
   actor?: TurnInputPayload["actor"];
+  runtimeInput?: TurnInputPayload["runtimeInput"];
   source?: Source;
   destination?: TurnDestination | null;
 };
@@ -243,6 +244,9 @@ export async function createTurnHarness({
     const payload: TurnInputPayload = {
       text: input.text,
       actor: input.actor ?? ACTOR,
+      ...(input.runtimeInput
+        ? { runtimeInput: input.runtimeInput }
+        : undefined),
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;

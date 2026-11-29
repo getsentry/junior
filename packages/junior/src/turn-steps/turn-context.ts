@@ -32,7 +32,11 @@ import {
   skip,
   type PromptBuildContext,
 } from "@/core/prompt/layout";
-import { findTurnDestination } from "@/core/turn/inbox";
+import {
+  findTurnDestination,
+  findTurnInputs,
+  type UnreadInput,
+} from "@/core/turn/inbox";
 import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -77,6 +81,20 @@ export type TurnContextDeps = Pick<EngineContext, "executor"> & {
   app: AppContext;
 };
 
+// Main's request text: what people typed, and what a runtime input asks.
+// Other input, such as an Event carried into a person's Turn, asks nothing.
+function requestText(inputs: UnreadInput[]): string {
+  return inputs
+    .map(({ payload, source }) => {
+      const { text, runtimeInput } = turnInputPayloadSchema.parse(payload);
+      if (runtimeInput) return runtimeInput.requestText ?? "";
+      return isInstructionInput(source) ? text : "";
+    })
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 // The context that main gives plugin prompt hooks: the latest input's Source
 // and Actor, and where the Turn acts. The hooks keep only an Actor of the
 // Source's platform.
@@ -107,16 +125,24 @@ async function promptHookContext(
     actor,
     resolveActorIdentity: () =>
       readIdentityByIdFromSql(db, latest.actorIdentityId),
-    // Main's request text: what people asked. Other Sources ask nothing.
-    userText: isInstructionInput(latest.source)
-      ? inputs
-          .map(({ payload }) =>
-            turnInputPayloadSchema.parse(payload).text.trim(),
-          )
-          .filter(Boolean)
-          .join("\n\n")
-      : "",
+    userText: requestText(inputs),
   };
+}
+
+// Main's loader reads the compat `turn_started` and `turn_failed` rows, and
+// gives every step of a Turn the same notes. So only the step that reads the
+// Turn's first inputs shows them. It need not be step 0: that step can close
+// an earlier Turn's dangling tool calls.
+async function loadNotes(
+  { executor }: TurnContextDeps,
+  { turn, inputs }: PromptBuildContext,
+): Promise<string[] | undefined> {
+  const turnInputs = await findTurnInputs({ executor }, turn.turnId);
+  if (turnInputs.length > inputs.length) return undefined;
+  return await loadTurnConversationNotes({
+    conversationId: turn.conversationId,
+    turnId: turn.turnId,
+  });
 }
 
 // Loads the Turn context and renders main's block, or null when no section
@@ -140,15 +166,7 @@ async function loadTurnContext(
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    // Main's loader reads the compat `turn_started` and `turn_failed` rows,
-    // and gives every step of a Turn the same notes, so only the first step
-    // shows them.
-    ctx.turn.stepSeq === 0
-      ? loadTurnConversationNotes({
-          conversationId: ctx.turn.conversationId,
-          turnId: ctx.turn.turnId,
-        })
-      : undefined,
+    loadNotes(deps, ctx),
     isUserActor(actor) ? loadUserCustomization(context) : undefined,
     loadAskerTimezone(actor, context),
   ]);

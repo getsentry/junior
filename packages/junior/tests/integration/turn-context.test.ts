@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { createLocalSource } from "@sentry/junior-plugin-api";
+import {
+  createEventSource,
+  createLocalSource,
+} from "@sentry/junior-plugin-api";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { addConversationNote } from "@/chat/conversations/notes";
 import { changeTodos } from "@/chat/todos/store";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   modelCalls,
   modelRejected,
@@ -10,6 +15,7 @@ import {
   type ModelCall,
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { mockEmbeddings } from "../fixtures/retrieval-models";
 import {
   createTurnHarness,
   instructionText,
@@ -209,5 +215,87 @@ describe("the Turn context of a core Turn", () => {
       turnContextText("<conversation-notes>", "- The deploy finished."),
       expect.not.stringContaining("<conversation-notes>"),
     ]);
+  });
+
+  it("shows the notes when the Turn's first step closes an earlier Turn's tool calls", async () => {
+    harness = await createTurnHarness({
+      tools: [sendTool([])],
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    await setModelReplies([sendCallReply(), reply("Checked.")]);
+    const first = await harness.send({ text: "Send it." });
+    await harness.runWake();
+    // The Turn fails with its tool call pending, so the next Turn's step 0
+    // closes it, and its step 1 reads the input.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurns)
+      .set({ state: "failed", endedAt: sql`now()` })
+      .where(eq(juniorTurns.id, first.turnId));
+    await addConversationNote({
+      conversationId: harness.conversationId,
+      createdAtMs: Date.now(),
+      key: randomUUID(),
+      text: "The deploy finished.",
+    });
+    await harness.send({ text: "Did it send?" });
+
+    await harness.runUntilIdle();
+
+    const calls = await modelCalls();
+    expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
+      turnContextText("<conversation-notes>", "- The deploy finished."),
+    );
+  });
+
+  it("asks plugins only what the person typed, not a carried Event", async () => {
+    harness = await createTurnHarness();
+    const embedded = mockEmbeddings(() => [1, 0]);
+    await setModelReplies([reply("Looking.")]);
+    const event = await harness.append({
+      text: "Deploy 42 failed.",
+      source: createEventSource({
+        eventKey: "deploy-42",
+        eventType: "deploy.failed",
+        identifier: "deploys",
+        namespace: "test",
+      }),
+    });
+    // A held Event joins the next person's Turn.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurnInbox)
+      .set({ heldAt: sql`now()` })
+      .where(eq(juniorTurnInbox.id, event.inputId));
+    await harness.send({ text: "What broke?" });
+
+    await harness.runUntilIdle();
+
+    const [call] = await modelCalls();
+    expect(userTexts(call).slice(1)).toEqual([
+      "Deploy 42 failed.",
+      instructionText("What broke?"),
+    ]);
+    expect(embedded.flat()).toContain("What broke?");
+    expect(embedded.flat().join("\n")).not.toContain("Deploy 42 failed.");
+  });
+
+  it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {
+    harness = await createTurnHarness();
+    const embedded = mockEmbeddings(() => [1, 0]);
+    await setModelReplies([reply("Deploying.")]);
+    const answer =
+      '<question-answer tool_use_id="toolu_deploy">\nAnswered by: Ana\n</question-answer>';
+    await harness.send({
+      text: "ana@example.com answered inbox item: Deploy?",
+      runtimeInput: { text: answer, requestText: "Deploy" },
+    });
+
+    await harness.runUntilIdle();
+
+    const [call] = await modelCalls();
+    expect(userTexts(call).slice(1)).toEqual([answer]);
+    expect(embedded.flat()).toContain("Deploy");
+    expect(embedded.flat().join("\n")).not.toContain("answered inbox item");
   });
 });

@@ -57,7 +57,12 @@ function formatInput(input: UnreadInput): InputPrompt {
   return {
     message: {
       role: "user",
-      content: [{ type: "text", text: inputText(payload, input.source) }],
+      content: [
+        {
+          type: "text",
+          text: payload.runtimeInput?.text ?? inputText(payload, input.source),
+        },
+      ],
     },
     provenance: instructionProvenanceFor(payload.actor),
   };
