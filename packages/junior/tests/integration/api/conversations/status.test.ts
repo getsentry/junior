@@ -4,7 +4,7 @@ import {
   CONVERSATION_DETAIL_VERSION_HEADER,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { getDb } from "@/chat/db";
+import { getConversationEventStore, getDb } from "@/chat/db";
 import { inboxItemOwnedByConversation } from "@/chat/inbox-items/access";
 import { getSpaceLead } from "@/chat/lead/conversation";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -15,6 +15,8 @@ import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
+import { resumeConversationTree } from "@/chat/conversations/stop-state";
+import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
   spawnChildAgent,
@@ -35,6 +37,7 @@ import {
   recordDashboardRoot,
   recordAnswer,
   addItem,
+  storedStatus,
 } from "../../../fixtures/conversation-status";
 import {
   recordTurnCompletion,
@@ -527,5 +530,150 @@ describe("conversation status", () => {
       .from(juniorInboxItems)
       .where(inboxItemOwnedByConversation(conversationId));
     expect(item?.status).toBe("open");
+  });
+
+  describe("stored status", () => {
+    it("is working while input waits, then failed when its Turn fails", async () => {
+      const fixture = await createStatusFixture(failingAgentRunner);
+      const conversationId = await fixture.start("stored-failed");
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
+      await fixture.drain();
+      await expect(storedStatus(conversationId)).resolves.toBe("failed");
+    });
+
+    it("is stopped after a stop, until new work ends it", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await fixture.start("stored-stopped");
+      const stopped = await fixture.request(
+        `${detailPath(conversationId)}/stop`,
+        { method: "POST" },
+      );
+      expect(stopped.status).toBe(200);
+      await expect(storedStatus(conversationId)).resolves.toBe("stopped");
+      // New work ends the stop. The next Turn, not the resume, sets working.
+      await resumeConversationTree(conversationId, Date.now() + 1000);
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    });
+
+    it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await recordSlackRoot(
+        fixture.conversationStore,
+        "1700000000.000160",
+      );
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
+      await recordTurnStart(conversationId, "stored-result");
+      await recordTurnCompletion(conversationId, "stored-result");
+      await expect(storedStatus(conversationId)).resolves.toBe("done");
+
+      await recordTurnStart(conversationId, "stored-blocked");
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
+        outcome: "blocked",
+        turnId: "stored-blocked",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
+
+      // Input that replaces a Turn cancels it, and its queued work stays.
+      await recordTurnStart(conversationId, "stored-cancelled");
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
+        outcome: "cancelled",
+        turnId: "stored-cancelled",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
+
+      await recordAuthorizationRequested({
+        actorId: SLACK_VIEWER.slackUserId,
+        authorizationId: "stored-sign-in",
+        conversationId,
+        delivery: "private_link_sent",
+        kind: "mcp",
+        provider: "notion",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
+      await recordAuthorizationCompleted({
+        actorId: SLACK_VIEWER.slackUserId,
+        authorizationId: "stored-sign-in",
+        conversationId,
+        kind: "mcp",
+        provider: "notion",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
+    });
+
+    it("needs input while a question waits, until a person dismisses it", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await recordSlackRoot(
+        fixture.conversationStore,
+        "1700000000.000170",
+      );
+      await recordTurnStart(conversationId, "stored-asked");
+      const question = await addItem(conversationId, ACTION_ITEM);
+      await getTurnLifecycle().complete({
+        awaitingAnswer: true,
+        conversationId,
+        createdAtMs: Date.now(),
+        outcome: "no_reply",
+        turnId: "stored-asked",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
+      // A Slack thread message that does not mention Junior is only stored.
+      await getConversationEventStore().append(conversationId, [
+        {
+          createdAtMs: Date.now(),
+          data: {
+            type: "message",
+            messageId: "stored-passive",
+            role: "user",
+            text: "unrelated chatter",
+            meta: { explicitMention: false },
+          },
+        },
+      ]);
+      await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
+      // The record of a dismiss is a person's message, so the wait ends.
+      const dismissed = await fixture.request(
+        `/api/inbox-items/${question}/actions`,
+        {
+          body: JSON.stringify({ action: "dismiss" }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        },
+      );
+      expect(dismissed.status).toBe(200);
+      await expect(storedStatus(conversationId)).resolves.toBe("done");
+    });
+
+    it("is idle, not done, after a result while a Watch is live", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await recordSlackRoot(
+        fixture.conversationStore,
+        "1700000000.000180",
+      );
+      await recordTurnStart(conversationId, "stored-watch");
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
+        liveWatch: true,
+        outcome: "success",
+        turnId: "stored-watch",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    });
+
+    it("keeps working when an older Turn ends after a newer one starts", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await recordSlackRoot(
+        fixture.conversationStore,
+        "1700000000.000190",
+      );
+      await recordTurnStart(conversationId, "stored-older");
+      await recordTurnStart(conversationId, "stored-newer");
+      await recordTurnCompletion(conversationId, "stored-older");
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
+    });
   });
 });

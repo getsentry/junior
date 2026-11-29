@@ -25,9 +25,11 @@ failed, or still runs, without opening each Conversation.
 
 - `one-status` Each Conversation stores one status: `working`,
   `needs_input`, `failed`, `stopped`, `idle`, or `done`. It describes the
-  Conversation's own work, not the work of its child agents. A status comes
-  only from stored facts, except where `done` says otherwise. Feature
-  modules, such as the Inbox and To-dos, do not set it.
+  Conversation's own work, not the work of its child agents. Junior sets it
+  at each event that changes it: a Turn is queued, starts, or ends, a
+  sign-in is requested or completed, a person sends a message, or a person
+  or the parent stops the Conversation. Feature modules, such as the Inbox and To-dos, do
+  not set it.
 - `working` While a Turn is queued or running, the status is `working`. New
   input that starts work makes it `working`.
 - `needs-input` The status is `needs_input` only while the work is blocked
@@ -79,9 +81,9 @@ failed, or still runs, without opening each Conversation.
 
 - `current` A status changes in the same write as the facts that set it, so
   a reader never derives it.
-- `self-heals` If a status misses a change that no write makes, such as a
-  sign-in wait or a Watch that expires, or a worker that is lost, Junior
-  corrects it within 5 minutes, with no action from a person.
+- `next-event` A status changes only at an event. A change that no event
+  marks, such as a Watch that expires or a worker that is lost, shows at
+  the next event.
 
 ## Non-goals
 

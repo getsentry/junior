@@ -8,6 +8,7 @@
  * are validated by the Pi adapter when it restores model context.
  */
 import * as z from "zod";
+import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyReplacementDataSchema,
@@ -598,7 +599,11 @@ export interface ConversationEventStore {
   append(
     conversationId: string,
     events: NewConversationEvent[],
-    options?: { activity?: "preserve" },
+    options?: {
+      activity?: "preserve";
+      /** The status that these events set, written only when they are new. */
+      status?: ConversationStatusWrite;
+    },
   ): Promise<Array<Pick<ConversationEvent, "seq" | "historyVersion">>>;
   /**
    * Replace active model history with a compaction event.

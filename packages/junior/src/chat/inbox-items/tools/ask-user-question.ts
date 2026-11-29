@@ -174,7 +174,11 @@ export function createAskUserQuestionTool(
         nowMs: Date.now(),
       });
       await publishWaiting(services, context.conversationId, item);
-      return { item: itemResult(item), next_step: ASKED_NEXT_STEP };
+      return {
+        awaits_answer: true as const,
+        item: itemResult(item),
+        next_step: ASKED_NEXT_STEP,
+      };
     },
   });
 }

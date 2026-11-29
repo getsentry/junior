@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6e0ac8c4-d03c-4fb4-8721-7ef0b09cd0d2",
+  "prevIds": ["dcba1056-1bee-43b6-ac0f-dc81a27de199"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_conversations", "status"],
+      "writes": [
+        "s|col|public.junior_conversations.status",
+        "n|col|public.junior_conversations.status",
+        "e|col|public.junior_conversations.status"
+      ],
+      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "'idle'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
