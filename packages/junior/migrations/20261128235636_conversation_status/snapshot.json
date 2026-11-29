@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "cbed3400-9da8-4974-b98b-6988473dbab4",
+  "id": "ebd2bcec-d7be-4027-a49b-b90ab7fdbfcf",
   "prevIds": ["d984f3f9-ce26-4729-ab9a-f8767982d27e"],
   "footprints": [
     {
@@ -12,21 +12,6 @@
         "s|col|public.junior_conversations.status",
         "n|col|public.junior_conversations.status",
         "e|col|public.junior_conversations.status"
-      ],
-      "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
-    },
-    {
-      "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "junior_conversations",
-        "watching"
-      ],
-      "writes": [
-        "s|col|public.junior_conversations.watching",
-        "n|col|public.junior_conversations.watching",
-        "e|col|public.junior_conversations.watching"
       ],
       "reads": ["n|tbl|public.junior_conversations", "n|sch|public"]
     }
@@ -43,22 +28,6 @@
         "notNull": false,
         "dimensions": 0,
         "default": "'idle'",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "junior_conversations",
-        "name": "watching",
-        "type": "boolean",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "false",
         "generated": null,
         "identity": null,
         "entityType": "columns"

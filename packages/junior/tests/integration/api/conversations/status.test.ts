@@ -357,12 +357,12 @@ describe("conversation status", () => {
     await cancelWatch({ conversationId, id: watch.id });
     await expect(storedStatus(conversationId)).resolves.toBe("done");
 
-    // The backfill fills a row from before the column, after it copies the
-    // row's Watches: a write leaves that row alone.
+    // The backfill fills a row from before the column, and reads its
+    // Watches: a write leaves that row alone.
     await watchDeployment(conversationId);
     await getDb()
       .update(juniorConversations)
-      .set({ status: null, watching: false })
+      .set({ status: null })
       .where(eq(juniorConversations.conversationId, conversationId));
     await recordTurnStart(conversationId, "status-before-column");
     await recordTurnCompletion(conversationId, "status-before-column");

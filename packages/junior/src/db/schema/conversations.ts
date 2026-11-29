@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
-  boolean,
   check,
   index,
   integer,
@@ -148,9 +147,6 @@ export const juniorConversations = pgTable(
     // from before the column is null until the backfill fills it. No
     // reader uses it yet.
     status: text("status").$type<StoredConversationStatus>().default("idle"),
-    // The Conversation has a live Watch or Timer. Watches live in Redis, so
-    // each Watch write copies this fact here for the status to read.
-    watching: boolean("watching").notNull().default(false),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),

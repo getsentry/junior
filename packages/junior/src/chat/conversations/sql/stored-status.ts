@@ -13,6 +13,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 // ast-grep-ignore: no-host-globals -- Watch writes have no app context; the Watch store reads its state adapter the same way.
 import { getDb } from "@/chat/db";
+import { listConversationsWithWatches } from "@/chat/events/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { nextDetailVersion } from "./detail-version";
@@ -59,7 +60,9 @@ export function eventChangesStatus(event: {
  * one applies, the first wins (`own-order`): `stopped`, `working`,
  * `needs_input`, `failed`, `idle`, `done`.
  */
-function storedStatusSql(): SQL<StoredConversationStatus> {
+function storedStatusSql(
+  watched: ReadonlySet<string>,
+): SQL<StoredConversationStatus> {
   const conversation = juniorConversations;
   const events = juniorConversationEvents;
   const latest = sql.identifier("status_latest_turn");
@@ -98,7 +101,7 @@ function storedStatusSql(): SQL<StoredConversationStatus> {
       when ${conversationIsActiveSql(conversation)} then 'working'
       when ${turn} in ('authorization_requested', 'awaiting_answer') then 'needs_input'
       when ${conversation.executionStatus} = 'failed' or ${turn} = 'turn_failed' then 'failed'
-      when ${conversation.watching} then 'idle'
+      when ${watched.size > 0 ? inArray(conversation.conversationId, [...watched]) : sql`false`} then 'idle'
       when ${turn} = 'result' then 'done'
       else 'idle'
     end
@@ -118,7 +121,9 @@ export async function refreshConversationStatus(
   options: { fill?: true } = {},
 ): Promise<void> {
   if (conversationIds.length === 0) return;
-  const next = storedStatusSql();
+  // Watches live in Redis, so the status reads them here, not from a row.
+  const watched = await listConversationsWithWatches({ conversationIds });
+  const next = storedStatusSql(watched);
   const { status } = juniorConversations;
   await db
     .update(juniorConversations)
@@ -133,21 +138,10 @@ export async function refreshConversationStatus(
     );
 }
 
-/** Store whether a Conversation has a live Watch, and set its status. */
-export async function storeWatching(
+/** Set one Conversation's status after a Watch write. */
+export async function refreshWatchedConversationStatus(
   conversationId: string,
-  watching: boolean,
 ): Promise<void> {
   // ast-grep-ignore: no-host-globals -- See the import.
-  const db = getDb();
-  await db
-    .update(juniorConversations)
-    .set({ watching, detailVersion: nextDetailVersion })
-    .where(
-      and(
-        eq(juniorConversations.conversationId, conversationId),
-        sql`${juniorConversations.watching} <> ${watching}`,
-      ),
-    );
-  await refreshConversationStatus(db, [conversationId]);
+  await refreshConversationStatus(getDb(), [conversationId]);
 }

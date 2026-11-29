@@ -5,11 +5,6 @@
  */
 import { isNull } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import {
-  listConversationsWithWatches,
-  syncWatching,
-} from "@/chat/events/store";
-import { mapBounded } from "@/chat/fan-out";
 import { logInfo } from "@/chat/logging";
 import { juniorConversations } from "@/db/schema";
 import { refreshConversationStatus } from "./sql/stored-status";
@@ -28,12 +23,6 @@ export async function backfillConversationStatus(
       .limit(PAGE)
   ).map((row) => row.conversationId);
   if (unset.length === 0) return;
-  // Copy the Redis Watches first, so a Watch from before the column keeps
-  // its row `idle`.
-  const watched = await listConversationsWithWatches({
-    conversationIds: unset,
-  });
-  await mapBounded(watched, (conversationId) => syncWatching(conversationId));
   await refreshConversationStatus(db, unset, { fill: true });
   logInfo("conversation_status.filled", {
     "app.conversation_status.count": unset.length,

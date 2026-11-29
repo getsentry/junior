@@ -16,7 +16,7 @@ import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { mapBounded } from "@/chat/fan-out";
-import { storeWatching } from "@/chat/conversations/sql/stored-status";
+import { refreshWatchedConversationStatus } from "@/chat/conversations/sql/stored-status";
 
 // Stores conversation id only. Destination lives on the conversation.
 // Keep the deployed Redis key prefix until retained Watches expire.
@@ -417,7 +417,7 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await syncWatching(input.conversationId, { nowMs, state });
+  await refreshWatchedConversationStatus(input.conversationId);
   return parsed;
 }
 
@@ -503,7 +503,7 @@ export async function createTimerWatch(input: {
     );
     return record;
   });
-  await syncWatching(input.conversationId, { state });
+  await refreshWatchedConversationStatus(input.conversationId);
   return watch;
 }
 
@@ -650,7 +650,7 @@ export async function cancelWatch(input: {
     return next;
   });
   if (cancelled) {
-    await syncWatching(input.conversationId, { state });
+    await refreshWatchedConversationStatus(input.conversationId);
   }
   return cancelled;
 }
@@ -833,19 +833,7 @@ export async function deliverWatch(input: {
     input.waitDeadlineMs,
   );
   if (input.terminal) {
-    await syncWatching(input.subscription.conversationId, { state });
+    await refreshWatchedConversationStatus(input.subscription.conversationId);
   }
   return delivered;
-}
-
-/**
- * Store whether a Conversation has a live Watch, from its Watches now, so
- * its status can see it. Every Watch write calls it.
- */
-export async function syncWatching(
-  conversationId: string,
-  options: { nowMs?: number; state?: StateAdapter | undefined } = {},
-): Promise<void> {
-  const watches = await listWatches({ conversationId, ...options });
-  await storeWatching(conversationId, watches.length > 0);
 }
