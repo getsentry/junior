@@ -60,6 +60,7 @@ import {
   type TurnLease,
 } from "@/core/turn/state";
 import { runStep, StepDeadlineError } from "@/core/turn/step";
+import { announceWait, expireWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 
 // How often a running step checks that its lease still holds. A cancel or a
@@ -153,6 +154,8 @@ export async function advanceConversation(
       new Date(sentAt.getTime() - CLOCK_SKEW_MS),
     );
   }
+  // A wait's own wake comes at its `wait_until`.
+  await expireWaits(ctx, conversationId);
   // The first pass always runs: the invocation starts with its full budget.
   let next = await runNextStep(ctx, conversationId, deadlineAtMs, options);
   while (next && deadlineAtMs - Date.now() >= MIN_STEP_BUDGET_MS) {
@@ -339,7 +342,8 @@ async function runClaimedStep(
   const { result, newMessages } = step.value;
   switch (result.outcome) {
     case "continue":
-    case "completed": {
+    case "completed":
+    case "waiting": {
       const committed = await commitStep(
         { executor },
         claim,
@@ -348,6 +352,15 @@ async function runClaimedStep(
       );
       // A queued Turn's next step runs in this loop, so it needs no wake.
       if (committed === "continue" || committed === "stale") {
+        return claim;
+      }
+      // The loop goes on to the next Turn. The claim's lease epoch keys the
+      // wake of a yield.
+      if (typeof committed === "object" && result.outcome === "waiting") {
+        await announceWait({ queue }, claim, {
+          untilMs: result.wait.untilMs,
+          cancelled: committed.cancelled,
+        });
         return claim;
       }
       return committed

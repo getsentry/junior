@@ -23,6 +23,7 @@ import { timestamptz } from "./timestamps";
 export type TurnState =
   | "queued"
   | "running"
+  | "waiting"
   | "completed"
   | "failed"
   | "cancelled";
@@ -71,6 +72,14 @@ export const juniorTurns = pgTable(
     // A queued Turn is not claimed before this time, such as during a retry
     // backoff.
     notBefore: timestamptz("not_before"),
+    // A waiting Turn holds no lease and blocks no other Turn. It waits until
+    // any of these opaque reasons clears, or until `wait_until`. Core only
+    // compares the reasons.
+    waitReasons: jsonb("wait_reasons").$type<string[]>(),
+    waitUntil: timestamptz("wait_until"),
+    // Reasons that cleared while the Turn was queued or running, before it
+    // could wait on them. Its next commit reads them and sets them to null.
+    clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
   },
   (table) => [
     foreignKey({
@@ -80,7 +89,11 @@ export const juniorTurns = pgTable(
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",
-      sql`${table.state} in ('queued', 'running', 'completed', 'failed', 'cancelled')`,
+      sql`${table.state} in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')`,
+    ),
+    check(
+      "junior_turns_wait_check",
+      sql`(${table.state} = 'waiting') = (${table.waitReasons} is not null) and (${table.state} = 'waiting') = (${table.waitUntil} is not null)`,
     ),
     // A lease exists exactly while a step runs.
     check(
@@ -112,5 +125,13 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
+    // The waiting Turns of a Conversation.
+    index("junior_turns_waiting_conversation_idx")
+      .on(table.conversationId)
+      .where(sql`${table.state} = 'waiting'`),
+    // Sweeper: waits past their `wait_until`.
+    index("junior_turns_waiting_until_idx")
+      .on(table.waitUntil)
+      .where(sql`${table.state} = 'waiting'`),
   ],
 );

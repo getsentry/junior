@@ -8,6 +8,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { countMetric, withSpan } from "@/core/telemetry";
 import { findUnplacedConversations } from "@/core/turn/inbox";
 import { findStalledTurns } from "@/core/turn/state";
+import { expireWaits, findExpiredWaits } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 
 // Longer than any delay that core asks of the queue, so a Turn or input this
@@ -24,7 +25,7 @@ type Stalled = {
 
 /**
  * Wakes, once each, the Conversations of Turns that no message will reach
- * and of inputs that no placement will reach.
+ * and of inputs that no placement will reach, and ends expired waits.
  */
 export async function sweepTurns(
   ctx: Pick<EngineContext, "executor" | "queue">,
@@ -34,10 +35,18 @@ export async function sweepTurns(
     {},
     async (span) => {
       const options = { staleMs: STALE_MS, limit: BATCH };
-      const [turns, unplaced] = await Promise.all([
+      const [turns, unplaced, expired] = await Promise.all([
         findStalledTurns(ctx, options),
         findUnplacedConversations(ctx, options),
+        findExpiredWaits(ctx, { limit: BATCH }),
       ]);
+      // A wait too long for a queue delay ends here. The heartbeat runs the
+      // sweep each minute.
+      let ended = 0;
+      for (const conversationId of expired) {
+        // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
+        ended += (await expireWaits(ctx, conversationId)).length;
+      }
       const byConversation = new Map<string, Stalled>();
       for (const found of [
         ...turns,
@@ -57,8 +66,11 @@ export async function sweepTurns(
       }
       span.setAttributes({
         "app.turn.sweep.requeued": byConversation.size,
+        "app.turn.sweep.wait_expired": ended,
         "app.turn.sweep.batch_full":
-          turns.length === BATCH || unplaced.length === BATCH,
+          turns.length === BATCH ||
+          unplaced.length === BATCH ||
+          expired.length === BATCH,
       });
     },
     { newTrace: true },

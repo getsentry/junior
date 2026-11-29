@@ -1,8 +1,8 @@
 // The state changes of a Turn, one function each: claimTurn runs a queued
 // Turn, or takes over a running one whose lease expired. commitStep completes
-// it or queues it again (continue), as releaseTurn does. failTurn fails it.
-// cancelTurns ends a queued or running Turn. completed, failed and cancelled
-// are final. A lease covers one step. `not_before` holds a retry backoff.
+// it, queues it again (continue), as releaseTurn does, or makes it wait.
+// failTurn fails it. cancelTurns ends an open Turn. completed, failed and
+// cancelled are final. A lease covers one step. `not_before` holds a backoff.
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
@@ -41,7 +41,7 @@ import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs, inputEventKey } from "@/core/turn/inbox";
 import { recordReplies } from "@/core/turn/outbox";
 import { turnEventKeyPrefix } from "@/core/turn/replies";
-import type { StepResult } from "@/core/turn/step";
+import type { StepResult, TurnWait } from "@/core/turn/step";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -52,9 +52,11 @@ export type Turn = { turnId: string; state: TurnState };
 
 /**
  * Turn priorities: a lower number runs first. A Turn that supersedes the
- * running Turn runs before every other queued Turn.
+ * running Turn runs before every other queued Turn. A Turn that waited queues
+ * behind the Turns that came while it waited, and a claim gives it the normal
+ * priority again, so no Turn that queues after the claim supersedes it.
  */
-export const TURN_PRIORITY = { supersede: 0, normal: 1 } as const;
+export const TURN_PRIORITY = { supersede: 0, normal: 1, resumed: 2 } as const;
 
 const SUPERSEDED_END = {
   state: "cancelled",
@@ -284,7 +286,7 @@ export type OpenTurn = Turn & {
 /**
  * Finds the Turns of a Conversation that can still take inputs, in run order:
  * those that have not ended, less a running Turn that another Turn
- * supersedes.
+ * supersedes. A waiting Turn is in it, so an input of its group can join it.
  */
 export async function findOpenTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -307,7 +309,7 @@ export async function findOpenTurns(
       and(
         eq(juniorTurns.conversationId, conversationId),
         or(
-          eq(juniorTurns.state, "queued"),
+          inArray(juniorTurns.state, ["queued", "waiting"]),
           and(
             eq(juniorTurns.state, "running"),
             notExists(turnAhead({ executor })),
@@ -417,6 +419,7 @@ export async function claimTurn(
         leaseExpiresAt: leaseExpiry(leaseMs),
         leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
         attempts: sql`${juniorTurns.attempts} + 1`,
+        priority: sql`least(${juniorTurns.priority}, ${TURN_PRIORITY.normal})`,
         notBefore: null,
         startedAt: sql`coalesce(${juniorTurns.startedAt}, now())`,
         updatedAt: sql`now()`,
@@ -547,6 +550,9 @@ function promptEventKey(
   return `prompt:${turnId}:${stepSeq}:${index}`;
 }
 
+/** A step that adds messages to the history. */
+type CommittableStep = Exclude<StepResult, { outcome: "failed" }>;
+
 /**
  * Commits a step in one transaction: appends the prompt's new messages, with
  * the inputs the step read, then the step's messages to history, adds an
@@ -557,14 +563,22 @@ function promptEventKey(
 export async function commitStep(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
-  step: Extract<StepResult, { outcome: "continue" | "completed" }>,
+  step: CommittableStep,
   prompt: PromptMessage[],
-): Promise<"continue" | "completed" | "superseded" | "stale" | undefined> {
+): Promise<
+  | "continue"
+  | "completed"
+  | "superseded"
+  | "stale"
+  | { cancelled: string[] }
+  | undefined
+> {
   const nextStep = {
     stepSeq: sql`${juniorTurns.stepSeq} + 1`,
     attempts: 0,
     leaseOwner: null,
     leaseExpiresAt: null,
+    clearedWaitReasons: null,
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
@@ -575,6 +589,12 @@ export async function commitStep(
         step,
         prompt,
       );
+      const wait =
+        outcome === "waiting" &&
+        step.outcome === "waiting" &&
+        !(await waitCleared({ executor }, turn, step.wait))
+          ? step.wait
+          : undefined;
       if (outcome === "stale") {
         return (await requeueStep({ executor }, turn, step))
           ? outcome
@@ -584,11 +604,18 @@ export async function commitStep(
         .db()
         .update(juniorTurns)
         .set(
-          outcome === "completed"
-            ? { ...nextStep, state: "completed", endedAt: sql`now()` }
-            : outcome === "superseded"
-              ? { ...nextStep, ...SUPERSEDED_END }
-              : { ...nextStep, state: "queued" },
+          wait
+            ? {
+                ...nextStep,
+                state: "waiting",
+                waitReasons: wait.reasons,
+                waitUntil: new Date(wait.untilMs),
+              }
+            : outcome === "completed"
+              ? { ...nextStep, state: "completed", endedAt: sql`now()` }
+              : outcome === "superseded"
+                ? { ...nextStep, ...SUPERSEDED_END }
+                : { ...nextStep, state: "queued" },
         )
         .where(
           and(
@@ -629,24 +656,173 @@ export async function commitStep(
         })),
       ]);
       await recordReplies({ executor }, turn);
-      return outcome;
+      if (wait) {
+        return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
+      }
+      // A wait that cleared before its commit queues the Turn instead.
+      return outcome === "waiting" ? "continue" : outcome;
     }),
   );
 }
 
+// True when the host cleared one of the wait's reasons while the step ran,
+// so the Turn queues instead of waiting.
+async function waitCleared(
+  { executor }: Pick<EngineContext, "executor">,
+  lease: TurnLease,
+  wait: TurnWait,
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ cleared: juniorTurns.clearedWaitReasons })
+    .from(juniorTurns)
+    .where(leaseFence(lease));
+  const cleared = new Set(row?.cleared ?? []);
+  return wait.reasons.some((reason) => cleared.has(reason));
+}
+
+// True for a Turn that waits on any of `reasons`. Core compares the reasons
+// only for equality.
+function waitsOnAny(reasons: string[]): SQL {
+  return and(
+    eq(juniorTurns.state, "waiting"),
+    sql`${juniorTurns.waitReasons} ?| array[${sql.join(
+      reasons.map((reason) => sql`${reason}`),
+      sql`, `,
+    )}]::text[]`,
+  )!;
+}
+
+// The newest Turn to wait on a reason wins: an older Turn of the
+// Conversation that waits on one of its reasons ends.
+async function cancelOlderWaits(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: TurnLease & { conversationId: string },
+  wait: TurnWait,
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      ...SUPERSEDED_END,
+      waitReasons: null,
+      waitUntil: null,
+      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(juniorTurns.conversationId, turn.conversationId),
+        ne(juniorTurns.id, turn.turnId),
+        waitsOnAny(wait.reasons),
+      ),
+    )
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
+
 /**
- * A completed step ends the Turn only when the commit reads every unread
- * input. The scheduler can add an input after the step read them, and the
- * Conversation lock keeps more out until the commit ends. A final reply that
- * missed an input is `stale`, so the Turn ends with one reply to every input.
+ * Queues the waiting Turns of a Conversation, or one Turn of it, that wait on
+ * `reason` again, behind the Turns that came while they waited. With none,
+ * records `reason` on its queued and running Turns until their next commit.
+ * Call it under the Conversation lock. True when a Turn queued.
+ */
+export async function clearWaitReason(
+  { executor }: Pick<EngineContext, "executor">,
+  of: { conversationId: string; turnId?: string },
+  reason: string,
+): Promise<boolean> {
+  const ofTurn = and(
+    eq(juniorTurns.conversationId, of.conversationId),
+    of.turnId ? eq(juniorTurns.id, of.turnId) : undefined,
+  );
+  if (
+    (await resumeTurns({ executor }, and(ofTurn, waitsOnAny([reason])))) > 0
+  ) {
+    return true;
+  }
+  await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      clearedWaitReasons: sql`coalesce(${juniorTurns.clearedWaitReasons}, '[]'::jsonb) || jsonb_build_array(${reason}::text)`,
+    })
+    .where(and(ofTurn, inArray(juniorTurns.state, ["queued", "running"])));
+  return false;
+}
+
+/**
+ * Queues the waiting Turns that `where` matches again, behind the Turns that
+ * came while they waited. Call it under the Conversation lock. Returns how
+ * many it queued.
+ */
+export async function resumeTurns(
+  { executor }: Pick<EngineContext, "executor">,
+  where: SQL | undefined,
+): Promise<number> {
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      state: "queued",
+      priority: TURN_PRIORITY.resumed,
+      waitReasons: null,
+      waitUntil: null,
+      updatedAt: sql`now()`,
+    })
+    .where(and(where, eq(juniorTurns.state, "waiting")))
+    .returning({ id: juniorTurns.id });
+  return rows.length;
+}
+
+/** A waiting Turn past its `wait_until`, of one Conversation if set. */
+export function waitExpired(conversationId?: string): SQL {
+  return and(
+    conversationId ? eq(juniorTurns.conversationId, conversationId) : undefined,
+    eq(juniorTurns.state, "waiting"),
+    lte(juniorTurns.waitUntil, sql`now()`),
+  )!;
+}
+
+/**
+ * Ends the expired waits of a Conversation as `cancelled` with
+ * `wait_expired`, and returns their ids. Call it under the Conversation lock.
+ */
+export async function endExpiredWaits(
+  { executor }: Pick<EngineContext, "executor">,
+  conversationId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      state: "cancelled",
+      endReason: "wait_expired",
+      waitReasons: null,
+      waitUntil: null,
+      leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
+      updatedAt: sql`now()`,
+      endedAt: sql`now()`,
+    })
+    .where(waitExpired(conversationId))
+    .returning({ id: juniorTurns.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * A completed step ends the Turn, and a waiting step makes it wait, only when
+ * the commit reads every unread input. The scheduler can add an input after
+ * the step read them, and the Conversation lock keeps more out until the
+ * commit ends. A final reply that missed one is `stale`, so the Turn ends with
+ * one reply to every input. A wait that missed one continues instead.
  */
 async function commitOutcome(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
-  step: Extract<StepResult, { outcome: "continue" | "completed" }>,
+  step: CommittableStep,
   prompt: PromptMessage[],
-): Promise<"continue" | "completed" | "superseded" | "stale"> {
-  if (step.outcome === "completed") {
+): Promise<"continue" | "completed" | "waiting" | "superseded" | "stale"> {
+  if (step.outcome === "completed" || step.outcome === "waiting") {
     const read = new Set(
       prompt.flatMap((entry) =>
         entry.source === "input" ? [entry.inputId] : [],
@@ -654,7 +830,7 @@ async function commitOutcome(
     );
     const unread = await findUnreadInputs({ executor }, turnId);
     if (unread.every((input) => read.has(input.inputId))) {
-      return "completed";
+      return step.outcome;
     }
   }
   // A superseded Turn's unread inputs stay on it and are dropped, so its
@@ -668,9 +844,7 @@ async function commitOutcome(
     : "continue";
 }
 
-function finalReplyOf(
-  step: Extract<StepResult, { outcome: "continue" | "completed" }>,
-): AssistantMessage | undefined {
+function finalReplyOf(step: CommittableStep): AssistantMessage | undefined {
   const [message] = step.messages;
   return message?.role === "assistant" ? message : undefined;
 }
@@ -683,7 +857,7 @@ function finalReplyOf(
 async function requeueStep(
   { executor }: Pick<EngineContext, "executor">,
   turn: TurnLease & { conversationId: string; stepSeq: number },
-  step: Extract<StepResult, { outcome: "continue" | "completed" }>,
+  step: CommittableStep,
 ): Promise<boolean> {
   const rows = await executor
     .db()
@@ -784,10 +958,10 @@ export async function releaseTurn(
 }
 
 /**
- * Cancels every queued and running Turn of a Conversation, with no lease, and
- * returns their ids in run order. Call it under the Conversation lock, as
- * `stopTurns` does. Moving each `lease_epoch` keeps a running step from
- * committing.
+ * Cancels every queued, running and waiting Turn of a Conversation, with no
+ * lease, and returns their ids in run order. Call it under the Conversation
+ * lock, as `stopTurns` does. Moving each `lease_epoch` keeps a running step
+ * from committing.
  */
 export async function cancelTurns(
   { executor }: Pick<EngineContext, "executor">,
@@ -800,7 +974,7 @@ export async function cancelTurns(
     .where(
       and(
         eq(juniorTurns.conversationId, conversationId),
-        inArray(juniorTurns.state, ["queued", "running"]),
+        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
     .orderBy(...runOrder);
@@ -815,6 +989,8 @@ export async function cancelTurns(
       leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
       leaseOwner: null,
       leaseExpiresAt: null,
+      waitReasons: null,
+      waitUntil: null,
       updatedAt: sql`now()`,
       endedAt: sql`now()`,
     })
