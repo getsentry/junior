@@ -6,6 +6,7 @@ import type {
   ConversationTurnFailureReason,
 } from "./history";
 import { getConversationEventStore } from "@/chat/db";
+import { turnEndStatus } from "@/chat/conversations/sql/stored-status";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import {
   failedTurnUpdate,
@@ -43,7 +44,7 @@ export interface CompleteConversationTurnInput {
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
   /** The Turn asked a person and ended waiting on their answer. */
   awaitingAnswer?: true | undefined;
-  /** The Conversation had a live Watch when the Turn ended. */
+  /** The Conversation has a live Watch as the Turn ends. */
   liveWatch?: true | undefined;
   /**
    * The Actor that the starter's Turn for this Turn's update runs as, by
@@ -154,19 +155,26 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
 
   /** Record a completion that is not a failure once. */
   async complete(input: CompleteConversationTurnInput): Promise<void> {
-    await this.events.append(input.conversationId, [
+    await this.events.append(
+      input.conversationId,
+      [
+        {
+          idempotencyKey: turnTerminalKey(input.turnId),
+          createdAtMs: input.createdAtMs,
+          data: {
+            type: "turn_completed",
+            turnId: input.turnId,
+            outcome: input.outcome,
+          },
+        },
+      ],
       {
-        idempotencyKey: turnTerminalKey(input.turnId),
-        createdAtMs: input.createdAtMs,
-        data: {
-          type: "turn_completed",
-          turnId: input.turnId,
-          outcome: input.outcome,
-          ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
-          ...(input.liveWatch ? { liveWatch: true } : undefined),
+        status: {
+          status: turnEndStatus(input),
+          endedTurnId: input.turnId,
         },
       },
-    ]);
+    );
     await this.publishTerminal(input);
   }
 

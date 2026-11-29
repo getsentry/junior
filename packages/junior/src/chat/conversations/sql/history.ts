@@ -52,6 +52,11 @@ import {
 } from "@/conversation-events/store";
 import { writeMessageLinks } from "./message-links";
 import {
+  eventStatus,
+  setConversationStatus,
+  type ConversationStatusWrite,
+} from "./stored-status";
+import {
   recordConversationParticipant,
   rootConversationIsArchived,
 } from "./participants";
@@ -200,7 +205,10 @@ class SqlConversationEventStore implements ConversationEventStore {
   async append(
     conversationId: string,
     events: NewConversationEvent[],
-    options: { activity?: "preserve" } = {},
+    options: {
+      activity?: "preserve";
+      status?: ConversationStatusWrite;
+    } = {},
   ): Promise<Array<Pick<ConversationEvent, "seq" | "historyVersion">>> {
     const parsed = events.map((event) =>
       newConversationEventSchema.parse(event),
@@ -269,6 +277,20 @@ class SqlConversationEventStore implements ConversationEventStore {
           }
         }
         /* oxlint-enable no-await-in-loop */
+        // A retry of events that are stored already sets no status.
+        const status =
+          options.status ??
+          pending
+            .map((event) => eventStatus(event.data))
+            .filter((write) => write !== undefined)
+            .at(-1);
+        if (status) {
+          await setConversationStatus(
+            this.executor.db(),
+            [conversationId],
+            status,
+          );
+        }
         return rows.map((row) => ({
           seq: row.seq,
           historyVersion: row.historyVersion,

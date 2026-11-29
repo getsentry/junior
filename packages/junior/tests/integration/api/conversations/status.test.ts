@@ -15,6 +15,7 @@ import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
 } from "@/chat/conversations/projection";
+import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { juniorConversations, juniorInboxItems } from "@/db/schema";
 import {
   spawnChildAgent,
@@ -562,8 +563,11 @@ describe("conversation status", () => {
       await expect(storedStatus(conversationId)).resolves.toBe("done");
 
       await recordTurnStart(conversationId, "stored-blocked");
-      await recordTurnCompletion(conversationId, "stored-blocked", {
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
         outcome: "blocked",
+        turnId: "stored-blocked",
       });
       await expect(storedStatus(conversationId)).resolves.toBe("idle");
 
@@ -586,8 +590,12 @@ describe("conversation status", () => {
       );
       await recordTurnStart(conversationId, "stored-asked");
       const question = await addItem(conversationId, ACTION_ITEM);
-      await recordTurnCompletion(conversationId, "stored-asked", {
+      await getTurnLifecycle().complete({
         awaitingAnswer: true,
+        conversationId,
+        createdAtMs: Date.now(),
+        outcome: "no_reply",
+        turnId: "stored-asked",
       });
       await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
       // The record of a dismiss is a person's message, so the wait ends.
@@ -610,10 +618,26 @@ describe("conversation status", () => {
         "1700000000.000180",
       );
       await recordTurnStart(conversationId, "stored-watch");
-      await recordTurnCompletion(conversationId, "stored-watch", {
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
         liveWatch: true,
+        outcome: "success",
+        turnId: "stored-watch",
       });
       await expect(storedStatus(conversationId)).resolves.toBe("idle");
+    });
+
+    it("keeps working when an older Turn ends after a newer one starts", async () => {
+      const fixture = await createStatusFixture();
+      const conversationId = await recordSlackRoot(
+        fixture.conversationStore,
+        "1700000000.000190",
+      );
+      await recordTurnStart(conversationId, "stored-older");
+      await recordTurnStart(conversationId, "stored-newer");
+      await recordTurnCompletion(conversationId, "stored-older");
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
     });
   });
 });

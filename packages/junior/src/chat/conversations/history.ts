@@ -8,6 +8,7 @@
  * are validated by the Pi adapter when it restores model context.
  */
 import * as z from "zod";
+import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyReplacementDataSchema,
@@ -297,10 +298,6 @@ const turnCompletedEventDataSchema = z
     type: z.literal("turn_completed"),
     turnId: z.string().min(1),
     outcome: z.enum(["success", "no_reply", "cancelled", "blocked"]),
-    /** The Turn asked a person and ended waiting on their answer. */
-    awaitingAnswer: z.literal(true).optional(),
-    /** The Conversation had a live Watch when the Turn ended. */
-    liveWatch: z.literal(true).optional(),
   })
   .strict();
 
@@ -602,7 +599,11 @@ export interface ConversationEventStore {
   append(
     conversationId: string,
     events: NewConversationEvent[],
-    options?: { activity?: "preserve" },
+    options?: {
+      activity?: "preserve";
+      /** The status that these events set, written only when they are new. */
+      status?: ConversationStatusWrite;
+    },
   ): Promise<Array<Pick<ConversationEvent, "seq" | "historyVersion">>>;
   /**
    * Replace active model history with a compaction event.

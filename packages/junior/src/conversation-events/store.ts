@@ -1,13 +1,8 @@
 // Storage of a Conversation's events: one ordered list that core and the host
-// both append to. It knows no event types: each writer validates and encodes
-// its own rows, and `stored-status.ts` says which rows change a status. Call
-// these under `withConversationEventLock`.
+// both append to. It knows no event types. Each writer validates and encodes
+// its own rows. Call these under `withConversationEventLock`.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { conversationDetailTouch } from "@/chat/conversations/sql/detail-version";
-import {
-  eventChangesStatus,
-  refreshConversationStatus,
-} from "@/chat/conversations/sql/stored-status";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
 import { juniorConversationEvents } from "@/db/schema";
@@ -143,8 +138,5 @@ async function insertAt(
     .with(conversationDetailTouch(db, [conversationId]))
     .insert(juniorConversationEvents)
     .values(values);
-  if (values.some(eventChangesStatus)) {
-    await refreshConversationStatus(db, [conversationId]);
-  }
   return values;
 }

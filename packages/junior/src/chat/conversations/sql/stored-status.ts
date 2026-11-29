@@ -1,12 +1,13 @@
-// The stored Conversation status (`design/conversation-status.md`). One
-// function sets it from the row's stored facts, and every write of one of
-// those facts calls it. No status changes with time alone.
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+// The stored Conversation status (`design/conversation-status.md`). Each
+// event that changes it writes it here, with the status that the event
+// means. Nothing recomputes it, so a missed event leaves it stale until the
+// next one.
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import type { ConversationEventData } from "@/chat/conversations/history";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { nextDetailVersion } from "./detail-version";
-import { conversationIsActiveSql } from "./status";
 
 /** What one Conversation's own work needs. */
 export type StoredConversationStatus =
@@ -17,104 +18,112 @@ export type StoredConversationStatus =
   | "idle"
   | "done";
 
-/**
- * The event types whose insert can change a status: the Turn lifecycle,
- * the start and end of a sign-in wait, and a person's message.
- */
-const STATUS_EVENT_TYPES: ReadonlySet<string> = new Set([
-  "turn_started",
-  "turn_completed",
-  "turn_failed",
-  "authorization_requested",
-  "authorization_completed",
-]);
-
-/** Whether an inserted event can change its Conversation's status. */
-export function eventChangesStatus(event: {
-  type: string;
-  payload: unknown;
-}): boolean {
-  return (
-    STATUS_EVENT_TYPES.has(event.type) ||
-    (event.type === "message" &&
-      typeof event.payload === "object" &&
-      event.payload !== null &&
-      "role" in event.payload &&
-      event.payload.role === "user")
-  );
+/** The status that one event sets, and when it may set it. */
+export interface ConversationStatusWrite {
+  status: StoredConversationStatus;
+  /**
+   * The Turn that ended. Its write loses to a Turn that started after it,
+   * so a late end does not hide newer work.
+   */
+  endedTurnId?: string;
+  /** Write only over this status, such as a wait that a message ends. */
+  replaces?: StoredConversationStatus;
 }
 
 /**
- * SQL: the status of the `junior_conversations` row in scope. When more than
- * one applies, the first wins (`own-order`): `stopped`, `working`,
- * `needs_input`, `failed`, `idle`, `done`.
+ * The status of a Turn that ended with a result. A child's blocked result
+ * and a stopped Turn are not done.
  */
-function storedStatusSql(): SQL<StoredConversationStatus> {
-  const conversation = juniorConversations;
-  const events = juniorConversationEvents;
-  const latest = sql.identifier("status_latest_turn");
-  const later = alias(events, "status_later_message");
-  // The newest Turn or sign-in event: how the latest Turn ended,
-  // `turn_started` while it runs, or `authorization_requested` while a
-  // sign-in waits, since each other type ends that wait. A person's later
-  // message, such as a dismiss, ends a wait on an answer. A result with a
-  // live Watch is not done.
-  const latestTurn = sql`(select case
-      when ${events.type} <> 'turn_completed' then ${events.type}
-      when ${events.payload}->>'awaitingAnswer' = 'true' and not exists (
-        select 1 from ${events} as ${later}
-        where ${and(
-          eq(later.conversationId, events.conversationId),
-          eq(later.type, "message"),
-          sql`${later.payload}->>'role' = 'user'`,
-          sql`${later.seq} > ${events.seq}`,
-        )}
-      ) then 'awaiting_answer'
-      when ${events.payload}->>'outcome' in ('success', 'no_reply')
-        and ${events.payload}->>'liveWatch' = 'true' then 'watching'
-      when ${events.payload}->>'outcome' in ('success', 'no_reply') then 'result'
-      else ${events.payload}->>'outcome'
-    end
-    from ${events}
-    where ${and(
-      eq(events.conversationId, conversation.conversationId),
-      inArray(events.type, [...STATUS_EVENT_TYPES]),
-    )}
-    order by ${events.seq} desc
-    limit 1)`;
-  const turn = sql`${latest}.turn`;
-  // A result for the latest input with no live Watch is done, for every
-  // kind. TODO(dcramer): For a child agent, ask the classifier whether its
-  // result completes the parent's task (`done`), and read `idle` if not.
-  return sql<StoredConversationStatus>`(select case
-      when ${conversation.stoppedAt} is not null then 'stopped'
-      when ${conversationIsActiveSql(conversation)} then 'working'
-      when ${turn} in ('authorization_requested', 'awaiting_answer') then 'needs_input'
-      when ${conversation.executionStatus} = 'failed' or ${turn} = 'turn_failed' then 'failed'
-      when ${turn} = 'result' then 'done'
-      else 'idle'
-    end
-    from (select ${latestTurn} as turn offset 0) as ${latest})`;
+export function turnEndStatus(input: {
+  awaitingAnswer?: true | undefined;
+  liveWatch?: true | undefined;
+  outcome: "success" | "no_reply" | "cancelled" | "blocked";
+}): StoredConversationStatus {
+  if (input.awaitingAnswer) return "needs_input";
+  if (input.liveWatch) return "idle";
+  // TODO(dcramer): For a child agent, ask the classifier whether its result
+  // completes the parent's task (`done`), and read `idle` if not.
+  return input.outcome === "success" || input.outcome === "no_reply"
+    ? "done"
+    : "idle";
 }
 
 /**
- * Set the stored status of each Conversation to what its stored facts say
- * now. Call it after every write of a fact that the status reads, in the
- * same transaction when there is one. It writes only a value that changed.
+ * The status that a stored event sets, if any. A Turn's end with what only
+ * its caller knows, such as an open question, comes from the caller.
  */
-export async function refreshConversationStatus(
+export function eventStatus(
+  data: ConversationEventData,
+): ConversationStatusWrite | undefined {
+  switch (data.type) {
+    case "turn_started":
+      return { status: "working" };
+    case "turn_completed":
+      return {
+        status: turnEndStatus({ outcome: data.outcome }),
+        endedTurnId: data.turnId,
+      };
+    case "turn_failed":
+      return { status: "failed", endedTurnId: data.turnId };
+    case "authorization_requested":
+      return { status: "needs_input" };
+    case "message":
+      // A person's message, such as the record of a dismiss, ends a wait.
+      return data.role === "user"
+        ? { status: "done", replaces: "needs_input" }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Set the stored status of each Conversation for one event. Call it in the
+ * write of that event. A stopped Conversation keeps `stopped` until its
+ * stop ends.
+ */
+export async function setConversationStatus(
   db: JuniorDatabase,
   conversationIds: readonly string[],
+  write: ConversationStatusWrite,
 ): Promise<void> {
   if (conversationIds.length === 0) return;
-  const next = storedStatusSql();
+  const conversation = juniorConversations;
   await db
-    .update(juniorConversations)
-    .set({ status: next, detailVersion: nextDetailVersion })
+    .update(conversation)
+    .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(juniorConversations.conversationId, [...conversationIds]),
-        sql`${juniorConversations.status} is distinct from ${next}`,
+        inArray(conversation.conversationId, [...conversationIds]),
+        sql`${conversation.status} is distinct from ${write.status}`,
+        write.status === "stopped"
+          ? undefined
+          : sql`${conversation.stoppedAt} is null`,
+        write.replaces ? eq(conversation.status, write.replaces) : undefined,
+        write.endedTurnId
+          ? sql`not exists (${laterTurnStart(write.endedTurnId)})`
+          : undefined,
       ),
     );
+}
+
+// A `turn_started` of another Turn after the start of `turnId`. With no
+// start of `turnId`, the comparison is null, so nothing is later.
+function laterTurnStart(turnId: string) {
+  const events = juniorConversationEvents;
+  const started = alias(events, "status_turn_started");
+  return sql`select 1 from ${events}
+    where ${and(
+      eq(events.conversationId, juniorConversations.conversationId),
+      eq(events.type, "turn_started"),
+      sql`${events.payload}->>'turnId' <> ${turnId}`,
+    )}
+    and ${events.seq} > (
+      select max(${started.seq}) from ${events} as ${started}
+      where ${and(
+        eq(started.conversationId, juniorConversations.conversationId),
+        eq(started.type, "turn_started"),
+        sql`${started.payload}->>'turnId' = ${turnId}`,
+      )}
+    )`;
 }
