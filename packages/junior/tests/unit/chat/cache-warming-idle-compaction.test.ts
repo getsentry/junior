@@ -219,7 +219,7 @@ async function runFirstWarmup(
   await endTurn(conversationId, requestContext);
   const warmup = scheduledWarmup();
   vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-  await runCacheWarmup(warmup);
+  await runCacheWarmup(getAppContext(), warmup);
   return warmupRequests;
 }
 
@@ -312,7 +312,7 @@ describe("cache warming compaction on idle", () => {
     const warmup = scheduledWarmup();
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(getAppContext(), warmup);
 
     expect(warmupRequests).toEqual([]);
     expect(await historyText(conversationId)).toContain(
@@ -336,7 +336,7 @@ describe("cache warming compaction on idle", () => {
     const warmup = scheduledWarmup();
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(getAppContext(), warmup);
 
     expect(warmupRequests).toHaveLength(1);
     expect(await historyText(conversationId)).toContain(

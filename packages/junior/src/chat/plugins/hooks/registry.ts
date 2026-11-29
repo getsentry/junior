@@ -4,6 +4,7 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import {
   coreRegistrations,
   isCoreRegistrationName,
@@ -97,6 +98,8 @@ export function getPlugins(): PluginRegistration[] {
  * read this list. Provider hooks, such as credentials and routes, read only
  * app plugins.
  */
-export function getRegistrations(): PluginRegistration[] {
-  return [...getAppContext().plugins, ...coreRegistrations()];
+export function getRegistrations(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+): PluginRegistration[] {
+  return [...app.plugins, ...coreRegistrations(app)];
 }

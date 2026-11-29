@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { hydrateMessageAttachments } from "./message-attachments";
 import {
   and,
@@ -194,7 +195,7 @@ function projectEventPage(
 
 /** Resolve entity starts that precede the page, then project it once. */
 async function projectConversationEvents(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     canExposePayload: boolean;
     conversationId: string;
@@ -222,7 +223,7 @@ async function projectConversationEvents(
       // model.
       firstSeq === undefined
         ? []
-        : readConversationEventRows(executor, {
+        : readConversationEventRows(app.sql, {
             conversationId: args.conversationId,
             beforeSeq: firstSeq,
             direction: "backward",
@@ -231,7 +232,7 @@ async function projectConversationEvents(
           }),
       firstSeq === undefined
         ? []
-        : readConversationEventRows(executor, {
+        : readConversationEventRows(app.sql, {
             conversationId: args.conversationId,
             beforeSeq: firstSeq,
             direction: "backward",
@@ -240,7 +241,7 @@ async function projectConversationEvents(
           }),
       endedMarkerIds.length === 0
         ? []
-        : readConversationEventRows(executor, {
+        : readConversationEventRows(app.sql, {
             conversationId: args.conversationId,
             direction: "forward",
             limit: endedMarkerIds.length,
@@ -249,7 +250,7 @@ async function projectConversationEvents(
           }),
       toolResultIds.length === 0
         ? []
-        : readConversationEventRows(executor, {
+        : readConversationEventRows(app.sql, {
             conversationId: args.conversationId,
             direction: "forward",
             limit: toolResultIds.length,
@@ -257,17 +258,18 @@ async function projectConversationEvents(
             types: ["tool_execution_started"],
           }),
       args.canExposePayload
-        ? hydrateMessageAttachments(executor, args.conversationId, events)
+        ? hydrateMessageAttachments(app.sql, args.conversationId, events)
         : undefined,
     ]);
 
   const subagentStartEvents = subagentStartRows.map(eventFromRow);
   // Ended events name their child only through the start they resolve.
-  const threadIds = await readThreadIds(executor, [
+  const threadIds = await readThreadIds(app.sql, [
     ...events,
     ...subagentStartEvents,
   ]);
   return projectEventPage({
+    app,
     canExposePayload: args.canExposePayload,
     events,
     ...(args.firstEvent ? { firstEvent: args.firstEvent } : undefined),
@@ -288,7 +290,7 @@ async function projectConversationEvents(
  * that precede it, which can only undercount, so the scan never stops early.
  */
 async function scanConversationEventPage(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     afterSeq?: number | SQL;
     beforeSeq?: number | undefined;
@@ -299,7 +301,7 @@ async function scanConversationEventPage(
   },
 ): Promise<ConversationReportEvent[]> {
   const scanSize = Math.max(args.limit + 1, MIN_SCAN_SIZE);
-  const firstEventRead = readFirstEvent(executor, args.conversationId);
+  const firstEventRead = readFirstEvent(app.sql, args.conversationId);
   // Without a lower bound, a backward scan reads one seq window at a time, so
   // a read covers a known number of rows even when Postgres does not know how
   // long the Conversation is. A window that does not fill the chunk doubles,
@@ -309,7 +311,7 @@ async function scanConversationEventPage(
   let { afterSeq, beforeSeq } = args;
   if (windowed && beforeSeq === undefined) {
     beforeSeq =
-      (await readConversationLastEventSeq(executor, args.conversationId)) + 1;
+      (await readConversationLastEventSeq(app.sql, args.conversationId)) + 1;
   }
   let windowSize = scanSize;
   let firstEvent: ConversationEvent | undefined;
@@ -319,7 +321,7 @@ async function scanConversationEventPage(
     const windowStart = windowed ? beforeSeq! - windowSize : undefined;
     // oxlint-disable-next-line no-await-in-loop -- Each scan starts after the last row of the scan before.
     const [batch, first] = await Promise.all([
-      readConversationEventRows(executor, {
+      readConversationEventRows(app.sql, {
         afterSeq: windowStart === undefined ? afterSeq : windowStart - 1,
         beforeSeq,
         conversationId: args.conversationId,
@@ -340,6 +342,7 @@ async function scanConversationEventPage(
     );
     events.push(...decoded);
     counted += projectEventPage({
+      app,
       canExposePayload: args.canExposePayload,
       events: decoded,
       ...(firstEvent ? { firstEvent } : undefined),
@@ -356,7 +359,7 @@ async function scanConversationEventPage(
     windowSize *= 2;
   }
 
-  return projectConversationEvents(executor, {
+  return projectConversationEvents(app, {
     canExposePayload: args.canExposePayload,
     conversationId: args.conversationId,
     events,
@@ -373,7 +376,7 @@ async function scanConversationEventPage(
  * Turns, so it holds whole Turns when they fit in `limit`.
  */
 export async function readConversationEventPage(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
@@ -389,11 +392,11 @@ export async function readConversationEventPage(
   const pageStart =
     latestTurns === undefined
       ? undefined
-      : readLatestTurnsPageStart(executor, args.conversationId, latestTurns);
+      : readLatestTurnsPageStart(app.sql, args.conversationId, latestTurns);
   // The row read embeds the start lookup, so the page costs no extra round
   // trip. The same lookup runs beside it to tell whether events precede it.
   const [projected, startRows] = await Promise.all([
-    scanConversationEventPage(executor, {
+    scanConversationEventPage(app, {
       ...pageArgs,
       ...(pageStart
         ? { afterSeq: sql`coalesce((${pageStart}), -1)` }
@@ -420,7 +423,7 @@ export async function readConversationEventPage(
  * unread events after it in one page.
  */
 export async function readConversationEventPageAround(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     canExposePayload: boolean;
     conversationId: string;
@@ -436,13 +439,13 @@ export async function readConversationEventPageAround(
   const beforeLimit = Math.floor(args.limit / 2);
   const [before, after] = await Promise.all([
     beforeLimit > 0
-      ? readConversationEventPage(executor, {
+      ? readConversationEventPage(app, {
           ...pageArgs,
           beforeSeq: seq + 1,
           limit: beforeLimit,
         })
       : undefined,
-    readConversationEventPageAfter(executor, {
+    readConversationEventPageAfter(app, {
       ...pageArgs,
       afterSeq: seq,
       limit: args.limit - beforeLimit,
@@ -465,7 +468,7 @@ export async function readConversationEventPageAround(
  * page around the read position, so this page reads nothing before it.
  */
 export async function readConversationEventPageAfter(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     afterSeq: number;
     canExposePayload: boolean;
@@ -476,7 +479,7 @@ export async function readConversationEventPageAfter(
   events: ConversationReportEvent[];
   nextSeq?: number;
 }> {
-  const projected = await scanConversationEventPage(executor, {
+  const projected = await scanConversationEventPage(app, {
     ...args,
     direction: "forward",
   });

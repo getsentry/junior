@@ -23,9 +23,8 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import { getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { logException, logInfo, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { createConversationEmbedder } from "./embedding";
 import { eventEmbeddingModelId } from "./event-embedding-config";
@@ -157,11 +156,14 @@ export async function embedConversationEvents(
 // Embed the missing events of one Conversation in runs of
 // `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
 // `capped` is set when the last run filled its limit, so events may remain.
-async function embedMissingConversationEvents(args: {
-  conversationId: string;
-  modelId: string;
-  turnId: string;
-}): Promise<{ capped: boolean; vectors: number }> {
+async function embedMissingConversationEvents(
+  db: JuniorDatabase,
+  args: {
+    conversationId: string;
+    modelId: string;
+    turnId: string;
+  },
+): Promise<{ capped: boolean; vectors: number }> {
   const embedder = createConversationEmbedder({
     cost: { conversationId: args.conversationId, turnId: args.turnId },
     modelId: args.modelId,
@@ -172,11 +174,7 @@ async function embedMissingConversationEvents(args: {
   let stored: number;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
-    stored = await embedConversationEvents(
-      getDb(),
-      embedder,
-      args.conversationId,
-    );
+    stored = await embedConversationEvents(db, embedder, args.conversationId);
     vectors += stored;
   } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
   return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
@@ -188,12 +186,15 @@ async function embedMissingConversationEvents(args: {
  * that ends calls it, through the event search task or directly. When the
  * lock stays busy, the heartbeat backfill indexes the events later.
  */
-export async function indexConversationEvents(args: {
-  conversationId: string;
-  /** The model that embeds the events. Unset stores only lexemes. */
-  embeddingModelId: string | undefined;
-  turnId: string;
-}): Promise<void> {
+export async function indexConversationEvents(
+  app: Pick<AppContext, "sql" | "state">,
+  args: {
+    conversationId: string;
+    /** The model that embeds the events. Unset stores only lexemes. */
+    embeddingModelId: string | undefined;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
   await withSpan(
     "event_search.index",
@@ -202,7 +203,7 @@ export async function indexConversationEvents(args: {
     async (setSpanAttributes) => {
       const waitStartedAtMs = Date.now();
       const attempt = await withLock(
-        getStateAdapter(),
+        app.state,
         eventIndexLockKey(conversationId),
         async () => {
           setSpanAttributes({
@@ -211,11 +212,11 @@ export async function indexConversationEvents(args: {
           // Lexemes first: an event gets a vector after its lexemes show
           // that it has text.
           const lexemes = await storeConversationEventLexemes(
-            getDb(),
+            app.sql.db(),
             conversationId,
           );
           const embedded = args.embeddingModelId
-            ? await embedMissingConversationEvents({
+            ? await embedMissingConversationEvents(app.sql.db(), {
                 conversationId,
                 modelId: args.embeddingModelId,
                 turnId,
@@ -255,13 +256,16 @@ export async function indexConversationEvents(args: {
  * failed or stopped Turn, or a completed Turn of a kind without session
  * tasks. A failure is logged, so indexing never changes the Turn's outcome.
  */
-export async function indexEndedTurnEvents(args: {
-  conversationId: string;
-  turnId: string;
-}): Promise<void> {
+export async function indexEndedTurnEvents(
+  app: Pick<AppContext, "sql" | "state">,
+  args: {
+    conversationId: string;
+    turnId: string;
+  },
+): Promise<void> {
   const { conversationId, turnId } = args;
   try {
-    await indexConversationEvents({
+    await indexConversationEvents(app, {
       conversationId,
       embeddingModelId: eventEmbeddingModelId(),
       turnId,
@@ -274,16 +278,22 @@ export async function indexEndedTurnEvents(args: {
   }
 }
 
+/** The registration name of this core feature. */
+export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
+
 /**
  * Core task registration that indexes the events of a completed Turn:
  * lexemes, and vectors when `embeddingModelId` is set.
  */
-export function eventSearchTaskRegistration(options: {
-  embeddingModelId: string | undefined;
-}): PluginRegistration {
+export function eventSearchTaskRegistration(
+  app: Pick<AppContext, "sql" | "state">,
+  options: {
+    embeddingModelId: string | undefined;
+  },
+): PluginRegistration {
   return {
     manifest: {
-      name: "event-search",
+      name: EVENT_SEARCH_REGISTRATION_NAME,
       displayName: "Event search",
       description: "Lexemes and embeddings for Conversation history search",
     },
@@ -291,7 +301,7 @@ export function eventSearchTaskRegistration(options: {
       indexEvents: {
         async run(context: PluginTaskContext) {
           const run = await context.run.load();
-          await indexConversationEvents({
+          await indexConversationEvents(app, {
             conversationId: run.conversationId,
             embeddingModelId: options.embeddingModelId,
             turnId: run.runId,

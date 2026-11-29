@@ -12,7 +12,6 @@ import {
 import {
   closeDb,
   getConversationEventStore,
-  getSqlExecutor,
   getConversationStore,
 } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
@@ -890,7 +889,7 @@ describe("conversation event list API", () => {
     );
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
 
-    await purgeConversation(getSqlExecutor(), conversationId, { nowMs: 50 });
+    await purgeConversation(getAppContext(), conversationId, { nowMs: 50 });
 
     const historyResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}`,

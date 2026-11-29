@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /** Send and receive delayed cache warmup messages. */
 import * as z from "zod";
 import { getChatConfig } from "@/chat/config";
@@ -103,14 +104,16 @@ function logCacheWarmupRejected(
   });
 }
 
-function cacheWarmupCallback() {
+function cacheWarmupCallback(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+) {
   return queueCallback<CacheWarmupMessage>({
     // A retry reaches the cache too late to help.
     maxDeliveries: 1,
     onRejected: logCacheWarmupRejected,
     run: async (message) => {
       const { runCacheWarmup } = await import("./warmup");
-      await runCacheWarmup(message);
+      await runCacheWarmup(app, message);
     },
     // The kill switch also drops warmups that were already queued.
     skip: () => !getChatConfig().cacheWarmingEnabled,
@@ -119,8 +122,8 @@ function cacheWarmupCallback() {
 }
 
 /** Create the HTTP route for cache warmup messages. */
-export function createVercelCacheWarmupCallback(): (
-  request: Request,
-) => Promise<Response> {
-  return cacheWarmupCallback().create();
+export function createVercelCacheWarmupCallback(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+): (request: Request) => Promise<Response> {
+  return cacheWarmupCallback(app).create();
 }

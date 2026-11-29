@@ -495,8 +495,11 @@ function isConversationMetadataTask(
   );
 }
 
-function findPluginTask(message: SessionPluginTaskMessage) {
-  const plugin = getRegistrations().find(
+function findPluginTask(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  message: SessionPluginTaskMessage,
+) {
+  const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === message.plugin,
   );
   if (!plugin?.tasks || !Object.hasOwn(plugin.tasks, message.name)) {
@@ -512,13 +515,13 @@ function findPluginTask(message: SessionPluginTaskMessage) {
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
   const tasks = [
-    ...getRegistrations().flatMap((plugin) =>
+    ...getRegistrations(app).flatMap((plugin) =>
       Object.entries(plugin.tasks ?? {})
         .filter(([, task]) => !task.payload)
         .map(([name]) => ({ name, plugin: plugin.manifest.name })),
@@ -585,7 +588,7 @@ export async function processPluginTask(
           });
           return;
         }
-        const resolved = findPluginTask(message);
+        const resolved = findPluginTask(options.app, message);
         if (!resolved?.task) {
           throw new Error(
             `Plugin task "${message.plugin}.${message.name}" is not registered`,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -78,10 +79,13 @@ describe("retention purge job: attachments", () => {
     const storage = createMemoryAttachmentStorage();
     await putObject(storage, "key-1");
 
-    const result = await runRetentionPurge(fixture.sql, {
-      attachmentStorage: storage,
-      nowMs: BASE_MS + 15 * DAY_MS,
-    });
+    const result = await runRetentionPurge(
+      { ...getAppContext(), sql: fixture.sql },
+      {
+        attachmentStorage: storage,
+        nowMs: BASE_MS + 15 * DAY_MS,
+      },
+    );
 
     expect(result.attachments).toBe(1);
     expect([...storage.objects.keys()]).toEqual([]);
@@ -126,10 +130,13 @@ describe("retention purge job: attachments", () => {
     await putObject(storage, "expired-key");
     await putObject(storage, "current-key");
 
-    const result = await runRetentionPurge(fixture.sql, {
-      attachmentStorage: storage,
-      nowMs: BASE_MS + 30 * DAY_MS,
-    });
+    const result = await runRetentionPurge(
+      { ...getAppContext(), sql: fixture.sql },
+      {
+        attachmentStorage: storage,
+        nowMs: BASE_MS + 30 * DAY_MS,
+      },
+    );
 
     expect(result.purged).toBe(0);
     expect(result.attachments).toBe(1);

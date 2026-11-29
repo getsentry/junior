@@ -449,7 +449,7 @@ describe("memory host wiring", () => {
         ],
       );
 
-      const viewerPage = await readPluginUserPage({
+      const viewerPage = await readPluginUserPage(getAppContext(), {
         email: "memory-viewer@example.com",
         pageId: "memories",
         pluginName: "memory",

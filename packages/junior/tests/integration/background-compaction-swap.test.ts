@@ -185,6 +185,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -264,6 +265,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -308,6 +310,7 @@ describe("background compaction swap", () => {
     });
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
     const args = {
+      app: getAppContext(),
       contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
       conversationId,
       mode: "active" as const,
@@ -373,6 +376,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -415,6 +419,7 @@ describe("background compaction swap", () => {
 
     const turnStart = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         ...args,
         mode: "blocking",
         pendingMessages: [
@@ -425,7 +430,7 @@ describe("background compaction swap", () => {
       writeCompactionPlan,
     );
     const between = await compactWithPreparedSummary(
-      { ...args, mode: "active" },
+      { app: getAppContext(), ...args, mode: "active" },
       summarize,
       writeCompactionPlan,
     );
@@ -464,6 +469,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
@@ -501,6 +507,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
@@ -527,6 +534,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
@@ -550,6 +558,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -571,6 +580,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -596,6 +606,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -620,6 +631,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -653,6 +665,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
@@ -680,6 +693,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -732,7 +746,7 @@ describe("background compaction swap", () => {
     };
 
     const skipped = await compactWithPreparedSummary(
-      { ...args, piMessages: history(370_000) },
+      { app: getAppContext(), ...args, piMessages: history(370_000) },
       summarize,
       writeCompactionPlan,
     );
@@ -740,7 +754,7 @@ describe("background compaction swap", () => {
     expect(summarize).not.toHaveBeenCalled();
 
     const atLimit = await compactWithPreparedSummary(
-      { ...args, piMessages: history(381_000) },
+      { app: getAppContext(), ...args, piMessages: history(381_000) },
       summarize,
       writeCompactionPlan,
     );
@@ -769,6 +783,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
@@ -809,6 +824,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
@@ -835,6 +851,7 @@ describe("compaction on idle", () => {
     const conversationId = "local:web:swap-idle";
     const committed = await prepareSummary(conversationId, firstTurn);
     const idle = {
+      app: getAppContext(),
       conversationId,
       modelId: MODEL_ID,
       prefixTokens: getAgentBackgroundCompactionMarkTokens(

@@ -68,7 +68,7 @@ export async function runTurnEndTasks(args: {
     }
     return;
   }
-  await indexEndedTurnEvents({ conversationId, turnId });
+  await indexEndedTurnEvents(args.app, { conversationId, turnId });
   if (args.completed && behavior.conversationMetadata) {
     await runTask(
       args.app,

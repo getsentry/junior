@@ -3,12 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { purgeConversation } from "@/chat/conversations/retention";
-import {
-  closeDb,
-  getConversationEventStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationEventStore, getDb } from "@/chat/db";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -272,7 +267,7 @@ describe("dashboard model usage reporting", () => {
     // entry. The root's watermark still matches, so the root read does not
     // read the root's calls again.
     await changeStoredCallInput(rootConversationId);
-    await purgeConversation(getSqlExecutor(), childConversationId, {
+    await purgeConversation(getAppContext(), childConversationId, {
       nowMs: 50,
     });
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains

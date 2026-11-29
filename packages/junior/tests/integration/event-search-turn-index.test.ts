@@ -130,7 +130,7 @@ describe("event search index of ended Turns", () => {
         })),
       );
       mockEmbeddings(() => [1, 0]);
-      await indexConversationEvents({
+      await indexConversationEvents(getAppContext(), {
         conversationId: longTurnId,
         embeddingModelId: "test-embedding-model",
         turnId: "turn-long",

@@ -135,6 +135,7 @@ describe("juniorNitro system prompts", () => {
             .join("\n\n"),
         ).toBe(
           await buildDeploymentSystemPrompt(
+            getAppContext(),
             platform,
             mode,
             getAppContext().config.bot.userName,
@@ -164,6 +165,7 @@ describe("juniorNitro system prompts", () => {
       // The runtime builds the same prompt when its bot name is `jr`.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
         await buildDeploymentSystemPrompt(
+          getAppContext(),
           platform,
           "conversation",
           getAppContext().config.bot.userName,
@@ -235,6 +237,7 @@ describe("juniorNitro system prompts", () => {
       // With no SOUL.md, the runtime also uses the default personality.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
         await buildDeploymentSystemPrompt(
+          getAppContext(),
           "local",
           "conversation",
           getAppContext().config.bot.userName,
@@ -281,6 +284,7 @@ describe("juniorNitro system prompts", () => {
     try {
       await expect(
         buildDeploymentSystemPrompt(
+          getAppContext(),
           "slack",
           "conversation",
           getAppContext().config.bot.userName,

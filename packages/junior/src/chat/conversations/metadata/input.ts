@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ConversationReportEvent } from "@/api/schema/conversation";
@@ -6,7 +7,6 @@ import { annotationLabel } from "@/api/objects/live-annotations";
 import { codeChangeUrl } from "@/chat/code/links";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
   transcriptEntriesFromReportEvents,
@@ -34,7 +34,7 @@ export type ConversationMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationReportEvent[]> {
@@ -42,7 +42,7 @@ async function readReportEventsThrough(
   let beforeSeq: number | undefined = throughSeq + 1;
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   do {
-    const page = await readConversationEventPage(executor, {
+    const page = await readConversationEventPage(app, {
       beforeSeq,
       canExposePayload: true,
       conversationId,
@@ -64,17 +64,17 @@ async function readReportEventsThrough(
  * metadata that never saw it.
  */
 export async function conversationMetadataInputFromSql(
-  executor: JuniorSqlDatabase,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationMetadataInput> {
-  const db = executor.db();
-  const conversation = await createSqlStore(executor).get({ conversationId });
+  const db = app.sql.db();
+  const conversation = await createSqlStore(app.sql).get({ conversationId });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} is unavailable`);
   }
   const [events, annotations, codeChanges] = await Promise.all([
-    readReportEventsThrough(executor, conversationId, throughSeq),
+    readReportEventsThrough(app, conversationId, throughSeq),
     listConversationAnnotations(db, conversationId),
     db
       .select({

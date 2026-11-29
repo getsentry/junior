@@ -140,7 +140,7 @@ type RuntimeLogContext = Record<string, unknown> & {
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
   /** Records Turn starts and ends in the Conversation events. */
-  app: Pick<AppContext, "sql" | "stores">;
+  app: Pick<AppContext, "sql" | "state" | "stores">;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
@@ -922,7 +922,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });
@@ -1323,7 +1323,7 @@ export function createSlackTurnRuntime<
         }
         // Index after the fallback reply, even when posting it throws.
         if (failedTurnEnded) {
-          await indexEndedTurnEvents({
+          await indexEndedTurnEvents(deps.app, {
             conversationId,
             turnId: buildDeterministicTurnId(message.id),
           });

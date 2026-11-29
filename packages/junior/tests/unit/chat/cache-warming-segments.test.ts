@@ -80,7 +80,7 @@ describe("cache warming gap segments", () => {
     await endTurn(false);
     // Nobody returned within the idle horizon of the first Turn.
     vi.advanceTimersByTime(56 * MINUTE);
-    await runCacheWarmup(scheduledHorizon());
+    await runCacheWarmup(getAppContext(), scheduledHorizon());
 
     // A person starts the second Turn and returns 7 minutes after it ends.
     await endTurn(true);
@@ -237,7 +237,7 @@ describe("cache warming gap segments", () => {
     // came back in the idle horizon.
     await endTurn(false, workConversationId);
     vi.advanceTimersByTime(56 * MINUTE);
-    await runCacheWarmup(scheduledHorizon());
+    await runCacheWarmup(getAppContext(), scheduledHorizon());
 
     // Junior opened another pull request, and the Conversation was archived.
     // Its CI result starts a Turn 3 minutes after the Turn ended.
@@ -317,7 +317,7 @@ describe("cache warming gap segments", () => {
         onRequest: (request) => warmupRequests.push(request),
       });
       await endTurn(true, openWorkConversationId);
-      await runCacheWarmup(scheduledWarmup());
+      await runCacheWarmup(getAppContext(), scheduledWarmup());
 
       expect(await segmentGaps("user:1:open")).toEqual([]);
       // Without the parent's gaps, the empty segment would skip the warmup.
@@ -344,7 +344,7 @@ describe("cache warming gap segments", () => {
       await endTurn(true);
       return value;
     });
-    await runCacheWarmup(horizon);
+    await runCacheWarmup(getAppContext(), horizon);
 
     expect(await segmentGaps("user:1:none")).toEqual([7 * MINUTE]);
   });
@@ -368,7 +368,7 @@ describe("cache warming gap segments", () => {
 
     // The queue delivers the warmup after the 5 minute cache expired.
     vi.advanceTimersByTime(6 * MINUTE);
-    await runCacheWarmup(warmup);
+    await runCacheWarmup(getAppContext(), warmup);
 
     expect(
       await state.getList<number>(
@@ -407,7 +407,7 @@ describe("cache warming gap segments", () => {
       });
 
       // With the snapshot gone, the warmup returns before any model request.
-      await runCacheWarmup(warmup);
+      await runCacheWarmup(getAppContext(), warmup);
       await reply.record(finalReply);
       expect(
         await state.get(
@@ -492,7 +492,7 @@ describe("cache warming gap segments", () => {
       await (await recorder.wrap()(model, imageContext, {})).result();
       await recorder.record(finalReply);
       const warmup = scheduledWarmup();
-      await runCacheWarmup(warmup);
+      await runCacheWarmup(getAppContext(), warmup);
 
       // The warmup sends the cached prefix of the Turn's request unchanged.
       expect(requests).toHaveLength(2);
@@ -508,7 +508,7 @@ describe("cache warming gap segments", () => {
       await endTurn(true, conversationId, imageContext);
       const next = scheduledWarmup();
       await state.delete(imageKey);
-      await runCacheWarmup(next);
+      await runCacheWarmup(getAppContext(), next);
       expect(requests).toHaveLength(2);
       expect(
         await state.get(
@@ -583,7 +583,7 @@ describe("cache warming gap segments", () => {
       await endTurnWith(60_000);
       const warmup = scheduledWarmup();
       vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
-      await runCacheWarmup(warmup);
+      await runCacheWarmup(getAppContext(), warmup);
       // The warmed cache still holds the prefix when the person returns.
       vi.setSystemTime(startedAtMs + 7 * MINUTE);
       await endTurnWith(60_000);

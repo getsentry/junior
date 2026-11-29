@@ -8,7 +8,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationEventStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
@@ -39,11 +39,12 @@ import { getChatConfig } from "@/chat/config";
  * run transcript has the raw model text, which can be a no-reply marker.
  */
 async function readTurnReply(
+  app: Pick<AppContext, "stores">,
   run: PluginRunContext,
 ): Promise<ConversationMessage | undefined> {
   const prefix = `${run.runId}:assistant:`;
   const messages = projectConversationMessages(
-    await getConversationEventStore().loadMessageHistory(run.conversationId),
+    await app.stores.events.loadMessageHistory(run.conversationId),
   );
   return messages
     .filter(
@@ -124,7 +125,10 @@ function skip(reason: SkipReason): void {
  * such as a child agent's update, still does: its reply can be the result
  * that the starter waits for.
  */
-async function notifyReply(context: PluginTaskContext): Promise<void> {
+async function notifyReply(
+  app: Pick<AppContext, "stores">,
+  context: PluginTaskContext,
+): Promise<void> {
   const run = await context.run.load();
   if (run.locationId) return skip("has_location");
   if (
@@ -133,7 +137,7 @@ async function notifyReply(context: PluginTaskContext): Promise<void> {
   ) {
     return skip("provider_event");
   }
-  const reply = await readTurnReply(run);
+  const reply = await readTurnReply(app, run);
   if (!reply) return skip("no_reply");
   const db = context.db as JuniorDatabase;
   const userId = await starterUserId(db, run);
@@ -224,18 +228,25 @@ async function notifyReply(context: PluginTaskContext): Promise<void> {
   });
 }
 
+/** The registration name of this core feature. */
+export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
+
 /** Core task that sends reply notifications to installed dashboard apps. */
-export const notificationsTaskRegistration: PluginRegistration = {
-  manifest: {
-    name: "notifications",
-    displayName: "Notifications",
-    description: "Push notifications for dashboard replies",
-  },
-  tasks: {
-    notifyReply: {
-      async run(context) {
-        await notifyReply(context);
+export function notificationsTaskRegistration(
+  app: Pick<AppContext, "stores">,
+): PluginRegistration {
+  return {
+    manifest: {
+      name: NOTIFICATIONS_REGISTRATION_NAME,
+      displayName: "Notifications",
+      description: "Push notifications for dashboard replies",
+    },
+    tasks: {
+      notifyReply: {
+        async run(context) {
+          await notifyReply(app, context);
+        },
       },
     },
-  },
-};
+  };
+}

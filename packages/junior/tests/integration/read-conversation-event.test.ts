@@ -316,6 +316,7 @@ describe("readConversationEvent", () => {
 
     const swap = await compactWithPreparedSummary(
       {
+        app: getAppContext(),
         contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: CURRENT_CONVERSATION_ID,
         mode: "blocking",

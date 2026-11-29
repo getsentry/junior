@@ -5,6 +5,7 @@
  * leaves out MCP providers that are connected or active and their tool
  * schemas: they differ per person, and providers change them, not deploys.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { getAppContext } from "@/app/context";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
@@ -56,9 +57,10 @@ function configuredMcpProviders() {
  * mutable runtime global; it runs once per idle start.
  */
 export async function definitionsFingerprint(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   key: ToolDefinitionsKey,
 ): Promise<string> {
-  const tools = Object.entries(staticToolDefinitions(key))
+  const tools = Object.entries(staticToolDefinitions(app, key))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, definition]) => ({
       name,
@@ -71,6 +73,7 @@ export async function definitionsFingerprint(
     .update(
       JSON.stringify({
         systemPrompt: await buildDeploymentSystemPrompt(
+          app,
           key.platform,
           key.mode,
           getChatConfig().bot.userName,
@@ -91,12 +94,13 @@ export async function definitionsFingerprint(
  * both TTLs, so a long-running deployment keeps its first-seen time.
  */
 export async function publishDefinitions(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   state: ConnectedState,
   key: ToolDefinitionsKey,
 ): Promise<IdleDefinitions | undefined> {
   const deploymentId = getChatConfig().deployment.id;
   if (!deploymentId) return undefined;
-  const fingerprint = await definitionsFingerprint(key);
+  const fingerprint = await definitionsFingerprint(app, key);
   const nowMs = Date.now();
   let firstSeenMs = nowMs;
   if (

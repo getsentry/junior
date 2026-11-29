@@ -312,9 +312,10 @@ function listAgentsInputSchema(
  * plugin.
  */
 export function listAgentsToolDefinition(
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   channels?: Pick<ConversationSearchChannelPort, "channelFilterSchema">,
 ) {
-  const fields = [...parentAgentFields()];
+  const fields = [...parentAgentFields(app)];
   // `ListedAgent` types only the fields of core, so plugin fields have no
   // static keys here.
   const parentFields: Record<never, z.ZodType> = Object.fromEntries(
@@ -355,7 +356,7 @@ type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
  * find, its team first.
  */
 export function createListAgentsTool(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   context: TeamContext & {
     channels?: ConversationSearchChannelPort;
     /** Embeds a query to also match summaries by meaning. */
@@ -369,7 +370,7 @@ export function createListAgentsTool(
 ) {
   const { channels } = context;
   return zodTool({
-    ...listAgentsToolDefinition(channels),
+    ...listAgentsToolDefinition(app, channels),
     execute: async (input: ListAgentsInput) => {
       const db = getDb();
       // A field that changes what matches asks for a search. A default
@@ -467,7 +468,7 @@ type TeamContext = {
  * team.
  */
 async function listTeamWithRuns(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -507,7 +508,7 @@ async function listTeamWithRuns(
  * agent, its child agents, then its siblings.
  */
 async function listTeam(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } = await listAgentRelatives(
@@ -517,7 +518,7 @@ async function listTeam(
   // listAgentRelatives reads the parent only from the runtime context,
   // so a child reads only its own parent's details.
   const details = parent
-    ? await loadParentAgentFields({
+    ? await loadParentAgentFields(app, {
         conversationId: context.conversationId,
         parentConversationId: parent.conversationId,
       })

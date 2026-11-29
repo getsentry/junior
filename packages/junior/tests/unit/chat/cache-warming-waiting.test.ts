@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHILD_WAIT_IDLE_HORIZON_MS,
@@ -147,7 +148,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       await startChildAgent();
       await endTurn(true, parentConversationId);
       // The thin child segment warms with the gaps of its segment.
-      await runCacheWarmup(scheduledWarmup());
+      await runCacheWarmup(getAppContext(), scheduledWarmup());
       expect(warmupRequests).toHaveLength(1);
       vi.setSystemTime(Date.now() + 2 * MINUTE);
       await endTurn(true, parentConversationId);
@@ -224,7 +225,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       // records it as no reply, as its other idle periods would.
       vi.setSystemTime(sinceMs + 100 * MINUTE);
       await endTurn(true, parentConversationId);
-      await runCacheWarmup(horizon);
+      await runCacheWarmup(getAppContext(), horizon);
       expect((await segmentGaps("user:1:none:child")).slice(20)).toEqual([
         100 * MINUTE,
       ]);

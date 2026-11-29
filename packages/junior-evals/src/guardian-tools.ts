@@ -267,7 +267,7 @@ export async function agentActionFacts(
   }
   const identity = definition.identity;
   if (identity) {
-    const source = [...app.plugins, ...coreRegistrations()]
+    const source = [...app.plugins, ...coreRegistrations(app)]
       .find((plugin) => plugin.manifest.name === identity.plugin)
       ?.hooks?.tools?.()[identity.name];
     return source?.guardian
