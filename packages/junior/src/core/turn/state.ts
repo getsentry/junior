@@ -687,7 +687,12 @@ async function commitOutcome(
       ),
     );
     const unread = await findUnreadInputs({ executor }, turnId);
-    if (unread.every((input) => read.has(input.inputId))) {
+    if (
+      unread.every((input) => read.has(input.inputId)) &&
+      // A newer input replaced a superseded Turn, so it ends, not waits.
+      (step.outcome === "completed" ||
+        !(await isSuperseded({ executor }, turnId)))
+    ) {
       return step.outcome;
     }
   }

@@ -73,9 +73,10 @@ export async function cancelOlderWaits(
 
 /**
  * Queues the waiting Turns of a Conversation, or one Turn of it, that wait on
- * `reason` again, behind the Turns that came while they waited. With none,
- * records `reason` on its queued and running Turns until their next commit.
- * Call it under the Conversation lock. True when a Turn queued.
+ * `reason` again, behind the Turns that came while they waited. Also records
+ * `reason` on its queued and running Turns until their next commit, so a step
+ * in flight does not wait on it. Call it under the Conversation lock. True
+ * when a Turn queued.
  */
 export async function clearWaitReason(
   { executor }: Pick<EngineContext, "executor">,
@@ -86,11 +87,6 @@ export async function clearWaitReason(
     eq(juniorTurns.conversationId, of.conversationId),
     of.turnId ? eq(juniorTurns.id, of.turnId) : undefined,
   );
-  if (
-    (await resumeTurns({ executor }, and(ofTurn, waitsOnAny([reason])))) > 0
-  ) {
-    return true;
-  }
   await executor
     .db()
     .update(juniorTurns)
@@ -98,7 +94,9 @@ export async function clearWaitReason(
       clearedWaitReasons: sql`coalesce(${juniorTurns.clearedWaitReasons}, '[]'::jsonb) || jsonb_build_array(${reason}::text)`,
     })
     .where(and(ofTurn, inArray(juniorTurns.state, ["queued", "running"])));
-  return false;
+  return (
+    (await resumeTurns({ executor }, and(ofTurn, waitsOnAny([reason])))) > 0
+  );
 }
 
 /**

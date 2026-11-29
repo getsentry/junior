@@ -160,6 +160,80 @@ describe("a waiting Turn", () => {
     await expect(modelCalls()).resolves.toHaveLength(2);
   });
 
+  it("ends superseded instead of waiting when another person's input replaces it", async () => {
+    let replacing: Awaited<ReturnType<TurnHarness["send"]>> | undefined;
+    await startHarness([
+      waitTool(REASON, {
+        onCall: async () => {
+          replacing = await harness.send({
+            text: "Stop, look at mine.",
+            actorIdentityId: await harness.addActor(),
+          });
+        },
+      }),
+    ]);
+    await setModelReplies([
+      signInCallReply(),
+      createAssistantMessage({ type: "text", text: "Hi Sam." }),
+    ]);
+    const { turnId } = await harness.send({ text: "Open my PRs." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+      waitReasons: null,
+    });
+    await expect(harness.turn(replacing!.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+
+  it("queues a step in flight that asks to wait on a reason that cleared while another Turn waited on it", async () => {
+    let calls = 0;
+    await startHarness([
+      waitTool(REASON, {
+        // The second call clears the reason before its own step commits,
+        // and the first person writes again.
+        onCall: async () => {
+          calls += 1;
+          if (calls !== 2) return;
+          await clearWait(harness.engineCtx, {
+            conversationId: harness.conversationId,
+            reason: REASON,
+          });
+          await harness.append({ text: "Signed in." });
+        },
+      }),
+    ]);
+    await setModelReplies([
+      signInCallReply(),
+      signInCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Your PRs, Sam." }),
+      createAssistantMessage({ type: "text", text: "Two PRs." }),
+    ]);
+    const { turnId } = await waitForSignIn();
+
+    const sam = await harness.send({
+      text: "Open mine too.",
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(sam.turnId)).resolves.toMatchObject({
+      state: "completed",
+      clearedWaitReasons: null,
+    });
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      { text: "Your PRs, Sam.", destination: harness.destination },
+      { text: "Two PRs.", destination: harness.destination },
+    ]);
+  });
+
   it("ends cancelled when the Conversation stops", async () => {
     await startHarness([waitTool(REASON)]);
     await setModelReplies([signInCallReply()]);
