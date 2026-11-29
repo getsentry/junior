@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -380,6 +381,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -429,6 +431,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "slack:C123:1712345.0001",
           actor: webActor,
           destination: slackDestination,
@@ -478,6 +481,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -522,6 +526,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -551,6 +556,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -592,6 +598,7 @@ describe("agent plugin hooks", () => {
     await expect(
       getPluginUserPromptContributions({
         context: {
+          app: getAppContext(),
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -665,6 +672,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const context = {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
@@ -749,6 +757,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "local:web:dashboard-1",
       destination: LOCAL_DESTINATION,
@@ -786,6 +795,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
@@ -831,6 +841,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -882,6 +893,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -915,6 +927,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -947,6 +960,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -984,6 +998,7 @@ describe("agent plugin hooks", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId: LOCAL_DESTINATION.conversationId,
         destination: LOCAL_DESTINATION,
@@ -1037,6 +1052,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -2010,6 +2026,7 @@ describe("agent plugin hooks", () => {
 describe("getPluginTools channel resolution", () => {
   function capturePluginContext(
     context: ToolRuntimeContext = {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -2049,6 +2066,7 @@ describe("getPluginTools channel resolution", () => {
   it("passes runtime-owned destination directly to plugin hooks", () => {
     const source = slackSource("DDM");
     const ctx = capturePluginContext({
+      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source,
@@ -2071,6 +2089,7 @@ describe("getPluginTools channel resolution", () => {
   it("computes channelCapabilities from the Conversation Location", () => {
     // DM channel: canvas and reactions yes, standalone channel-post no
     const ctx = capturePluginContext({
+      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
@@ -2096,6 +2115,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("exposes Slack context and Actor for a Parent message", () => {
     const ctx = capturePluginContext({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "agent-invocation:invocation-1",
       source: { kind: "parent_message" },
@@ -2118,6 +2138,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("creates a direct credential subject when channelId is a DM", () => {
     const ctx = capturePluginContext({
+      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
@@ -2140,6 +2161,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("does not create a credential subject when channelId is not a DM", () => {
     const ctx = capturePluginContext({
+      app: getAppContext(),
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("CSOURCE"),
@@ -2158,6 +2180,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("exposes conversationId to plugins", () => {
     const ctx = capturePluginContext({
+      app: getAppContext(),
       conversationId: "slack:DDM:1780479160.406339",
       destination: SLACK_DESTINATION,
       egress: TEST_EGRESS,

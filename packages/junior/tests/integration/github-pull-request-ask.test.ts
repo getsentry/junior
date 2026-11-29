@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
@@ -133,6 +134,7 @@ async function askStatus() {
 async function openPullRequest(): Promise<string> {
   const opened: string[] = [];
   await getPluginTools({
+    app: getAppContext(),
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,

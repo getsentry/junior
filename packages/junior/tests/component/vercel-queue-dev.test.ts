@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageMetadata, QueueClient } from "@vercel/queue";
 import { getQueueProvider } from "@/chat/queue/provider";
@@ -190,7 +191,8 @@ describe("plugin task Vercel queue integration", () => {
     const routeHandler = vi.fn(async () => new Response());
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
-    expect(createVercelPluginTaskCallback()).toBe(routeHandler);
+    const app = getAppContext();
+    expect(createVercelPluginTaskCallback({ app })).toBe(routeHandler);
     const { handler, retry } = lastPushCallback();
     const metadata = queueMetadata();
 
@@ -214,6 +216,7 @@ describe("plugin task Vercel queue integration", () => {
     const signedMessage = signPluginTaskQueueMessage(message);
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
     expect(mocks.processPluginTask).toHaveBeenCalledWith(message, {
+      app,
       deliveryCount: 1,
     });
 

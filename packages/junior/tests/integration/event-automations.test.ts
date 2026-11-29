@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
@@ -231,6 +232,7 @@ describe("event automations", () => {
     });
     expect(JSON.stringify(posted?.["blocks"])).not.toContain(cards[0]!.url);
     await commitAssistantMessage({
+      assistantName: getAppContext().config.bot.userName,
       cards,
       conversation: coerceThreadConversationState({}),
       conversationId,

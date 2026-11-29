@@ -630,6 +630,7 @@ export function promptPlatform(
 /** Assemble prompt history, instructions, and telemetry input for one slice. */
 export async function assemblePrompt(args: {
   activeMcpCatalogs: ActiveMcpCatalogSummary[];
+  botName: string;
   currentActor?: Actor | undefined;
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
@@ -691,6 +692,7 @@ export async function assemblePrompt(args: {
   const baseInstructions = await buildDeploymentSystemPrompt(
     platform,
     args.promptMode,
+    args.botName,
   );
   // A replayed or checkpointed prompt already holds the context of this Turn,
   // so `loadPromptTurnContext` returns nothing for it.

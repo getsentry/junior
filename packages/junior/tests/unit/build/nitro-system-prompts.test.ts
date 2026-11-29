@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -132,7 +133,13 @@ describe("juniorNitro system prompts", () => {
             .slice(0, -1)
             .map((section) => section.text)
             .join("\n\n"),
-        ).toBe(await buildDeploymentSystemPrompt(platform, mode));
+        ).toBe(
+          await buildDeploymentSystemPrompt(
+            platform,
+            mode,
+            getAppContext().config.bot.userName,
+          ),
+        );
         expect(sections.at(-1)).toEqual({ name: "plugins", text: guidance });
       }
     }
@@ -156,7 +163,11 @@ describe("juniorNitro system prompts", () => {
       const sections = table[platform].conversation;
       // The runtime builds the same prompt when its bot name is `jr`.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
-        await buildDeploymentSystemPrompt(platform, "conversation"),
+        await buildDeploymentSystemPrompt(
+          platform,
+          "conversation",
+          getAppContext().config.bot.userName,
+        ),
       );
       expect(identity(sections)).not.toEqual(
         identity(unnamed[platform].conversation),
@@ -223,7 +234,11 @@ describe("juniorNitro system prompts", () => {
       expect(sections.map((section) => section.name)).toContain("world");
       // With no SOUL.md, the runtime also uses the default personality.
       expect(sections.map((section) => section.text).join("\n\n")).toBe(
-        await buildDeploymentSystemPrompt("local", "conversation"),
+        await buildDeploymentSystemPrompt(
+          "local",
+          "conversation",
+          getAppContext().config.bot.userName,
+        ),
       );
     } finally {
       process.chdir(originalCwd);
@@ -265,7 +280,11 @@ describe("juniorNitro system prompts", () => {
     vi.doMock("#junior/config", () => ({}));
     try {
       await expect(
-        buildDeploymentSystemPrompt("slack", "conversation"),
+        buildDeploymentSystemPrompt(
+          "slack",
+          "conversation",
+          getAppContext().config.bot.userName,
+        ),
       ).rejects.toThrow(
         "#junior/system-prompts is missing from this juniorNitro() build",
       );

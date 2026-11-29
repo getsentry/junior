@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
@@ -203,6 +204,7 @@ export function inboxItemCardHarness(
       ),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -257,6 +259,7 @@ export function inboxItemCardHarness(
       }),
       waitUntil: waitUntil.fn,
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

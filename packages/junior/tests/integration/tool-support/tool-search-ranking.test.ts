@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -189,6 +190,7 @@ function catalogToolDefinitions() {
     [],
     {},
     {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -207,7 +209,13 @@ function catalogTools(): AgentTools {
   return createPiAgentTools(
     catalogToolDefinitions(),
     new SkillSandbox([], []),
-    { spanContext: {}, searchToolsCost: { owner: "none" } },
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+    },
   );
 }
 

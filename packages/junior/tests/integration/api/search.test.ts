@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq, sql } from "drizzle-orm";
@@ -188,7 +189,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
-    embedder: createPluginEmbedder("memory"),
+    embedder: createPluginEmbedder(getAppContext().config.bot, "memory"),
   });
   if (Object.keys(changes).length > 0) {
     await db

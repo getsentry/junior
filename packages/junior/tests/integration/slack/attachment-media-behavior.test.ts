@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../../fixtures/app-context";
@@ -269,9 +270,12 @@ describe("Slack behavior: mixed attachment media", () => {
   });
   it("streams a large Slack file into storage and reuses it on a repeat", async () => {
     const { memory, putChunks, storage } = chunkRecordingStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices({
-      visionContext: { attachmentStorage: storage },
-    }).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(
+      getAppContext(),
+      {
+        visionContext: { attachmentStorage: storage },
+      },
+    ).visionContext;
     const conversationId = await recordSlackConversation("1700004013.000");
     // The adapter's fetchData buffers the whole file. A streamed file must
     // not use it.
@@ -320,9 +324,12 @@ describe("Slack behavior: mixed attachment media", () => {
 
   it("records a Slack file over the eager limit without downloading it", async () => {
     const storage = createMemoryAttachmentStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices({
-      visionContext: { attachmentStorage: storage },
-    }).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(
+      getAppContext(),
+      {
+        visionContext: { attachmentStorage: storage },
+      },
+    ).visionContext;
     const conversationId = await recordSlackConversation("1700004015.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const recording = {
@@ -369,9 +376,12 @@ describe("Slack behavior: mixed attachment media", () => {
 
   it("refuses a Slack file over the file limit before it downloads", async () => {
     const storage = createMemoryAttachmentStorage();
-    const { resolveUserAttachments } = createJuniorRuntimeServices({
-      visionContext: { attachmentStorage: storage },
-    }).visionContext;
+    const { resolveUserAttachments } = createJuniorRuntimeServices(
+      getAppContext(),
+      {
+        visionContext: { attachmentStorage: storage },
+      },
+    ).visionContext;
     const conversationId = await recordSlackConversation("1700004014.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
 

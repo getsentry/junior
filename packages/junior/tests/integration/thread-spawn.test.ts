@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
+import { getAppContext } from "@/app/context";
 import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
@@ -150,6 +151,7 @@ describe("Thread spawn and archive", () => {
     try {
       const tool = createStartAgentTool(
         bindSpawnAgent(parentRun, {
+          maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
           state: harness.state,

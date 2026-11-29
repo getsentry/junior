@@ -4,7 +4,6 @@
 
 import { Hono, type Context } from "hono";
 import {
-  botConfig,
   getChatConfig,
   type BotModelConfig,
   type RuntimeLimits,
@@ -94,7 +93,7 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
-import { turnTools } from "@/turn-steps/tools";
+import { createTurnTools } from "@/turn-steps/tools";
 import {
   createDeploymentDelivery,
   turnEndedConsumer,
@@ -574,6 +573,7 @@ async function mountApp({
   shouldValidatePluginCatalog,
   virtualConfig,
 }: AppMount): Promise<JuniorApp> {
+  const { config } = context;
   const events = createEventAppPublisher({
     conversationWork: () => ({
       ...getConversationWorkOptions(),
@@ -601,7 +601,7 @@ async function mountApp({
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
-      ? resolveSignInAuthConfig(botConfig.userName, allowedDomains, dashboard)
+      ? resolveSignInAuthConfig(config.bot.userName, allowedDomains, dashboard)
       : undefined;
   if (shouldValidatePluginCatalog) {
     context.catalog.getSignature();
@@ -641,6 +641,7 @@ async function mountApp({
     getVercelConversationWorkQueue();
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
+      app: context,
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
@@ -656,12 +657,16 @@ async function mountApp({
     ) ?? vercelBackgroundCompactionQueue;
   const attachmentStorage = getAttachmentStorage();
   const agentRunner = createAgentRunner(executeAgentRun, {
+    app: context,
     attachmentStorage,
     backgroundCompactionQueue,
     bindMessageAgent: (request) =>
       bindMessageAgent(request, { queue: conversationWorkQueue }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, { queue: conversationWorkQueue }),
+      bindSpawnAgent(request, {
+        maxAgentDepth: config.bot.maxAgentDepth,
+        queue: conversationWorkQueue,
+      }),
     conversationWorkQueue,
     tracePropagation,
   });
@@ -676,6 +681,7 @@ async function mountApp({
       options?.conversationWork ??
       createProductionConversationWorkOptions({
         agentRunner,
+        app: context,
         queue: conversationWorkQueue,
         sendPluginTask,
         services: runtimeServiceOverrides,
@@ -699,7 +705,7 @@ async function mountApp({
         ...(dashboard && !dashboard.disabled
           ? {
               browserAuth: {
-                agentName: botConfig.userName,
+                agentName: config.bot.userName,
                 baseURL: getChatConfig().deployment.baseUrl,
               },
             }
@@ -725,7 +731,7 @@ async function mountApp({
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
-        agentName: botConfig.userName,
+        agentName: config.bot.userName,
         baseURL: getChatConfig().deployment.baseUrl,
         request,
         state: getMcpState(),
@@ -740,7 +746,7 @@ async function mountApp({
           {
             handler: (request, user) =>
               handleAcpAuthorizationPage({
-                agentName: botConfig.userName,
+                agentName: config.bot.userName,
                 request,
                 state: getAcpRuntime().state,
                 user,
@@ -763,6 +769,7 @@ async function mountApp({
     : undefined;
   const slackWebhookServices = {
     ...createProductionSlackWebhookServices({
+      app: context,
       queue: conversationWorkQueue,
       services: runtimeServiceOverrides,
     }),
@@ -876,6 +883,7 @@ async function mountApp({
   });
   app.post(JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE, (c) => {
     pluginTaskPOST ??= createVercelPluginTaskCallback({
+      app: context,
       events,
       sendPluginTask,
       showInboxItem: createInboxItemShow(getProductionSlackAdapter),
@@ -914,7 +922,7 @@ async function mountApp({
       await turnWakeConsumer(engineCtx, {
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
-        tools: turnTools,
+        tools: createTurnTools(chatConfig.bot),
       }),
     );
     return turnWakePOST(c.req.raw);
@@ -929,6 +937,7 @@ async function mountApp({
 
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
+      app: context,
       conversationWorkQueue,
       dispatchForIdentity,
       events,

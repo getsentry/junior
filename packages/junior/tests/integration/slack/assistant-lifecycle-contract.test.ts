@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { AssistantThreadStartedEvent } from "@slack/types";
 import { createMemoryState } from "@chat-adapter/state-memory";
@@ -35,6 +36,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
       signingSecret: "test-signing-secret",
     });
     const slackRuntime = createSlackRuntime({
+      app: getAppContext(),
       getSlackAdapter: () => slack,
       sendPluginTask: sendVercelPluginTask,
     });
@@ -77,10 +79,12 @@ describe("Slack contract: assistant lifecycle delivery", () => {
     const state = createMemoryState();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
+      app: getAppContext(),
       getSlackAdapter: () => slack,
       state,
       queue,
       runtime: createSlackRuntime({
+        app: getAppContext(),
         getSlackAdapter: () => slack,
         sendPluginTask: sendVercelPluginTask,
       }),

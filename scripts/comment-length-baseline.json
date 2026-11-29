@@ -943,7 +943,7 @@
     "packages/junior/src/chat/sentry-links.ts": 2,
     "packages/junior/src/chat/sentry-payload-filter.ts": 2,
     "packages/junior/src/chat/services/background-compaction-queue.ts": 2,
-    "packages/junior/src/chat/services/context-budget.ts": 3,
+    "packages/junior/src/chat/services/context-budget.ts": 2,
     "packages/junior/src/chat/services/context-compaction-marker.ts": 1,
     "packages/junior/src/chat/services/context-compaction.ts": 2,
     "packages/junior/src/chat/services/conversation-memory.ts": 1,

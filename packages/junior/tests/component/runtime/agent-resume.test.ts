@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { createResumeState } from "@/chat/agent/resume";
@@ -31,6 +32,7 @@ async function resumeState(conversationId: string, turnId: string) {
   return {
     boundary: checkpoint.record?.piMessages ?? [],
     resume: createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
@@ -64,6 +66,7 @@ describe("agent resume", () => {
     const conversationId = "local:test:auth-park-failure";
     const turnId = "turn-auth-park-failure";
     const resume = createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
@@ -102,6 +105,7 @@ describe("agent resume", () => {
       timestamp: 2,
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -136,6 +140,7 @@ describe("agent resume", () => {
       timestamp: 2,
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -212,6 +217,7 @@ describe("agent resume", () => {
       messages: [message("committed")],
     });
     const resume = createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: { onInputCommitted: async () => undefined },
@@ -233,6 +239,7 @@ describe("agent resume", () => {
     const conversationId = "local:test:auth-slice-limit";
     const turnId = "turn-auth-slice-limit";
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -35,6 +36,7 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 
 interface ConversationWorkOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   conversationStore: ConversationStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
@@ -68,6 +70,7 @@ export function createConversationWork(
     ...(options.state ? { state: options.state } : undefined),
   });
   const baseRuntime = createSlackRuntime({
+    app: options.app,
     getSlackAdapter: options.getSlackAdapter,
     pausedTurns,
     sendPluginTask: options.sendPluginTask,
@@ -85,6 +88,7 @@ export function createConversationWork(
         conversationId,
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           pausedTurns,
           sendPluginTask: options.sendPluginTask,
         },
@@ -99,6 +103,7 @@ export function createConversationWork(
         getDispatchConversationId(dispatch),
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           inputMessageIds: [getDispatchInputMessageId(dispatch.id)],
           routingContext: buildDispatchRoutingContext(dispatch),
           pausedTurns,
@@ -110,6 +115,7 @@ export function createConversationWork(
     runTurn: runtime.runDispatchTurn,
   });
   const conversationTurnWorker = createConversationTurnWorker(
+    options.app,
     options.agentRunner,
     createSlackSystemTurnDelivery({
       getSlackAdapter: options.getSlackAdapter,

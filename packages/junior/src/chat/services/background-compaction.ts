@@ -190,6 +190,7 @@ export async function requestBackgroundCompaction(args: {
   conversationId: string;
   conversationPrivacy: ConversationPrivacy | undefined;
   modelId: string;
+  contextWindowTokens: number;
   queue: BackgroundCompactionQueue | undefined;
 }): Promise<void> {
   if (!args.queue) {
@@ -200,7 +201,11 @@ export async function requestBackgroundCompaction(args: {
   );
   if (
     inputSize === undefined ||
-    inputSize < getAgentBackgroundCompactionMarkTokens(args.modelId)
+    inputSize <
+      getAgentBackgroundCompactionMarkTokens(
+        args.modelId,
+        args.contextWindowTokens,
+      )
   ) {
     return;
   }

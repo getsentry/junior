@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadImpl, type Message, type StateAdapter, type Thread } from "chat";
 import {
@@ -141,6 +142,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -396,6 +398,7 @@ describe("Slack conversation work execution", () => {
         },
       }),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -441,6 +444,7 @@ describe("Slack conversation work execution", () => {
         },
       }),
       services: {
+        app: getAppContext(),
         getSlackAdapter: createSlackAdapterFixture,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -473,6 +477,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -488,6 +493,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -569,6 +575,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -632,6 +639,7 @@ describe("Slack conversation work execution", () => {
     }> = [];
     const subscribedValues: boolean[] = [];
     const ingressServices = {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -730,6 +738,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -791,6 +800,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -854,6 +864,7 @@ describe("Slack conversation work execution", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -951,6 +962,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1008,6 +1020,7 @@ describe("Slack conversation work execution", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -1089,6 +1102,7 @@ describe("Slack conversation work execution", () => {
     const threadTs = "1712345.1001";
     const conversationId = `slack:${dmChannelId}:${threadTs}`;
     const ingressServices = {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -1200,6 +1214,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1407,6 +1422,7 @@ describe("Slack conversation work execution", () => {
           }),
         ),
         services: {
+          app: getAppContext(),
           getSlackAdapter: () => slackAdapter,
           queue,
           runtime: createNoopSlackWebhookRuntime(),
@@ -1551,6 +1567,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1593,6 +1610,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1638,6 +1656,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1718,6 +1737,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1775,6 +1795,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1833,6 +1854,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1893,6 +1915,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1942,6 +1965,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -2018,6 +2042,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

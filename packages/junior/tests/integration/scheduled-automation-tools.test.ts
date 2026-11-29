@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -2296,6 +2297,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: `slack:DDM:1700000000.100000`,
           source: createSlackSource({
@@ -2409,6 +2411,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn("slack:DDM:1700000000.100000"),
           location: {
@@ -2456,6 +2459,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
@@ -2563,6 +2567,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: "slack:C123:1700000000.100000",
           location: {

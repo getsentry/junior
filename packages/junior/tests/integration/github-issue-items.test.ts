@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
@@ -78,6 +79,7 @@ async function sendGitHubWebhook(
 async function createIssue(): Promise<string> {
   const created: string[] = [];
   await getPluginTools({
+    app: getAppContext(),
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,

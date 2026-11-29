@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -978,6 +979,7 @@ describe("sandbox egress proxy integration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId,
         destination: {
@@ -1000,7 +1002,10 @@ describe("sandbox egress proxy integration", () => {
 
     const agentTools = createPiAgentTools(tools, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     });
     const executeTool = agentTools.find(
       (candidate) => candidate.name === "executeTool",

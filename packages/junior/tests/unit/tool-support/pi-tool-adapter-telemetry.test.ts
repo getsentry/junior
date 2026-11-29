@@ -53,7 +53,10 @@ describe("createPiAgentTools telemetry", () => {
     };
     const [tool] = createPiAgentTools(tools, {} as never, {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
       conversationPrivacy: "private",
     });
 

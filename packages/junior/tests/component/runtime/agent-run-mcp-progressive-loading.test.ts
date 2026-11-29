@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -857,7 +858,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
     await recordTurnStart(context.conversationId, context.turnId);
 
-    const firstError = await executeAgentRun(context);
+    const firstError = await executeAgentRun(getAppContext(), context);
 
     expect(firstError.status).toBe("awaiting_auth");
     expect(agentInitialToolNames[0]).toContain("loadSkill");
@@ -893,7 +894,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       name: "demo-skill",
     });
 
-    const reply = finalReply(await executeAgentRun(context));
+    const reply = finalReply(await executeAgentRun(getAppContext(), context));
 
     expect(reply.text).toBe("resumed reply");
     expect(promptCallCount.value).toBe(1);
@@ -940,6 +941,7 @@ describe("executeAgentRun progressive MCP loading", () => {
 
     const reply = finalReply(
       await executeAgentRun(
+        getAppContext(),
         makeAgentRun("help me", {
           conversationId: "conversation-2",
           threadTs: "1712345.0002",
@@ -999,6 +1001,7 @@ describe("executeAgentRun progressive MCP loading", () => {
 
     const reply = finalReply(
       await executeAgentRun(
+        getAppContext(),
         makeAgentRun("check the demo provider", {
           conversationId: "conversation-provider-failure",
           threadTs: "1712345.0098",
@@ -1057,6 +1060,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       guardianDecision.value = "deny";
 
       await executeAgentRun(
+        getAppContext(),
         makeAgentRun(
           input,
           {
@@ -1116,6 +1120,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     guardianDecision.value = "unavailable";
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun("help me", {
         conversationId: "conversation-guardian-unavailable",
         threadTs: "1712345.0100",
@@ -1137,6 +1142,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun("help me", {
         conversationId: "conversation-restored-provider",
         threadTs: "1712345.0090",
@@ -1161,6 +1167,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun(
         "run the scheduled automation",
         {
@@ -1223,6 +1230,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     const error = await executeAgentRun(
+      getAppContext(),
       makeAgentRun("current follow-up", {
         conversationId,
         threadTs: "1712345.0090",
@@ -1264,6 +1272,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     const firstError = await executeAgentRun(
+      getAppContext(),
       makeAgentRun(
         "current follow-up",
         {
@@ -1304,6 +1313,7 @@ describe("executeAgentRun progressive MCP loading", () => {
 
     const reply = finalReply(
       await executeAgentRun(
+        getAppContext(),
         makeAgentRun(
           "current follow-up",
           {
@@ -1355,6 +1365,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     ] as PiMessage[];
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun(
         "help me",
         {
@@ -1431,6 +1442,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun(messageText, {
         conversationId: "conversation-current-resume",
         threadTs: "1712345.0093",
@@ -1481,6 +1493,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun(
         "continue after crash",
         {
@@ -1526,6 +1539,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     ] as PiMessage[];
 
     await executeAgentRun(
+      getAppContext(),
       makeAgentRun(
         "help me",
         {
@@ -1587,7 +1601,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
     await recordTurnStart(context.conversationId, context.turnId);
 
-    const firstError = await executeAgentRun(context);
+    const firstError = await executeAgentRun(getAppContext(), context);
 
     expect(firstError.status).toBe("awaiting_auth");
     expect(deliverPrivateMessageMock).toHaveBeenCalledTimes(1);
@@ -1598,7 +1612,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       resumeReason: "auth",
     });
 
-    const reply = finalReply(await executeAgentRun(context));
+    const reply = finalReply(await executeAgentRun(getAppContext(), context));
 
     expect(reply.text).toBe("resumed reply");
 
@@ -1684,6 +1698,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     });
 
     const firstError = await executeAgentRun(
+      getAppContext(),
       makeAgentRun("help me", {
         conversationId: "conversation-5",
         threadTs: "1712345.0005",
@@ -1710,6 +1725,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     completeEmptyAssistantOnAbort.value = true;
 
     const firstError = await executeAgentRun(
+      getAppContext(),
       makeAgentRun("help me", {
         conversationId: "conversation-6",
         threadTs: "1712345.0006",

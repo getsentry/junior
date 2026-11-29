@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -105,6 +106,7 @@ function pipelineFor(
 
 function turnCount() {
   return createResumeState({
+    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
     conversationId: CONVERSATION_ID,
@@ -175,6 +177,7 @@ describe("Code Mode bridge", () => {
     }) as AnyToolDefinition;
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: resume.countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(review),
@@ -224,6 +227,7 @@ describe("Code Mode bridge", () => {
     }) as AnyToolDefinition;
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(fakeGuardian()),
@@ -243,6 +247,7 @@ describe("Code Mode bridge", () => {
       [],
       {},
       {
+        app: getAppContext(),
         conversationId: CONVERSATION_ID,
         destination: DESTINATION,
         egress: {
@@ -262,6 +267,7 @@ describe("Code Mode bridge", () => {
     );
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools,
       pipeline: pipelineFor(fakeGuardian()),
@@ -285,6 +291,7 @@ describe("Code Mode bridge", () => {
 
     // A name that no tool has still gets pi's error.
     const uncaught = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools,
       pipeline: pipelineFor(fakeGuardian()),
@@ -297,6 +304,7 @@ describe("Code Mode bridge", () => {
 
     // pi names close tools by substring only. A typo gets Junior's hint.
     const typo = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools,
       pipeline: pipelineFor(fakeGuardian()),
@@ -322,6 +330,7 @@ describe("Code Mode bridge", () => {
     }) as AnyToolDefinition;
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: resume.countToolCall,
       modelOnlyTools: ["executeTool", "searchTools"],
       pipeline: pipelineFor(review),
@@ -416,6 +425,7 @@ describe("Code Mode bridge", () => {
         [],
         {},
         {
+          app: getAppContext(),
           conversationId: CONVERSATION_ID,
           destination: DESTINATION,
           egress: {
@@ -432,6 +442,7 @@ describe("Code Mode bridge", () => {
       const { scriptTools } = planToolExposure(registry);
 
       const result = await runCodeModeScript({
+        maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
         countToolCall: turnCount().countToolCall,
         modelOnlyTools: [],
         pipeline: pipelineFor(fakeGuardian()),
@@ -461,6 +472,7 @@ describe("Code Mode bridge", () => {
     const posts: Array<{ channel: string; text: string }> = [];
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(review),
@@ -531,6 +543,7 @@ describe("Code Mode bridge", () => {
     const posts: Array<{ channel: string; text: string }> = [];
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(review),
@@ -557,6 +570,7 @@ describe("Code Mode bridge", () => {
     const posts: Array<{ channel: string; text: string }> = [];
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(review, { onToolCall }),
@@ -599,6 +613,7 @@ describe("Code Mode bridge", () => {
     }) as AnyToolDefinition;
 
     const result = await runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: resume.countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(fakeGuardian()),
@@ -630,6 +645,7 @@ describe("Code Mode bridge", () => {
     const entered = deferred();
 
     const run = runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(fakeGuardian()),
@@ -654,6 +670,7 @@ describe("Code Mode bridge", () => {
     const secondEntered = deferred();
 
     const run = runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(fakeGuardian()),
@@ -691,6 +708,7 @@ describe("Code Mode bridge", () => {
     };
 
     const run = runCodeModeScript({
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
       countToolCall: turnCount().countToolCall,
       modelOnlyTools: [],
       pipeline: pipelineFor(fakeGuardian(), { onToolCall }),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { createJuniorApi } from "@/api";
@@ -98,7 +99,10 @@ describe("child agent task work", () => {
         bindMessageAgent: (childRun) =>
           bindMessageAgent(childRun, { queue: () => queue }),
         bindSpawnAgent: (childRun) =>
-          bindSpawnAgent(childRun, { queue: () => queue }),
+          bindSpawnAgent(childRun, {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            queue: () => queue,
+          }),
       },
     );
     const run = vi.spyOn(agentRunner, "run");

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
@@ -229,7 +230,7 @@ describe("plugin background tasks", () => {
       "junior",
     ]);
 
-    await processPluginTask(messages[0]!);
+    await processPluginTask(messages[0]!, { app: getAppContext() });
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
@@ -342,7 +343,9 @@ describe("plugin background tasks", () => {
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: getAppContext(),
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     const instructionEntries = transcript.filter(
@@ -457,7 +460,9 @@ describe("plugin background tasks", () => {
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: getAppContext(),
+    });
 
     expect(loadedRuns[0]!.locationId).toEqual(expect.any(String));
     const transcript = loadedRuns[0]!.transcript;
@@ -586,7 +591,9 @@ describe("plugin background tasks", () => {
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: getAppContext(),
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     expect(transcript).toContainEqual({
@@ -658,7 +665,9 @@ describe("plugin background tasks", () => {
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: getAppContext(),
+    });
 
     expect(loadedRuns).toHaveLength(1);
     expect(loadedRuns[0]).not.toHaveProperty("actor");
@@ -764,7 +773,9 @@ describe("plugin background tasks", () => {
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
-    await processPluginTask(queue.queuedMessages()[0]!);
+    await processPluginTask(queue.queuedMessages()[0]!, {
+      app: getAppContext(),
+    });
 
     const transcript = loadedRuns[0]!.transcript;
     expect(
@@ -815,9 +826,9 @@ describe("plugin background tasks", () => {
     );
     const [message] = queue.queuedMessages();
 
-    await expect(processPluginTask(message!)).rejects.toThrow(
-      "task failure marker",
-    );
+    await expect(
+      processPluginTask(message!, { app: getAppContext() }),
+    ).rejects.toThrow("task failure marker");
   });
 
   it("attempts every plugin task send when one enqueue fails", async () => {
@@ -911,7 +922,9 @@ describe("plugin background tasks", () => {
     const [message] = queue.queuedMessages();
     installTestAppContext({ plugins: [] });
 
-    await expect(processPluginTask(message!)).rejects.toThrow(
+    await expect(
+      processPluginTask(message!, { app: getAppContext() }),
+    ).rejects.toThrow(
       'Plugin task "task-registration-demo.processSession" is not registered',
     );
   });

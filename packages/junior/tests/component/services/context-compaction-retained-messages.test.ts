@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { useConfig } from "../../fixtures/config";
@@ -234,13 +235,23 @@ describe("context compaction retained messages", () => {
     } = await import("@/chat/services/context-budget");
     const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");
 
-    expect(getAgentContextCompactionTriggerTokens("openai/gpt-5.4")).toBe(
-      180_000,
-    );
-    expect(getModelContextBudget("openai/gpt-5.4")).toMatchObject({
+    expect(
+      getAgentContextCompactionTriggerTokens(
+        "openai/gpt-5.4",
+        getAppContext().config.bot.contextWindowTokens,
+      ),
+    ).toBe(180_000);
+    expect(
+      getModelContextBudget(
+        "openai/gpt-5.4",
+        getAppContext().config.bot.contextWindowTokens,
+      ),
+    ).toMatchObject({
       contextWindow: 200_000,
     });
-    expect(getConversationContextCompactionTriggerTokens()).toBe(
+    expect(
+      getConversationContextCompactionTriggerTokens(getAppContext().config.bot),
+    ).toBe(
       calculateContextCompactionTriggerTokens({
         ...resolveGatewayModel("openai/gpt-5.4-mini"),
         contextWindow: 200_000,
@@ -255,9 +266,12 @@ describe("context compaction retained messages", () => {
     const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");
     const model = resolveGatewayModel("anthropic/claude-haiku-4.5");
 
-    expect(getModelContextBudget(model.id).contextWindow).toBe(
-      model.contextWindow,
-    );
+    expect(
+      getModelContextBudget(
+        model.id,
+        getAppContext().config.bot.contextWindowTokens,
+      ).contextWindow,
+    ).toBe(model.contextWindow);
   });
 
   it("keeps newest eligible user messages in chronological order", async () => {

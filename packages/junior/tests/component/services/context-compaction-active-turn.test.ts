@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
@@ -77,6 +78,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-provider-usage",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -103,6 +105,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-tool-details",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -209,6 +212,7 @@ describe("active-turn context compaction", () => {
     ];
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",

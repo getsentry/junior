@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
 import {
@@ -115,6 +116,7 @@ describe("Slack webhook persistence contract", () => {
       const response = await handleSlackWebhookAndFlush({
         request: slackWebhookRequest(args.envelope),
         services: {
+          app: getAppContext(),
           getSlackAdapter: () => slackAdapter,
           queue,
           runtime: createNoopSlackWebhookRuntime(),
@@ -143,6 +145,7 @@ describe("Slack webhook persistence contract", () => {
         slackEnvelope({ text: `<@${SLACK_BOT_USER_ID}> deploy status` }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -171,6 +174,7 @@ describe("Slack webhook persistence contract", () => {
         slackEnvelope({ eventType: "message", text: "no mention here" }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -193,6 +197,7 @@ describe("Slack webhook persistence contract", () => {
         slackEnvelope({ eventType: "message", text: "no mention here" }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -230,6 +235,7 @@ describe("Slack webhook persistence contract", () => {
           }),
         ),
         services: {
+          app: getAppContext(),
           getSlackAdapter: () => slackAdapter,
           queue,
           runtime: createNoopSlackWebhookRuntime(),
@@ -256,6 +262,7 @@ describe("Slack webhook persistence contract", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -287,6 +294,7 @@ describe("Slack webhook persistence contract", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -351,6 +359,7 @@ describe("Slack webhook persistence contract", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -405,6 +414,7 @@ describe("Slack webhook persistence contract", () => {
           }),
         ),
         services: {
+          app: getAppContext(),
           getSlackAdapter: () => slackAdapter,
           queue,
           runtime: createNoopSlackWebhookRuntime(),
@@ -457,6 +467,7 @@ describe("Slack webhook persistence contract", () => {
         }),
       ),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -490,6 +501,7 @@ describe("Slack webhook persistence contract", () => {
     });
     queueSlackApiError("auth.test", { error: "invalid_auth" });
     const services = {
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -570,6 +582,7 @@ describe("Slack webhook Turn engine switch", () => {
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(envelope),
       services: {
+        app: getAppContext(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

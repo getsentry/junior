@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
@@ -43,6 +44,7 @@ async function webFiles() {
   ]);
   const storage = createMemoryAttachmentStorage();
   const context: ToolRuntimeContext = {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId,
     conversationPrivacy: "private",

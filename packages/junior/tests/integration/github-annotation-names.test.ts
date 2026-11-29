@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { githubPlugin } from "@sentry/junior-github";
 import { and, asc, eq } from "drizzle-orm";
@@ -153,6 +154,7 @@ async function runTool(
   answer: Record<string, unknown>,
 ): Promise<void> {
   await getPluginTools({
+    app: getAppContext(),
     actor: person,
     conversationId: slackParentConversationId,
     destination: slackDestination,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -160,10 +161,11 @@ export async function createConversationWebHarness(
   const agentRunner: AgentRunner = {
     run: async (request) => {
       agentRuns.push(request);
-      return await executeAgentRun(request, modelStream);
+      return await executeAgentRun(getAppContext(), request, modelStream);
     },
   };
   const work = createConversationWork({
+    app: getAppContext(),
     agentRunner,
     conversationStore,
     // TODO(dcramer): Remove this Slack adapter when Conversation work no

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAgentBinding } from "@/chat/child-agents/bindings";
 import { MAX_ACTIVE_CHILD_AGENTS } from "@/chat/child-agents/create";
@@ -182,6 +183,7 @@ describe("spawn and messageAgent", () => {
             credentialContext: { actor: EVENT_SYSTEM_ACTOR },
           },
           {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
             conversationStore: harness.conversationStore,
             queue: harness.queue,
             state: harness.state,
@@ -692,6 +694,7 @@ describe("spawn and messageAgent", () => {
       );
       const tool = createStartAgentTool(
         bindSpawnAgent(parentRun(), {
+          maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
           state: harness.state,

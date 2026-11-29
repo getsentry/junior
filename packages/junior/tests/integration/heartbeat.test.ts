@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -68,6 +69,7 @@ function testHeartbeat(
 ) {
   const queue = options.conversationWorkQueue ?? conversationWorkQueue;
   return heartbeat(request, waitUntil, {
+    app: getAppContext(),
     ...options,
     conversationWorkQueue: queue,
     sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
@@ -392,6 +394,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const schedulerCtx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -410,6 +413,7 @@ describe("plugin heartbeat", () => {
     });
     await expect(
       createTestHeartbeatContext({
+        app: getAppContext(),
         plugin: "other-plugin",
         nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
       }).agent.get(result.id),
@@ -432,10 +436,12 @@ describe("plugin heartbeat", () => {
 
   it("keeps plugin state isolated when plugin names and keys contain delimiters", async () => {
     const first = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
     const second = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler:run",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -454,6 +460,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -484,6 +491,7 @@ describe("plugin heartbeat", () => {
     global.fetch = fetchMock;
 
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -515,6 +523,7 @@ describe("plugin heartbeat", () => {
 
   it("rejects plugin credential subjects that include runtime bindings", async () => {
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });
@@ -545,6 +554,7 @@ describe("plugin heartbeat", () => {
 
   it("binds delegated credential subjects before persistence", async () => {
     const ctx = createTestHeartbeatContext({
+      app: getAppContext(),
       plugin: "scheduler",
       nowMs: Date.parse("2026-05-26T12:00:00.000Z"),
     });

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
@@ -142,6 +143,7 @@ describe("plugin conversation events", () => {
     ]);
     const request = {
       context: {
+        app: getAppContext(),
         conversationId,
         destination: { platform: "local" as const, conversationId },
         source: createLocalSource(conversationId),
@@ -221,11 +223,14 @@ describe("plugin conversation events", () => {
 
     // A task reads only the events of the Turn that it processes.
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    await processPluginTask({
-      name: "processSession",
-      params: { conversationId, sessionId },
-      plugin: "prompt-event-demo",
-    });
+    await processPluginTask(
+      {
+        name: "processSession",
+        params: { conversationId, sessionId },
+        plugin: "prompt-event-demo",
+      },
+      { app: getAppContext() },
+    );
     expect(taskEvents).toEqual([
       expect.objectContaining({
         content: { costUsd: 0.0042, memories: [] },
@@ -279,11 +284,14 @@ describe("plugin conversation events", () => {
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
-    await processPluginTask({
-      name: "processSession",
-      params: { conversationId, sessionId },
-      plugin: "event-cost-demo",
-    });
+    await processPluginTask(
+      {
+        name: "processSession",
+        params: { conversationId, sessionId },
+        plugin: "event-cost-demo",
+      },
+      { app: getAppContext() },
+    );
 
     await getPluginOperationalReports(Date.now());
 
@@ -404,12 +412,12 @@ describe("plugin conversation events", () => {
       plugin: "task-event-demo",
     };
 
-    await processPluginTask(message);
+    await processPluginTask(message, { app: getAppContext() });
     emittedVersion = 2;
     installTestAppContext({
       plugins: [plugin([completedEventV1, completedEventV2])],
     });
-    await processPluginTask(message);
+    await processPluginTask(message, { app: getAppContext() });
 
     expect(await readConversationState()).toEqual(conversationState);
     const events =

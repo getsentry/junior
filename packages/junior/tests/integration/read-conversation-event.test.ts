@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
@@ -32,6 +33,7 @@ const SOURCE = { kind: "scheduled_automation" } as const;
 
 function context(): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -74,6 +76,7 @@ async function runScript(source: string) {
     guardian: (batch) => createCurrentGuardian({ review }, batch),
   });
   const resume = createResumeState({
+    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
     conversationId: CURRENT_CONVERSATION_ID,
@@ -87,6 +90,7 @@ async function runScript(source: string) {
   });
   const { scriptTools } = planToolExposure(createTools([], {}, context()));
   const result = await runCodeModeScript({
+    maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
     countToolCall: resume.countToolCall,
     modelOnlyTools: [],
     pipeline: createToolPipeline({
@@ -286,6 +290,7 @@ describe("readConversationEvent", () => {
 
     const swap = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: CURRENT_CONVERSATION_ID,
         mode: "blocking",
         modelId: "openai/gpt-5.4",

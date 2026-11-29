@@ -98,7 +98,7 @@ let agentTools: Promise<AgentTools> | undefined;
 async function buildAgentTools(): Promise<AgentTools> {
   // createApp registers the plugins as a host does. The database client it
   // makes does not connect.
-  await createApp({
+  const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
   return createPiAgentTools(
@@ -106,6 +106,7 @@ async function buildAgentTools(): Promise<AgentTools> {
       [],
       {},
       {
+        app,
         turnTools: turnBehavior({
           kind: "thread",
           hasParent: false,
@@ -124,7 +125,13 @@ async function buildAgentTools(): Promise<AgentTools> {
       },
     ),
     new SkillSandbox([], []),
-    { spanContext: {}, searchToolsCost: { owner: "none" } },
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: app.config.bot.fastModelId,
+      },
+    },
   );
 }
 

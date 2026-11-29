@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
@@ -63,9 +64,13 @@ function editTool(
     new SkillSandbox([], []),
     {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
       agentHooks: createPluginHookRunner({
         toolRun: {
+          models: getAppContext().config.bot,
           conversationId: CONVERSATION_ID,
           turnId: TURN_ID,
           sandbox: () => ({
@@ -253,9 +258,13 @@ describe("afterToolExecute plugin hooks", () => {
       new SkillSandbox([], []),
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         agentHooks: createPluginHookRunner({
           toolRun: {
+            models: getAppContext().config.bot,
             conversationId: CONVERSATION_ID,
             turnId: TURN_ID,
             sandbox: () => ({
@@ -264,7 +273,10 @@ describe("afterToolExecute plugin hooks", () => {
             }),
           },
         }),
-        codeMode: { countToolCall: () => 1 },
+        codeMode: {
+          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          countToolCall: () => 1,
+        },
       },
     );
     const codemode = tools.find((tool) => tool.name === CODEMODE_TOOL_NAME)!;

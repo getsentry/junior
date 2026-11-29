@@ -96,9 +96,7 @@ ignores:
   - packages/junior/src/chat/agent-dispatch/work.ts
   - packages/junior/src/chat/agent/index.ts
   - packages/junior/src/chat/agent/prompt.ts
-  - packages/junior/src/chat/agent/resume.ts
   - packages/junior/src/chat/agent/tools.ts
-  - packages/junior/src/chat/app/factory.ts
   - packages/junior/src/chat/app/production.ts
   - packages/junior/src/chat/app/services.ts
   - packages/junior/src/chat/attachments/model-input.ts
@@ -134,12 +132,10 @@ ignores:
   - packages/junior/src/chat/child-agents/markers.ts
   - packages/junior/src/chat/child-agents/result.ts
   - packages/junior/src/chat/child-agents/root-conversation.ts
-  - packages/junior/src/chat/child-agents/spawn.ts
   - packages/junior/src/chat/child-agents/stop.ts
   - packages/junior/src/chat/child-agents/top-level-message.ts
   - packages/junior/src/chat/code/links.ts
   - packages/junior/src/chat/code/plugin-code-changes.ts
-  - packages/junior/src/chat/codemode/bridge.ts
   - packages/junior/src/chat/config.ts
   - packages/junior/src/chat/configuration/conversation.ts
   - packages/junior/src/chat/configuration/defaults.ts
@@ -262,7 +258,6 @@ ignores:
   - packages/junior/src/chat/plugins/hooks/runner.ts
   - packages/junior/src/chat/plugins/hooks/tools.ts
   - packages/junior/src/chat/plugins/model-cost.ts
-  - packages/junior/src/chat/plugins/model.ts
   - packages/junior/src/chat/plugins/parent-agent-fields.ts
   - packages/junior/src/chat/plugins/prompt-history.ts
   - packages/junior/src/chat/plugins/purge-conversations.ts
@@ -285,7 +280,6 @@ ignores:
   - packages/junior/src/chat/related-conversations/find.ts
   - packages/junior/src/chat/runtime/dev-agent-trace.ts
   - packages/junior/src/chat/runtime/request-deadline.ts
-  - packages/junior/src/chat/runtime/thread-context.ts
   - packages/junior/src/chat/runtime/thread-state.ts
   - packages/junior/src/chat/runtime/turn-execution.ts
   - packages/junior/src/chat/runtime/turn-preparation.ts
@@ -322,7 +316,6 @@ ignores:
   - packages/junior/src/chat/services/plugin-auth-orchestration.ts
   - packages/junior/src/chat/services/short-title.ts
   - packages/junior/src/chat/services/subscribed-decision.ts
-  - packages/junior/src/chat/services/subscribed-reply-policy.ts
   - packages/junior/src/chat/services/turn-session-routing.ts
   - packages/junior/src/chat/sign-in/auth.ts
   - packages/junior/src/chat/skills.ts
@@ -330,7 +323,6 @@ ignores:
   - packages/junior/src/chat/slack/annotation-details.ts
   - packages/junior/src/chat/slack/app-home.ts
   - packages/junior/src/chat/slack/assistant-thread/lifecycle.ts
-  - packages/junior/src/chat/slack/assistant-thread/status.ts
   - packages/junior/src/chat/slack/automated-turn-limit-notice.ts
   - packages/junior/src/chat/slack/avatar.ts
   - packages/junior/src/chat/slack/client.ts
@@ -355,7 +347,6 @@ ignores:
   - packages/junior/src/chat/state/adapter.ts
   - packages/junior/src/chat/system-prompt.ts
   - packages/junior/src/chat/task-execution/authorized-turn.ts
-  - packages/junior/src/chat/task-execution/checkpoint.ts
   - packages/junior/src/chat/task-execution/conversation-turn.ts
   - packages/junior/src/chat/task-execution/heartbeat.ts
   - packages/junior/src/chat/task-execution/paused-turn.ts
@@ -373,7 +364,6 @@ ignores:
   - packages/junior/src/chat/todos/registration.ts
   - packages/junior/src/chat/todos/search.ts
   - packages/junior/src/chat/todos/tools/update.ts
-  - packages/junior/src/chat/tool-support/catalog-search-rerank.ts
   - packages/junior/src/chat/tool-support/create-tools.ts
   - packages/junior/src/chat/tool-support/pi-tool-adapter.ts
   - packages/junior/src/chat/tool-support/registry.ts
@@ -384,9 +374,7 @@ ignores:
   - packages/junior/src/chat/tools/runtime/list-agents.ts
   - packages/junior/src/chat/tools/search-conversation-events.ts
   - packages/junior/src/chat/tools/set-configuration.ts
-  - packages/junior/src/chat/tools/submit-feedback.ts
   - packages/junior/src/chat/tools/watch-events.ts
-  - packages/junior/src/chat/tools/web/image-generate.ts
   - packages/junior/src/chat/workspaces/store.ts
   - packages/junior/src/chat/workspaces/tool-support.ts
   - packages/junior/src/chat/workspaces/tools/list.ts
@@ -409,7 +397,6 @@ ignores:
   - packages/junior/src/stats.ts
   - packages/junior/src/turn-steps/engine-context.ts
   - packages/junior/src/turn-steps/ingress.ts
-  - packages/junior/src/turn-steps/limits.ts
   - packages/junior/src/turn-steps/tools.ts
 metadata:
   baseline:
@@ -487,17 +474,15 @@ metadata:
     packages/junior/src/api/user-settings.ts: 3
     packages/junior/src/api/versions.ts: 2
     packages/junior/src/api/workspaces/routes.ts: 3
-    packages/junior/src/app.ts: 26
+    packages/junior/src/app.ts: 21
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/context.ts: 3
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 10
     packages/junior/src/chat/agent-dispatch/store.ts: 7
     packages/junior/src/chat/agent-dispatch/work.ts: 4
-    packages/junior/src/chat/agent/index.ts: 18
+    packages/junior/src/chat/agent/index.ts: 4
     packages/junior/src/chat/agent/prompt.ts: 5
-    packages/junior/src/chat/agent/resume.ts: 2
-    packages/junior/src/chat/agent/tools.ts: 10
-    packages/junior/src/chat/app/factory.ts: 3
+    packages/junior/src/chat/agent/tools.ts: 7
     packages/junior/src/chat/app/production.ts: 15
     packages/junior/src/chat/app/services.ts: 3
     packages/junior/src/chat/attachments/model-input.ts: 2
@@ -516,8 +501,8 @@ metadata:
     packages/junior/src/chat/automations/tools/create.ts: 5
     packages/junior/src/chat/automations/tools/update.ts: 4
     packages/junior/src/chat/cache-warming/backfill.ts: 12
-    packages/junior/src/chat/cache-warming/definitions.ts: 4
-    packages/junior/src/chat/cache-warming/idle-compaction.ts: 2
+    packages/junior/src/chat/cache-warming/definitions.ts: 5
+    packages/junior/src/chat/cache-warming/idle-compaction.ts: 4
     packages/junior/src/chat/cache-warming/queue.ts: 4
     packages/junior/src/chat/cache-warming/recorder.ts: 4
     packages/junior/src/chat/cache-warming/request.ts: 2
@@ -533,12 +518,10 @@ metadata:
     packages/junior/src/chat/child-agents/markers.ts: 5
     packages/junior/src/chat/child-agents/result.ts: 2
     packages/junior/src/chat/child-agents/root-conversation.ts: 6
-    packages/junior/src/chat/child-agents/spawn.ts: 2
     packages/junior/src/chat/child-agents/stop.ts: 8
     packages/junior/src/chat/child-agents/top-level-message.ts: 4
     packages/junior/src/chat/code/links.ts: 3
     packages/junior/src/chat/code/plugin-code-changes.ts: 7
-    packages/junior/src/chat/codemode/bridge.ts: 2
     packages/junior/src/chat/config.ts: 18
     packages/junior/src/chat/configuration/conversation.ts: 2
     packages/junior/src/chat/configuration/defaults.ts: 3
@@ -620,7 +603,7 @@ metadata:
     packages/junior/src/chat/ingress/slack-acting-user.ts: 2
     packages/junior/src/chat/ingress/slack-conversation-unfurl.ts: 8
     packages/junior/src/chat/ingress/slack-skipped-message.ts: 2
-    packages/junior/src/chat/ingress/slack-webhook.ts: 12
+    packages/junior/src/chat/ingress/slack-webhook.ts: 10
     packages/junior/src/chat/lead/conversation.ts: 4
     packages/junior/src/chat/local/credential-sync.ts: 4
     packages/junior/src/chat/local/oauth-relay.ts: 2
@@ -632,7 +615,7 @@ metadata:
     packages/junior/src/chat/mcp/token-refresh.ts: 2
     packages/junior/src/chat/mcp/viewer.ts: 4
     packages/junior/src/chat/memory/registration.ts: 3
-    packages/junior/src/chat/memory/search.ts: 4
+    packages/junior/src/chat/memory/search.ts: 6
     packages/junior/src/chat/notifications/inbox-item-push.ts: 7
     packages/junior/src/chat/notifications/slack.ts: 2
     packages/junior/src/chat/notifications/task.ts: 4
@@ -661,7 +644,6 @@ metadata:
     packages/junior/src/chat/plugins/hooks/runner.ts: 4
     packages/junior/src/chat/plugins/hooks/tools.ts: 8
     packages/junior/src/chat/plugins/model-cost.ts: 2
-    packages/junior/src/chat/plugins/model.ts: 7
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
     packages/junior/src/chat/plugins/prompt-history.ts: 2
     packages/junior/src/chat/plugins/purge-conversations.ts: 2
@@ -675,16 +657,15 @@ metadata:
     packages/junior/src/chat/plugins/viewer.ts: 8
     packages/junior/src/chat/providers/slack/input.ts: 2
     packages/junior/src/chat/providers/slack/processing-reaction.ts: 5
-    packages/junior/src/chat/providers/slack/resume.ts: 7
+    packages/junior/src/chat/providers/slack/resume.ts: 4
     packages/junior/src/chat/providers/slack/runtime.ts: 4
-    packages/junior/src/chat/providers/slack/turn.ts: 15
+    packages/junior/src/chat/providers/slack/turn.ts: 9
     packages/junior/src/chat/queue/callback.ts: 2
     packages/junior/src/chat/queue/provider.ts: 3
     packages/junior/src/chat/queue/sign.ts: 3
     packages/junior/src/chat/related-conversations/find.ts: 8
     packages/junior/src/chat/runtime/dev-agent-trace.ts: 3
     packages/junior/src/chat/runtime/request-deadline.ts: 2
-    packages/junior/src/chat/runtime/thread-context.ts: 3
     packages/junior/src/chat/runtime/thread-state.ts: 6
     packages/junior/src/chat/runtime/turn-execution.ts: 2
     packages/junior/src/chat/runtime/turn-preparation.ts: 3
@@ -713,15 +694,14 @@ metadata:
     packages/junior/src/chat/services/automated-turn-limit.ts: 4
     packages/junior/src/chat/services/background-compaction-queue.ts: 2
     packages/junior/src/chat/services/background-compaction.ts: 7
-    packages/junior/src/chat/services/context-budget.ts: 4
+    packages/junior/src/chat/services/context-budget.ts: 1
     packages/junior/src/chat/services/context-compaction-swap.ts: 2
     packages/junior/src/chat/services/context-compaction.ts: 3
-    packages/junior/src/chat/services/conversation-memory.ts: 5
+    packages/junior/src/chat/services/conversation-memory.ts: 2
     packages/junior/src/chat/services/conversation-title.ts: 9
     packages/junior/src/chat/services/plugin-auth-orchestration.ts: 3
     packages/junior/src/chat/services/short-title.ts: 3
     packages/junior/src/chat/services/subscribed-decision.ts: 2
-    packages/junior/src/chat/services/subscribed-reply-policy.ts: 3
     packages/junior/src/chat/services/turn-session-routing.ts: 1
     packages/junior/src/chat/sign-in/auth.ts: 8
     packages/junior/src/chat/skills.ts: 7
@@ -729,7 +709,6 @@ metadata:
     packages/junior/src/chat/slack/annotation-details.ts: 2
     packages/junior/src/chat/slack/app-home.ts: 6
     packages/junior/src/chat/slack/assistant-thread/lifecycle.ts: 2
-    packages/junior/src/chat/slack/assistant-thread/status.ts: 3
     packages/junior/src/chat/slack/automated-turn-limit-notice.ts: 2
     packages/junior/src/chat/slack/avatar.ts: 4
     packages/junior/src/chat/slack/client.ts: 2
@@ -746,16 +725,15 @@ metadata:
     packages/junior/src/chat/slack/tools/thread-read.ts: 2
     packages/junior/src/chat/slack/user.ts: 7
     packages/junior/src/chat/slack/vision-cache.ts: 3
-    packages/junior/src/chat/slack/vision-context.ts: 13
+    packages/junior/src/chat/slack/vision-context.ts: 8
     packages/junior/src/chat/spaces/configuration.ts: 6
     packages/junior/src/chat/spaces/conversations.ts: 2
     packages/junior/src/chat/spaces/store.ts: 8
     packages/junior/src/chat/spaces/tree-space.ts: 2
     packages/junior/src/chat/state/adapter.ts: 13
-    packages/junior/src/chat/system-prompt.ts: 4
+    packages/junior/src/chat/system-prompt.ts: 2
     packages/junior/src/chat/task-execution/authorized-turn.ts: 3
-    packages/junior/src/chat/task-execution/checkpoint.ts: 4
-    packages/junior/src/chat/task-execution/conversation-turn.ts: 9
+    packages/junior/src/chat/task-execution/conversation-turn.ts: 6
     packages/junior/src/chat/task-execution/heartbeat.ts: 2
     packages/junior/src/chat/task-execution/paused-turn.ts: 3
     packages/junior/src/chat/task-execution/slack-work.ts: 6
@@ -772,8 +750,7 @@ metadata:
     packages/junior/src/chat/todos/registration.ts: 3
     packages/junior/src/chat/todos/search.ts: 2
     packages/junior/src/chat/todos/tools/update.ts: 5
-    packages/junior/src/chat/tool-support/catalog-search-rerank.ts: 3
-    packages/junior/src/chat/tool-support/create-tools.ts: 15
+    packages/junior/src/chat/tool-support/create-tools.ts: 11
     packages/junior/src/chat/tool-support/pi-tool-adapter.ts: 2
     packages/junior/src/chat/tool-support/registry.ts: 7
     packages/junior/src/chat/tools/operator-sql.ts: 2
@@ -783,9 +760,7 @@ metadata:
     packages/junior/src/chat/tools/runtime/list-agents.ts: 3
     packages/junior/src/chat/tools/search-conversation-events.ts: 4
     packages/junior/src/chat/tools/set-configuration.ts: 4
-    packages/junior/src/chat/tools/submit-feedback.ts: 2
     packages/junior/src/chat/tools/watch-events.ts: 4
-    packages/junior/src/chat/tools/web/image-generate.ts: 2
     packages/junior/src/chat/workspaces/store.ts: 6
     packages/junior/src/chat/workspaces/tool-support.ts: 2
     packages/junior/src/chat/workspaces/tools/list.ts: 2
@@ -808,7 +783,6 @@ metadata:
     packages/junior/src/stats.ts: 7
     packages/junior/src/turn-steps/engine-context.ts: 6
     packages/junior/src/turn-steps/ingress.ts: 4
-    packages/junior/src/turn-steps/limits.ts: 5
     packages/junior/src/turn-steps/tools.ts: 4
 rule:
   any:

@@ -6,6 +6,7 @@
  * the GitHub plugin gets. It does not run the agent, GitHub, Postgres, or
  * Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
@@ -33,7 +34,7 @@ export const pullRequestDescriptionCheckHarness = createHarness<
   name: "pull-request-description-check",
   run: async ({ input }) => {
     const fixes = await pullRequestDescriptionFixes(
-      createPluginDecider("github"),
+      createPluginDecider(getAppContext().config.bot, "github"),
       input.body,
     );
     const problems =

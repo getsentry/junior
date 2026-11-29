@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -240,7 +241,7 @@ describe("tool timeout continuation composition", () => {
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
     await recordTurnStart(conversationId, turnId);
-    const firstSlicePromise = executeAgentRun({
+    const firstSlicePromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -276,7 +277,7 @@ describe("tool timeout continuation composition", () => {
     const firstRecord = await getTurnRecord(conversationId, turnId);
     expect(firstRecord?.piMessages.slice(-2)).toEqual(abortedBatch);
 
-    const suspendedPromise = executeAgentRun({
+    const suspendedPromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
