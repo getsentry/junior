@@ -332,7 +332,7 @@ describe("Quiet Events on a child agent's Watch", () => {
     await disconnectStateAdapter();
   });
 
-  it("starts a Turn for a merge and sends the parent its result", async () => {
+  it("starts one Turn for an approval and a merge and sends the parent its result", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     const harness = await createHarness();
@@ -349,22 +349,34 @@ describe("Quiet Events on a child agent's Watch", () => {
       });
       expect(watch.events).toContain("pull_request.merged");
 
-      // The Event that the merge webhook ingests.
-      await expect(
-        ingestEvent(
-          {
-            data: { pullRequest: 691, repo: "getsentry/junior" },
-            eventKey: "github:getsentry/junior#691:pull_request.merged",
-            eventType: "pull_request.merged",
-            identifier: "getsentry/junior#691",
-            namespace: "github",
-            occurredAtMs: Date.now(),
-            terminal: true,
-            trustedSummary: `${LABEL} was merged.`,
-          },
-          { queue: harness.queue, state: harness.state },
-        ),
-      ).resolves.toEqual({ enqueued: 1 });
+      // The Events that the approval and merge webhooks ingest, close
+      // together. They wait in one burst window, so they start one Turn.
+      for (const event of [
+        {
+          eventKey: "github:delivery-approval:pull_request.review.approved",
+          eventType: "pull_request.review.approved",
+          trustedSummary: `${LABEL} was approved.`,
+        },
+        {
+          eventKey: "github:getsentry/junior#691:pull_request.merged",
+          eventType: "pull_request.merged",
+          terminal: true,
+          trustedSummary: `${LABEL} was merged.`,
+        },
+      ]) {
+        await expect(
+          ingestEvent(
+            {
+              data: { pullRequest: 691, repo: "getsentry/junior" },
+              identifier: "getsentry/junior#691",
+              namespace: "github",
+              occurredAtMs: Date.now(),
+              ...event,
+            },
+            { queue: harness.queue, state: harness.state },
+          ),
+        ).resolves.toEqual({ enqueued: 1 });
+      }
       vi.setSystemTime(Date.now() + 60_000);
       const runsBefore = harness.runs.length;
       harness.onRun((run) =>
@@ -375,6 +387,9 @@ describe("Quiet Events on a child agent's Watch", () => {
       expect(harness.runs.slice(runsBefore)).toEqual([
         expect.objectContaining({
           conversationId: childId,
+          instruction: expect.objectContaining({
+            text: expect.stringMatching(/was approved[\s\S]*was merged/),
+          }),
           source: expect.objectContaining({ kind: "event" }),
         }),
       ]);
