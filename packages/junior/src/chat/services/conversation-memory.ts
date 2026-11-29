@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { messageCardRef, type MessageCard } from "@/chat/conversations/cards";
 import type { BotConfig } from "@/chat/config";
 import type {
@@ -154,11 +155,8 @@ export function recordDeliveredAssistantMessage(args: {
   text: string;
   userMessageId?: string | undefined;
 }): string {
-  const ordinal =
-    args.conversation.messages.filter((message) =>
-      isTurnReply(message, args.sessionId),
-    ).length + 1;
-  const messageId = `${args.sessionId}:assistant:${ordinal}`;
+  // A count of loaded replies can repeat an earlier reply's id.
+  const messageId = randomUUID();
   markConversationMessage(args.conversation, args.userMessageId, {
     replied: true,
     skippedReason: undefined,
