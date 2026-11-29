@@ -90,6 +90,7 @@ import { annotationUrls, feedLinksSql, pickFeedLinks } from "./feed-links";
 import {
   annotationMatches,
   resolveAnnotationFilter,
+  treeHasMatchingAnnotation,
 } from "@/chat/conversations/sql/annotation-filter";
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import { feedMediaSql } from "./feed-media";
@@ -291,6 +292,7 @@ async function conversationRows(
               annotationMatch(db, {
                 includePrivate: includePrivateMatches,
                 query,
+                spaceFeed: space !== undefined,
                 subjects: querySubjects,
               }),
             )
@@ -306,45 +308,52 @@ async function conversationRows(
 }
 
 /**
- * Match a top-level Conversation whose tree has an Annotation with the text
- * in its key or title, such as `getsentry/roach#12`, with the text as its
- * link, or of an object that the text names. The feed shows the annotations
- * of the whole tree, so search reads the same rows. Private annotations
- * match only where the feed shows them.
+ * Match a feed row whose tree has an Annotation with the text in its key or
+ * title, such as `getsentry/roach#12`, with the text as its link, or of an
+ * object that the text names. The feed shows the annotations of the whole
+ * tree, so search reads the same rows. Private annotations match only where
+ * the feed shows them.
  */
 function annotationMatch(
   db: JuniorDatabase,
   {
     includePrivate,
     query,
+    spaceFeed,
     subjects,
   }: {
     includePrivate: boolean;
     query: string;
+    /** Rows are a Lead's children, not roots. */
+    spaceFeed: boolean;
     subjects: readonly InboxItemSubject[];
   },
 ) {
   // The link matches only whole, so a word of every link, such as `pull`,
   // does not match each Conversation.
   const text = sql`lower(concat_ws(' ', ${juniorConversationAnnotations.key}, ${juniorConversationAnnotations.title}))`;
+  const matches = or(
+    sql<boolean>`strpos(${text}, ${query}) > 0`,
+    sql<boolean>`lower(${juniorConversationAnnotations.url}) = ${query}`,
+    subjects.length > 0
+      ? annotationMatches({ references: [], subjects })
+      : undefined,
+  )!;
   return and(
     includePrivate ? undefined : isPublicConversation(juniorConversations),
-    sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
-      sql`${db
-        .select({
-          conversationId: juniorConversationAnnotations.conversationId,
-        })
-        .from(juniorConversationAnnotations)
-        .where(
-          or(
-            sql<boolean>`strpos(${text}, ${query}) > 0`,
-            sql<boolean>`lower(${juniorConversationAnnotations.url}) = ${query}`,
-            subjects.length > 0
-              ? annotationMatches({ references: [], subjects })
-              : undefined,
-          ),
-        )}`,
-    )}`,
+    // Each Conversation of a tree stores its root, so a root row reads its
+    // tree through the root index. A Lead's child is not the root of its
+    // tree, so its row walks up from each match.
+    spaceFeed
+      ? sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
+          sql`${db
+            .select({
+              conversationId: juniorConversationAnnotations.conversationId,
+            })
+            .from(juniorConversationAnnotations)
+            .where(matches)}`,
+        )}`
+      : treeHasMatchingAnnotation(juniorConversations.conversationId, matches),
   );
 }
 
