@@ -314,6 +314,7 @@ describe("Turn wake Vercel queue integration", () => {
     const engineCtx = createEngineContext(chatConfig);
     engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
+        app: getAppContext(),
         client: createGatewayModelClient(),
         bot: chatConfig.bot,
         tools: () => Promise.resolve({ definitions: [], close: () => {} }),

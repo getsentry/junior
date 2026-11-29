@@ -16,6 +16,7 @@ import {
 } from "@/chat/queue/local-server";
 import { getQueueProvider } from "@/chat/queue/provider";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
@@ -92,6 +93,7 @@ describe("ACP prompts on the core Turn engine", () => {
       [
         TURN_WAKE_TOPIC,
         await turnWakeConsumer(engineCtx, {
+          app: getAppContext(),
           client: fakeModelClient([
             { type: "text", text: "The deploy is green." },
           ]),

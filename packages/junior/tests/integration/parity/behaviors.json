@@ -4906,7 +4906,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... reviewItemChange'. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
+    "note": "Core ingress now reads a web message's reviewItemChange: loadInboxItemInput renders the <question-answer> into the payload's runtimeInput, and the message text stays for the compat transcript (packages/junior/src/turn-steps/ingress.ts). Core-only case: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts. The dashboard meta (reviewItemChanges) is still not written on core. The event fallback also gets a null Destination on core (see intake:watch-event-reply-destination)."
   },
   {
     "id": "intake:inbox-change-fanout",
@@ -5210,7 +5210,7 @@
         "path": "switchable"
       }
     ],
-    "note": "Whether core's prompt reads Conversation notes is a model-prompt question (handoff)."
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, which finds the window through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts); no case proves a quiet Event note on core."
   },
   {
     "id": "intake:slack-actor-profile",
@@ -7023,7 +7023,7 @@
     "entryPoints": ["first Turn by a person (Slack or web)"],
     "mainCases": [],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"Slack actor profile fields\" not mapped (turn-steps/ingress.ts:slackFacts createSlackActor(..., null)); core also renders no <actor>. Proving case: first Turn prompt contains <actor> with the profile name."
+    "note": "getsentry/junior#4622 body, 'Not handled on core yet': \"Slack actor profile fields\" not mapped (turn-steps/ingress.ts:slackFacts createSlackActor(..., null)). Core now renders <actor> in the bootstrap <context>, but with user_id only. Proving case: first Turn prompt contains <actor> with the profile name."
   },
   {
     "id": "model-prompt:agents-md-context",
@@ -7104,7 +7104,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "The cases prove the lookup (shared function), not that the block reaches the model. Proving case: Slack asker with tz; assert <asker-timezone> in the request."
+    "note": "Core renders <asker-timezone> with main's loadAskerTimezone (packages/junior/src/turn-steps/turn-context.ts); a core-only case sees it in the request, but no case proves the lookup order on core. No parity test yet."
   },
   {
     "id": "model-prompt:attachment-prompt-parts",
@@ -7598,7 +7598,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Tests call loadTurnConversationNotes + buildTurnContextPrompt directly (main's prompt code)."
+    "note": "Core reads notes with main's loadTurnConversationNotes (packages/junior/src/turn-steps/turn-context.ts), which finds the window through the compat turn_started rows, only on the Turn's first step. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:cut-off-output-not-delivered",
@@ -7741,7 +7741,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core renders no Turn context, so a core Turn never sees this note."
+    "note": "Core reads the failed-Turn note with main's loadTurnConversationNotes, from the compat turn_failed row that packages/junior/src/delivery/compat__turn-ended.ts writes. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:gated-answer-past-limit",
@@ -8049,7 +8049,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput (user message = raw payload.text, no tag, no escaping, no author). Tag-fencing tests call main's prompt builders directly."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. It reads the Source that core returns on each unread input. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
   },
   {
     "id": "model-prompt:platform-prompt-choice",
@@ -8573,7 +8573,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core passes the mailbox text through packages/junior/src/turn-steps/prompt.ts:formatInput (user message = raw payload.text, no tag, no escaping, no author); inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput wraps only person input (Slack, web, local) in <current-instruction>; a runtimeInput, such as an answer's <question-answer>, and Event and other automated input pass through as ingress rendered them. Inference: producer-rendered tags (task text) survive, but per-input kinds and child-agent parent messages (getsentry/junior#4622 body, 'Not handled on core yet': still go to main's mailbox) are not handled."
   },
   {
     "id": "model-prompt:session-affinity",
@@ -8608,7 +8608,7 @@
     "entryPoints": ["first vs second Turn in a Conversation"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: two Turns in one Conversation; assert <runtime>/<context> only in the first request's Turn context and that the second request keeps the first as prefix."
+    "note": "Core passes includeSessionContext = !hasRuntimeTurnContext(history) (packages/junior/src/turn-steps/turn-context.ts). Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows a note saved between two Turns\") checks that <context> is only in the first Turn's block. Core sends no channel-details yet. No parity test yet."
   },
   {
     "id": "model-prompt:slack-channel-details-as-data",
@@ -8644,7 +8644,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no runtime context at all, but core sends the Slack identity text that points at it. Eval harness follows the flag; inference: it fails on core."
+    "note": "Core now sends <runtime> with sandbox.workspace_root and gen_ai.conversation.id on the first Turn (packages/junior/src/turn-steps/turn-context.ts), but no Slack conversation facts or slack.bot_user_id, while it sends the Slack identity text that points at them. Eval harness follows the flag; inference: it fails on core."
   },
   {
     "id": "model-prompt:slack-thread-context",
@@ -8682,7 +8682,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only): no thread context."
+    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout now adds the Turn context fragment before the inputs, but it has no thread context."
   },
   {
     "id": "model-prompt:soul-world-defaults",
@@ -8848,7 +8848,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only)"
+    "note": "Core now adds main's block before the inputs of each step that reads new inputs (packages/junior/src/turn-steps/turn-context.ts, rendered by buildTurnContextPrompt), with plugin-context, conversation-notes, user-customization, asker-timezone, and bootstrap context/runtime. Core still leaves out disabled-tools, configuration and channel-details. Core-only case: packages/junior/tests/integration/turn-context.test.ts. No parity test yet."
   },
   {
     "id": "model-prompt:turn-contexts-recorded-and-replayed",
@@ -8961,7 +8961,7 @@
     "mainCases": [],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["product-features:user-customization-in-prompt"],
-    "note": "Existing tests cover the tool and API only (integration/user-customization-tool.test.ts, api/user-customization/routes.test.ts). Proving case: two people in one thread with different texts; each Turn's request has only the asker's. [product-features:user-customization-in-prompt] packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>. Prove with two people in one thread who saved different text, asserting each Turn's prompt has only the sender's."
+    "note": "Existing tests cover the tool and API only (integration/user-customization-tool.test.ts, api/user-customization/routes.test.ts). Core now loads it with main's loadUserCustomization for a user actor (packages/junior/src/turn-steps/turn-context.ts), but no case proves it on core. Proving case: two people in one thread with different texts; each Turn's request has only the asker's."
   },
   {
     "id": "model-prompt:workspaces-section",
@@ -10388,7 +10388,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage renders a message's reviewItemChange with loadInboxItemInput into the payload's runtimeInput, and formatInput sends it unwrapped. Core-only cases: packages/junior/tests/integration/inbox-item-prompt-inputs.test.ts (ingress), packages/junior/tests/integration/turn-context.test.ts (prompt). No parity test yet."
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10433,7 +10433,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: renders a message's reviewItemChange into the payload's runtimeInput, but no case proves that the answer resumes work on core."
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",
@@ -10735,7 +10735,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core reads Conversation notes with main's loadTurnConversationNotes, through the compat turn_started rows (packages/junior/src/turn-steps/turn-context.ts). No case proves a dismiss note on core."
   },
   {
     "id": "product-features:inbox-dismiss-records-note-no-turn",
@@ -11229,7 +11229,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core now runs the userPrompt hook in the Turn context (packages/junior/src/turn-steps/turn-context.ts). Its in-history check reads loadPluginPromptHistory, which reads turn_context events that core does not write, so on core a memory that an earlier Turn context showed is recalled again."
   },
   {
     "id": "product-features:memory-dedupe",
@@ -11694,7 +11694,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Test checks the render, not that a Turn's prompt contains it. packages/junior/src/turn-steps/prompt.ts:platformPromptLayout: system prompt is only buildDeploymentSystemPrompt + unread inputs; no plugin userPrompt hooks, conversation notes, <configuration>, or <user-customization>"
+    "note": "Core now runs the userPrompt hook in the Turn context, and its historyMessages reads core's committed Turn context as type context. Core-only case: packages/junior/tests/integration/turn-context.test.ts (\"shows an open To-do review once\"). The delta path has no core case yet."
   },
   {
     "id": "product-features:todos-item-follows-agent-changes",
@@ -11736,7 +11736,7 @@
     "entryPoints": ["plugin userPrompt hook failure"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Prove by failing listTodos for one Turn and asserting the prompt has the could-not-load text."
+    "note": "Core runs plugin hooks through getPluginUserPromptContributions, which renders the could-not-load text (packages/junior/src/turn-steps/turn-context.ts). Prove by failing listTodos for one Turn and asserting the prompt has the could-not-load text."
   },
   {
     "id": "product-features:todos-only-for-work-outliving-turn",

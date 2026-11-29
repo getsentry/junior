@@ -449,9 +449,11 @@ function isUserContentPart(value: unknown): value is UserContentPart {
   );
 }
 
-// Load the saved text of the person who sent this Turn, so each person in a
-// shared thread gets only their own customization.
-async function loadUserCustomization(
+/**
+ * Load the saved text of the person who sent this Turn, so each person in a
+ * shared thread gets only their own customization.
+ */
+export async function loadUserCustomization(
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   if (!isExperimentalFeatureEnabled("user-customization")) return undefined;
@@ -459,9 +461,12 @@ async function loadUserCustomization(
   return user ? await readUserCustomization(user.id) : undefined;
 }
 
-// Turn context is not part of the prompt identity that replay compares, so a
-// lookup that fails on one slice does not duplicate the instruction.
-async function loadAskerTimezone(
+/**
+ * Load the timezone of the person who sent this Turn, for its Turn context.
+ * Turn context is not part of the prompt identity that replay compares, so
+ * a lookup that fails on one slice does not duplicate the instruction.
+ */
+export async function loadAskerTimezone(
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {

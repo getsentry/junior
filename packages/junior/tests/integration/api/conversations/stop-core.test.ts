@@ -19,6 +19,7 @@ import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
@@ -152,6 +153,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const requests: string[] = [];
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
+      app: getAppContext(),
       client: {
         complete: (request, signal) => {
           requests.push(JSON.stringify(request.context.messages));
@@ -433,6 +435,7 @@ describe("conversation stop API on the core Turn engine", () => {
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
+      app: getAppContext(),
       client: {
         // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {

@@ -255,7 +255,7 @@ const INPUT_EVENT_KEY_PREFIX = "inbox:";
 /** An input of a Turn that no history event has read yet. */
 export type UnreadInput = Pick<
   TurnInput,
-  "actorIdentityId" | "groupKey" | "payload" | "sentAt"
+  "actorIdentityId" | "groupKey" | "payload" | "sentAt" | "source"
 > & {
   inputId: string;
   traceContext: TurnInputTraceContext | null;
@@ -298,6 +298,7 @@ const unreadColumns = {
   groupKey: juniorTurnInbox.groupKey,
   payload: juniorTurnInbox.payload,
   sentAt: juniorTurnInbox.sentAt,
+  source: juniorTurnInbox.source,
   traceContext: juniorTurnInbox.traceContext,
   attemptedAt: juniorTurnInbox.attemptedAt,
 };
@@ -316,18 +317,18 @@ export async function findUnreadInputs(
 }
 
 /**
- * An unread input with where it came from and when it arrived, so the host
- * can say which input a stop dropped.
+ * An unread input with its key and when it arrived, so the host can say
+ * which input a stop dropped.
  */
 export type SourcedUnreadInput = UnreadInput &
-  Pick<TurnInput, "idempotencyKey" | "source"> & {
+  Pick<TurnInput, "idempotencyKey"> & {
     /** When the scheduler wrote the input. */
     receivedAt: Date;
     /** Set on a held input, and on one carried into a Turn as context. */
     heldAt: Date | null;
   };
 
-/** Finds the unread inputs of a Turn, oldest first, with their Source. */
+/** Finds the unread inputs of a Turn, oldest first, with their stop fields. */
 export async function findSourcedUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -337,7 +338,6 @@ export async function findSourcedUnreadInputs(
     .select({
       ...unreadColumns,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
-      source: juniorTurnInbox.source,
       receivedAt: juniorTurnInbox.createdAt,
       heldAt: juniorTurnInbox.heldAt,
     })
@@ -348,7 +348,7 @@ export async function findSourcedUnreadInputs(
 
 /**
  * Finds the inputs of a Conversation that wait for a Turn with no hold,
- * oldest first, with their Source, so a stop can drop them by sent time.
+ * oldest first, so a stop can drop them by sent time.
  */
 export async function findSourcedWaitingInputs(
   { executor }: Pick<EngineContext, "executor">,
@@ -359,7 +359,6 @@ export async function findSourcedWaitingInputs(
     .select({
       ...unreadColumns,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
-      source: juniorTurnInbox.source,
       receivedAt: juniorTurnInbox.createdAt,
       heldAt: juniorTurnInbox.heldAt,
     })
