@@ -831,6 +831,59 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(input?.droppedAt).toBeNull();
   });
 
+  it("reports a core stop as saved once it commits, before it ends the stop for later input", async () => {
+    patchConfig({
+      turnEngine: "core",
+      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+    });
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture();
+    const created = await createAndEnqueueConversation(
+      {
+        actor,
+        idempotencyKey: "core-stop-saved",
+        message: "Check the deploy.",
+      },
+      { conversationStore, queue, state },
+    );
+    await appendAndEnqueueWebMessage(
+      {
+        actor,
+        conversationId: created.conversationId,
+        idempotencyKey: "core-stop-saved-later",
+        message: "Also check the logs.",
+      },
+      { conversationStore, queue, state },
+    );
+    const [first, second] = await getDb()
+      .select({ id: juniorTurnInbox.id, sentAt: juniorTurnInbox.sentAt })
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.conversationId, created.conversationId))
+      .orderBy(juniorTurnInbox.createdAt);
+    const cutoffMs = first!.sentAt.getTime();
+    // The second input is sent after the cutoff, so the stop returns it.
+    await getDb()
+      .update(juniorTurnInbox)
+      .set({ sentAt: new Date(cutoffMs + 1_000) })
+      .where(eq(juniorTurnInbox.id, second!.id));
+    // The save comes before the resume, so a failed resume cannot release
+    // the stop's claim, and a retry does not apply the cutoff again. A save
+    // callback that throws shows the order: the stop stays.
+    await expect(
+      stopConversationTree([created.conversationId], {
+        onStopSaved: () => {
+          throw new Error("after save");
+        },
+        sentAtOrBeforeMs: cutoffMs,
+        stoppedAtMs: cutoffMs,
+      }),
+    ).rejects.toThrow("after save");
+
+    await expect(
+      getConversationStoppedAtMs(created.conversationId),
+    ).resolves.toBe(cutoffMs);
+  });
+
   it("does not return the input that the running core Turn already shows in the transcript", async () => {
     patchConfig({
       turnEngine: "core",

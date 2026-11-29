@@ -226,6 +226,12 @@ async function stopCoreTurns(
       canMove: (input) => isPersonInput(input.source.kind),
     },
   );
+  const stoppedWork = turnIds.length > 0 || dropped.length > 0;
+  // The stop is committed, so a failed resume must not let a retry apply
+  // its cutoff again.
+  if (stoppedWork) {
+    options.onStopSaved?.();
+  }
   // Person input sent after the cutoff ends the stop, also when the stop
   // found nothing else to cancel.
   if (returned.length > 0) {
@@ -234,10 +240,9 @@ async function stopCoreTurns(
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
   }
-  if (turnIds.length === 0 && dropped.length === 0) {
+  if (!stoppedWork) {
     return { status: "no_work" };
   }
-  options.onStopSaved?.();
   return {
     status: "requested",
     runId: turnIds[0] ?? randomUUID(),
