@@ -6,6 +6,9 @@ import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import { finalizeFailedTurnReplyWithEvent } from "@/chat/services/turn-failure-response";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

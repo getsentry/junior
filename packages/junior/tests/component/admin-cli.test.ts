@@ -8,8 +8,10 @@ import {
   listAdminUsersFromSql,
   resolveViewerUserFromSql,
 } from "@/chat/plugins/viewer";
-import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { createConfiguredJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

@@ -33,6 +33,9 @@ import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace } from "@/chat/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useDatabase } from "../../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

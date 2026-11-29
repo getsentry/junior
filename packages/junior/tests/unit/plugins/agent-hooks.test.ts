@@ -64,6 +64,9 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

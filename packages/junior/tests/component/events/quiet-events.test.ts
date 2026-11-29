@@ -15,6 +15,9 @@ import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",

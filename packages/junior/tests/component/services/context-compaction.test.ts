@@ -7,6 +7,9 @@ import {
   AGENTS_REPLACEMENT_NOTICE,
   buildAgentsInstructionsMessage,
 } from "@/chat/repository-instructions";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 function user(text: string, timestamp = 1): PiMessage {
   return {

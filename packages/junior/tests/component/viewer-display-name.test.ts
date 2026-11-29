@@ -7,8 +7,10 @@ import {
 } from "@/chat/plugins/viewer";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { createJuniorSqlFixture } from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

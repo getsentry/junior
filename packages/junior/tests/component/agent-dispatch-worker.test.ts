@@ -19,6 +19,9 @@ import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import { useAppContext } from "../fixtures/app-context";
+import { useDatabase } from "../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

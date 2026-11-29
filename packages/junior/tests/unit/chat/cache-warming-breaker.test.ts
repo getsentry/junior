@@ -7,6 +7,9 @@ import {
 } from "@/chat/cache-warming/request";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

@@ -12,6 +12,9 @@ import { describe, expect, it } from "vitest";
 import { installTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import { juniorConversations } from "@/db/schema";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 function completedMessages(): PiMessage[] {
   return [

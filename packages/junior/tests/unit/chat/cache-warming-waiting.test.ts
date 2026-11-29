@@ -23,6 +23,9 @@ import {
   runIdleWarmups,
 } from "../../fixtures/cache-warming-idle";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

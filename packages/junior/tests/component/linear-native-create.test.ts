@@ -14,6 +14,9 @@ import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 import { mswServer } from "../msw/server";
 import * as z from "zod";
 import { installTestAppContext } from "../fixtures/app-context";
+import { useDatabase } from "../fixtures/sql";
+
+useDatabase();
 
 describe("Linear MCP create annotations", () => {
   let manager: McpToolManager | undefined;

@@ -25,6 +25,9 @@ import {
 } from "../../fixtures/conversation-work";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

@@ -10,8 +10,10 @@ import {
   readActorIdentityFromSql,
   readIdentityByIdFromSql,
 } from "@/chat/plugins/viewer";
-import { createJuniorSqlFixture } from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

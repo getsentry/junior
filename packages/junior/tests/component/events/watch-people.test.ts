@@ -18,6 +18,9 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import { seedLinkedPerson } from "../../fixtures/slack-user";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
