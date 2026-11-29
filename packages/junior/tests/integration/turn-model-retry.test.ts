@@ -100,6 +100,32 @@ describe("advanceTurn after a failed model request", () => {
     expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
   });
 
+  it.each([
+    { name: "only whitespace", text: "\n\n" },
+    { name: "only leaked thinking", text: "<thinking>Hmm.</thinking>" },
+  ])(
+    "fails the Turn when the reply has $name, and writes none of it",
+    async ({ text }) => {
+      await setModelReplies([
+        { reply: [{ type: "text", text }], finish: "stop" },
+      ]);
+      const { turnId } = await harness.send({ text: "How many Turns?" });
+
+      await harness.runWake();
+
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "failed",
+        endReason: "The model returned an empty response.",
+        failureCode: "model_execution_failed",
+        failureReason: "empty_output",
+        stepSeq: 0,
+      });
+      await expect(harness.history()).resolves.toEqual([]);
+      await expect(modelCalls()).resolves.toHaveLength(1);
+      expect(pendingWakes()).toBe(0);
+    },
+  );
+
   it("runs the step again after a backoff when the model stream closes mid-reply, and writes the reply once", async () => {
     // Injected fault: the stream closes after the first chunk.
     const reply = createAssistantMessage({ type: "text", text: "Three." });

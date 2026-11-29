@@ -7700,7 +7700,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/core/turn/step.ts:requestModel completes the Turn on any stopReason 'stop' reply, empty or not; core also never compacts."
+    "note": "packages/junior/src/core/turn/step.ts:requestModel fails the Turn with empty_output on an empty stopReason 'stop' reply, with no continuation; core also never compacts."
   },
   {
     "id": "model-prompt:failed-turn-input-kept",

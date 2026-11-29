@@ -20,6 +20,7 @@ export type ModelFailureKind = Extract<
   | "invalid_response"
   | "content_policy"
   | "cut_off_output"
+  | "empty_output"
   | "unknown"
 >;
 

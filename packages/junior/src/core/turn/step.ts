@@ -15,6 +15,7 @@ import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import { withSpan } from "@/core/telemetry";
+import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   ToolExecutionHooks,
   ToolDefinition,
@@ -76,8 +77,8 @@ export class StepDeadlineError extends Error {}
 /**
  * What the step adds to the history, and what the Turn does next. `continue`:
  * run another step. `completed` ends the Turn. `failed`: the model request
- * failed or its reply is cut off, and the step adds nothing. `reply` is the
- * failed reply, so the caller can retry the step or end the Turn.
+ * failed or its reply is cut off or empty, and the step adds nothing. `reply`
+ * is the failed reply, so the caller can retry the step or end the Turn.
  */
 export type StepResult =
   | {
@@ -139,7 +140,21 @@ async function requestModel(
     return { outcome: "continue", messages: [reply] };
   }
   if (reply.stopReason === "stop") {
-    return { outcome: "completed", messages: [reply] };
+    // A legacy no-reply marker is text, so it still ends the Turn quietly.
+    if (assistantVisibleText(reply)) {
+      return { outcome: "completed", messages: [reply] };
+    }
+    // A reply with no text, such as one with only thinking, answers nobody.
+    // Model APIs return one during some outages.
+    return {
+      outcome: "failed",
+      reply,
+      failure: {
+        kind: "empty_output",
+        retryable: false,
+        message: "The model returned an empty response.",
+      },
+    };
   }
   // Text that the output limit cut off is not a reply, so nobody gets half an
   // answer. The same request would hit the limit again.
