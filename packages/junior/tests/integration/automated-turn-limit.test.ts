@@ -200,14 +200,20 @@ describe("automated-turn limit", () => {
     await expect(storedStatus()).resolves.toBe("working");
     await setConversationStatus(getDb(), [conversationId], { status: "idle" });
     await expect(storedStatus()).resolves.toBe("needs_input");
-    await postAutomatedTurnLimitNotice({ conversationId, notice: notice! });
+    await postAutomatedTurnLimitNotice(getAppContext(), {
+      conversationId,
+      notice: notice!,
+    });
     await expect(
       getConversationStoppedAtMs(conversationId),
     ).resolves.toBeUndefined();
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
     await resumeConversationDelivery(conversationId);
-    await postAutomatedTurnLimitNotice({ conversationId, notice: notice! });
+    await postAutomatedTurnLimitNotice(getAppContext(), {
+      conversationId,
+      notice: notice!,
+    });
     expect(
       getCapturedSlackApiCalls("chat.postMessage")[0]?.params,
     ).toMatchObject({

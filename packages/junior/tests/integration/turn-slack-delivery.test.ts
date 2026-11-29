@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDb } from "@/chat/db";
 import { DeliveryRetryableError } from "@/delivery/deliver";
@@ -20,7 +21,7 @@ const SLACK_DESTINATION = {
 } as const;
 
 function delivery() {
-  return createDeploymentDelivery({
+  return createDeploymentDelivery(getAppContext(), {
     getSlackAdapter: createSlackAdapterFixture,
   });
 }

@@ -3,6 +3,7 @@
  *
  * Owns chunking, conversation footer attachment, and outbound posting.
  */
+import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/chat/conversations/cards";
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
@@ -78,25 +79,28 @@ async function resolveReplyMentions(
  * `formatting` for agent replies so plugin formatting can use Location
  * defaults, such as a default repository, and mention known people.
  */
-export async function sendSlackReply(args: {
-  cards?: MessageCard[] | undefined;
-  channelId: string;
-  formatting?: {
-    configuration?: Record<string, unknown> | undefined;
-    /** Slack workspace whose people `@handle` words can mention. */
-    teamId: string;
-  };
-  conversationId: string;
-  replyAttribution?: ReplyAttribution | undefined;
-  text: string;
-  threadTs?: string | undefined;
-}): Promise<string[]> {
+export async function sendSlackReply(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    cards?: MessageCard[] | undefined;
+    channelId: string;
+    formatting?: {
+      configuration?: Record<string, unknown> | undefined;
+      /** Slack workspace whose people `@handle` words can mention. */
+      teamId: string;
+    };
+    conversationId: string;
+    replyAttribution?: ReplyAttribution | undefined;
+    text: string;
+    threadTs?: string | undefined;
+  },
+): Promise<string[]> {
   const format = args.formatting && {
     configuration: args.formatting.configuration,
     mentions: await resolveReplyMentions(args.text, args.formatting.teamId),
   };
   const posts: Array<{ text: string; cards: SlackCard[] }> =
-    splitSlackReplyText(args.text, format).map((text) => ({
+    splitSlackReplyText(app, args.text, format).map((text) => ({
       text,
       cards: [],
     }));
@@ -133,7 +137,7 @@ export async function sendSlackReply(args: {
     if (index === 0 && lastPost) lastPost.cards = group;
     else posts.push({ text: "", cards: group });
   }
-  const footer = buildSlackReplyFooter({
+  const footer = buildSlackReplyFooter(app, {
     conversationId: args.conversationId,
     replyAttribution: args.replyAttribution,
   });

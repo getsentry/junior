@@ -295,7 +295,9 @@ async function readConversationDetailFromSql(
     await Promise.all([
       startSpan({ name: "Attach conversation mentions", op: "function" }, () =>
         attachConversationMentions(executor, conversationId, {
-          events: page.events.map(formatConversationEventText),
+          events: page.events.map((event) =>
+            formatConversationEventText(app, event),
+          ),
           ...(summary ? { summary } : undefined),
         }),
       ),
@@ -311,7 +313,7 @@ async function readConversationDetailFromSql(
             seq: unreadAfterSeq,
           })
             .then((around) =>
-              conversationEventPageReport(executor, {
+              conversationEventPageReport(app, executor, {
                 conversationId,
                 eventHistory: conversationEventHistory({ canExposePayload }),
                 page: around,

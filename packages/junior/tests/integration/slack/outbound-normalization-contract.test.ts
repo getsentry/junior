@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
@@ -216,7 +217,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("passes block payloads with a top-level fallback text", async () => {
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -270,7 +271,7 @@ describe("Slack contract: outbound normalization", () => {
         }),
       ],
     });
-    const footer = buildSlackReplyFooter({
+    const footer = buildSlackReplyFooter(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 

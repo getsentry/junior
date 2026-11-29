@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { KnownBlock, PlainTextElement } from "@slack/types";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";
@@ -28,10 +29,13 @@ export function formatReplyAttribution(attribution: ReplyAttribution): string {
  *
  * Detailed turn metrics stay in the dashboard instead of Slack-visible copy.
  */
-export function buildSlackReplyFooter(args: {
-  conversationId?: string;
-  replyAttribution?: ReplyAttribution | undefined;
-}): SlackReplyFooter | undefined {
+export function buildSlackReplyFooter(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    conversationId?: string;
+    replyAttribution?: ReplyAttribution | undefined;
+  },
+): SlackReplyFooter | undefined {
   const items: SlackReplyFooterItem[] = [];
 
   const conversationId = args.conversationId?.trim();
@@ -41,7 +45,7 @@ export function buildSlackReplyFooter(args: {
       value: conversationId,
     };
     const conversationUrl =
-      getPluginSlackConversationLink(conversationId)?.url ??
+      getPluginSlackConversationLink(app, conversationId)?.url ??
       getDashboardConversationLink(conversationId) ??
       buildSentryConversationUrl(conversationId);
     if (conversationUrl) {

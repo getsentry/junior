@@ -280,7 +280,9 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(applyPluginFormatMarkdown("alpha one")).toBe("beta one");
+    expect(applyPluginFormatMarkdown(getAppContext(), "alpha one")).toBe(
+      "beta one",
+    );
     expect(logWarnMock).toHaveBeenCalledWith(
       "plugin.format_markdown.hook.failed",
       expect.objectContaining({ "app.plugin.name": "z-demo" }),
@@ -1540,7 +1542,9 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(() => getPluginSlackConversationLink("slack:C1:123")).toThrow(
+    expect(() =>
+      getPluginSlackConversationLink(getAppContext(), "slack:C1:123"),
+    ).toThrow(
       'Plugin "agent-demo" slackConversationLink must return an absolute http(s) URL',
     );
   });

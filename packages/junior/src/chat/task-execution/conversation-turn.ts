@@ -801,7 +801,7 @@ export function createConversationTurnWorker(
                 update: automatedTurnLimit,
               });
               if (notice) {
-                await postAutomatedTurnLimitNotice({
+                await postAutomatedTurnLimitNotice(app, {
                   conversationId: context.conversationId,
                   notice,
                   source,
