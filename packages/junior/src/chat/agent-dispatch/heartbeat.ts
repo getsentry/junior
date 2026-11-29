@@ -3,7 +3,6 @@ import { createConversationEmbedder } from "@/chat/conversations/embedding";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { runEventSearchBackfill } from "@/chat/conversations/event-search-backfill";
-import { backfillConversationStatus } from "@/chat/conversations/status-backfill";
 import { runSavingsRefillSlice } from "@/chat/cache-warming/savings-refill";
 import { syncAutomationAlerts } from "@/chat/automations/alert-items";
 import { getDb } from "@/chat/db";
@@ -175,7 +174,6 @@ export async function runHeartbeat(args: {
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
   const queue = args.conversationWorkQueue ?? getVercelConversationWorkQueue();
-  const db = getDb();
   const endStoppedChildWork = createEndStoppedChildWork({ queue });
   await recoverConversationWork({
     beforeWorkStops: async (conversationId, inboundMessageIds) => {
@@ -203,7 +201,7 @@ export async function runHeartbeat(args: {
     logException(error, "scheduled_automations.heartbeat.failed");
   }
   try {
-    const woke = await runInboxSnoozeTimers(db, args.nowMs);
+    const woke = await runInboxSnoozeTimers(getDb(), args.nowMs);
     if (woke > 0) {
       logInfo("inbox_snoozes.heartbeat.woken", {
         "app.inbox_snooze.count": woke,
@@ -213,20 +211,14 @@ export async function runHeartbeat(args: {
     logException(error, "inbox_snoozes.heartbeat.failed");
   }
   try {
-    await runInboxItemPushTimers(db, args.nowMs);
+    await runInboxItemPushTimers(getDb(), args.nowMs);
   } catch (error) {
     logException(error, "inbox_item_push.heartbeat.failed");
   }
   try {
-    await syncAutomationAlerts(db, args.nowMs);
+    await syncAutomationAlerts(getDb(), args.nowMs);
   } catch (error) {
     logException(error, "automation_alerts.heartbeat.failed");
-  }
-  try {
-    await backfillConversationStatus(db);
-  } catch (error) {
-    // A later heartbeat reads the same rows again.
-    logException(error, "conversation_status.backfill.failed");
   }
   try {
     await runTimerWatchHeartbeat({ nowMs: args.nowMs, queue });

@@ -43,6 +43,8 @@ export interface CompleteConversationTurnInput {
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
   /** The Turn asked a person and ended waiting on their answer. */
   awaitingAnswer?: true | undefined;
+  /** The Conversation had a live Watch when the Turn ended. */
+  liveWatch?: true | undefined;
   /**
    * The Actor that the starter's Turn for this Turn's update runs as, by
    * default the Event system Actor.
@@ -161,6 +163,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
           turnId: input.turnId,
           outcome: input.outcome,
           ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
+          ...(input.liveWatch ? { liveWatch: true } : undefined),
         },
       },
     ]);

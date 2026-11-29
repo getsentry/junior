@@ -143,9 +143,7 @@ export const juniorConversations = pgTable(
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
     // The Conversation status (`design/conversation-status.md`), written
-    // only by `refreshConversationStatus`. A new row starts `idle`. A row
-    // from before the column is null until the backfill fills it. No
-    // reader uses it yet.
+    // only by `refreshConversationStatus`. No reader uses it yet.
     status: text("status").$type<StoredConversationStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
@@ -174,10 +172,6 @@ export const juniorConversations = pgTable(
       "junior_conversations_visibility_check",
       sql`${table.visibility} is null or ${table.visibility} in ('public', 'private')`,
     ),
-    check(
-      "junior_conversations_status_check",
-      sql`${table.status} is null or ${table.status} in ('working', 'needs_input', 'failed', 'stopped', 'idle', 'done')`,
-    ),
     index("junior_conversations_last_activity_idx").on(
       table.lastActivityAt.desc(),
       table.conversationId,
@@ -198,10 +192,6 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
     ),
     index("junior_conversations_parent_idx").on(table.parentConversationId),
-    // The rows that the status backfill has not filled yet.
-    index("junior_conversations_status_unset_idx")
-      .on(table.conversationId)
-      .where(sql`${table.status} is null`),
     // The Conversation list of one Space, by activity.
     index("junior_conversations_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())

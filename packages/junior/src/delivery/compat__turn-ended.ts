@@ -13,8 +13,6 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import { startLocationThread } from "@/chat/conversations/sql/location";
 import { turnTerminalKey } from "@/chat/conversations/turn-lifecycle";
 import { normalizeConversationText } from "@/chat/services/conversation-memory";
-import { asksPerson } from "@/chat/services/turn-result";
-import { loadTurnAgentHistory } from "@/core/history/read";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnDestination, findTurnInputs } from "@/core/turn/inbox";
@@ -125,9 +123,6 @@ export async function compat__writeTurnEnded(
             : [];
         })
       : [];
-  const awaitingAnswer =
-    turn.state === "completed" &&
-    asksPerson(await loadTurnAgentHistory({ executor }, turn.turnId));
   await executor.transaction(async () =>
     createSqlConversationEventStore(executor).append(turn.conversationId, [
       ...(await compatReplyEvents(
@@ -136,12 +131,7 @@ export async function compat__writeTurnEnded(
         turn.turnId,
         undelivered,
       )),
-      compatEndEvent(
-        turn,
-        endedAt.getTime(),
-        replies.length > 0,
-        awaitingAnswer,
-      ),
+      compatEndEvent(turn, endedAt.getTime(), replies.length > 0),
     ]),
   );
 }
@@ -230,7 +220,6 @@ function compatEndEvent(
   turn: TurnRecord,
   endedAtMs: number,
   replied: boolean,
-  awaitingAnswer: boolean,
 ): NewConversationEvent {
   const base = {
     idempotencyKey: turnTerminalKey(turn.turnId),
@@ -264,7 +253,6 @@ function compatEndEvent(
           : replied
             ? "success"
             : "no_reply",
-      ...(awaitingAnswer ? { awaitingAnswer: true } : undefined),
     },
   };
 }

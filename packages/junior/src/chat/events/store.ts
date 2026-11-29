@@ -16,7 +16,6 @@ import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { mapBounded } from "@/chat/fan-out";
-import { refreshWatchedConversationStatus } from "@/chat/conversations/sql/stored-status";
 
 // Stores conversation id only. Destination lives on the conversation.
 // Keep the deployed Redis key prefix until retained Watches expire.
@@ -417,7 +416,6 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await refreshWatchedConversationStatus(input.conversationId);
   return parsed;
 }
 
@@ -439,7 +437,7 @@ export async function createTimerWatch(input: {
     events: ["timer.fired"],
   };
   const id = buildSubscriptionId(selector);
-  const watch = await withSubscriptionLock(state, id, async () => {
+  return await withSubscriptionLock(state, id, async () => {
     const existing = parseSubscription(await state.get(subscriptionKey(id)));
     if (existing) return existing;
     const nowMs = Date.now();
@@ -503,8 +501,6 @@ export async function createTimerWatch(input: {
     );
     return record;
   });
-  await refreshWatchedConversationStatus(input.conversationId);
-  return watch;
 }
 
 /** Claim live timer Watches and discard stale due-index entries. */
@@ -611,7 +607,7 @@ export async function cancelWatch(input: {
 }): Promise<Watch | undefined> {
   const state = input.state ?? getStateAdapter();
   await state.connect();
-  const cancelled = await withSubscriptionLock(state, input.id, async () => {
+  return await withSubscriptionLock(state, input.id, async () => {
     const current = parseSubscription(
       await state.get(subscriptionKey(input.id)),
     );
@@ -649,10 +645,6 @@ export async function cancelWatch(input: {
       });
     return next;
   });
-  if (cancelled) {
-    await refreshWatchedConversationStatus(input.conversationId);
-  }
-  return cancelled;
 }
 
 /** Cancel every active watch bound to one conversation. */
@@ -767,7 +759,7 @@ export async function deliverWatch(input: {
 }): Promise<boolean> {
   const state = input.state ?? getStateAdapter();
   await state.connect();
-  const delivered = await withSubscriptionLock(
+  return await withSubscriptionLock(
     state,
     input.subscription.id,
     async () => {
@@ -832,8 +824,4 @@ export async function deliverWatch(input: {
     },
     input.waitDeadlineMs,
   );
-  if (input.terminal) {
-    await refreshWatchedConversationStatus(input.subscription.conversationId);
-  }
-  return delivered;
 }

@@ -149,45 +149,6 @@ describe("advanceTurn at the end of a Turn", () => {
       storedReply(checked),
     ]);
   });
-
-  it("writes main's Turn end as waiting on an answer after a tool asked a person", async () => {
-    await startHarness([
-      {
-        name: "ask",
-        description: "Asks a person.",
-        parameters: { type: "object", properties: {} },
-        replay: "never",
-        execute: () =>
-          Promise.resolve({
-            content: [{ type: "text", text: "asked" }],
-            details: { awaits_answer: true },
-          }),
-      },
-    ]);
-    const asked = createAssistantMessage({ type: "text", text: "Asked." });
-    await setModelReplies([
-      createAssistantMessage({
-        type: "toolCalls",
-        calls: [{ name: "ask", arguments: {}, id: "call-1" }],
-      }),
-      { ...replyRule(asked), match: { hasToolResult: true } },
-    ]);
-
-    const { turnId } = await harness.send({ text: "Ship it?" });
-    await harness.runUntilIdle();
-
-    const ends = (await harness.events()).filter(
-      (event) => event.data.type === "turn_completed",
-    );
-    expect(ends.map((event) => event.data)).toEqual([
-      {
-        type: "turn_completed",
-        turnId,
-        outcome: "success",
-        awaitingAnswer: true,
-      },
-    ]);
-  });
 });
 
 describe("advanceTurn when host code fails the Turn", () => {

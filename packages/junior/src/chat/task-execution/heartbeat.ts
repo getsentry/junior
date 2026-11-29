@@ -71,7 +71,6 @@ export async function recoverConversationWork(args: {
         if (isInvalidConversationRecordError(error)) {
           await pruneActiveConversation({
             conversationId,
-            nowMs: args.nowMs,
             state: args.state,
           });
         }
@@ -81,7 +80,6 @@ export async function recoverConversationWork(args: {
         if (!work || !hasRunnableConversationWork(work)) {
           await pruneActiveConversation({
             conversationId,
-            nowMs: args.nowMs,
             state: args.state,
           });
           return;

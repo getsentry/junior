@@ -37,8 +37,6 @@ vi.mock("@/chat/state/adapter", () => ({
       ? { getClient: () => ({ sendCommand: redis.sendCommand }) }
       : undefined,
   getStateAdapter: () => redis.state,
-  getStateValues: async (state: StateAdapter, keys: readonly string[]) =>
-    await Promise.all(keys.map((key) => state.get(key))),
 }));
 
 describe("conversation index Redis storage", () => {

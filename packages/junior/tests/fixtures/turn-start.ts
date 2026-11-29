@@ -30,6 +30,7 @@ async function recordTurnEnd(
         type: "turn_completed";
         outcome: "no_reply" | "blocked";
         awaitingAnswer?: true;
+        liveWatch?: true;
       }
     | { type: "turn_failed"; failureCode: "model_execution_failed" },
 ): Promise<void> {
@@ -49,12 +50,17 @@ async function recordTurnEnd(
 export async function recordTurnCompletion(
   conversationId: string,
   turnId: string,
-  end: { awaitingAnswer?: true; outcome?: "no_reply" | "blocked" } = {},
+  end: {
+    awaitingAnswer?: true;
+    liveWatch?: true;
+    outcome?: "no_reply" | "blocked";
+  } = {},
 ): Promise<void> {
   await recordTurnEnd(conversationId, turnId, {
     type: "turn_completed",
     outcome: end.outcome ?? "no_reply",
     ...(end.awaitingAnswer ? { awaitingAnswer: true } : undefined),
+    ...(end.liveWatch ? { liveWatch: true } : undefined),
   });
 }
 

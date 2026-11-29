@@ -299,6 +299,8 @@ const turnCompletedEventDataSchema = z
     outcome: z.enum(["success", "no_reply", "cancelled", "blocked"]),
     /** The Turn asked a person and ended waiting on their answer. */
     awaitingAnswer: z.literal(true).optional(),
+    /** The Conversation had a live Watch when the Turn ended. */
+    liveWatch: z.literal(true).optional(),
   })
   .strict();
 

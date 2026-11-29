@@ -6,6 +6,7 @@ import type {
   FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -96,12 +97,14 @@ async function finishTurn(
       ...(saved.failureText ? { failureText: saved.failureText } : undefined),
     });
   } else {
+    const watches = await listWatches({ conversationId: run.conversationId });
     await lifecycle.complete({
       ...common,
       ...(saved.answer ? { answer: saved.answer } : undefined),
       ...(result.awaitingAnswer && saved.outcome !== "blocked"
         ? { awaitingAnswer: true }
         : undefined),
+      ...(watches.length > 0 ? { liveWatch: true } : undefined),
       outcome: saved.outcome,
     });
   }
