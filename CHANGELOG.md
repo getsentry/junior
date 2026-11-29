@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.324.0
+
+Junior now builds applications with owned resources, adds wake and Linear capabilities, clarifies failures and documentation, and requires context-based runtime setup.
+
+### Breaking Changes 🛠
+
+- (app) Build a real app context that owns its resources by @thomasjiangcy with @sentry-junior in [#4669](https://github.com/getsentry/junior/pull/4669)
+- (config) Delete the botConfig Proxy by @thomasjiangcy with @sentry-junior in [#4673](https://github.com/getsentry/junior/pull/4673)
+
+### New Features ✨
+
+- (core) Place inputs in the wake loop instead of at intake by @thomasjiangcy with @sentry-junior in [#4711](https://github.com/getsentry/junior/pull/4711)
+- (dashboard) Show needs-you and failed as small solid dots by @dcramer with @sentry-junior in [#4713](https://github.com/getsentry/junior/pull/4713)
+- (linear) Skip review for the rest of Linear's read tools by @dcramer with @sentry-junior in [#4709](https://github.com/getsentry/junior/pull/4709)
+
+### Bug Fixes 🐛
+
+- (core) Fail a Turn whose final reply has no text by @thomasjiangcy with @sentry-junior in [#4715](https://github.com/getsentry/junior/pull/4715)
+- (events) Report no Quiet Events on a child agent's Watch by @dcramer with @sentry-junior in [#4712](https://github.com/getsentry/junior/pull/4712)
+
+### Documentation 📚
+
+- (design) Drop general Conversation behavior from lead.md by @dcramer with @sentry-junior in [#4714](https://github.com/getsentry/junior/pull/4714)
+
+### Internal Changes 🔧
+
+#### Config
+
+- Pass the app context to agent runs, Slack turns, and tools by @thomasjiangcy with @sentry-junior in [#4672](https://github.com/getsentry/junior/pull/4672)
+- Read config only from the installed app context by @thomasjiangcy with @sentry-junior in [#4670](https://github.com/getsentry/junior/pull/4670)
+
 ## 0.323.0
 
 Junior makes operational state easier to understand, stops unsafe work more reliably, improves mobile views, and requires care when rolling back database releases.
