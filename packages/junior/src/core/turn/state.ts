@@ -597,10 +597,12 @@ export async function commitStep(
         step,
         prompt,
       );
+      const cleared =
+        outcome === "waiting" && step.outcome === "waiting"
+          ? await waitCleared({ executor }, leaseFence(turn), step.wait)
+          : [];
       const wait =
-        outcome === "waiting" &&
-        step.outcome === "waiting" &&
-        !(await waitCleared({ executor }, leaseFence(turn), step.wait))
+        outcome === "waiting" && step.outcome === "waiting" && !cleared.length
           ? step.wait
           : undefined;
       if (outcome === "stale") {
@@ -623,7 +625,11 @@ export async function commitStep(
               ? { ...nextStep, state: "completed", endedAt: sql`now()` }
               : outcome === "superseded"
                 ? { ...nextStep, ...SUPERSEDED_END }
-                : { ...nextStep, state: "queued" },
+                : {
+                    ...nextStep,
+                    state: "queued",
+                    resumedWaitReasons: cleared.length ? cleared : null,
+                  },
         )
         .where(
           and(

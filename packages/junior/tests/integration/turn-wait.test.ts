@@ -207,8 +207,16 @@ describe("a waiting Turn", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
       clearedWaitReasons: null,
+      resumedWaitReasons: null,
     });
-    await expect(modelCalls()).resolves.toHaveLength(2);
+    const calls = await modelCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.messages.at(-1)).toEqual(
+      expect.objectContaining({
+        role: "user",
+        parts: [expect.objectContaining({ text: RESUME_NOTE })],
+      }),
+    );
   });
 
   it("ends superseded instead of waiting when another person's input replaces it", async () => {

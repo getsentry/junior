@@ -12,21 +12,21 @@ import type { TurnWait } from "@/core/turn/step";
 import { juniorTurns } from "@/db/schema";
 
 /**
- * True when the host cleared one of the wait's reasons while the step ran, so
- * the Turn queues instead of waiting. `fence` matches the Turn's lease.
+ * The wait's reasons that the host cleared while the step ran, so the Turn
+ * queues with them instead of waiting. `fence` matches the Turn's lease.
  */
 export async function waitCleared(
   { executor }: Pick<EngineContext, "executor">,
   fence: SQL | undefined,
   wait: TurnWait,
-): Promise<boolean> {
+): Promise<string[]> {
   const [row] = await executor
     .db()
     .select({ cleared: juniorTurns.clearedWaitReasons })
     .from(juniorTurns)
     .where(fence);
   const cleared = new Set(row?.cleared ?? []);
-  return wait.reasons.some((reason) => cleared.has(reason));
+  return wait.reasons.filter((reason) => cleared.has(reason));
 }
 
 // True for a Turn that waits on any of `reasons`. Core compares the reasons
