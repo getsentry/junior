@@ -178,7 +178,10 @@ describe("event automations", () => {
         },
       },
     ]);
-    const cards = await loadPendingMessageCards(conversationId);
+    const cards = await loadPendingMessageCards(
+      getAppContext(),
+      conversationId,
+    );
     expect(cards).toEqual([
       expect.objectContaining({
         kind: "object",
@@ -240,7 +243,9 @@ describe("event automations", () => {
       text: "Updated the trigger.",
       userMessageId: "user-card",
     });
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+    await expect(
+      loadPendingMessageCards(getAppContext(), conversationId),
+    ).resolves.toEqual([]);
     const response = await createJuniorApi({ app: getAppContext() }).request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
     );

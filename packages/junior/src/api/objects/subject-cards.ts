@@ -3,12 +3,12 @@
  * subject of an Inbox item or the object of an Annotation. Junior reads
  * each object for one viewer and stores no card.
  */
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type {
   ObjectType,
   OwnedObjectAnnotation,
   User,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
 import type { InboxItemSubject } from "@/chat/inbox-items/subjects";
 import {
@@ -70,6 +70,7 @@ export function ownerLinkLabel(
  * `cacheOnly` read makes no provider call.
  */
 export async function resolveObjectCards(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   sources: readonly ObjectCardSource[],
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
@@ -79,7 +80,7 @@ export async function resolveObjectCards(
   );
   const links =
     subjects.length > 0
-      ? await readSubjectLinks(getDb(), subjects)
+      ? await readSubjectLinks(app.sql.db(), subjects)
       : new Map<string, string>();
   const linkTypes = readObjectLinkTypes();
   const labels: Array<string | undefined> = [];
@@ -105,7 +106,7 @@ export async function resolveObjectCards(
   const read = [...new Set(urls.filter((url) => url !== undefined))];
   const cards = new Map(
     viewer && read.length > 0
-      ? (await resolveObjectLinks(viewer, read, mode)).map(
+      ? (await resolveObjectLinks(app, viewer, read, mode)).map(
           ({ object, url }) => [url, object],
         )
       : [],

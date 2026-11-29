@@ -381,7 +381,7 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,
@@ -399,7 +399,7 @@ async function inboxItemPayloads(
           .map((item) => item.id),
         userId: viewer.id,
       }),
-      resolveInboxItemSubjects(viewer, items, { cacheOnly: true }),
+      resolveInboxItemSubjects(app, viewer, items, { cacheOnly: true }),
       readSubjectAsks(db, getPlugins(), items),
     ]);
   return items.map((item, index) => {
@@ -569,7 +569,9 @@ export function createInboxItemRoutes(services: {
       // The snoozed count runs only when the request asks for it.
       const [subjects, snoozed] = await Promise.all([
         countInboxItemsNeedingUserBySubject(db, viewer.id),
-        query.include.includes("snoozed") ? countViewerSnoozes(viewer) : 0,
+        query.include.includes("snoozed")
+          ? countViewerSnoozes(services.app, viewer)
+          : 0,
       ]);
       // Pull requests count a code change's own asks. A question that cites
       // one is a decision: its subject has no link.

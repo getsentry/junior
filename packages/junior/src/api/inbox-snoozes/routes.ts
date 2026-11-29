@@ -39,12 +39,16 @@ export function createInboxSnoozeRoutes(options: {
       const { triggers, untilClosed, wakeAt, ...subject } =
         context.req.valid("json");
       try {
-        const inboxItemIds = await createViewerSnooze(context.get("viewer"), {
-          subject,
-          ...(triggers ? { triggers } : undefined),
-          ...(untilClosed ? { untilClosed } : undefined),
-          ...(wakeAt ? { wakeAtMs: Date.parse(wakeAt) } : undefined),
-        });
+        const inboxItemIds = await createViewerSnooze(
+          options.app,
+          context.get("viewer"),
+          {
+            subject,
+            ...(triggers ? { triggers } : undefined),
+            ...(untilClosed ? { untilClosed } : undefined),
+            ...(wakeAt ? { wakeAtMs: Date.parse(wakeAt) } : undefined),
+          },
+        );
         return jsonResponse(
           inboxSnoozeSchema,
           { inboxItemIds },
@@ -70,6 +74,7 @@ export function createInboxSnoozeRoutes(options: {
     validateRequest("query", inboxSnoozeResourceQuerySchema, "Invalid link."),
     async (context) => {
       const resource = await viewerSnoozeResource(
+        options.app,
         context.get("viewer"),
         getEventCatalog(),
         context.req.valid("query").url,
@@ -90,7 +95,11 @@ export function createInboxSnoozeRoutes(options: {
     requireViewer,
     validateRequest("json", inboxSnoozeSubjectSchema, "Invalid snooze."),
     async (context) => {
-      await unsnoozeViewerRow(context.get("viewer"), context.req.valid("json"));
+      await unsnoozeViewerRow(
+        options.app,
+        context.get("viewer"),
+        context.req.valid("json"),
+      );
       return emptyResponse();
     },
   );

@@ -181,7 +181,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createGatewayProviderRoutes({ app: options.app, warmed: bot }),
   );
   app.route("/api/images", createImageRoutes());
-  app.route("/api/objects", createObjectRoutes());
+  app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));
   app.route("/api/search", createSearchRoutes());

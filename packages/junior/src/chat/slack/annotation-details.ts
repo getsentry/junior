@@ -1,10 +1,10 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackEvent } from "@slack/types";
 import { annotationCard } from "@/chat/conversations/cards";
 import * as z from "zod";
 import { eq } from "drizzle-orm";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
-import { getDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
@@ -32,6 +32,7 @@ const eventSchema = z.object({
  * viewer who can read its Conversation.
  */
 export async function presentSlackAnnotationDetails(
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {
@@ -54,7 +55,7 @@ export async function presentSlackAnnotationDetails(
     return;
   }
   const { conversationId, keyDigest } = ref;
-  const db = getDb();
+  const db = app.sql.db();
   const identity = await readActorIdentity({
     platform: "slack",
     teamId,
@@ -96,7 +97,7 @@ export async function presentSlackAnnotationDetails(
     return;
   }
   // The posted card keeps its facts. Its details read the object live.
-  const [annotation] = await readLiveAnnotations(identity.user, [saved]);
+  const [annotation] = await readLiveAnnotations(app, identity.user, [saved]);
   const entity =
     annotation &&
     renderSlackObjectCard(annotationCard(annotation), conversationId, "details")

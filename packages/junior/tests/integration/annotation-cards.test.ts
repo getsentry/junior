@@ -270,7 +270,9 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);
-  await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+  await expect(
+    loadPendingMessageCards(getAppContext(), conversationId),
+  ).resolves.toEqual([]);
   await sendSlackReply({
     channelId: "C123",
     conversationId,
@@ -504,7 +506,9 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
 
   // The provider merged the object. No Annotation write follows it.
   liveStatus = "merged";
-  await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+  await expect(
+    loadPendingMessageCards(getAppContext(), conversationId),
+  ).resolves.toEqual([]);
   const saved = await getConversationEventStore().loadHistory(conversationId);
   expect(saved.find((event) => event.seq === message?.seq)?.data).toMatchObject(
     { meta: { objectCards: refs } },
@@ -656,11 +660,15 @@ it("reads each delivered card once with the access of the person who started the
 
     // GitHub is down, so the card posts the title, GitHub's label, and the
     // link that Junior saved.
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(getAppContext(), conversationId),
+    ).resolves.toEqual([
       { ...saved, label: "getsentry/junior#38", plugin: "github" },
     ]);
     githubUp = true;
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(getAppContext(), conversationId),
+    ).resolves.toEqual([
       expect.objectContaining({
         key: saved.key,
         label: "getsentry/junior#38",
@@ -686,7 +694,9 @@ it("reads each delivered card once with the access of the person who started the
         null,
       ),
     ).resolves.toBeUndefined();
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([
+    await expect(
+      loadPendingMessageCards(getAppContext(), conversationId),
+    ).resolves.toEqual([
       expect.objectContaining({ status: "merged", title: "Retry uploads" }),
     ]);
     // Delivery stores nothing: the Annotation keeps what the tool saved.
