@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { runRetentionPurge } from "@/chat/conversations/retention";
 import {
-  getAttachmentStorage,
+  createAttachmentStorage,
   type AttachmentStorage,
 } from "@/chat/attachments/storage";
 import { logException } from "@/chat/logging";
@@ -15,7 +15,7 @@ import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
  */
 export async function GET(
   request: Request,
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   options: { attachmentStorage?: AttachmentStorage } = {},
 ): Promise<Response> {
   if (!verifySchedulerRequest(request)) {
@@ -24,7 +24,9 @@ export async function GET(
 
   try {
     const result = await runRetentionPurge(app, {
-      attachmentStorage: options.attachmentStorage ?? getAttachmentStorage(),
+      attachmentStorage:
+        options.attachmentStorage ??
+        createAttachmentStorage(app.config.attachmentStorage),
       nowMs: Date.now(),
     });
     // Best-effort telemetry: a failure must not fail the purge response.
