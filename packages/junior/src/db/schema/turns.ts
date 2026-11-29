@@ -68,6 +68,9 @@ export const juniorTurns = pgTable(
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
     endedAt: timestamptz("ended_at"),
+    // A queued Turn is not claimed before this time, such as during a retry
+    // backoff.
+    notBefore: timestamptz("not_before"),
   },
   (table) => [
     foreignKey({

@@ -67,7 +67,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 311,
+        "line": 325,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -79,18 +79,18 @@
     "id": "agent-teams:archiveagent-idle-only",
     "domain": "agent-teams",
     "area": "archive",
-    "behavior": "archiveAgent archives an idle child of this Conversation for everyone; it refuses a child that is pending, running, or paused, a non-child, or a child with new activity since the read, and returns the existing time for an already archived child.",
+    "behavior": "archiveAgent archives a child of this Conversation for everyone and stops it and every child agent below it, with no result to the parent; it refuses a non-child or a child with new activity since the read, and returns the existing time for an already archived child after it stops what still runs.",
     "sources": [
       "src/chat/tools/runtime/archive-agent.ts:createArchiveAgentTool",
-      "design/agent-teams.md Gaps archive-stops \"archiveAgent refuses a working Thread\""
+      "design/agent-teams.md Rules archive-stops \"Archiving a Conversation stops it and its child agents.\""
     ],
     "entryPoints": ["archiveAgent tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 245,
-        "name": "archives only an idle child agent of this conversation",
+        "line": 264,
+        "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
       {
@@ -301,7 +301,7 @@
     ],
     "coreFlag": "known-core-gap",
     "mergedIds": ["product-features:todos-child-stop-drops"],
-    "note": "readChildStops reads main's mailbox pending messages (store.ts:432-448). Reads main's mailbox (getConversationWorkState); on core the input goes to scheduleInboundMessage, so main's mailbox is empty. [product-features:todos-child-stop-drops] getsentry/junior#4622 'Child-agent parent messages still go to main's mailbox'; readChildStops reads getConversationWorkState().execution.pendingMessages, which core never fills."
+    "note": "readChildStops reads main's mailbox pending messages (store.ts:432-448). Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. [product-features:todos-child-stop-drops] getsentry/junior#4622 'Child-agent parent messages still go to main's mailbox'; readChildStops reads getConversationWorkState().execution.pendingMessages, which core never fills."
   },
   {
     "id": "agent-teams:child-turn-tool-list",
@@ -932,7 +932,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. On core the message itself would route through scheduleInboundMessage (enqueueAutomatedInput -> appendAndEnqueueInboundMessage), losing the Actor from metadata (inferred)."
+    "note": "src/turn-steps/tools.ts: core Turns list only systemTime plus sandbox file/shell tools (skills: [] at line 107); no startAgent/messageAgent/listAgents/stopAgent/archiveAgent/reportBlocked. On core the message itself would route through appendCoreInboundMessage (enqueueAutomatedInput -> appendAndEnqueueInboundMessage), losing the Actor from metadata (inferred)."
   },
   {
     "id": "agent-teams:message-unknown-target",
@@ -1707,7 +1707,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. enqueueStarterUpdate passes waiting_on only through renderText (result.ts:497-510); the plain input text is rendered with [] siblings (result.ts:467)."
+    "note": "On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. enqueueStarterUpdate passes waiting_on only through renderText (result.ts:497-510); the plain input text is rendered with [] siblings (result.ts:467)."
   },
   {
     "id": "agent-teams:result-watch-event-turn-skip",
@@ -2492,7 +2492,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Reads main's mailbox (getConversationWorkState); on core the input goes to scheduleInboundMessage, so main's mailbox is empty. On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. Core keeps no mailbox, so a stop drops no pending messages (session-stop.ts:214-218)."
+    "note": "Reads main's mailbox (getConversationWorkState); on core the input goes to appendCoreInboundMessage, so main's mailbox is empty. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used. Core keeps no mailbox, so a stop drops no pending messages (session-stop.ts:214-218)."
   },
   {
     "id": "agent-teams:stop-grandchild-rerun-gap",
@@ -2806,7 +2806,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Holding automated input for a stopped target is not handled on core (#4622). On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Holding automated input for a stopped target is not handled on core (#4622). On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
   },
   {
     "id": "agent-teams:wait-for-waiting-on",
@@ -2819,7 +2819,7 @@
     "entryPoints": ["parent Turn"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: eval with two children whose results arrive apart; assert one posted answer after both. On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
+    "note": "Proving case: eval with two children whose results arrive apart; assert one posted answer after both. On core, appendAndEnqueueInboundMessage returns appendCoreInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used."
   },
   {
     "id": "agent-teams:wait-not-poll",
@@ -5256,7 +5256,7 @@
     "sources": [
       "packages/junior/src/chat/identities/trust.ts:isTrustedSlackAuthor (allowedBotUserIds)",
       "packages/junior/src/chat/ingress/slack-webhook.ts:bindSlackAuthorIdentity ('Bot authors wait for their own bot Identity, so they get no id here')",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (throws \"input has no author Identity\")"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (throws \"input has no author Identity\")"
     ],
     "entryPoints": ["POST /api/webhooks/slack app_mention with user + bot_id"],
     "mainCases": [
@@ -5276,7 +5276,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "The Chat SDK sets author.isBot = !!event.bot_id (node_modules/@chat-adapter/slack dist/index.js:2541). bindSlackAuthorIdentity then skips the Identity, so core's scheduleInboundMessage throws, the webhook returns 503, and Slack retries. The eval sends bot_id (junior-evals/src/fixture/agent.ts:434). The integration case sends no bot_id, so it does not hit this path. Also conflicts with design/slack.md (see the reply).",
+    "note": "The Chat SDK sets author.isBot = !!event.bot_id (node_modules/@chat-adapter/slack dist/index.js:2541). bindSlackAuthorIdentity then skips the Identity, so core's appendCoreInboundMessage throws, the webhook returns 503, and Slack retries. The eval sends bot_id (junior-evals/src/fixture/agent.ts:434). The integration case sends no bot_id, so it does not hit this path. Also conflicts with design/slack.md (see the reply).",
     "decision": "Decided 2026-11-28 (Thomas Jiang): match main. A mention from a bot in slack.allowedBotUserIds starts a Turn (getsentry/junior#2279); every other app post follows design/slack.md. Cutover blocker: on core the post gets no author Identity, because bindSlackAuthorIdentity skips isBot authors, so turn-steps/ingress.ts throws and Slack retries the 503. Fix it in Slack ingress (chat/ingress/slack-webhook.ts), which owns the allowlist; core and turn-steps/ingress.ts stay Slack-neutral."
   },
   {
@@ -5629,7 +5629,7 @@
     "behavior": "A Slack mention, or a message that starts with the steering override, is sent as interrupt input that the running Turn takes. A subscribed reply is sent as defer input.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (delivery: isMention || hasInterruptOverride ? \"interrupt\" : \"defer\")",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (delivery: message.delivery)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (delivery: message.delivery)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -5782,7 +5782,7 @@
     "behavior": "A Slack input carries its text, its files as attachments, and the raw Slack message and thread, with rich block fields kept for later Turns.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (attachments, metadata.message, metadata.thread)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (payload {text, actor} only)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (payload {text, actor} only)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -5965,7 +5965,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is scheduleInput, so a parity case must make core's schedule fail instead."
+    "note": "Line 76 makes main's ConversationWorkQueue reject sends. On core the save is appendInput, so a parity case must make core's schedule fail instead."
   },
   {
     "id": "intake:slack-native-stop-button",
@@ -6175,7 +6175,7 @@
     "behavior": "A repeat of one Slack message, from a Slack retry or from the message plus app_mention pair, becomes one input. Its id is slack:<team>:<conversation>:<ts>.",
     "sources": [
       "packages/junior/src/chat/task-execution/slack-work.ts:buildSlackInboundMessage (slackInboundMessageId)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage ('The message id is the idempotency key, so a redelivery writes nothing')",
       "packages/docs/src/content/docs/concepts/execution-model.md 'Duplicate inbound events should resolve to the same work.'"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
@@ -6516,7 +6516,7 @@
         "path": "engine-neutral"
       }
     ],
-    "note": "The dedupe goes through the switch: on core scheduleInput finds the key and returns duplicate. Only main's version is tested."
+    "note": "The dedupe goes through the switch: on core appendInput finds the key and returns duplicate. Only main's version is tested."
   },
   {
     "id": "intake:watch-event-starts-turn",
@@ -6684,7 +6684,7 @@
     "behavior": "The Conversation id comes from the viewer's email and the client idempotency key, and the message id from the Conversation and the key. A retry returns the same Conversation and message with status duplicate, and adds no second input.",
     "sources": [
       "packages/junior/src/chat/conversations/web-input.ts:createConversationId, appendAndEnqueueWebMessage (webMessageId)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (duplicate)"
+      "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage (duplicate)"
     ],
     "entryPoints": [
       "POST /api/conversations",
@@ -7700,7 +7700,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/core/turn/step.ts:requestModel completes the Turn on any stopReason 'stop' reply, empty or not; core also never compacts."
+    "note": "packages/junior/src/core/turn/step.ts:requestModel fails the Turn with empty_output on an empty stopReason 'stop' reply, with no continuation; core also never compacts."
   },
   {
     "id": "model-prompt:failed-turn-input-kept",
@@ -10388,7 +10388,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
   },
   {
     "id": "product-features:inbox-answer-resumes-work",
@@ -10433,7 +10433,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
+    "note": "Integration tests assert main's mailbox (pendingTexts / getConversationWorkState). packages/junior/src/turn-steps/ingress.ts:appendCoreInboundMessage: payload is only {text, actor}; reviewItemChange dropped (getsentry/junior#4622 'Not mapped: ... reviewItemChange')"
   },
   {
     "id": "product-features:inbox-answer-retry-sends-once",
@@ -15986,7 +15986,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core ingress (src/turn-steps/ingress.ts:scheduleInboundMessage) stores each input's Destination and has no such check (inference from reading schedule.ts/ingress.ts)."
+    "note": "Core ingress (src/turn-steps/ingress.ts:appendCoreInboundMessage) stores each input's Destination and has no such check (inference from reading schedule.ts/ingress.ts)."
   },
   {
     "id": "turn-lifecycle:duplicate-input-once",
@@ -15996,7 +15996,7 @@
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:appendInboundMessageWithAdmission (duplicate)",
       "packages/junior/src/chat/task-execution/store.ts:enqueueAfterAppend (duplicateInboundNudgeIdempotencyKey)",
-      "packages/junior/src/core/turn/schedule.ts:placeInput (existing -> duplicate)",
+      "packages/junior/src/core/turn/schedule.ts:appendInput (onConflictDoNothing -> duplicate, wake sent again)",
       "packages/docs/src/content/docs/concepts/execution-model.md ('Duplicate inbound events should resolve to the same work')"
     ],
     "entryPoints": ["Slack retry", "dashboard idempotencyKey", "ACP retry"],
@@ -16062,7 +16062,7 @@
       "packages/junior/src/chat/task-execution/conversation-turn.ts:createConversationTurnWorker (status 'deferred')",
       "packages/junior/src/chat/events/notification.ts:39 EVENT_WAIT_MS",
       "packages/junior/src/chat/events/notification.ts (EVENT_WAIT_MS = 30_000, queueDelayMs)",
-      "packages/junior/src/turn-steps/ingress.ts:scheduleInboundMessage (startDelayMs)"
+      "packages/junior/src/turn-steps/placement-rules.ts:decidePlacement (hold until EVENT_WAIT_MS)"
     ],
     "entryPoints": [
       "Watch Events",
@@ -16081,7 +16081,7 @@
     ],
     "coreFlag": "likely-core-gap",
     "mergedIds": ["intake:event-batch-delay"],
-    "note": "Core holds a new Turn only by the fixed startDelayMs of its first publish (src/core/turn/schedule.ts:scheduleInput); the per-Event growth to 60 s is not there."
+    "note": "Core's placement rules hold Events until a fixed EVENT_WAIT_MS after the oldest waiting Event (src/turn-steps/placement-rules.ts:decidePlacement); the per-Event growth to 60 s is not there."
   },
   {
     "id": "turn-lifecycle:event-defer-no-retry-cost",
@@ -16178,7 +16178,7 @@
     "behavior": "Input that arrived after a failed Turn's last claim is not lost; it runs in the next Turn.",
     "sources": [
       "packages/junior/src/chat/task-execution/state.ts:recordAttemptFailure (non-attempted messages stay pending)",
-      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/moveLeftovers"
+      "packages/junior/src/core/turn/schedule.ts:endFailedTurn/returnInputs"
     ],
     "entryPoints": ["any input"],
     "mainCases": [
@@ -16315,8 +16315,7 @@
     ],
     "entryPoints": ["next person input"],
     "mainCases": [],
-    "coreFlag": "known-core-gap",
-    "note": "Case: hold an Event while stopped, then mention; assert the Turn's instruction includes the held Event."
+    "note": "On core, the placement rules carry held Events into the first input placed after the stop (src/turn-steps/placement-rules.ts). Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:interrupts-before-deferred",
@@ -16386,7 +16385,7 @@
     "entryPoints": ["env JUNIOR_CONVERSATION_WORK_ENABLED"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core step route (src/app.ts:865 JUNIOR_TURN_STEP_CALLBACK_ROUTE -> turnStepConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
+    "note": "Core wake route (src/app.ts:865 JUNIOR_TURN_WAKE_CALLBACK_ROUTE -> turnWakeConsumer) and sweepTurns do not read conversationWorkEnabled (grep finds it only in heartbeat.ts and vercel-callback.ts). Only config parsing is tested (tests/component/config/chat-config.test.ts:428). Case: set the switch off, send a mention, assert no Turn runs and the wake is acked."
   },
   {
     "id": "turn-lifecycle:lease-check-in",
@@ -16750,7 +16749,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core step route has its own signing (core-only test tests/integration/turn-step-queue.test.ts:285 'acknowledges a changed message without running it')."
+    "note": "Core wake route has its own signing (core-only test tests/integration/turn-wake-queue.test.ts:291 'acknowledges a changed message without running it')."
   },
   {
     "id": "turn-lifecycle:retries-not-reset-by-input",
@@ -17361,12 +17360,11 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
     "mergedIds": [
       "agent-teams:stopped-holds-automated-input",
       "intake:automated-input-held-when-stopped"
     ],
-    "note": "#4622: 'Automated input to a stopped Conversation is not held'. [agent-teams:stopped-holds-automated-input] #4622: \"Automated input to a stopped Conversation is not held\". The hold check lives in renderText, which core ignores (On core, appendAndEnqueueInboundMessage returns scheduleInboundMessage(args.message) before using args.renderText (src/chat/task-execution/store.ts:369-373), so text rendered under the mailbox lock is never used.). [intake:automated-input-held-when-stopped] getsentry/junior#4622 body, 'Not handled on core yet': 'Automated input to a stopped Conversation is not held'. scheduleInboundMessage ignores renderText, which is where the hold happens."
+    "note": "On core, automated input arrives as Event input. While the Conversation is stopped, the placement rules hold it and save each newly held Event as a skipped message (src/turn-steps/placement-rules.ts, src/turn-steps/compat__held-input.ts); an Event input that waits at the stop keeps waiting (the stop's `keepWaiting` in src/chat/conversations/session-stop.ts) and is held at the next placement. Core case: tests/integration/api/conversations/stop-core.test.ts 'saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them'."
   },
   {
     "id": "turn-lifecycle:stop-is-run-scoped",
@@ -17806,7 +17804,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core ingress throws when an input has no author Identity (src/turn-steps/ingress.ts:scheduleInboundMessage '${source} input has no author Identity'), so such input is refused instead of run alone."
+    "note": "Core ingress throws when an input has no author Identity (src/turn-steps/ingress.ts:appendCoreInboundMessage '${source} input has no author Identity'), so such input is refused instead of run alone."
   },
   {
     "id": "turn-lifecycle:unstarted-turn-no-rows",
@@ -17848,7 +17846,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Core publishes a step only for a new Turn or a supersede (src/core/turn/schedule.ts:placeInput); no marker."
+    "note": "Core sends one wake per appended input, keyed by the input (src/core/turn/schedule.ts:appendInput); the queue drops a repeated key, and the lease fences a second consumer; no marker."
   },
   {
     "id": "turn-lifecycle:wake-with-no-work-clears-marker",

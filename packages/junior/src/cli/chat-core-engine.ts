@@ -2,8 +2,8 @@
  * `junior chat --engine core -p`: one message through the core Turn engine.
  *
  * The CLI is the Source. It runs a local Vercel Queues server that pushes
- * each Turn step message and Turn-ended message to their consumers in this
- * process, and reads the reply from the stored history when the Turn ends.
+ * each wake and Turn-ended message to their consumers in this process,
+ * and reads the reply from the stored history when the Turn ends.
  * The Turn has no Destination, so the history is the only place that has
  * the reply.
  */
@@ -18,14 +18,15 @@ import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { EngineContext } from "@/core/engine-context";
-import { TURN_ENDED_TOPIC, TURN_STEP_TOPIC } from "@/core/turn/topic";
-import { scheduleInput } from "@/core/turn/schedule";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { findInputTurn } from "@/core/turn/inbox";
+import { appendInput } from "@/core/turn/schedule";
 import { juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 import type { Delivery } from "@/delivery/deliver";
 import {
   createGatewayModelClient,
-  turnStepConsumer,
+  turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -44,7 +45,7 @@ const TURN_POLL_INTERVAL_MS = 250;
 
 // The local queue server pushes to this URL, and this process answers it
 // without a network call.
-const TURN_STEP_CALLBACK_URL = `http://cli.localhost/${TURN_STEP_TOPIC}`;
+const TURN_WAKE_CALLBACK_URL = `http://cli.localhost/${TURN_WAKE_TOPIC}`;
 const TURN_ENDED_CALLBACK_URL = `http://cli.localhost/${TURN_ENDED_TOPIC}`;
 
 // The CLI's Turn has no Destination, so Delivery has no reply to send.
@@ -54,7 +55,8 @@ const NO_DELIVERY: Delivery = {
   },
 };
 
-// This stops the wait for a Turn whose step message never arrives.
+// This stops the wait for an input whose Turn never ends, such as when its
+// wake never arrives.
 const TURN_WAIT_TIMEOUT_MS = 10 * 60_000;
 
 const ENDED_STATES: ReadonlySet<TurnState> = new Set([
@@ -70,27 +72,30 @@ export type CoreEngineResult =
 
 type EndedTurn = { state: TurnState; endReason: string | null };
 
-async function waitForTurnEnd(
+// The input waits for placement first, so the CLI finds its Turn by the
+// input, then waits for that Turn to end.
+async function waitForInputTurnEnd(
   { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
+  input: { conversationId: string; idempotencyKey: string },
   endHandled: () => boolean,
 ): Promise<EndedTurn> {
   const deadline = Date.now() + TURN_WAIT_TIMEOUT_MS;
   /* oxlint-disable no-await-in-loop -- Each read waits for the one before it. */
   while (Date.now() < deadline) {
-    const [turn] = await executor
-      .db()
-      .select({ state: juniorTurns.state, endReason: juniorTurns.endReason })
-      .from(juniorTurns)
-      .where(eq(juniorTurns.id, turnId));
+    const turn = await findInputTurn({ executor }, input);
     if (turn && ENDED_STATES.has(turn.state) && endHandled()) {
-      return turn;
+      const [ended] = await executor
+        .db()
+        .select({ endReason: juniorTurns.endReason })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.id, turn.turnId));
+      return { state: turn.state, endReason: ended?.endReason ?? null };
     }
     await sleep(TURN_POLL_INTERVAL_MS);
   }
   /* oxlint-enable no-await-in-loop */
   throw new Error(
-    `Turn ${turnId} did not end within ${TURN_WAIT_TIMEOUT_MS} ms`,
+    `The Turn of input ${input.idempotencyKey} did not end within ${TURN_WAIT_TIMEOUT_MS} ms`,
   );
 }
 
@@ -127,8 +132,8 @@ export async function runCoreEnginePrompt(args: {
       "--engine core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
-  const turnStepCallback = engineCtx.queue.createCallback(
-    await turnStepConsumer(engineCtx, {
+  const turnWakeCallback = engineCtx.queue.createCallback(
+    await turnWakeConsumer(engineCtx, {
       client: createGatewayModelClient(),
       bot: config.bot,
       tools: turnTools,
@@ -149,8 +154,8 @@ export async function runCoreEnginePrompt(args: {
     consumers: [
       {
         consumerGroup: "local",
-        topic: TURN_STEP_TOPIC,
-        url: TURN_STEP_CALLBACK_URL,
+        topic: TURN_WAKE_TOPIC,
+        url: TURN_WAKE_CALLBACK_URL,
       },
       {
         consumerGroup: "local",
@@ -159,8 +164,8 @@ export async function runCoreEnginePrompt(args: {
       },
     ],
     fetch: async (request) =>
-      request.url === TURN_STEP_CALLBACK_URL
-        ? turnStepCallback(request)
+      request.url === TURN_WAKE_CALLBACK_URL
+        ? turnWakeCallback(request)
         : request.url === TURN_ENDED_CALLBACK_URL
           ? turnEndedCallback(request)
           : new Response(null, { status: 404 }),
@@ -186,20 +191,23 @@ export async function runCoreEnginePrompt(args: {
       visibility: "private",
       conversationId: args.conversationId,
     } as const;
-    const { turnId } = await scheduleInput(engineCtx, {
+    const input = {
       conversationId: args.conversationId,
+      idempotencyKey: `local-cli:${randomUUID()}`,
+    };
+    await appendInput(engineCtx, {
+      ...input,
       // The local CLI has no per-person id, so it uses the system Identity.
       actorIdentityId: SYSTEM_IDENTITY_ID,
       groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
       payload,
-      idempotencyKey: `local-cli:${randomUUID()}`,
       sentAt: new Date(),
       source,
       // The CLI reads the Conversation history, so that is the answer.
       destination: null,
       delivery: "defer",
     });
-    const turn = await waitForTurnEnd(engineCtx, turnId, () => endHandled);
+    const turn = await waitForInputTurnEnd(engineCtx, input, () => endHandled);
     if (turn.state !== "completed") {
       return {
         outcome: turn.state === "cancelled" ? "cancelled" : "failed",

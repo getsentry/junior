@@ -109,6 +109,7 @@ describe("Turn state", () => {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
@@ -359,7 +360,7 @@ describe("Turn state", () => {
     await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
       turnIds: [],
       dropped: [],
-      moved: [],
+      returned: [],
     });
     await expect(readTurn()).resolves.toEqual(completed);
   });
