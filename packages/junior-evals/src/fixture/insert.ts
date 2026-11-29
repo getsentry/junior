@@ -489,8 +489,8 @@ export async function insertWorkspace(args: {
   name: string;
   repos: Array<{ provider: "github"; repo: string }>;
 }): Promise<void> {
-  const workspace = await createWorkspace(args);
+  const workspace = await createWorkspace(getAppContext(), args);
   onTestFinished(async () => {
-    await deleteWorkspace(workspace.id);
+    await deleteWorkspace(getAppContext(), workspace.id);
   });
 }

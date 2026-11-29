@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -58,12 +59,15 @@ export function updateWorkspaceToolDefinition(
 }
 
 /** Build `updateWorkspace` for these repository providers. */
-export function createUpdateWorkspaceTool(providers: [string, ...string[]]) {
+export function createUpdateWorkspaceTool(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  providers: [string, ...string[]],
+) {
   return zodTool({
     ...updateWorkspaceToolDefinition(providers),
     async execute({ id, ...input }) {
       const workspace = await workspaceWrite(() =>
-        updateWorkspace(id, workspaceWriteInput(input)),
+        updateWorkspace(app, id, workspaceWriteInput(input)),
       );
       if (!workspace) {
         throw new ToolInputError(

@@ -52,7 +52,7 @@ function decodeProvider(value: string | undefined): string | undefined {
 
 /** Start the loopback callback that completes OAuth in the local CLI process. */
 export async function startLocalOAuthCallbackServer(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "stores">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "stores">,
 ): Promise<LocalOAuthCallbackServer> {
   const botName = app.config.bot.userName;
   let pendingAuthorization: PendingAuthorization | undefined;

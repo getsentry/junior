@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   missingFileResult,
   sliceFileContent,
@@ -191,7 +192,10 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 }
 
 /** Create lazy run-scoped access to a conversation's durable sandbox. */
-export function createSandbox(options: SandboxOptions): SandboxAccess {
+export function createSandbox(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  options: SandboxOptions,
+): SandboxAccess {
   const traceContext = options.traceContext ?? {};
   const tracePropagation = options.tracePropagation;
   const hasTracePropagationDomains =
@@ -280,7 +284,7 @@ export function createSandbox(options: SandboxOptions): SandboxAccess {
     };
   };
   let activeWorkspace = options.workspace;
-  const runtime = createSandboxRuntime({
+  const runtime = createSandboxRuntime(app, {
     sandboxRef: options.sandboxRef,
     rotateOldSession: options.rotateOldSession,
     workspace: options.workspace,
@@ -705,11 +709,11 @@ export function createSandbox(options: SandboxOptions): SandboxAccess {
       if (getWorkspaceSnapshotNotReadyError(error)) {
         return createWorkspaceSnapshotNotReadyToolResult(error) as T;
       }
-      if (getSandboxProvider().errors.isUnavailable(error)) {
+      if (getSandboxProvider(app).errors.isUnavailable(error)) {
         // Do not replay an operation that may already have produced side effects.
         throw createSandboxUnavailableToolError(params.toolName, error);
       }
-      if (getSandboxProvider().errors.isCommandStreamInterrupted(error)) {
+      if (getSandboxProvider(app).errors.isCommandStreamInterrupted(error)) {
         throw new ToolInputError(
           `The sandbox command stream was interrupted during ${params.toolName}, so the operation did not complete reliably. It may have produced side effects; inspect the workspace or retry only if it is safe.`,
           { cause: error },
@@ -746,7 +750,7 @@ export function createSandbox(options: SandboxOptions): SandboxAccess {
           },
         );
       }
-      if (getSandboxProvider().errors.isUnavailable(error)) {
+      if (getSandboxProvider(app).errors.isUnavailable(error)) {
         throw createSandboxUnavailableToolError(operation, error);
       }
       throw error;

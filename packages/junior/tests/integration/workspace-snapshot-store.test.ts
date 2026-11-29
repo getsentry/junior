@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { closeDb, getDb } from "@/chat/db";
@@ -44,7 +45,7 @@ describe("Workspace snapshot store", () => {
   });
 
   it("keeps one active build and updates only its immutable row", async () => {
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-store-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
@@ -227,7 +228,7 @@ describe("Workspace snapshot store", () => {
       setupScript: workspace.setupScript,
       repos: workspace.repos,
     };
-    await updateWorkspace(workspace.id, {
+    await updateWorkspace(getAppContext(), workspace.id, {
       name: workspace.name,
       setupScript: "printf changed",
       repos: [],
@@ -240,7 +241,9 @@ describe("Workspace snapshot store", () => {
       ),
     ).resolves.toBe(false);
 
-    await expect(deleteWorkspace(workspace.id)).resolves.toBe(true);
+    await expect(deleteWorkspace(getAppContext(), workspace.id)).resolves.toBe(
+      true,
+    );
     await expect(
       setWorkspaceSnapshotBuild(
         workspace.id,

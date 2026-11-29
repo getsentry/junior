@@ -116,7 +116,10 @@ function normalizeEnv(value: unknown): Record<string, string> {
 
 /** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   input: {
     actor?: Actor | undefined;
     /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
@@ -134,7 +137,7 @@ export function createPluginHookRunner(
     async afterToolExecute(tool) {
       if (!input.toolRun) return [];
       const { models, sandbox, ...turn } = input.toolRun;
-      return await runAfterToolExecuteHooks({
+      return await runAfterToolExecuteHooks(app, {
         models,
         plugins: loaded,
         sandbox: sandbox(),

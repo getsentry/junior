@@ -10,7 +10,7 @@ export function userLookupIdentityProviders(
   app: Pick<AppContext, "plugins">,
 ): [string, ...string[]] {
   const plugins = new Set([
-    ...getOAuthAccountProviders(),
+    ...getOAuthAccountProviders(app),
     ...getUserSearchProviders(app),
   ]);
   plugins.delete("slack");

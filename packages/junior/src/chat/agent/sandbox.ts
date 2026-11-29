@@ -162,10 +162,10 @@ function bashCommand(input: unknown): string | undefined {
 
 /** Create run-scoped sandbox capabilities adapted to the current agent context. */
 export function createAgentSandbox(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql">,
   options: AgentSandboxOptions,
 ): AgentSandbox {
-  const sandbox = createSandbox({
+  const sandbox = createSandbox(app, {
     sandboxRef: options.sandboxRef,
     rotateOldSession: options.rotateOldSession,
     workspace: options.workspace,

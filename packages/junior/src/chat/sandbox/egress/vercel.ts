@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { verifyVercelSandboxOidcToken } from "@/chat/sandbox/egress/oidc";
@@ -254,6 +255,7 @@ export function isVercelSandboxEgressRequest(request: Request): boolean {
  * `executeSandboxEgressRequest`.
  */
 export async function proxyVercelSandboxEgressRequest(
+  app: Pick<AppContext, "catalog" | "plugins">,
   request: Request,
   deps: VercelSandboxEgressProxyDeps = {},
 ): Promise<Response> {
@@ -305,6 +307,7 @@ export async function proxyVercelSandboxEgressRequest(
     return jsonError(upstreamResult.error, 400);
   }
   return await executeSandboxEgressRequest(
+    app,
     {
       request,
       egressId: activeEgressId,

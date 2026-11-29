@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import path from "node:path";
 import {
   DockerApiError,
@@ -195,6 +196,7 @@ export async function commitSnapshot(
 
 /** Junior's sandbox session contract for one running sandbox container. */
 export function adaptSession(
+  app: Pick<AppContext, "catalog" | "plugins">,
   container: SandboxContainer,
   options?: SandboxSessionOptions,
 ): SandboxSession {
@@ -259,7 +261,7 @@ export function adaptSession(
     update: (params) =>
       run(async () => {
         if (params.networkPolicy) {
-          await applyEgressPolicy(container, params.networkPolicy);
+          await applyEgressPolicy(app, container, params.networkPolicy);
         }
       }),
     writeFiles: (files) => run(() => writeFiles(id, files)),

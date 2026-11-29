@@ -45,7 +45,10 @@ const CORE_SOURCES: Record<string, ImageSource> = {
   public: async (_viewer, url) => ({ url }),
 };
 
-function pluginSource(plugin: PluginRegistration): ImageSource | undefined {
+function pluginSource(
+  app: Pick<AppContext, "catalog" | "plugins">,
+  plugin: PluginRegistration,
+): ImageSource | undefined {
   const images = plugin.images;
   if (!images) return undefined;
   const name = plugin.manifest.name;
@@ -54,7 +57,7 @@ function pluginSource(plugin: PluginRegistration): ImageSource | undefined {
       {
         cache: createPluginCache(name),
         db: getDb(),
-        egress: createPluginEgress({
+        egress: createPluginEgress(app, {
           credentialContext: credentialContextForActor(IMAGE_SYSTEM_ACTOR),
           // An image is optional. It must never ask anyone to authorize.
           pluginAuth: { async handleAuthRequired() {} },
@@ -69,14 +72,14 @@ function pluginSource(plugin: PluginRegistration): ImageSource | undefined {
 }
 
 function findSource(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins">,
   source: string,
 ): ImageSource | undefined {
   if (Object.hasOwn(CORE_SOURCES, source)) return CORE_SOURCES[source];
   const plugin = app.plugins.find(
     (candidate) => candidate.manifest.name === source,
   );
-  return plugin && pluginSource(plugin);
+  return plugin && pluginSource(app, plugin);
 }
 
 // Scale the image to the width without making it larger, and keep its
@@ -111,7 +114,7 @@ async function scaleImage(
  * is unknown, the viewer may not see the image, or the fetch fails.
  */
 export async function readImage(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins">,
   viewer: User,
   image: ImageRef,
   width: ImageWidth,

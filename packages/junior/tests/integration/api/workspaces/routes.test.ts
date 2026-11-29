@@ -172,7 +172,7 @@ describe("workspace admin API", () => {
 
   it("returns the baseline snapshot registry entry on the Workspace list", async () => {
     const app = authenticatedApi();
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const profile = createSnapshotProfile(getAppContext(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
     const state = getStateAdapter();
     await state.connect();
@@ -203,11 +203,11 @@ describe("workspace admin API", () => {
 
   it("keeps Workspace list available when baseline registry read fails", async () => {
     const app = authenticatedApi();
-    const created = await createWorkspace({
+    const created = await createWorkspace(getAppContext(), {
       name: "baseline-optional",
       repos: [{ provider: "github", repo: "getsentry/sentry" }],
     });
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const profile = createSnapshotProfile(getAppContext(), SANDBOX_RUNTIME);
     expect(profile).toBeTruthy();
     const state = getStateAdapter();
     await state.connect();
@@ -244,9 +244,13 @@ describe("workspace admin API", () => {
     const created = workspaceSchema.parse(await createResponse.json());
     expect(created.snapshot).toBeNull();
 
-    const workspace = await getWorkspace(getDb(), created.id);
+    const workspace = await getWorkspace(getAppContext(), getDb(), created.id);
     expect(workspace).toBeDefined();
-    const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+    const profileHash = workspaceProfileHash(
+      getAppContext(),
+      SANDBOX_RUNTIME,
+      workspace,
+    );
     expect(profileHash).toBeTruthy();
 
     await insertReadySnapshot(created.id, {
@@ -287,9 +291,13 @@ describe("workspace admin API", () => {
     );
     expect(createResponse.status).toBe(201);
     const created = workspaceSchema.parse(await createResponse.json());
-    const workspace = await getWorkspace(getDb(), created.id);
+    const workspace = await getWorkspace(getAppContext(), getDb(), created.id);
     expect(workspace).toBeDefined();
-    const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+    const profileHash = workspaceProfileHash(
+      getAppContext(),
+      SANDBOX_RUNTIME,
+      workspace,
+    );
     expect(profileHash).toBeTruthy();
 
     await insertReadySnapshot(created.id, {
@@ -345,9 +353,14 @@ describe("workspace admin API", () => {
       snapshot: null,
     });
 
-    const changedWorkspace = await getWorkspace(getDb(), created.id);
+    const changedWorkspace = await getWorkspace(
+      getAppContext(),
+      getDb(),
+      created.id,
+    );
     expect(changedWorkspace).toBeDefined();
     const changedProfileHash = workspaceProfileHash(
+      getAppContext(),
       SANDBOX_RUNTIME,
       changedWorkspace,
     );
@@ -402,7 +415,7 @@ describe("workspace admin API", () => {
 
   it("rolls back recipe writes when repository replacement fails", async () => {
     const executor = getSqlExecutor();
-    const original = await createWorkspace({
+    const original = await createWorkspace(getAppContext(), {
       name: "original",
       setupScript: "pnpm install",
       repos: [
@@ -429,7 +442,7 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
 
     try {
       await expect(
-        createWorkspace({
+        createWorkspace(getAppContext(), {
           name: "partial-create",
           repos: [
             {
@@ -440,11 +453,11 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
       expect(
-        await getWorkspaceByName(getDb(), "partial-create"),
+        await getWorkspaceByName(getAppContext(), getDb(), "partial-create"),
       ).toBeUndefined();
 
       await expect(
-        updateWorkspace(original.id, {
+        updateWorkspace(getAppContext(), original.id, {
           name: "partial-update",
           setupScript: "changed",
           repos: [
@@ -455,7 +468,9 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
           ],
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
-      expect(await getWorkspace(getDb(), original.id)).toEqual(original);
+      expect(await getWorkspace(getAppContext(), getDb(), original.id)).toEqual(
+        original,
+      );
     } finally {
       await executor.execute(
         "DROP TRIGGER IF EXISTS junior_test_reject_workspace_repo ON junior_workspace_repos",

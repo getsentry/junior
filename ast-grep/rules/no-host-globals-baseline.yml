@@ -195,7 +195,6 @@ ignores:
   - packages/junior/src/chat/sandbox/docker/settings.ts
   - packages/junior/src/chat/sandbox/egress/credentials.ts
   - packages/junior/src/chat/sandbox/egress/policy.ts
-  - packages/junior/src/chat/sandbox/egress/proxy.ts
   - packages/junior/src/chat/sandbox/egress/session.ts
   - packages/junior/src/chat/sandbox/egress/vercel.ts
   - packages/junior/src/chat/sandbox/provider.ts
@@ -292,6 +291,9 @@ ignores:
   - packages/junior/src/turn-steps/ingress.ts
   - packages/junior/src/chat/inbox-items/store.ts
   - packages/junior/src/turn-steps/run-answer.ts
+  - packages/junior/src/chat/guardian/call-facts.ts
+  - packages/junior/src/turn-steps/tool-context.ts
+  - packages/junior/src/turn-steps/tool-review.ts
 metadata:
   baseline:
     packages/junior/src/api.ts: 6
@@ -438,10 +440,10 @@ metadata:
     packages/junior/src/chat/plugins/conversation-sidebar.ts: 2
     packages/junior/src/chat/plugins/conversation-title-context.ts: 2
     packages/junior/src/chat/plugins/core-registrations.ts: 2
-    packages/junior/src/chat/plugins/credential-hooks.ts: 5
+    packages/junior/src/chat/plugins/credential-hooks.ts: 2
     packages/junior/src/chat/plugins/hook-context.ts: 2
     packages/junior/src/chat/plugins/hooks/prompt.ts: 2
-    packages/junior/src/chat/plugins/hooks/registry.ts: 4
+    packages/junior/src/chat/plugins/hooks/registry.ts: 1
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 4
     packages/junior/src/chat/plugins/hooks/runner.ts: 4
@@ -473,12 +475,11 @@ metadata:
     packages/junior/src/chat/sandbox/docker/api.ts: 2
     packages/junior/src/chat/sandbox/docker/container.ts: 2
     packages/junior/src/chat/sandbox/docker/settings.ts: 4
-    packages/junior/src/chat/sandbox/egress/credentials.ts: 8
+    packages/junior/src/chat/sandbox/egress/credentials.ts: 2
     packages/junior/src/chat/sandbox/egress/policy.ts: 3
-    packages/junior/src/chat/sandbox/egress/proxy.ts: 2
     packages/junior/src/chat/sandbox/egress/session.ts: 11
     packages/junior/src/chat/sandbox/egress/vercel.ts: 2
-    packages/junior/src/chat/sandbox/provider.ts: 4
+    packages/junior/src/chat/sandbox/provider.ts: 2
     packages/junior/src/chat/sandbox/resources.ts: 2
     packages/junior/src/chat/sandbox/sandbox.ts: 4
     packages/junior/src/chat/sandbox/session.ts: 14
@@ -572,6 +573,9 @@ metadata:
     packages/junior/src/turn-steps/ingress.ts: 2
     packages/junior/src/chat/inbox-items/store.ts: 2
     packages/junior/src/turn-steps/run-answer.ts: 2
+    packages/junior/src/chat/guardian/call-facts.ts: 2
+    packages/junior/src/turn-steps/tool-context.ts: 2
+    packages/junior/src/turn-steps/tool-review.ts: 2
 rule:
   any:
     - any:

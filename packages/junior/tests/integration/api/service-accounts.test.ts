@@ -255,7 +255,7 @@ describe("service accounts API", () => {
     });
 
     const handleAuthRequired = vi.fn();
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(getAppContext(), {
       credentialContext: { actor: { type: "user", userId: "U_PERSON" } },
       pluginAuth: { handleAuthRequired },
     });
@@ -325,7 +325,7 @@ describe("service accounts API", () => {
     expect(connected.status).toBe(200);
 
     const post = async () =>
-      await createPluginEgress({
+      await createPluginEgress(getAppContext(), {
         credentialContext: { actor: { type: "user", userId: "U_PERSON" } },
         pluginAuth: { handleAuthRequired: vi.fn() },
       }).fetch({

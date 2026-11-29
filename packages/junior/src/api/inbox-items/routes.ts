@@ -394,7 +394,7 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,

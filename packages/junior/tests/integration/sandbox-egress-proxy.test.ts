@@ -56,11 +56,13 @@ const managedEgressReadResultSchema = pluginToolOutputSchema.extend({
 
 type EgressPolicyModule = typeof import("@/chat/sandbox/egress/policy");
 type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
+type AppContextModule = typeof import("@/app/context");
 type EgressSessionModule = typeof import("@/chat/sandbox/egress/session");
 type LoggingModule = typeof import("@/chat/logging");
 type StateAdapterModule = typeof import("@/chat/state/adapter");
 
 interface LoadedModules {
+  context: AppContextModule;
   logging: LoggingModule;
   policy: EgressPolicyModule;
   vercel: EgressVercelModule;
@@ -71,7 +73,8 @@ interface LoadedModules {
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
   await installFreshAppContext();
-  const [logging, policy, vercel, session, state] = await Promise.all([
+  const [context, logging, policy, vercel, session, state] = await Promise.all([
+    import("@/app/context"),
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),
     import("@/chat/sandbox/egress/vercel"),
@@ -80,7 +83,7 @@ async function loadModules(): Promise<LoadedModules> {
   ]);
   await state.disconnectStateAdapter();
   await state.getStateAdapter().connect();
-  return { logging, policy, vercel, session, state };
+  return { context, logging, policy, vercel, session, state };
 }
 
 function forwardUrlFor(policy: unknown, host: string): string {
@@ -404,6 +407,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({ forwardURL }),
       {
         fetch: upstreamFetch as typeof fetch,
@@ -436,10 +440,14 @@ describe("sandbox egress proxy integration", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const response = modules.vercel
-        .proxyVercelSandboxEgressRequest(proxiedRequest({ forwardURL }), {
-          fetch: stalledFetch as typeof fetch,
-          verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
-        })
+        .proxyVercelSandboxEgressRequest(
+          modules.context.getAppContext(),
+          proxiedRequest({ forwardURL }),
+          {
+            fetch: stalledFetch as typeof fetch,
+            verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
+          },
+        )
         .then(
           (value) => ({ value }),
           (error: unknown) => ({ error }),
@@ -479,6 +487,7 @@ describe("sandbox egress proxy integration", () => {
     const forwardURL = forwardUrlFor(networkPolicy, PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({ forwardURL }),
       { verifyOidc: async () => ({ sandbox_id: EGRESS_ID }) },
     );
@@ -525,6 +534,7 @@ describe("sandbox egress proxy integration", () => {
     const forwardURL = forwardUrlFor(networkPolicy, OAUTH_BROKER_PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: OAUTH_BROKER_PROVIDER_HOST,
@@ -587,6 +597,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: OAUTH_BROKER_PROVIDER_HOST,
@@ -600,6 +611,7 @@ describe("sandbox egress proxy integration", () => {
     await expect(readResponse.text()).resolves.toBe("Bearer org-read-token");
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -653,6 +665,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         headers: {
@@ -704,6 +717,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         headers: {
@@ -744,6 +758,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({ forwardURL }),
       {
         fetch: upstreamFetch as typeof fetch,
@@ -756,6 +771,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -818,6 +834,7 @@ describe("sandbox egress proxy integration", () => {
     });
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamPath: "/v1/repos?query=first",
@@ -855,6 +872,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -869,6 +887,7 @@ describe("sandbox egress proxy integration", () => {
     await expect(readResponse.text()).resolves.toBe("Bearer installation-read");
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -962,13 +981,11 @@ describe("sandbox egress proxy integration", () => {
       },
     );
     const [
-      { getAppContext },
       { createPluginEgress },
       { SkillSandbox },
       { createPiAgentTools },
       toolsModule,
     ] = await Promise.all([
-      import("@/app/context"),
       import("@/chat/egress/plugin"),
       import("@/chat/sandbox/skill-sandbox"),
       import("@/chat/tool-support/pi-tool-adapter"),
@@ -979,14 +996,14 @@ describe("sandbox egress proxy integration", () => {
       [],
       {},
       {
-        app: getAppContext(),
+        app: modules.context.getAppContext(),
         turnTools: rootTurnTools,
         conversationId,
         destination: {
           platform: "local",
           conversationId,
         },
-        egress: createPluginEgress({
+        egress: createPluginEgress(modules.context.getAppContext(), {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
           fetch: upstreamFetch as typeof fetch,
           pluginAuth: {
@@ -1065,6 +1082,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn(async () => new Response("provider response"));
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -1111,6 +1129,7 @@ describe("sandbox egress proxy integration", () => {
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -1159,6 +1178,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1215,6 +1235,7 @@ describe("sandbox egress proxy integration", () => {
     });
     const send = () =>
       modules.vercel.proxyVercelSandboxEgressRequest(
+        modules.context.getAppContext(),
         proxiedRequest({
           body: JSON.stringify({ query: "{ viewer { login } }" }),
           forwardURL,
@@ -1290,6 +1311,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: file,
         forwardURL,
@@ -1360,6 +1382,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({ ref: "main", inputs: { bump: "minor" } }),
         forwardURL,
@@ -1423,6 +1446,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body,
         credential: null,
@@ -1478,6 +1502,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: gitPushBody("refs/heads/main"),
         forwardURL,
@@ -1550,6 +1575,7 @@ describe("sandbox egress proxy integration", () => {
     await request.arrayBuffer();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       request,
       {
         fetch: upstreamFetch,
@@ -1606,6 +1632,7 @@ describe("sandbox egress proxy integration", () => {
     );
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1677,6 +1704,7 @@ describe("sandbox egress proxy integration", () => {
       "/repos/getsentry/junior/actions/runs/123/rerun-failed-jobs";
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -1738,6 +1766,7 @@ describe("sandbox egress proxy integration", () => {
     };
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1778,6 +1807,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -1816,6 +1846,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           query:
@@ -1885,6 +1916,7 @@ describe("sandbox egress proxy integration", () => {
       const upstreamFetch = vi.fn();
 
       const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+        modules.context.getAppContext(),
         proxiedRequest({
           body,
           forwardURL,
@@ -1926,6 +1958,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           title: "test",
@@ -1975,6 +2008,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           title: "updated title",
@@ -2022,6 +2056,7 @@ describe("sandbox egress proxy integration", () => {
     let response: Response;
     try {
       response = await modules.vercel.proxyVercelSandboxEgressRequest(
+        modules.context.getAppContext(),
         proxiedRequest({
           body: JSON.stringify({
             query:
@@ -2075,6 +2110,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         body: JSON.stringify({
           event: "APPROVE",
@@ -2119,6 +2155,7 @@ describe("sandbox egress proxy integration", () => {
     const forwardURL = forwardUrlFor(networkPolicy, MANAGED_PROVIDER_HOST);
 
     const readResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: MANAGED_PROVIDER_HOST,
@@ -2132,6 +2169,7 @@ describe("sandbox egress proxy integration", () => {
     expect(readResponse.status).toBe(401);
 
     const writeResponse = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         method: "POST",
@@ -2177,6 +2215,7 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn();
 
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         forwardURL,
         upstreamHost: GITHUB_API_HOST,
@@ -2230,6 +2269,7 @@ describe("sandbox egress proxy integration", () => {
       },
     );
     const response = await modules.vercel.proxyVercelSandboxEgressRequest(
+      modules.context.getAppContext(),
       proxiedRequest({
         ...(input.credential !== undefined
           ? { credential: input.credential }

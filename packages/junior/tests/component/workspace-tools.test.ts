@@ -120,9 +120,9 @@ describe("Workspace tools", () => {
     });
     expect(conversationId).toBeDefined();
     const providers = workspaceProviderNames(getAppContext())!;
-    const createTool = createWorkspaceTool(providers);
-    const updateTool = createUpdateWorkspaceTool(providers);
-    const deleteTool = createDeleteWorkspaceTool();
+    const createTool = createWorkspaceTool(getAppContext(), providers);
+    const updateTool = createUpdateWorkspaceTool(getAppContext(), providers);
+    const deleteTool = createDeleteWorkspaceTool(getAppContext());
     expect(createTool.description).toContain("`github`");
     expect(updateTool.description).toContain("`github`");
     const createInput = createTool.prepareArguments!({
@@ -378,7 +378,7 @@ describe("Workspace tools", () => {
         turnTools: rootTurnTools,
       } satisfies ToolRuntimeContext;
 
-      const switchTool = createSwitchWorkspaceTool(context);
+      const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
       await expect(
         switchTool.execute!({ name: workspace.name }, {}),
       ).resolves.toMatchObject({
@@ -452,11 +452,11 @@ describe("Workspace tools", () => {
         turnTools: rootTurnTools,
       } satisfies ToolRuntimeContext;
 
-      const switchTool = createSwitchWorkspaceTool(context);
+      const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
       await expect(
         switchTool.execute!({ name: workspace.name }, {}),
       ).rejects.toBe(enqueueError);
-      expect(ensureSnapshot).toHaveBeenNthCalledWith(2, {
+      expect(ensureSnapshot).toHaveBeenNthCalledWith(2, expect.anything(), {
         workspace: expect.objectContaining({ id: workspace.id }),
         sendAgain: true,
       });
@@ -483,7 +483,11 @@ describe("Workspace tools", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const value = snapshotProfile.create(SANDBOX_RUNTIME, workspace);
+    const value = snapshotProfile.create(
+      getAppContext(),
+      SANDBOX_RUNTIME,
+      workspace,
+    );
     if (!value) throw new Error("Workspace snapshot profile is missing");
     await setWorkspaceSnapshotBuild(
       workspace.id,
@@ -518,7 +522,7 @@ describe("Workspace tools", () => {
       turnTools: rootTurnTools,
     } satisfies ToolRuntimeContext;
 
-    const switchTool = createSwitchWorkspaceTool(context);
+    const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({ status: "building" });
@@ -586,7 +590,7 @@ describe("Workspace tools", () => {
         (await listWatches({ conversationId })).length === 1;
     });
 
-    const switchTool = createSwitchWorkspaceTool(context);
+    const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({

@@ -216,7 +216,7 @@ async function wakeAuthorizedPluginTurn(
 
 /** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -405,7 +405,7 @@ export async function GET(
   let account: PluginProviderAccount | undefined;
   let verifiedEmails: string[] = [];
   try {
-    const resolved = await resolvePluginOAuthAccount({
+    const resolved = await resolvePluginOAuthAccount(app, {
       provider,
       tokenResponse: tokenData,
       tokens: parsedTokenResponse,

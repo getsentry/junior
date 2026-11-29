@@ -30,10 +30,13 @@ import {
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 
-function snapshotView(workspace: Workspace) {
+function snapshotView(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  workspace: Workspace,
+) {
   const recorded = workspace.snapshot;
   if (!recorded) return null;
-  const profileHash = workspaceProfileHash(SANDBOX_RUNTIME, workspace);
+  const profileHash = workspaceProfileHash(app, SANDBOX_RUNTIME, workspace);
   // Hide a recorded snapshot when the recipe no longer matches its profile.
   if (!profileHash || recorded.profileHash !== profileHash) return null;
   return {
@@ -44,9 +47,11 @@ function snapshotView(workspace: Workspace) {
   };
 }
 
-async function baselineSnapshotView() {
+async function baselineSnapshotView(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+) {
   try {
-    const profile = createSnapshotProfile(SANDBOX_RUNTIME);
+    const profile = createSnapshotProfile(app, SANDBOX_RUNTIME);
     if (!profile) return null;
     const cached = await getCachedSnapshot(profile.hash);
     if (!cached) return null;
@@ -78,10 +83,13 @@ function view(workspace: Workspace) {
   };
 }
 
-function detailView(workspace: Workspace) {
+function detailView(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  workspace: Workspace,
+) {
   return {
     ...view(workspace),
-    snapshot: snapshotView(workspace),
+    snapshot: snapshotView(app, workspace),
   };
 }
 
@@ -100,7 +108,7 @@ export function createWorkspaceRoutes(options: {
 
   app.get("/", requireViewer, async () => {
     const [baselineSnapshot, workspaces] = await Promise.all([
-      baselineSnapshotView(),
+      baselineSnapshotView(options.app),
       listWorkspaces(options.app.sql.db()),
     ]);
     return jsonResponse(workspaceListSchema, {
@@ -117,7 +125,7 @@ export function createWorkspaceRoutes(options: {
     async (context) => {
       const body = context.req.valid("json");
       try {
-        const workspace = await createWorkspace(body);
+        const workspace = await createWorkspace(options.app, body);
         return jsonResponse(workspaceSchema, view(workspace), { status: 201 });
       } catch (error) {
         handleValidationError(error);
@@ -135,9 +143,13 @@ export function createWorkspaceRoutes(options: {
     ),
     async (context) => {
       const { id } = context.req.valid("param");
-      const workspace = await getWorkspace(options.app.sql.db(), id);
+      const workspace = await getWorkspace(
+        options.app,
+        options.app.sql.db(),
+        id,
+      );
       if (!workspace) throwApiError(404, "Workspace not found.");
-      return jsonResponse(workspaceSchema, detailView(workspace));
+      return jsonResponse(workspaceSchema, detailView(options.app, workspace));
     },
   );
 
@@ -154,7 +166,7 @@ export function createWorkspaceRoutes(options: {
       const { id } = context.req.valid("param");
       const body = context.req.valid("json");
       try {
-        const workspace = await updateWorkspace(id, body);
+        const workspace = await updateWorkspace(options.app, id, body);
         if (!workspace) throwApiError(404, "Workspace not found.");
         return jsonResponse(workspaceSchema, view(workspace));
       } catch (error) {
@@ -173,7 +185,7 @@ export function createWorkspaceRoutes(options: {
     ),
     async (context) => {
       const { id } = context.req.valid("param");
-      if (!(await deleteWorkspace(id))) {
+      if (!(await deleteWorkspace(options.app, id))) {
         throwApiError(404, "Workspace not found.");
       }
       return jsonResponse(deleteWorkspaceResponseSchema, {

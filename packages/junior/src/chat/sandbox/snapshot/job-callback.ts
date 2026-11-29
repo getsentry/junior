@@ -20,7 +20,10 @@ function logWorkspaceSnapshotJobRejected(
 }
 
 function workspaceSnapshotJobCallback(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
 ) {
   return queueCallback({
     // The saved build enforces its one-hour limit.
@@ -33,7 +36,10 @@ function workspaceSnapshotJobCallback(
 
 /** Create the HTTP route for snapshot build messages. */
 export function createVercelWorkspaceSnapshotJobCallback(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
 ): (request: Request) => Promise<Response> {
   return workspaceSnapshotJobCallback(app).create();
 }

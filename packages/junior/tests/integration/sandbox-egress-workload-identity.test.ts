@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -143,6 +144,7 @@ describe("sandbox egress workload identity credentials", () => {
       throw new Error(`Missing forwardURL for ${host}`);
     }
     return await proxyVercelSandboxEgressRequest(
+      getAppContext(),
       new Request(`${forwardURL}/api/queries`, {
         headers: {
           "vercel-forwarded-host": host,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
@@ -87,6 +88,8 @@ const HOP_BY_HOP = new Set([
 type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
+  /** The app context that serves the container's requests. */
+  app: Pick<AppContext, "catalog" | "plugins">;
   /** Container id. It is also the egress id that the credential token binds. */
   egressId: string;
   /** Container name. It is also the name of the container's own network. */
@@ -320,7 +323,7 @@ async function handleRequest(
   });
   const response =
     intercept.mode === "credential"
-      ? await executeSandboxEgressRequest({
+      ? await executeSandboxEgressRequest(route.app, {
           request,
           egressId: route.egressId,
           upstreamUrl,
@@ -584,6 +587,7 @@ function hasDomains(policy: EgressPolicy): boolean {
  * traffic to this process's proxy. `allow-all` removes the redirect.
  */
 export async function applyEgressPolicy(
+  app: Pick<AppContext, "catalog" | "plugins">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {
@@ -591,6 +595,7 @@ export async function applyEgressPolicy(
   if (policy !== "allow-all" && hasDomains(policy)) {
     const proxy = await getProxy();
     proxy.routes.set(container.ip, {
+      app,
       egressId: container.id,
       name: container.name,
       policy,
