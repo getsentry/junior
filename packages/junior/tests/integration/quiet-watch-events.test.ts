@@ -64,20 +64,21 @@ async function watchPullRequest(input: {
   });
 }
 
+const JUNIOR_PULL_REQUEST_EVENTS = [
+  "pull_request.comment.created",
+  "pull_request.merge_conflict",
+  "pull_request.review.approved",
+  "pull_request.merged",
+  "pull_request.closed_unmerged",
+];
+
 /**
  * Create the Watch that the GitHub plugin creates after Junior opens a ready
  * pull request. The plugin tests prove that `createPullRequest` passes these.
  */
 async function watchJuniorPullRequest(conversationId = CONVERSATION_ID) {
-  const events = [
-    "pull_request.comment.created",
-    "pull_request.merge_conflict",
-    "pull_request.review.approved",
-    "pull_request.merged",
-    "pull_request.closed_unmerged",
-  ];
   return await createPluginWatches(githubPlugin(), conversationId).subscribe({
-    events,
+    events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
       "pull_request.review.approved",
@@ -88,10 +89,19 @@ async function watchJuniorPullRequest(conversationId = CONVERSATION_ID) {
       identifier: "getsentry/junior#691",
       label: LABEL,
       namespace: "github",
-      supported_events: events,
+      supported_events: JUNIOR_PULL_REQUEST_EVENTS,
       type: "pull_request",
     },
   });
+}
+
+/** The Watches that listWatches reports to one Conversation. */
+async function listedWatches(conversationId: string) {
+  const tool = createListWatchesTool({ conversationId } as ToolRuntimeContext);
+  const { subscriptions } = (await tool.execute!({}, {} as never)) as {
+    subscriptions: Record<string, unknown>[];
+  };
+  return subscriptions;
 }
 
 /** Send a signed GitHub webhook through the app route. */
@@ -206,26 +216,24 @@ describe("Quiet Events from GitHub", () => {
   });
 
   it("tells the next Turn about an approval and a merge without starting a Turn", async () => {
-    await watchJuniorPullRequest();
     // The agent does not expect quiet events to wake it.
-    const listed = createListWatchesTool({
-      conversationId: CONVERSATION_ID,
-    } as ToolRuntimeContext);
-    await expect(listed.execute!({}, {} as never)).resolves.toMatchObject({
-      subscriptions: [
-        {
-          events: [
-            "pull_request.comment.created",
-            "pull_request.merge_conflict",
-          ],
-          quiet_events: [
-            "pull_request.review.approved",
-            "pull_request.merged",
-            "pull_request.closed_unmerged",
-          ],
-        },
-      ],
+    const turnEvents = [
+      "pull_request.comment.created",
+      "pull_request.merge_conflict",
+    ];
+    await expect(watchJuniorPullRequest()).resolves.toMatchObject({
+      events: turnEvents,
     });
+    await expect(listedWatches(CONVERSATION_ID)).resolves.toMatchObject([
+      {
+        events: turnEvents,
+        quiet_events: [
+          "pull_request.review.approved",
+          "pull_request.merged",
+          "pull_request.closed_unmerged",
+        ],
+      },
+    ]);
     await approve();
     await merge();
 
@@ -374,7 +382,15 @@ describe("Quiet Events on a child agent's Watch", () => {
       const childId = await startThread(harness, "pr-owner");
       harness.onRun(finishRun);
       await harness.drain(childId);
-      await watchJuniorPullRequest(childId);
+      // Every Event wakes the child, so none is reported as quiet.
+      await expect(watchJuniorPullRequest(childId)).resolves.toMatchObject({
+        events: JUNIOR_PULL_REQUEST_EVENTS,
+      });
+      for (const owner of [childId, slackParentConversationId]) {
+        const [listed] = await listedWatches(owner);
+        expect(listed).toMatchObject({ events: JUNIOR_PULL_REQUEST_EVENTS });
+        expect(listed).not.toHaveProperty("quiet_events");
+      }
 
       // The Events that the approval and merge webhooks ingest, close
       // together. They wait in one burst window, so they start one Turn.
@@ -450,6 +466,9 @@ describe("Quiet Events on a child agent's Watch", () => {
           null,
         ),
       ).resolves.toBeUndefined();
+      const [listed] = await listedWatches(rootId);
+      expect(listed).toMatchObject({ events: JUNIOR_PULL_REQUEST_EVENTS });
+      expect(listed).not.toHaveProperty("quiet_events");
 
       await expect(ingestPullRequestEvent(harness, MERGED)).resolves.toEqual({
         enqueued: 1,

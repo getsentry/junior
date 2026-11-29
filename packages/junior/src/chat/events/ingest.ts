@@ -3,11 +3,11 @@ import { eventSchema } from "@sentry/junior-plugin-api";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
-import { readConversationLineage } from "@/chat/conversations/lineage";
 import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/notification";
+import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   deliverWatch,
@@ -139,12 +139,7 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-/**
- * Return the Conversations whose Watches may get this Event quietly: those
- * with no parent now. A child agent reports to its parent only when a Turn
- * ends, so each of its Watch Events starts one. A root can become a Lead's
- * child after it creates a Watch, so the parent is read at delivery.
- */
+/** Return the Conversations whose Watches may get this Event quietly. */
 async function quietConversations(
   subscriptions: readonly Watch[],
   eventType: string,
@@ -156,13 +151,9 @@ async function quietConversations(
         .map((subscription) => subscription.conversationId),
     ),
   ];
-  const lineages = await Promise.all(
+  const quiet = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map(readConversationLineage),
+    conversationIds.map(receivesQuietEvents),
   );
-  return new Set(
-    conversationIds.filter(
-      (_, index) => !lineages[index]?.at(-1)?.parentConversationId,
-    ),
-  );
+  return new Set(conversationIds.filter((_, index) => quiet[index]));
 }
