@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -244,7 +245,7 @@ function createTestSandboxRuntime(options: SandboxFixtureOptions = {}) {
   let referenceFiles: string[] = [];
   let runtime: ReturnType<typeof createSandboxRuntime> | undefined;
   const getRuntime = () =>
-    (runtime ??= createSandboxRuntime({
+    (runtime ??= createSandboxRuntime(getAppContext(), {
       sandboxRef: options.sandboxId
         ? {
             id: options.sandboxId,
@@ -294,7 +295,7 @@ function createTestSandbox(options: SandboxFixtureOptions = {}) {
   let referenceFiles: string[] = [];
   let access: ReturnType<typeof createSandbox> | undefined;
   const getAccess = () =>
-    (access ??= createSandbox({
+    (access ??= createSandbox(getAppContext(), {
       rotateOldSession: options.rotateOldSession,
       sandboxRef: options.sandboxRef
         ? options.sandboxRef
@@ -620,7 +621,7 @@ describe("createTestSandbox", () => {
 
   it("preserves an unopened sandbox reference without rewriting its profile", () => {
     hashMock.mockReturnValue("current-profile");
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(getAppContext(), {
       sandboxRef: { id: "sbx_existing", profileHash: "persisted-profile" },
       skills: [],
       referenceFiles: [],
@@ -641,7 +642,7 @@ describe("createTestSandbox", () => {
       ...sandbox,
       runCommand: resumingRunCommand,
     });
-    const workspace = await getSandboxProvider().getSession({
+    const workspace = await getSandboxProvider(getAppContext()).getSession({
       name: "sbx_pinned_session",
     });
 
@@ -1157,7 +1158,9 @@ describe("createTestSandbox", () => {
     releaseDocker();
     const error = await acquired.catch((caught: unknown) => caught);
 
-    expect(getSandboxProvider().errors.isUnavailable(error)).toBe(true);
+    expect(
+      getSandboxProvider(getAppContext()).errors.isUnavailable(error),
+    ).toBe(true);
     expect(onSandboxPrepare).not.toHaveBeenCalled();
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
@@ -1287,7 +1290,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -1320,7 +1323,7 @@ describe("createTestSandbox", () => {
       async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: {
         id: "workspace-1",
         name: "sentry",
@@ -1377,7 +1380,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1414,7 +1417,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       sandboxRef: {
         id: "sbx_workspace_same",
         profileHash: "profile-same",
@@ -1445,7 +1448,7 @@ describe("createTestSandbox", () => {
       workspaceId?: string;
       profileHash?: string;
     } | null> = [];
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       sandboxRef: {
         id: "sbx_missing_recipe",
         profileHash: "profile-workspace",
@@ -1478,7 +1481,7 @@ describe("createTestSandbox", () => {
     hashMock.mockReturnValue("profile-new");
     const restored = makeSandbox("sbx_recipe_changed");
     sandboxGetMock.mockResolvedValueOnce(restored);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       sandboxRef: {
         id: "sbx_recipe_changed",
         profileHash: "profile-old",
@@ -1526,7 +1529,7 @@ describe("createTestSandbox", () => {
     });
     hashMock.mockReturnValue("profile-workspace");
     sandboxCreateMock.mockResolvedValueOnce(activeSandbox);
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: {
         id: "workspace-1",
         name: "sentry",
@@ -1571,7 +1574,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -1579,7 +1582,7 @@ describe("createTestSandbox", () => {
 
     await runtime.acquire(controller.signal);
 
-    expect(getReadyWorkspaceMock).toHaveBeenCalledWith({
+    expect(getReadyWorkspaceMock).toHaveBeenCalledWith(expect.anything(), {
       workspace,
       runtime: "node24",
     });
@@ -1616,7 +1619,7 @@ describe("createTestSandbox", () => {
     sandboxCreateMock.mockResolvedValueOnce(
       makeSandbox("sbx_workspace_provider_active"),
     );
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: {
         id: "workspace-provider",
         name: "provider",
@@ -1669,7 +1672,7 @@ describe("createTestSandbox", () => {
       id: "workspace-next",
       name: "next",
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1727,7 +1730,7 @@ describe("createTestSandbox", () => {
       id: "workspace-next",
       name: "next",
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: initialWorkspace,
       skills: [],
       referenceFiles: [],
@@ -1776,7 +1779,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     });
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: workspace("workspace-initial"),
       skills: [],
       referenceFiles: [],
@@ -2014,7 +2017,7 @@ describe("createTestSandbox", () => {
       .spyOn(AbortSignal, "timeout")
       .mockReturnValue(timeLimit.signal);
     try {
-      const access = createSandbox({
+      const access = createSandbox(getAppContext(), {
         sandboxRef: { id: "sbx_agents_read_hang" },
         skills: [],
         referenceFiles: [],
@@ -2026,7 +2029,7 @@ describe("createTestSandbox", () => {
 
       const error = await read.catch((failure: unknown) => failure);
       expect(error).toBeInstanceOf(SandboxCallTimeoutError);
-      expect(isRetryableSandboxFailure(error)).toBe(true);
+      expect(isRetryableSandboxFailure(getAppContext(), error)).toBe(true);
     } finally {
       timeoutSpy.mockRestore();
     }
@@ -2405,7 +2408,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     });
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(getAppContext(), {
       workspace: workspace("workspace-initial"),
       skills: [],
       referenceFiles: [],
@@ -3673,6 +3676,7 @@ describe("createTestSandbox", () => {
     await expectWorkspaceToDelegate(sandbox, rebuiltSandbox);
     expect(resolveMock).toHaveBeenNthCalledWith(
       2,
+      expect.anything(),
       expect.objectContaining({
         runtime: "node24",
         timeoutMs: 1000 * 60 * 30,
@@ -3702,7 +3706,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3712,9 +3716,12 @@ describe("createTestSandbox", () => {
       isWorkspaceSnapshotNotReadyError,
     );
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3730,7 +3737,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(getAppContext(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3750,9 +3757,12 @@ describe("createTestSandbox", () => {
       },
     });
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3768,7 +3778,7 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox({
+    const sandbox = createSandbox(getAppContext(), {
       workspace,
       skills: [],
       referenceFiles: [],
@@ -3785,9 +3795,12 @@ describe("createTestSandbox", () => {
         isWorkspaceSnapshotNotReadyError(error),
     );
 
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace,
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace,
+      },
+    );
     expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
@@ -3806,7 +3819,7 @@ describe("createTestSandbox", () => {
     const missingError = new Error("Workspace snapshot not found");
     sandboxCreateMock.mockRejectedValueOnce(missingError);
     hashMock.mockReturnValue("hash_workspace");
-    const runtime = createSandboxRuntime({
+    const runtime = createSandboxRuntime(getAppContext(), {
       workspace: {
         id: "workspace-missing-snapshot",
         name: "missing-snapshot",
@@ -3826,6 +3839,7 @@ describe("createTestSandbox", () => {
     expect(getReadyWorkspaceMock).toHaveBeenCalledTimes(2);
     expect(getReadyWorkspaceMock).toHaveBeenNthCalledWith(
       2,
+      expect.anything(),
       expect.objectContaining({
         runtime: "node24",
         staleSnapshotId: "snap_workspace_missing",
@@ -3834,9 +3848,14 @@ describe("createTestSandbox", () => {
         }),
       }),
     );
-    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith({
-      workspace: expect.objectContaining({ id: "workspace-missing-snapshot" }),
-    });
+    expect(ensureWorkspaceSnapshotBuildMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspace: expect.objectContaining({
+          id: "workspace-missing-snapshot",
+        }),
+      },
+    );
     expect(resolveMock).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The one place where a core Turn builds main's `ToolRuntimeContext`, the
 // facts that main's tools and plugin tools read: the Conversation, where the
 // Turn acts and for whom, the Turn's tools, the requester's credential
@@ -66,7 +67,7 @@ export async function buildTurnToolContext(
     }),
     spaceId: space?.id,
     userText: requestText(inputs),
-    egress: createPluginEgress({
+    egress: createPluginEgress(getAppContext(), {
       credentialAuditSource: credentialAuditSource(requester.source),
       credentialContext,
       pluginAuth: {

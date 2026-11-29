@@ -25,14 +25,14 @@ const CONVERSATION_TITLE_SYSTEM_ACTOR = {
  * Fails open: a failed plugin adds no facts.
  */
 export async function getPluginConversationTitleContext(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins">,
   args: {
     configuration: Record<string, unknown>;
     text: string;
   },
 ): Promise<string[]> {
   const signal = AbortSignal.timeout(TITLE_CONTEXT_TIMEOUT_MS);
-  const egress = createPluginEgress({
+  const egress = createPluginEgress(app, {
     credentialContext: credentialContextForActor(
       CONVERSATION_TITLE_SYSTEM_ACTOR,
     ),

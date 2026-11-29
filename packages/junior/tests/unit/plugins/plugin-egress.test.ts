@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createPluginEgress } from "@/chat/egress/plugin";
@@ -69,7 +70,7 @@ describe("plugin egress", () => {
     vi.mocked(pluginAuth.handleAuthRequired).mockRejectedValue(
       new Error("paused"),
     );
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(getAppContext(), {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: vi.fn() as typeof fetch,
       pluginAuth,
@@ -122,7 +123,7 @@ describe("plugin egress", () => {
       ],
     });
     const fetchMock = vi.fn();
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(getAppContext(), {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: fetchMock as typeof fetch,
       pluginAuth: authOrchestration(),
@@ -171,7 +172,7 @@ describe("plugin egress", () => {
         }),
       ],
     });
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(getAppContext(), {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: vi.fn(async () => new Response("forbidden", { status: 403 })),
       pluginAuth: authOrchestration(),
@@ -193,7 +194,7 @@ describe("plugin egress", () => {
       plugins: [githubPlugin()],
     });
     const fetchMock = vi.fn();
-    const egress = createPluginEgress({
+    const egress = createPluginEgress(getAppContext(), {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: fetchMock as typeof fetch,
       pluginAuth: authOrchestration(),

@@ -356,16 +356,19 @@ vi.mock("@/chat/skills", async (importOriginal) => {
 });
 
 vi.mock("@/chat/sandbox/sandbox", () => ({
-  createSandbox: (options: {
-    onSandboxRefChanged?: (sandboxRef: {
-      id: string;
-      profileHash?: string;
-    }) => void | Promise<void>;
-    sandboxRef?: {
-      id: string;
-      profileHash?: string;
-    };
-  }) => {
+  createSandbox: (
+    _app: unknown,
+    options: {
+      onSandboxRefChanged?: (sandboxRef: {
+        id: string;
+        profileHash?: string;
+      }) => void | Promise<void>;
+      sandboxRef?: {
+        id: string;
+        profileHash?: string;
+      };
+    },
+  ) => {
     const acquire = async () => {
       createSandboxCallCount.value += 1;
       await options.onSandboxRefChanged?.({

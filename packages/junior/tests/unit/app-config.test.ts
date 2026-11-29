@@ -6,7 +6,6 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { getAppContext, installAppContext } from "@/app/context";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
 import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
@@ -146,7 +145,9 @@ describe("createApp plugin config", () => {
     });
 
     expect(getAppContext().catalog.getProviders()).toEqual([]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
   });
 
   it("validates sandbox egress trace propagation domains from app options", async () => {
@@ -187,9 +188,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["base"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "base",
-    ]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["base"]);
   });
 
   it("loads package plugins with runtime hook plugins", async () => {
@@ -228,9 +229,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["dashboard", "env"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "dashboard",
-    ]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["dashboard"]);
   });
 
   it("fails loudly when configured plugin package names are invalid", async () => {
@@ -328,9 +329,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["hooked"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "hooked",
-    ]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["hooked"]);
   });
 
   it("rejects incomplete plugin egress credential hooks", async () => {
@@ -360,7 +361,9 @@ describe("createApp plugin config", () => {
       'Plugin "example" egress credential hooks must include both grantForEgress and issueCredential.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -396,7 +399,9 @@ describe("createApp plugin config", () => {
       'Plugin "example" egress credential hooks require manifest.domains to list sandbox egress hosts.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -428,7 +433,9 @@ describe("createApp plugin config", () => {
       'Plugin "example" manifest.oauth without oauth-bearer credentials requires egress credential hooks.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -462,9 +469,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["example"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "example",
-    ]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["example"]);
   });
 
   it("does not assign app skills to runtime hook inline plugins", async () => {
@@ -626,7 +633,9 @@ describe("createApp plugin config", () => {
       'Plugin "invalid" manifest.domains requires egress credential hooks when no generic credentials or apiHeaders are configured.',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -672,9 +681,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["hooked"]);
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([
-      "hooked",
-    ]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual(["hooked"]);
   });
 
   it("loads manifest-only package plugins by package name", async () => {
@@ -697,7 +706,9 @@ describe("createApp plugin config", () => {
       plugins: defineJuniorPlugins(["@acme/full-plugin"]),
     });
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(
       getAppContext()
         .catalog.getProviders()
@@ -729,7 +740,9 @@ describe("createApp plugin config", () => {
       ]),
     ).toThrow('Duplicate plugin registration name "dupe"');
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -751,7 +764,9 @@ describe("createApp plugin config", () => {
       'Plugin registration name "GitHub" must be a lowercase plugin identifier',
     );
 
-    expect(getPlugins().map((plugin) => plugin.manifest.name)).toEqual([]);
+    expect(
+      getAppContext().plugins.map((plugin) => plugin.manifest.name),
+    ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
   });
 
@@ -977,7 +992,7 @@ describe("createApp plugin config", () => {
       ).rejects.toThrow(
         `Plugin "legacy-dashboard" route "${path}" conflicts with core dashboard routes`,
       );
-      expect(getPlugins()).toEqual([]);
+      expect(getAppContext().plugins).toEqual([]);
       expect(getAppContext().catalog.getProviders()).toEqual([]);
     }
   });

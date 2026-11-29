@@ -42,7 +42,10 @@ async function publishFinishedEvent(
 }
 
 function createSnapshotBuildHelpers(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
 ) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
   const pluginHooks = createPluginHookRunner(app);
@@ -75,11 +78,14 @@ function shouldStopJob(): boolean {
 
 /** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
 ): Promise<void> {
-  const workspace = await getWorkspace(app.sql.db(), message.workspaceId);
+  const workspace = await getWorkspace(app, app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {
       "app.workspace.id": message.workspaceId,
@@ -91,7 +97,7 @@ export async function processWorkspaceSnapshotJob(
     });
     return;
   }
-  const value = profile.create(SANDBOX_RUNTIME, workspace);
+  const value = profile.create(app, SANDBOX_RUNTIME, workspace);
   if (!value || value.hash !== message.profileHash) {
     logInfo("workspace.snapshot.job.profile_mismatch", {
       "app.workspace.id": workspace.id,
@@ -117,7 +123,7 @@ export async function processWorkspaceSnapshotJob(
     createSnapshotBuildHelpers(app);
 
   try {
-    await resolveWorkspaceSnapshot({
+    await resolveWorkspaceSnapshot(app, {
       workspace,
       runtime: SANDBOX_RUNTIME,
       signal: options.signal,
@@ -175,11 +181,14 @@ export async function processWorkspaceSnapshotJob(
 }
 
 /** Start a snapshot build when no ready snapshot exists. */
-export async function ensureWorkspaceSnapshotBuild(input: {
-  workspace: Workspace;
-  sendAgain?: boolean;
-}): Promise<"ready" | "building"> {
-  const value = profile.create(SANDBOX_RUNTIME, input.workspace);
+export async function ensureWorkspaceSnapshotBuild(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  input: {
+    workspace: Workspace;
+    sendAgain?: boolean;
+  },
+): Promise<"ready" | "building"> {
+  const value = profile.create(app, SANDBOX_RUNTIME, input.workspace);
   if (!value) {
     throw new Error(
       `Workspace ${input.workspace.name} has no snapshot profile`,

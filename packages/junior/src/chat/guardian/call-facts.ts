@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { GuardianContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
@@ -23,7 +24,7 @@ export function guardianContext(args: {
   const codeChanges = createPluginCodeChanges(args.plugin);
   return {
     cache: createPluginCache(args.plugin),
-    egress: createPluginEgress({
+    egress: createPluginEgress(getAppContext(), {
       credentialContext: credentialContextForActor(GUARDIAN_FACTS_ACTOR),
       pluginAuth: { async handleAuthRequired() {} },
     }),

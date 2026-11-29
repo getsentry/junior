@@ -13,7 +13,7 @@ import type { BatchedReads } from "@/chat/state/batched-reads";
 /** The app services that a link type reads: the database and the cache. */
 export type ObjectLinkApp = Pick<
   AppContext,
-  "config" | "plugins" | "sql" | "state"
+  "catalog" | "config" | "plugins" | "sql" | "state"
 >;
 
 /**

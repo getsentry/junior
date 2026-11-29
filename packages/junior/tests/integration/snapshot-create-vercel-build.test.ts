@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import fs from "node:fs";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
@@ -42,7 +43,7 @@ afterAll(() => {
 
 describe("junior snapshot create in a Vercel build", () => {
   it("reuses the snapshot that the deployed runtime stored", async () => {
-    const current = profile.create(SANDBOX_RUNTIME)!;
+    const current = profile.create(getAppContext(), SANDBOX_RUNTIME)!;
     // The deployed runtime built this snapshot earlier. Disconnect to drop
     // its state adapter, so the build reads through a new one.
     await setCachedSnapshot({

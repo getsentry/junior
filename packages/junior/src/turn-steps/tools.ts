@@ -275,7 +275,7 @@ async function turnTools(
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
-      ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
+      ? await getWorkspace(deps.app, deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
     skills: skills.available,
     traceContext: { conversationId: turn.conversationId },

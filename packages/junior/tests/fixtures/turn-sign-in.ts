@@ -76,7 +76,7 @@ export function egressBash(credentials: CredentialContext): ToolDefinition {
     ...bash,
     async execute() {
       const egressId = `egress-${randomUUID()}`;
-      const response = await executeSandboxEgressRequest({
+      const response = await executeSandboxEgressRequest(getAppContext(), {
         // The sandbox gives a CLI the placeholder token, as its env does.
         request: new Request(ISSUES_URL, {
           headers: {

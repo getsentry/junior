@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import nodeHttp from "node:http";
 import net from "node:net";
 import tls from "node:tls";
@@ -6,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { dockerJson } from "@/chat/sandbox/docker/api";
-import { dockerSandboxProvider } from "@/chat/sandbox/docker/provider";
+import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import { egressCaPem } from "@/chat/sandbox/docker/egress";
 import { RELAY_PROXY_HOST, usesEgressRelay } from "@/chat/sandbox/docker/relay";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
@@ -183,13 +184,17 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
         );
         const sessions: SandboxSession[] = [];
         try {
-          const session = await dockerSandboxProvider.createSession({
+          const session = await createDockerSandboxProvider(
+            getAppContext(),
+          ).createSession({
             runtime: SANDBOX_RUNTIME,
             timeoutMs: SANDBOX_TIMEOUT_MS,
           });
           sessions.push(session);
           await session.writeFiles([{ path: "notes/a.txt", content: "kept" }]);
-          const resumed = await dockerSandboxProvider.getSession({
+          const resumed = await createDockerSandboxProvider(
+            getAppContext(),
+          ).getSession({
             name: session.sandboxId,
           });
           expect(
@@ -287,7 +292,9 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           expect(other.stdout).toBe("200");
 
           const { snapshotId } = await session.snapshot();
-          const booted = await dockerSandboxProvider.createSession({
+          const booted = await createDockerSandboxProvider(
+            getAppContext(),
+          ).createSession({
             snapshotId,
             timeoutMs: SANDBOX_TIMEOUT_MS,
           });

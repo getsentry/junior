@@ -787,6 +787,7 @@ async function mountApp({
 
   app.use("*", async function sandboxEgress(c, next) {
     return await handleSandboxEgressRoute(
+      context,
       c.req.raw,
       sandboxEgressTracePropagationDomains,
       next,

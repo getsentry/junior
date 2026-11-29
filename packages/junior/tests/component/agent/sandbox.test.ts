@@ -65,19 +65,21 @@ describe("createAgentSandbox", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    createSandboxMock.mockImplementation((input: SandboxOptions) => {
-      capturedOptions = input;
-      return {
-        captureRepositoryInstructions: captureRepositoryInstructionsMock,
-        workspace,
-        sandboxRef: () => input.sandboxRef,
-        close: vi.fn(),
-        tools: {
-          supports: () => true,
-          execute: executeSandboxToolMock,
-        },
-      };
-    });
+    createSandboxMock.mockImplementation(
+      (_app: unknown, input: SandboxOptions) => {
+        capturedOptions = input;
+        return {
+          captureRepositoryInstructions: captureRepositoryInstructionsMock,
+          workspace,
+          sandboxRef: () => input.sandboxRef,
+          close: vi.fn(),
+          tools: {
+            supports: () => true,
+            execute: executeSandboxToolMock,
+          },
+        };
+      },
+    );
     captureRepositoryInstructionsMock.mockResolvedValue(undefined);
     executeCustomCommandMock.mockResolvedValue({ handled: false });
   });

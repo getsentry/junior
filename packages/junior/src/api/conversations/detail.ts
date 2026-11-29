@@ -152,7 +152,10 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -416,7 +419,10 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */

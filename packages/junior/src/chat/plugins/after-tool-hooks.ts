@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   AfterToolExecuteHookContext,
   PluginRegistration,
@@ -79,10 +80,11 @@ export function withToolResultNudges<
 }
 
 async function activeWorkspace(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
-  const workspace = id ? await getWorkspace(getDb(), id) : undefined;
+  const workspace = id ? await getWorkspace(app, getDb(), id) : undefined;
   if (!workspace) return undefined;
   return {
     name: workspace.name,
@@ -99,13 +101,16 @@ async function activeWorkspace(
  * throws `PluginToolDeniedError` and skips later hooks. An abort stops the
  * checks and keeps the tool result.
  */
-export async function runAfterToolExecuteHooks(args: {
-  models: PluginModelIds;
-  plugins: PluginRegistration[];
-  sandbox: ToolHookSandbox;
-  tool: AfterToolHookInput;
-  turn: ToolHookTurn;
-}): Promise<ToolResultNudge[]> {
+export async function runAfterToolExecuteHooks(
+  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  args: {
+    models: PluginModelIds;
+    plugins: PluginRegistration[];
+    sandbox: ToolHookSandbox;
+    tool: AfterToolHookInput;
+    turn: ToolHookTurn;
+  },
+): Promise<ToolResultNudge[]> {
   const hooked = args.plugins.filter(
     (plugin) => plugin.hooks?.afterToolExecute,
   );
@@ -115,7 +120,7 @@ export async function runAfterToolExecuteHooks(args: {
   const sandbox = createSandboxCapability(args.sandbox.workspace, signal);
   let workspace: AfterToolExecuteHookContext["workspace"];
   try {
-    workspace = await activeWorkspace(args.sandbox);
+    workspace = await activeWorkspace(app, args.sandbox);
   } catch (error) {
     // The tool already ran. Skip the checks rather than turn its result into
     // a failure that the agent retries.

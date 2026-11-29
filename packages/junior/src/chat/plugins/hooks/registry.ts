@@ -3,7 +3,6 @@ import {
   pluginEventsSchema,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import {
   coreRegistrations,
@@ -87,12 +86,6 @@ export function unlistedGuardianTools(
     (tool) => !names.has(tool),
   );
 }
-
-/** Return the current runtime hook plugins without exposing mutable state. */
-export function getPlugins(): PluginRegistration[] {
-  return [...getAppContext().plugins];
-}
-
 /**
  * Return app plugins, then core feature registrations. Feature hook sites
  * read this list. Provider hooks, such as credentials and routes, read only

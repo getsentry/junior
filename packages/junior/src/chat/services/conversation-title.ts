@@ -23,7 +23,7 @@ import type {
 // context.
 function titleContext(): Pick<
   AppContext,
-  "config" | "plugins" | "conversationTitles"
+  "catalog" | "config" | "conversationTitles" | "plugins"
 > {
   return getAppContext();
 }
@@ -100,7 +100,7 @@ async function resolveTitleConfiguration(
 }
 
 async function ensureConversationTitleOnce(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;

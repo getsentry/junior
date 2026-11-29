@@ -537,16 +537,19 @@ describe("oauth callback handler", () => {
       refreshToken: "github-refresh-token",
     });
     expect(stored.scope).toBeUndefined();
-    expect(resolvePluginOAuthAccountMock).toHaveBeenCalledWith({
-      provider: "github",
-      tokenResponse: expect.objectContaining({
-        access_token: "github-user-token",
-      }),
-      tokens: expect.objectContaining({
-        accessToken: "github-user-token",
-        refreshToken: "github-refresh-token",
-      }),
-    });
+    expect(resolvePluginOAuthAccountMock).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        provider: "github",
+        tokenResponse: expect.objectContaining({
+          access_token: "github-user-token",
+        }),
+        tokens: expect.objectContaining({
+          accessToken: "github-user-token",
+          refreshToken: "github-refresh-token",
+        }),
+      },
+    );
   });
 
   it("keeps a successful OAuth connection when identity linking fails", async () => {

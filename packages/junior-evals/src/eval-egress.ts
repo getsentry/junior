@@ -8,6 +8,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { tmpdir } from "node:os";
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
 import type { SandboxEgressProxyOptions } from "@/handlers/sandbox-egress-proxy";
@@ -203,7 +204,7 @@ function createEvalEgressServer(options: EvalEgressOptions): {
         const handleProxyRequest = await loadProxyRequest();
         await writeResponse(
           outgoing,
-          await handleProxyRequest(request, {
+          await handleProxyRequest(getAppContext(), request, {
             ...(options.interceptHttp
               ? { interceptHttp: options.interceptHttp }
               : undefined),

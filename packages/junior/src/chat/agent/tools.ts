@@ -156,7 +156,11 @@ export async function createRunSandbox(
   });
   const sqlExecutor = getSqlExecutor();
   const workspace = args.state.sandboxRef?.workspaceId
-    ? await getWorkspace(sqlExecutor.db(), args.state.sandboxRef.workspaceId)
+    ? await getWorkspace(
+        args.app,
+        sqlExecutor.db(),
+        args.state.sandboxRef.workspaceId,
+      )
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
   const agentSandbox = createAgentSandbox(args.app, {
@@ -521,7 +525,7 @@ export async function wireAgentTools(
     userText: args.userInput,
     configuration: args.configurationValues,
     locationConfiguration: args.run.environment?.locationConfiguration,
-    egress: createPluginEgress({
+    egress: createPluginEgress(args.app, {
       credentialAuditSource: auditSource,
       credentialContext: args.run.credentialContext,
       pluginAuth: {
@@ -609,7 +613,9 @@ export async function wireAgentTools(
             agentReviews: true,
             workspaceRepos: async () => {
               const id = agentSandbox.sandboxRef()?.workspaceId;
-              return id ? ((await getWorkspace(db, id))?.repos ?? []) : [];
+              return id
+                ? ((await getWorkspace(args.app, db, id))?.repos ?? [])
+                : [];
             },
           }
         : undefined),

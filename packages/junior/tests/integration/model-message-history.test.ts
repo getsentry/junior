@@ -191,7 +191,7 @@ describe("model message history", () => {
         body: "Write them.",
       },
     ]);
-    const workspace = await createWorkspace({
+    const workspace = await createWorkspace(getAppContext(), {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
     });
@@ -223,7 +223,7 @@ describe("model message history", () => {
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
       await removeSkills();
-      await deleteWorkspace(workspace.id);
+      await deleteWorkspace(getAppContext(), workspace.id);
     }
 
     // Both changes are undone. An empty section is removed.
