@@ -155,6 +155,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
 
   /** Record a completion that is not a failure once. */
   async complete(input: CompleteConversationTurnInput): Promise<void> {
+    const status = turnEndStatus(input);
     await this.events.append(
       input.conversationId,
       [
@@ -168,12 +169,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
           },
         },
       ],
-      {
-        status: {
-          status: turnEndStatus(input),
-          endedTurnId: input.turnId,
-        },
-      },
+      status ? { status: { status, endedTurnId: input.turnId } } : {},
     );
     await this.publishTerminal(input);
   }

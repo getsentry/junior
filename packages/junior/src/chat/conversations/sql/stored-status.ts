@@ -31,14 +31,16 @@ export interface ConversationStatusWrite {
 }
 
 /**
- * The status of a Turn that ended with a result. A child's blocked result
- * and a stopped Turn are not done.
+ * The status of a Turn that ended with a result. A child's blocked result is
+ * not done. A cancelled Turn sets none: a stop sets `stopped`, and new input
+ * that replaces the Turn has queued work.
  */
 export function turnEndStatus(input: {
   awaitingAnswer?: true | undefined;
   liveWatch?: true | undefined;
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
-}): StoredConversationStatus {
+}): StoredConversationStatus | undefined {
+  if (input.outcome === "cancelled") return undefined;
   if (input.awaitingAnswer) return "needs_input";
   if (input.liveWatch) return "idle";
   // TODO(dcramer): For a child agent, ask the classifier whether its result
@@ -58,11 +60,10 @@ export function eventStatus(
   switch (data.type) {
     case "turn_started":
       return { status: "working" };
-    case "turn_completed":
-      return {
-        status: turnEndStatus({ outcome: data.outcome }),
-        endedTurnId: data.turnId,
-      };
+    case "turn_completed": {
+      const status = turnEndStatus({ outcome: data.outcome });
+      return status ? { status, endedTurnId: data.turnId } : undefined;
+    }
     case "turn_failed":
       return { status: "failed", endedTurnId: data.turnId };
     case "authorization_requested":

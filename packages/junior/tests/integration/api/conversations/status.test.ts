@@ -551,7 +551,7 @@ describe("conversation status", () => {
       await expect(storedStatus(conversationId)).resolves.toBe("stopped");
     });
 
-    it("is done after a result, idle after a blocked one, and needs input on a sign-in", async () => {
+    it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
       const fixture = await createStatusFixture();
       const conversationId = await recordSlackRoot(
         fixture.conversationStore,
@@ -570,6 +570,16 @@ describe("conversation status", () => {
         turnId: "stored-blocked",
       });
       await expect(storedStatus(conversationId)).resolves.toBe("idle");
+
+      // Input that replaces a Turn cancels it, and its queued work stays.
+      await recordTurnStart(conversationId, "stored-cancelled");
+      await getTurnLifecycle().complete({
+        conversationId,
+        createdAtMs: Date.now(),
+        outcome: "cancelled",
+        turnId: "stored-cancelled",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
 
       await recordAuthorizationRequested({
         actorId: SLACK_VIEWER.slackUserId,
