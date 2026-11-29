@@ -250,7 +250,7 @@ export function inConversationState(
   if (state === "all") return true;
   const shown = statusIndicatorState({ ...conversation });
   const current =
-    waitsOnViewer || needsViewer(shown)
+    (waitsOnViewer && !conversation?.archivedAt) || needsViewer(shown)
       ? "needs_you"
       : shown === "working"
         ? "working"

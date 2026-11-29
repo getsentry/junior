@@ -51,4 +51,5 @@ FROM (
   WHERE "row"."status" = 'idle' AND "row"."archived_at" IS NULL
 ) AS "derived"
 WHERE "conversation"."conversation_id" = "derived"."conversation_id"
+  AND "conversation"."status" = 'idle'
   AND "derived"."status" <> 'idle';
