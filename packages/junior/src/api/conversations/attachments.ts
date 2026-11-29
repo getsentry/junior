@@ -13,7 +13,8 @@ import {
   type AttachmentRecord,
 } from "@/chat/attachments/store";
 import type { AttachmentStorage, ByteRange } from "@/chat/attachments/storage";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { readSlackAttachmentSource } from "@/chat/slack/attachments";
 import { parseSlackTeamId } from "@/chat/slack/ids";
@@ -134,16 +135,20 @@ async function slackFileResponse(args: {
  * scoped to the conversation, so a Slack download only ever starts from a
  * row that ingest created there.
  */
-export async function conversationAttachmentResponse(args: {
-  attachmentId: string;
-  conversationId: string;
-  download: boolean;
-  headOnly: boolean;
-  range: string | undefined;
-  storage: AttachmentStorage;
-  viewer?: User;
-}): Promise<Response> {
+export async function conversationAttachmentResponse(
+  app: Pick<AppContext, "sql">,
+  args: {
+    attachmentId: string;
+    conversationId: string;
+    download: boolean;
+    headOnly: boolean;
+    range: string | undefined;
+    storage: AttachmentStorage;
+    viewer?: User;
+  },
+): Promise<Response> {
   const access = await requireAttachmentAccess(
+    app.sql.db(),
     args.conversationId,
     args.viewer,
   );
@@ -151,7 +156,7 @@ export async function conversationAttachmentResponse(args: {
   const attachment = await readLiveAttachment({
     attachmentId: args.attachmentId,
     conversationId: args.conversationId,
-    db: getSqlExecutor(),
+    db: app.sql,
   });
   if (!attachment || attachment.storageProvider !== args.storage.provider) {
     notFound();
@@ -208,11 +213,12 @@ export async function conversationAttachmentResponse(args: {
 }
 
 async function requireAttachmentAccess(
+  db: JuniorDatabase,
   conversationId: string,
   viewer: User | undefined,
 ): Promise<ConversationAccess> {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent) notFound();
   return access;

@@ -965,7 +965,7 @@ async function mountApp({
   });
 
   app.get(JUNIOR_AUTO_ARCHIVE_ROUTE, (c) => {
-    return autoArchiveGET(c.req.raw);
+    return autoArchiveGET(context, c.req.raw);
   });
 
   app.post("/api/webhooks/slack", (c) => {

@@ -1131,7 +1131,10 @@ describe("agent run continuation", () => {
       "actually do the other thing",
     );
 
-    const report = await readConversationDetail("slack:C123:1712345.0001");
+    const report = await readConversationDetail(
+      getAppContext(),
+      "slack:C123:1712345.0001",
+    );
     const visibleText = report?.events.flatMap((event) =>
       event.data.type === "message" && event.data.text ? [event.data.text] : [],
     );

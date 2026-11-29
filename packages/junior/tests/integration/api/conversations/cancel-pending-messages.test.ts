@@ -51,6 +51,7 @@ describe("conversation cancel pending messages API", () => {
     await harness.send();
     expect(slackApiOutbox.reactionAdds()).toHaveLength(1);
     const result = await cancelConversationPendingMessagesForViewer(
+      getAppContext(),
       await signedInViewer("alice@example.com"),
       conversationId,
     );

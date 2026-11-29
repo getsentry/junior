@@ -66,7 +66,7 @@ export async function prefetchConversationLinks(
   const ids = [...new Set(links.map((link) => link.conversationId))];
   const db = getDb();
   const [records, accesses] = await Promise.all([
-    readConversationRecordsFromSql(ids),
+    readConversationRecordsFromSql(db, ids),
     readConversationAccessFromSql(db, ids, viewer),
   ]);
   // The card shows only what the viewer's access allows.

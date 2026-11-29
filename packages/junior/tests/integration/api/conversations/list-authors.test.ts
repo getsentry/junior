@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { testViewer } from "../../../fixtures/user";
@@ -141,7 +142,7 @@ describe("conversation list authors", () => {
       // joins on the web explicitly.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
-      const feed = await readConversationFeedFromSql({
+      const feed = await readConversationFeedFromSql(getAppContext(), {
         viewer: {
           ...testViewer("dashboard-participant@example.com"),
           id: participantUserId!,

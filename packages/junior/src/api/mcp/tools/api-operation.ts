@@ -13,7 +13,7 @@ import {
 export function registerApiOperationTool(
   server: McpServer,
   operation: ApiOperation,
-  { queue, user }: McpToolContext,
+  { app, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
     operation.name,
@@ -26,7 +26,7 @@ export function registerApiOperationTool(
     },
     async (input) => {
       try {
-        return mcpToolResult(await operation.run(user, input, { queue }));
+        return mcpToolResult(await operation.run(user, input, { app, queue }));
       } catch (error) {
         return apiToolError(error);
       }

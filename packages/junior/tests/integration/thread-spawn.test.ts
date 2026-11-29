@@ -107,7 +107,7 @@ async function archiveAgent(
   childConversationId: string,
   options: { apply_to_children?: boolean } = {},
 ) {
-  const tool = createArchiveAgentTool(conversationId);
+  const tool = createArchiveAgentTool(getAppContext(), conversationId);
   return await tool.execute!(
     tool.prepareArguments({
       conversation_id: childConversationId,
@@ -398,7 +398,7 @@ describe("Thread spawn and archive", () => {
       const thread = await createIdleChild(harness, "late-message", "thread");
       // archiveAgent commits the archive, then stops the tree. A person's
       // message arrives between the two.
-      const archived = await setConversationArchive({
+      const archived = await setConversationArchive(getAppContext(), {
         applyToChildren: false,
         archived: true,
         conversationId: thread,

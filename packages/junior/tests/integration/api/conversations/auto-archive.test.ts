@@ -239,7 +239,7 @@ describe("conversation auto-archive API", () => {
     ).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(optedOutId, { viewer }),
+        await readConversationDetail(getAppContext(), optedOutId, { viewer }),
       ).autoArchive,
     ).toBe(false);
 
@@ -262,7 +262,7 @@ describe("conversation auto-archive API", () => {
     // One viewer's grace period passed, so the root is archived for the
     // other participant too.
     await expect(
-      readConversationFeedFromSql({ viewer: otherViewer }),
+      readConversationFeedFromSql(getAppContext(), { viewer: otherViewer }),
     ).resolves.toMatchObject({ conversations: [] });
 
     // The other participant's manual restore turns auto-archive off for
@@ -282,7 +282,9 @@ describe("conversation auto-archive API", () => {
     expect(restore.status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(doneId, { viewer: otherViewer }),
+        await readConversationDetail(getAppContext(), doneId, {
+          viewer: otherViewer,
+        }),
       ).autoArchive,
     ).toBe(false);
     // The sweep reads only rows on unarchived roots.
@@ -461,11 +463,16 @@ describe("conversation auto-archive API", () => {
     ).toEqual({ archived: 1 });
     // The waiting conversation stays in the feed after it falls out of the
     // newest page, so Needs attention can show it.
-    const feed = await readConversationFeedFromSql({ limit: 1, viewer });
+    const feed = await readConversationFeedFromSql(getAppContext(), {
+      limit: 1,
+      viewer,
+    });
     expect(
       feed.conversations.map((conversation) => conversation.conversationId),
     ).toEqual([recentId, waitingId]);
-    const fullFeed = await readConversationFeedFromSql({ viewer });
+    const fullFeed = await readConversationFeedFromSql(getAppContext(), {
+      viewer,
+    });
     expect(
       fullFeed.conversations
         .map((conversation) => conversation.conversationId)
@@ -473,7 +480,7 @@ describe("conversation auto-archive API", () => {
     ).toEqual([optedOutId, recentId, unfinishedId, waitingId].sort());
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(doneId, { viewer }),
+        await readConversationDetail(getAppContext(), doneId, { viewer }),
       ).archivedAt,
     ).toEqual(expect.any(String));
     const [leadRow] = await getDb()
@@ -576,7 +583,9 @@ describe("conversation auto-archive API", () => {
     expect(
       archiveDoneConversationsResponseSchema.parse(await response.json()),
     ).toEqual({ archived: 1 });
-    const remaining = await readConversationFeedFromSql({ viewer });
+    const remaining = await readConversationFeedFromSql(getAppContext(), {
+      viewer,
+    });
     expect(
       remaining.conversations
         .map((conversation) => conversation.conversationId)

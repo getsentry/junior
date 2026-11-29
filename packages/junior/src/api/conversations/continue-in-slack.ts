@@ -1,7 +1,8 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import { getProductionSlackAdapter } from "@/chat/app/production";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   BUSY,
@@ -19,9 +20,10 @@ import type {
 import { readConversationAccessFromSql } from "./access";
 
 async function readSlackChannelLocation(
+  db: JuniorDatabase,
   locationId: string,
 ): Promise<ContinueInSlackChannel | undefined> {
-  const [row] = await getDb()
+  const [row] = await db
     .select({
       channelId: juniorDestinations.providerDestinationId,
       displayName: juniorDestinations.displayName,
@@ -47,15 +49,17 @@ async function readSlackChannelLocation(
 
 /** Move a participant's public dashboard Conversation to a new Slack thread. */
 export async function continueConversationInSlackForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: ContinueConversationInSlackBody,
 ): Promise<ContinueConversationInSlackResponse> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const db = app.sql.db();
+  const conversation = await app.stores.conversations.get({ conversationId });
   const access = conversation
-    ? (
-        await readConversationAccessFromSql(getDb(), [conversationId], viewer)
-      ).get(conversationId)
+    ? (await readConversationAccessFromSql(db, [conversationId], viewer)).get(
+        conversationId,
+      )
     : undefined;
   if (!conversation || !access?.canViewPrivateContent) {
     throwApiError(404, "Conversation not found.");
@@ -69,7 +73,7 @@ export async function continueConversationInSlackForViewer(
       "Only a public dashboard conversation can move to Slack, once.",
     );
   }
-  const channel = await readSlackChannelLocation(body.locationId);
+  const channel = await readSlackChannelLocation(db, body.locationId);
   if (!channel) throwApiError(404, "Channel not found.");
 
   const result = await runWithSlackInstallation({

@@ -256,7 +256,10 @@ describe("Lead", () => {
       rootConversationId: lead.conversationId,
     });
     // The Space's top-level list shows its children.
-    const feed = await readConversationFeed({ spaceId: space.id, viewer: ana });
+    const feed = await readConversationFeed(getAppContext(), {
+      spaceId: space.id,
+      viewer: ana,
+    });
     expect(
       feed.conversations.map((conversation) => conversation.conversationId),
     ).toEqual([conversationId]);
@@ -264,9 +267,9 @@ describe("Lead", () => {
     // A member's own feed lists roots, so it leaves out the Lead's
     // children.
     expect(
-      (await readConversationFeed({ viewer: ana })).conversations.map(
-        (conversation) => conversation.conversationId,
-      ),
+      (
+        await readConversationFeed(getAppContext(), { viewer: ana })
+      ).conversations.map((conversation) => conversation.conversationId),
     ).not.toContain(conversationId);
   });
 
@@ -555,7 +558,10 @@ describe("Lead", () => {
     // Only a member finds the Space's work in its list.
     const listed = async (viewer: User) =>
       (
-        await readConversationFeed({ spaceId: space.id, viewer })
+        await readConversationFeed(getAppContext(), {
+          spaceId: space.id,
+          viewer,
+        })
       ).conversations.map((conversation) => conversation.conversationId);
     expect(await listed(ana)).toEqual([started]);
     expect(await listed(bo)).toEqual([]);

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -90,7 +91,7 @@ describe("Space archive API", () => {
     // A raced second archive keeps the first time, so restore still
     // brings back what the archive archived.
     const lead = await getSpaceRoot(space.id);
-    await setConversationArchive({
+    await setConversationArchive(getAppContext(), {
       applyToChildren: true,
       archived: true,
       conversationId: lead.conversationId,

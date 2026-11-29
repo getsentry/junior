@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -117,7 +118,7 @@ describe("conversation list sidebar annotations", () => {
         title: "Daily check",
         url: null,
       });
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(getAppContext());
       expect(feed).toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -135,7 +136,7 @@ describe("conversation list sidebar annotations", () => {
       for (const row of feed.conversations) {
         expect(row).not.toHaveProperty("annotations");
       }
-      const detail = await readConversationDetail(publicId);
+      const detail = await readConversationDetail(getAppContext(), publicId);
       expect(detail?.sidebarAnnotations).toEqual(
         feed.conversations.find((item) => item.conversationId === publicId)
           ?.sidebarAnnotations,
@@ -155,7 +156,8 @@ describe("conversation list sidebar annotations", () => {
         }),
       ]);
       expect(
-        (await readConversationDetail(privateId))?.sidebarAnnotations,
+        (await readConversationDetail(getAppContext(), privateId))
+          ?.sidebarAnnotations,
       ).toBeUndefined();
     } finally {
       await fixture.close();
@@ -240,9 +242,9 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const ids = async (q: string) =>
-        (await readConversationFeedFromSql({ q })).conversations.map(
-          (conversation) => conversation.conversationId,
-        );
+        (
+          await readConversationFeedFromSql(getAppContext(), { q })
+        ).conversations.map((conversation) => conversation.conversationId);
       await expect(ids("roach")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
       await expect(ids("FLAKY uploads")).resolves.toEqual([publicId]);
@@ -326,9 +328,10 @@ describe("conversation list sidebar annotations", () => {
       });
 
       const chips = async (viewer: User) =>
-        (await readConversationFeedFromSql({ viewer })).conversations.find(
-          (row) => row.conversationId === rootId,
-        )?.sidebarAnnotations;
+        (
+          await readConversationFeedFromSql(getAppContext(), { viewer })
+        ).conversations.find((row) => row.conversationId === rootId)
+          ?.sidebarAnnotations;
       const titleOnly = [
         {
           key: "getsentry/junior#36",

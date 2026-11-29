@@ -1,6 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, eq, sql, type SQL } from "drizzle-orm";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { juniorConversationEvents } from "@/db/schema";
@@ -25,27 +26,26 @@ const payload = juniorConversationEvents.payload;
  * The cost grows with the messages, not all events.
  */
 export async function readConversationOutline(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: { viewer?: User } = {},
 ): Promise<ConversationOutline | undefined> {
+  const db = app.sql.db();
   const access = (
-    await readConversationAccessFromSql(
-      getDb(),
-      [conversationId],
-      options.viewer,
-    )
+    await readConversationAccessFromSql(db, [conversationId], options.viewer)
   ).get(conversationId);
   if (!access) return undefined;
   if (!access.canViewPrivateContent) return { items: [] };
 
   const [rows, replies] = await Promise.all([
     readMessages(
+      db,
       conversationId,
       "user",
       sql`${payload}->'meta'->>'eventType' is null`,
       sql`coalesce(${payload}->'meta'->>'explicitMention', 'true') <> 'false'`,
     ),
-    readMessages(conversationId, "assistant"),
+    readMessages(db, conversationId, "assistant"),
   ]);
   const items: ConversationOutline["items"] = rows.flatMap((row) => {
     const text = withoutCutToken(row.text).trim();
@@ -76,10 +76,10 @@ export async function readConversationOutline(
   }
 
   const tenantId = (
-    await loadConversationSlackTenantIds(getSqlExecutor(), [conversationId])
+    await loadConversationSlackTenantIds(app.sql, [conversationId])
   ).get(conversationId);
   const mentions = await resolveMentions(
-    getSqlExecutor(),
+    app.sql,
     items.map((item) => ({ tenantId, texts: [item.text, item.reply] })),
   );
   return {
@@ -96,11 +96,12 @@ export async function readConversationOutline(
  * `message_role_seq_idx` index reads only these messages, in that order.
  */
 function readMessages(
+  db: JuniorDatabase,
   conversationId: string,
   role: "assistant" | "user",
   ...filters: SQL[]
 ) {
-  return getDb()
+  return db
     .select({
       agentInvocationId: sql<
         string | null

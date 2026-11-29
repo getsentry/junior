@@ -30,7 +30,7 @@ import {
  */
 export function registerSendMessageTool(
   server: McpServer,
-  { attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
     "sendMessage",
@@ -68,6 +68,7 @@ export function registerSendMessageTool(
       let accepted;
       try {
         accepted = await appendConversationMessageForViewer(
+          app,
           user,
           conversationId,
           { idempotencyKey: idempotencyKey ?? randomUUID(), message },
@@ -89,7 +90,11 @@ export function registerSendMessageTool(
           : undefined;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(user, accepted.conversationId)),
+        ...(await readMcpPendingWorkAfterSend(
+          app,
+          user,
+          accepted.conversationId,
+        )),
         cursor: encodeConversationCursor({
           conversationId: accepted.conversationId,
           seq: messageSeq === undefined ? lastSeq : messageSeq - 1,

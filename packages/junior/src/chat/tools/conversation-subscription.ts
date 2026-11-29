@@ -58,6 +58,7 @@ export function createSetConversationSubscriptionTool(
         );
       }
       const result = await updateConversationSubscription(
+        context.app,
         user,
         context.conversationId,
         input.subscribed,

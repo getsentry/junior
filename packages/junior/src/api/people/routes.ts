@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { getDb } from "@/chat/db";
 import { readImage } from "@/chat/images/read";
@@ -39,6 +40,7 @@ import { searchUsersForViewer } from "./user-search";
 
 /** Create the HTTP routes owned by the People API. */
 export function createPeopleRoutes(options: {
+  app: AppContext;
   waitUntil: WaitUntilFn;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -72,7 +74,10 @@ export function createPeopleRoutes(options: {
   app.get("/", async () =>
     jsonResponse(
       actorDirectoryReportSchema,
-      await readPeopleList({ waitUntil: options.waitUntil }),
+      await readPeopleList({
+        app: options.app,
+        waitUntil: options.waitUntil,
+      }),
     ),
   );
 

@@ -14,7 +14,8 @@ import {
   createConversationId,
 } from "@/chat/conversations/web-input";
 import { webMessageId } from "@/chat/conversations/web-message-id";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorSqlExecutor } from "@/db/db";
 import {
   getConversationWorkState,
   type InboundMessageDelivery,
@@ -40,13 +41,14 @@ import { requireSpaceForWork } from "./space";
 
 /** Check uploads before accepting work. A bad upload is a request error. */
 async function verifyUploads(
+  executor: JuniorSqlExecutor,
   scope: AttachmentUploadScope,
   uploadIds: string[] | undefined,
   storage: AttachmentStorage,
 ) {
   try {
     return await verifyAttachmentUploads({
-      db: getSqlExecutor(),
+      db: executor,
       scope,
       storage,
       uploadIds: uploadIds ?? [],
@@ -66,6 +68,7 @@ async function verifyUploads(
  * An existing Conversation must accept web Messages from this viewer.
  */
 export async function requireWebMessageConversation(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string | undefined,
   idempotencyKey: string,
@@ -73,7 +76,7 @@ export async function requireWebMessageConversation(
   if (!conversationId) {
     return createConversationId({ actorEmail: viewer.email, idempotencyKey });
   }
-  const conversation = await getConversationStore().get({
+  const conversation = await app.stores.conversations.get({
     conversationId,
   });
   if (!conversation) {
@@ -84,7 +87,7 @@ export async function requireWebMessageConversation(
   }
 
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
@@ -112,6 +115,7 @@ export interface WebInputServices {
 
 /** Create a dashboard root conversation and enqueue its first message. */
 export async function createConversationForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   body: CreateConversationBody,
   services: WebInputServices,
@@ -127,8 +131,10 @@ export async function createConversationForViewer(
   // Work in a Space starts as a child of its root.
   const spaceRoot = space ? await getSpaceRoot(space.id) : undefined;
   const uploads = await verifyUploads(
+    app.sql,
     {
       conversationId: await requireWebMessageConversation(
+        app,
         viewer,
         undefined,
         body.idempotencyKey,
@@ -154,7 +160,7 @@ export async function createConversationForViewer(
           : undefined),
       },
       {
-        conversationStore: getConversationStore(),
+        conversationStore: app.stores.conversations,
         attachmentStorage: services.attachmentStorage,
         queue: services.queue,
       },
@@ -167,6 +173,7 @@ export async function createConversationForViewer(
 
 /** Append one viewer message to an existing conversation. */
 export async function appendConversationMessageForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: CreateConversationMessageBody,
@@ -174,11 +181,13 @@ export async function appendConversationMessageForViewer(
   delivery: InboundMessageDelivery,
 ): Promise<AcceptedConversationMessage> {
   await requireWebMessageConversation(
+    app,
     viewer,
     conversationId,
     body.idempotencyKey,
   );
   const uploads = await verifyUploads(
+    app.sql,
     { conversationId, idempotencyKey: body.idempotencyKey, userId: viewer.id },
     body.uploadIds,
     services.attachmentStorage,
@@ -195,7 +204,7 @@ export async function appendConversationMessageForViewer(
         uploads,
       },
       {
-        conversationStore: getConversationStore(),
+        conversationStore: app.stores.conversations,
         attachmentStorage: services.attachmentStorage,
         queue: services.queue,
       },
@@ -215,7 +224,7 @@ export async function appendConversationMessageForViewer(
       resolveUser: async () => viewer,
       text: body.message,
     });
-    await markConversationRead(viewer, conversationId, {
+    await markConversationRead(app.sql.db(), viewer, conversationId, {
       lastReadSeq: Number.MAX_SAFE_INTEGER,
     });
   };

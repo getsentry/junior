@@ -14,7 +14,7 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
@@ -583,6 +583,7 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
+  app: Pick<AppContext, "sql">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -600,7 +601,7 @@ export async function readConversationFeedFromSql(
   } = {},
 ): Promise<ConversationFeed> {
   const nowMs = Date.now();
-  const db = getDb();
+  const db = app.sql.db();
   const filter =
     options.codeRepositoryId || options.spaceId
       ? undefined
@@ -815,7 +816,7 @@ export async function readConversationFeedFromSql(
   const [visibleActivityPreviews, sidebarAnnotationsByConversation] =
     await Promise.all([
       attachActivityPreviewMentions(
-        getSqlExecutor(),
+        app.sql,
         new Map(
           [...activityPreviewByConversation].filter(
             ([conversationId]) =>
@@ -970,6 +971,7 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
+  app: Pick<AppContext, "sql">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -985,5 +987,5 @@ export async function readConversationFeed(
   // Not parsed here: each caller's edge validates what it sends. The HTTP
   // route parses the feed in `jsonResponse`, and the MCP SDK checks
   // `structuredContent` against the tool's output schema.
-  return readConversationFeedFromSql(options);
+  return readConversationFeedFromSql(app, options);
 }

@@ -324,7 +324,7 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   archiveAgent: (run) =>
     run.context.spawnAgent
-      ? createArchiveAgentTool(run.context.conversationId)
+      ? createArchiveAgentTool(run.context.app, run.context.conversationId)
       : undefined,
   // Every Turn but a Lead's finds the Conversations it may read, also a
   // child agent that is too deep to start child agents.

@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { getProductionSlackAdapter } from "@/chat/app/production";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { runBestEffort } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -42,13 +42,14 @@ export async function requireSpaceForWork(
  * Location, so the Slack thread hears about it once, as on a detach.
  */
 export async function setConversationSpaceForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: SetConversationSpaceBody,
 ): Promise<SetConversationSpaceResponse> {
   const [conversation, access] = await Promise.all([
-    getConversationStore().get({ conversationId }),
-    readConversationAccessFromSql(getDb(), [conversationId], viewer).then(
+    app.stores.conversations.get({ conversationId }),
+    readConversationAccessFromSql(app.sql.db(), [conversationId], viewer).then(
       (byId) => byId.get(conversationId),
     ),
   ]);

@@ -233,7 +233,7 @@ describe("inbox item in a private Space", () => {
           userId: member.id,
         })),
       );
-    await leaveConversation(ben, privateId);
+    await leaveConversation(getAppContext(), ben, privateId);
     const created = await insertInboxItem(getDb(), {
       owner: { id: privateId, kind: "conversation" },
       assignedToEveryone: false,

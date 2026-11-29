@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { Identity } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -451,6 +452,7 @@ describe("Spaces API", () => {
       spaceId?: string,
     ) =>
       createMoveConversationToSpaceTool({
+        app: getAppContext(),
         conversationId: from,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,

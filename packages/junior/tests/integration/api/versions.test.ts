@@ -426,7 +426,7 @@ describe("versions API", () => {
     // An archive hides a running Thread from the feed.
     const threadRestarted = await threadTurn("running", nowMs + 250_000);
     expect(
-      await setConversationArchive({
+      await setConversationArchive(getAppContext(), {
         applyToChildren: false,
         archived: true,
         conversationId: threadId,

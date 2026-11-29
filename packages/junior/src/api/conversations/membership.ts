@@ -9,7 +9,6 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
@@ -17,6 +16,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import { subqueries } from "@/db/subqueries";
 
 /** A person by User id, or by primary email when no User is known. */
 export type ConversationMember = { userId: string } | { email: string };
@@ -34,7 +34,7 @@ function memberParticipantRow(
     juniorConversations.conversationId,
   ),
 ) {
-  const rows = getDb()
+  const rows = subqueries
     .select({
       rootConversationId: juniorConversationParticipants.rootConversationId,
     })
@@ -79,7 +79,7 @@ export function rootVisibleToViewer(viewerUserId: string | undefined): SQL {
  * charges once, where a correlated check is charged on each row.
  */
 function inParticipantRoot(userId: string): SQL {
-  const roots = getDb()
+  const roots = subqueries
     .select({ id: juniorConversationParticipants.rootConversationId })
     .from(juniorConversationParticipants)
     .where(eq(juniorConversationParticipants.userId, userId));
@@ -92,7 +92,7 @@ function inParticipantRoot(userId: string): SQL {
  * reads only that person's conversations, not every root.
  */
 export function conversationIsMemberRoot(member: ConversationMember): SQL {
-  const participating = getDb()
+  const participating = subqueries
     .select({
       conversationId: juniorConversationParticipants.rootConversationId,
     })

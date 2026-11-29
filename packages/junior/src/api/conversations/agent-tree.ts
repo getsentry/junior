@@ -3,7 +3,7 @@ import { getChildAgentLabel } from "@/chat/child-agents/store";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 import type { ConversationKind } from "@/chat/conversations/store";
-import { getDb } from "@/chat/db";
+import type { JuniorDatabase } from "@/db/db";
 import type { ConversationAgentTreeNode } from "../schema/conversation";
 import type { ConversationAccessReader } from "./access";
 import { readFirstHumanMessageTexts } from "./first-message";
@@ -25,6 +25,7 @@ function childLabel(kind: ConversationKind): string {
  * they can see private content.
  */
 export async function readConversationAgentTree(
+  db: JuniorDatabase,
   conversation: { conversationId: string; parentConversationId?: string },
   readAccess: ConversationAccessReader,
 ): Promise<ConversationAgentTreeNode[] | undefined> {
@@ -46,7 +47,7 @@ export async function readConversationAgentTree(
   // After a cycle or the depth bound, the first entry is still a child.
   const rootRecord = lineage[0]!.parentConversationId
     ? undefined
-    : await readConversationRecordFromSql(ids[0]!);
+    : await readConversationRecordFromSql(db, ids[0]!);
   const root = rootRecord?.conversation;
 
   const [
@@ -56,7 +57,7 @@ export async function readConversationAgentTree(
   ] = await Promise.all([
     readAccess(ids),
     readAutomationTitlesByConversationId(root ? [root] : []),
-    readFirstHumanMessageTexts(getDb(), root ? [root] : []),
+    readFirstHumanMessageTexts(db, root ? [root] : []),
   ]);
   return await mapBounded(ids, async (id) => {
     const itemAccess = access.get(id);

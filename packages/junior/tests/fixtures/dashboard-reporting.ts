@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
@@ -323,7 +324,7 @@ export async function createChild(args: {
 
 /** Load conversation detail or fail the test setup. */
 export async function requireDetail(conversationId: string) {
-  const detail = await readConversationDetail(conversationId);
+  const detail = await readConversationDetail(getAppContext(), conversationId);
   if (!detail) throw new Error(`Missing detail for ${conversationId}`);
   return detail;
 }

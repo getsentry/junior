@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { signedInViewer, testViewer } from "../fixtures/user";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -516,7 +517,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   // cache, so the page shows the stored title, the label, and the link,
   // also with the provider down.
   liveStatus = undefined;
-  const detail = await readConversationDetail(conversationId, {
+  const detail = await readConversationDetail(getAppContext(), conversationId, {
     viewer: testViewer(harness.actor.email),
   });
   expect(detail?.annotations).toEqual([

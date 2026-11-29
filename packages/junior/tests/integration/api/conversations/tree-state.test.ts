@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -242,7 +243,7 @@ describe("conversation tree roll-up", () => {
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childConversationId));
     await expect(
-      setConversationArchive({
+      setConversationArchive(getAppContext(), {
         applyToChildren: true,
         archived: true,
         conversationId: childConversationId,
@@ -354,7 +355,7 @@ describe("conversation tree roll-up", () => {
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));
-    await setConversationArchive({
+    await setConversationArchive(getAppContext(), {
       applyToChildren: false,
       archived: true,
       conversationId,

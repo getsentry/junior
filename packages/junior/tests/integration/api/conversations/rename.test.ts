@@ -85,7 +85,9 @@ describe("conversation rename API", () => {
       renameConversationResponseSchema.parse(await response.json()),
     ).toEqual({ title: "Checkout fix" });
 
-    const feed = await readConversationFeed({ viewer: owner.viewer });
+    const feed = await readConversationFeed(getAppContext(), {
+      viewer: owner.viewer,
+    });
     expect(
       feed.conversations.find((item) => item.conversationId === conversationId)
         ?.displayTitle,
@@ -103,7 +105,9 @@ describe("conversation rename API", () => {
       title: "Another generated title",
     });
     await expect(
-      readConversationDetail(conversationId, { viewer: reader.viewer }),
+      readConversationDetail(getAppContext(), conversationId, {
+        viewer: reader.viewer,
+      }),
     ).resolves.toMatchObject({ displayTitle: "Checkout fix" });
   });
 });
