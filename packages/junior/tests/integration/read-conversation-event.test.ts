@@ -3,6 +3,7 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
+import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
@@ -232,6 +233,16 @@ describe("readConversationEvent", () => {
       }
     `);
     expect(pastColumn.value).toContain("Invalid tool arguments: seq");
+    const atColumnMax = await runScript(`
+      try {
+        await tools.readConversationEvent({ seq: ${MAX_CONVERSATION_EVENT_SEQ} });
+      } catch (error) {
+        return error.message;
+      }
+    `);
+    expect(atColumnMax.value).toContain(
+      `Conversation event not found: seq ${MAX_CONVERSATION_EVENT_SEQ}`,
+    );
   });
 
   it("reads back a tool result that a prepared-summary swap cleared", async () => {

@@ -96,7 +96,7 @@ async function executeTool(
 ) {
   const tool = createSearchConversationEventsTool(toolContext, options);
   if (!tool.execute || !tool.prepareArguments) {
-    throw new Error("tool execute function missing");
+    throw new Error("tool execute or prepareArguments missing");
   }
   return await tool.execute(tool.prepareArguments(input), {});
 }
