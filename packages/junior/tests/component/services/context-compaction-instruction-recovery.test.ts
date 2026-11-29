@@ -4,6 +4,9 @@ import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
 import type { PiMessage } from "@/chat/pi/messages";
 import { loadConfig } from "@/config";
 import { installTestAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 function user(text: string, timestamp = 1): PiMessage {
   return {

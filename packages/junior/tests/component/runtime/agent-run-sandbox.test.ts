@@ -209,6 +209,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
+useDatabase();
 useAppContext({
   env: {
     AI_FAST_MODEL: "test-fast-model",
@@ -490,6 +491,7 @@ import {
   userMessage,
 } from "@/chat/services/context-compaction";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,

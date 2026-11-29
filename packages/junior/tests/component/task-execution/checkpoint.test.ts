@@ -14,6 +14,9 @@ import { loadConfig } from "@/config";
 import { installFreshAppContext } from "../../fixtures/app-context";
 // Warm the module cache so the first test's timeout doesn't include the cold load.
 import "@/chat/task-execution/checkpoint";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const SLACK_DESTINATION = {
   platform: "slack",

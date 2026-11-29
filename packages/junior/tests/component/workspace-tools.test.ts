@@ -30,6 +30,9 @@ import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
 import { readStats } from "@/stats";
 import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+import { useDatabase } from "../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

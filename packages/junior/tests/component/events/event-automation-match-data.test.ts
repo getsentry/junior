@@ -12,6 +12,9 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 describe("event automation match data", () => {
   afterEach(async () => {

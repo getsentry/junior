@@ -10,8 +10,10 @@ import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import { storeConversationMetadataFixture } from "../../fixtures/conversation-metadata";
-import { createJuniorSqlFixture } from "../../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

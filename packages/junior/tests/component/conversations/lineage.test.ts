@@ -9,8 +9,11 @@ import { juniorConversations } from "@/db/schema";
 import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

@@ -5,6 +5,9 @@ import {
   type MemoryEmbeddingProvider,
 } from "@/chat/memory/store";
 import { createMemoryFixture } from "./fixture";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const EMBEDDING_DIMENSIONS = 1536;
 const NOW_MS = Date.parse("2026-07-29T12:00:00.000Z");

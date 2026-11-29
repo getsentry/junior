@@ -6,6 +6,9 @@ import {
   listUnfinishedWork,
 } from "@/chat/plugins/unfinished-work";
 import { installTestAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 describe("plugin unfinished work", () => {
   it("combines plugin signals and ignores conversations outside the candidate set", async () => {

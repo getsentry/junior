@@ -24,7 +24,7 @@ import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createEmptyJuniorSqlFixture } from "../fixtures/sql";
+import { createEmptyJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import {
   createEventSource,
   createSlackSource,
@@ -33,6 +33,8 @@ import {
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

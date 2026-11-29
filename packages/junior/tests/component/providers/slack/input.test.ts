@@ -11,6 +11,9 @@ import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { createTestMessage } from "../../../fixtures/slack-harness";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useDatabase } from "../../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

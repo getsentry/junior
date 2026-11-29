@@ -1,10 +1,13 @@
 import { beforeEach } from "vitest";
 import { installTestAppContext } from "./app-context";
+import { useDatabase } from "./sql";
 
 // Setup file of the suites that run the real wiring: the integration
-// project and the eval suites. That wiring reads the installed app context.
-// Each test gets its own: the database empties before each test, and the
-// context's state caches its rows, such as Identities.
+// project and the eval suites. That wiring reads the installed app context
+// and the database. Each test gets its own context and empty tables: the
+// context's state caches rows, such as Identities.
+useDatabase();
+
 beforeEach(() => {
   installTestAppContext();
 });

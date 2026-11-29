@@ -186,6 +186,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
+useDatabase();
 useAppContext({
   env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
@@ -277,6 +278,7 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
+import { useDatabase } from "../../fixtures/sql";
 
 const TEST_DESTINATION = {
   platform: "slack",

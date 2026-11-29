@@ -14,6 +14,9 @@ import {
 } from "../../fixtures/conversation";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

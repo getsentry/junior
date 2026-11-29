@@ -21,8 +21,11 @@ import {
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../fixtures/sql";
 import { useAppContext } from "../../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

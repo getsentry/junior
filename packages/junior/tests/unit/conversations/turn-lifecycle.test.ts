@@ -12,6 +12,9 @@ import type {
 } from "@/chat/conversations/history";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

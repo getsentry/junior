@@ -541,6 +541,7 @@ vi.mock("@/chat/runtime/dev-agent-trace", () => ({
   shouldEmitDevAgentTrace: () => false,
 }));
 
+useDatabase();
 useAppContext({ env: { JUNIOR_STATE_ADAPTER: "memory" } });
 
 vi.mock("@/chat/capabilities/factory", () => ({
@@ -670,6 +671,7 @@ import {
   installTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
 
 // The mocked core blocks. No core registration adds system prompt guidance.
 const CORE_SYSTEM_PROMPT = "System prompt";
