@@ -35,7 +35,7 @@ export function registerGetInboxItemTool(
     },
     async ({ id }) => {
       try {
-        const item = await readInboxItemForUser(user, id);
+        const item = await readInboxItemForUser(app, user, id);
         const cards = await resolveInboxItemSubjects(app, user, [item]);
         return mcpToolResult({ item: mcpInboxItem(item, user.id, cards) });
       } catch (error) {

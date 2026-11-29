@@ -34,7 +34,6 @@ ignores:
   - packages/junior/src/api/user-customization/routes.ts
   - packages/junior/src/app.ts
   - packages/junior/src/app/context.ts
-  - packages/junior/src/chat/agent-dispatch/context.ts
   - packages/junior/src/chat/agent-dispatch/heartbeat.ts
   - packages/junior/src/chat/agent-dispatch/store.ts
   - packages/junior/src/chat/agent-dispatch/work.ts
@@ -135,7 +134,6 @@ ignores:
   - packages/junior/src/chat/images/ids.ts
   - packages/junior/src/chat/images/objects.ts
   - packages/junior/src/chat/images/read.ts
-  - packages/junior/src/chat/inbox-items/access.ts
   - packages/junior/src/chat/inbox-items/actions.ts
   - packages/junior/src/chat/inbox-items/messages.ts
   - packages/junior/src/chat/inbox-items/owner.ts
@@ -144,12 +142,7 @@ ignores:
   - packages/junior/src/chat/inbox-items/plugin.ts
   - packages/junior/src/chat/inbox-items/prompt-input.ts
   - packages/junior/src/chat/inbox-items/reply-match.ts
-  - packages/junior/src/chat/inbox-items/search.ts
   - packages/junior/src/chat/inbox-items/subject-links.ts
-  - packages/junior/src/chat/inbox-items/tool-support.ts
-  - packages/junior/src/chat/inbox-items/tools/ask-user-question.ts
-  - packages/junior/src/chat/inbox-items/tools/search.ts
-  - packages/junior/src/chat/inbox-items/tools/update.ts
   - packages/junior/src/chat/inbox-snoozes/triggers.ts
   - packages/junior/src/chat/inbox-snoozes/viewer.ts
   - packages/junior/src/chat/ingress/slack-conversation-unfurl.ts
@@ -347,7 +340,6 @@ metadata:
     packages/junior/src/api/user-customization/routes.ts: 2
     packages/junior/src/app.ts: 21
     packages/junior/src/app/context.ts: 2
-    packages/junior/src/chat/agent-dispatch/context.ts: 3
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 6
     packages/junior/src/chat/agent-dispatch/store.ts: 7
     packages/junior/src/chat/agent-dispatch/work.ts: 4
@@ -448,22 +440,16 @@ metadata:
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/images/objects.ts: 2
     packages/junior/src/chat/images/read.ts: 7
-    packages/junior/src/chat/inbox-items/access.ts: 9
-    packages/junior/src/chat/inbox-items/actions.ts: 8
+    packages/junior/src/chat/inbox-items/actions.ts: 2
     packages/junior/src/chat/inbox-items/messages.ts: 10
     packages/junior/src/chat/inbox-items/owner.ts: 2
     packages/junior/src/chat/inbox-items/plugin-action.ts: 2
-    packages/junior/src/chat/inbox-items/plugin-dismiss.ts: 7
-    packages/junior/src/chat/inbox-items/plugin.ts: 10
+    packages/junior/src/chat/inbox-items/plugin-dismiss.ts: 3
+    packages/junior/src/chat/inbox-items/plugin.ts: 6
     packages/junior/src/chat/inbox-items/prompt-input.ts: 2
     packages/junior/src/chat/inbox-items/reply-match.ts: 3
-    packages/junior/src/chat/inbox-items/search.ts: 2
     packages/junior/src/chat/inbox-items/subject-links.ts: 4
-    packages/junior/src/chat/inbox-items/tool-support.ts: 2
-    packages/junior/src/chat/inbox-items/tools/ask-user-question.ts: 4
-    packages/junior/src/chat/inbox-items/tools/search.ts: 2
-    packages/junior/src/chat/inbox-items/tools/update.ts: 2
-    packages/junior/src/chat/inbox-snoozes/triggers.ts: 5
+    packages/junior/src/chat/inbox-snoozes/triggers.ts: 3
     packages/junior/src/chat/inbox-snoozes/viewer.ts: 3
     packages/junior/src/chat/ingress/slack-conversation-unfurl.ts: 8
     packages/junior/src/chat/ingress/slack-skipped-message.ts: 2
@@ -510,7 +496,7 @@ metadata:
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
     packages/junior/src/chat/plugins/prompt-history.ts: 2
     packages/junior/src/chat/plugins/purge-conversations.ts: 2
-    packages/junior/src/chat/plugins/started-task-runner.ts: 5
+    packages/junior/src/chat/plugins/started-task-runner.ts: 2
     packages/junior/src/chat/plugins/state.ts: 2
     packages/junior/src/chat/plugins/task-queue.ts: 2
     packages/junior/src/chat/plugins/task-runner.ts: 9

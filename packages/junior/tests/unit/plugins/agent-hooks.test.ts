@@ -1195,6 +1195,7 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async (_event: Event) => {});
     const routes = getPluginRoutes({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       dispatchForIdentity,
       events: { publish },
@@ -1253,6 +1254,7 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       dispatchForIdentity,
       events: { publish },
@@ -1321,6 +1323,7 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
+      app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       dispatchForIdentity,
       events: { publish },
@@ -1357,6 +1360,7 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         dispatchForIdentity,
         events: { publish: async () => {} },
@@ -1391,6 +1395,7 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         dispatchForIdentity,
         events: { publish: async () => {} },
@@ -1430,6 +1435,7 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         dispatchForIdentity,
         events: { publish: async () => {} },

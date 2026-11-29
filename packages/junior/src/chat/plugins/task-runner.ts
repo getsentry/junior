@@ -551,7 +551,7 @@ export async function processPluginTask(
         "A started plugin task needs the app event publisher and task sender",
       );
     }
-    await processStartedPluginTask(message, {
+    await processStartedPluginTask(options.app, message, {
       ...options,
       events,
       sendPluginTask,

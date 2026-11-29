@@ -68,6 +68,7 @@ const services = createSlackInboxItemToolServices(
 
 function context(conversationId: string) {
   return {
+    app: getAppContext(),
     conversationId,
     resolveActorIdentity: async () => undefined,
     source: { kind: "scheduled_automation" as const },

@@ -670,6 +670,7 @@ describe("Slack webhook: Inbox item cards", () => {
     // assignees. It is for Everyone, so a reply never answers it.
     const unassignedTool = createAskUserQuestionTool(
       {
+        app: getAppContext(),
         conversationId: THREAD,
         resolveActorIdentity: async () => ({
           identity: { id: "identity:slack:UNOUSER" } as any,

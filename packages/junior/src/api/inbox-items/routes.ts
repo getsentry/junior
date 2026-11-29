@@ -473,6 +473,7 @@ export function createInboxItemRoutes(services: {
       // A person in the Conversation sees every item linked to it.
       const reader = filters.conversationId
         ? await inboxItemReaderForUserInConversation(
+            services.app,
             viewer,
             filters.conversationId,
           )
@@ -634,6 +635,7 @@ export function createInboxItemRoutes(services: {
       const viewer = context.get("viewer");
       try {
         const item = await readInboxItemForUser(
+          services.app,
           viewer,
           context.req.valid("param").id,
         );

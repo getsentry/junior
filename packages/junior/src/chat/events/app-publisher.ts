@@ -127,7 +127,7 @@ export function createEventAppPublisher(
             })
           : Promise.resolve(),
         // Snoozes belong to Users, not to a Slack workspace.
-        fireInboxSnoozeTriggers(app.sql.db(), event),
+        fireInboxSnoozeTriggers(app, event),
       ]);
     },
   };

@@ -29,7 +29,12 @@ import { ask } from "../fixtures/questions";
 
 type Context = Pick<
   ToolRuntimeContext,
-  "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source" | "turnId"
+  | "actorIsApp"
+  | "app"
+  | "conversationId"
+  | "resolveActorIdentity"
+  | "source"
+  | "turnId"
 >;
 
 // Parse the input first, as the agent runtime does.
@@ -95,6 +100,7 @@ const QUESTION = {
 
 function automationRun(conversationId: string, turnId?: string): Context {
   return {
+    app: getAppContext(),
     conversationId,
     resolveActorIdentity: asActor(undefined),
     source: { kind: "scheduled_automation" },
@@ -234,6 +240,7 @@ describe("inbox item tools", () => {
     // A person in another public Conversation finds it by its question id.
     await conversation("slack:COTHER:1.000003", "COTHER", "public");
     const reader = tools({
+      app: getAppContext(),
       conversationId: "slack:COTHER:1.000003",
       resolveActorIdentity: asActor(ana),
       source: { kind: "web", conversationId: "web:1" } as any,
@@ -268,6 +275,7 @@ describe("inbox item tools", () => {
     await conversation("slack:CFAR:1.000004", "CFAR", "public", "T999");
     // Ana is assigned, but an agent there still cannot read or change it.
     const outsider = tools({
+      app: getAppContext(),
       conversationId: "slack:CFAR:1.000004",
       resolveActorIdentity: asActor(ana),
       source: { kind: "slack" } as any,
@@ -296,6 +304,7 @@ describe("inbox item tools", () => {
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
     const owner = tools({
+      app: getAppContext(),
       conversationId: "slack:CPRIV:1.000001",
       resolveActorIdentity: asActor(ana),
       source: { kind: "slack" } as any,
@@ -332,6 +341,7 @@ describe("inbox item tools", () => {
     // Ana is assigned, but an agent in a public Conversation cannot read it
     // into that Conversation.
     const anaInPublic = tools({
+      app: getAppContext(),
       conversationId: "slack:CPUB:1.000002",
       resolveActorIdentity: asActor(ana),
       source: { kind: "slack" } as any,
@@ -346,6 +356,7 @@ describe("inbox item tools", () => {
 
     // Ben is not assigned and his Conversation is not linked.
     const other = tools({
+      app: getAppContext(),
       conversationId: "slack:CPUB:1.000002",
       resolveActorIdentity: asActor(ben),
       source: { kind: "slack" } as any,
@@ -414,6 +425,7 @@ describe("inbox item tools", () => {
       });
     const run = (conversationId: string) =>
       tools({
+        app: getAppContext(),
         conversationId,
         resolveActorIdentity: asActor(undefined),
         source: {
@@ -504,6 +516,7 @@ describe("inbox item tools", () => {
       });
     const eventTurn = (conversationId: string) =>
       tools({
+        app: getAppContext(),
         conversationId,
         resolveActorIdentity: asActor(undefined),
         source: { kind: "event" } as any,
@@ -546,6 +559,7 @@ describe("inbox item tools", () => {
         userId: app.id,
       });
     const appTurn = tools({
+      app: getAppContext(),
       actorIsApp: true,
       conversationId: "slack:CPUB:1.000002",
       resolveActorIdentity: asActor(app),
@@ -696,6 +710,7 @@ describe("inbox item tools", () => {
     // A Conversation that cannot change the item still gets that error.
     await conversation("slack:CPRIV:1.000001", "CPRIV", "private");
     const privateAgent = tools({
+      app: getAppContext(),
       conversationId: "slack:CPRIV:1.000001",
       resolveActorIdentity: asActor(ana),
       source: { kind: "slack" } as any,

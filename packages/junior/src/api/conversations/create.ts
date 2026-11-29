@@ -215,7 +215,7 @@ export async function appendConversationMessageForViewer(
   // move the read position here: it closes the reply notice, and a reply
   // task that runs later sees the read and adds no notice.
   const applyAccepted = async () => {
-    await closeInboxItemsAnsweredByReply({
+    await closeInboxItemsAnsweredByReply(app, {
       conversationId,
       delivery: {
         queue: services.queue,

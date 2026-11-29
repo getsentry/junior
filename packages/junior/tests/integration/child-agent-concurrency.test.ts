@@ -717,6 +717,7 @@ describe("child agent identity and concurrency", () => {
       // The child opened the item, so it is the only linked Conversation.
       const tool = createAskUserQuestionTool(
         {
+          app: getAppContext(),
           conversationId: child.childConversationId,
           resolveActorIdentity: async () => undefined,
           source: { kind: "scheduled_automation" },

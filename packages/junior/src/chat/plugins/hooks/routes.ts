@@ -1,4 +1,5 @@
 /** Plugin HTTP routes, dashboard API routes, and Slack links. */
+import type { AppContext } from "@/app/context-types";
 import {
   normalizeEventIdentifier,
   eventDataSchema,
@@ -178,6 +179,7 @@ export function createPluginEventPublisher(
 
 /** Collect route handlers exposed by plugins for app-level mounting. */
 export function getPluginRoutes(options: {
+  app: Pick<AppContext, "sql">;
   dispatchForIdentity: IdentityDispatcher;
   /** Shows an Inbox item that a plugin route changed. App setup supplies it. */
   showInboxItem?: ShowInboxItem;
@@ -214,7 +216,7 @@ export function getPluginRoutes(options: {
       state: createPluginState(pluginName),
       inboxItems: {
         forConversation: (conversationId) =>
-          createPluginInboxItems({
+          createPluginInboxItems(options.app, {
             conversationId,
             plugin: pluginName,
             show: options.showInboxItem ?? (async () => {}),

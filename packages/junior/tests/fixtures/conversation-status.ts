@@ -264,6 +264,7 @@ export async function addItem(
 ): Promise<string> {
   const tool = createAskUserQuestionTool(
     {
+      app: getAppContext(),
       conversationId,
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
