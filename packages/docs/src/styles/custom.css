@@ -1,5 +1,5 @@
 /* The brand palette in brand/README.md. Docs pages use the Product roles
-   below; only the homepage illustration uses these directly. */
+   below. */
 :root {
   --jr-yellow: #fcb818;
   --jr-violet: #6c4c9c;
@@ -391,124 +391,89 @@ body:has(.jr-hero-stage) .sl-container {
   margin-top: 0.75rem;
 }
 
-/*
- * The pad and mascot share one coordinate space. --u is 1% of the stage
- * width, so the claw keeps its grip on the pad at every size.
- */
+/* The mascot stands beside a card with the demo video and the reasons list. */
 .jr-hero-stage {
-  aspect-ratio: 920 / 712;
-  container-type: inline-size;
+  align-items: end;
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   margin-inline: auto;
-  max-width: 58rem;
-  position: relative;
-  /* Leave room for the rotated pad's corner. */
-  width: 94%;
-  --u: 1cqw;
+  max-width: 52rem;
 }
 
 .jr-hero-mascot {
   height: auto;
-  left: 52.2%;
-  position: absolute;
-  top: 0;
-  width: 47.8%;
-  z-index: 2;
+  width: 100%;
 }
 
-.jr-pad {
-  background-color: #fff4b8;
-  background-image:
-    linear-gradient(
-      to right,
-      transparent calc(6.1 * var(--u)),
-      #e8656b calc(6.1 * var(--u)),
-      #e8656b calc(6.1 * var(--u) + 2px),
-      transparent calc(6.1 * var(--u) + 2px)
-    ),
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent calc(4.13 * var(--u) - 1px),
-      #9cc3e6 calc(4.13 * var(--u) - 1px),
-      #9cc3e6 calc(4.13 * var(--u))
-    );
-  background-position:
-    0 0,
-    0 calc(0.65 * var(--u));
-  border-top: calc(3 * var(--u)) solid #8c1d2b;
-  box-shadow: calc(2 * var(--u)) calc(2.4 * var(--u)) 0 rgba(0, 0, 0, 0.4);
-  color: #1f2a44;
-  font-family: "Caveat", "Comic Sans MS", cursive;
-  left: 0;
-  padding: calc(1.8 * var(--u)) calc(8.7 * var(--u)) calc(2.8 * var(--u));
-  position: absolute;
-  top: 25%;
-  transform: rotate(-6deg);
-  width: 58.7%;
-  z-index: 1;
+.jr-hero-card {
+  background: var(--ve-surface);
+  border: 1px solid var(--ve-line);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
-.jr-pad-title,
-.jr-pad li {
-  font-size: calc(3.04 * var(--u));
+.jr-hero-card-title {
+  color: var(--ve-text-secondary);
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: calc(4.13 * var(--u));
   margin: 0;
+  padding: 1rem 1.25rem 0.25rem;
 }
 
-.jr-pad .jr-pad-title {
-  font-size: calc(3.7 * var(--u));
-  font-weight: 700;
-}
-
-.jr-pad ul {
+.jr-hero-card ul {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 1.25rem 0.5rem;
 }
 
-/* The demo thumbnail sits on the note's right side, over its lines. */
+.jr-hero-card li {
+  color: var(--ve-text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  padding: 0.5rem 0;
+}
+
+.jr-hero-card li + li {
+  border-top: 1px solid var(--ve-line);
+}
+
 .jr-demo-thumb {
-  background: var(--jr-cream);
+  aspect-ratio: 16 / 9;
+  background: var(--jr-black);
   border: 0;
-  box-shadow: calc(1 * var(--u)) calc(1.2 * var(--u)) 0 rgba(0, 0, 0, 0.35);
+  border-bottom: 1px solid var(--ve-line);
   cursor: pointer;
-  padding: calc(0.7 * var(--u));
-  position: absolute;
-  right: calc(6.5 * var(--u));
-  rotate: 5deg;
-  top: 50%;
-  transition:
-    rotate 100ms ease,
-    scale 100ms ease;
-  translate: 0 -50%;
-  width: calc(26 * var(--u));
-  z-index: 1;
-}
-
-.jr-demo-thumb:hover {
-  rotate: 2deg;
-  scale: 1.05;
+  display: block;
+  padding: 0;
+  position: relative;
+  width: 100%;
 }
 
 .jr-demo-thumb img {
   display: block;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 160ms ease-out;
   width: 100%;
 }
 
+.jr-demo-thumb:hover img {
+  opacity: 0.85;
+}
+
+/* The play button sits in a corner so it does not cover the poster's title. */
 .jr-demo-thumb svg {
-  fill: var(--jr-pink);
-  height: calc(7 * var(--u));
-  left: 50%;
+  bottom: 0.75rem;
+  fill: var(--jr-accent-solid);
+  height: 2.5rem;
+  left: 0.75rem;
   position: absolute;
-  top: 50%;
-  translate: -50% -50%;
-  width: calc(7 * var(--u));
+  width: 2.5rem;
 }
 
 .jr-demo-thumb svg path {
-  fill: var(--jr-cream);
+  fill: var(--jr-on-accent-solid);
 }
 
 .jr-demo-dialog {
@@ -599,34 +564,15 @@ body:has(.jr-hero-stage) footer table {
 }
 
 @media (max-width: 48rem) {
-  /* Too narrow for the claw grip: stack the mascot over a readable pad. */
+  /* Stack the mascot over the card. */
   .jr-hero-stage {
-    aspect-ratio: auto;
-    display: grid;
+    grid-template-columns: 100%;
     justify-items: center;
-    --u: 0.4rem;
   }
 
   .jr-hero-mascot {
     order: -1;
-    position: static;
-    width: 11rem;
-  }
-
-  .jr-pad {
-    margin-top: -2.5rem;
-    position: static;
-    transform: rotate(-2deg);
-    width: 100%;
-  }
-
-  .jr-demo-thumb {
-    display: block;
-    margin: calc(2 * var(--u)) auto 0;
-    position: static;
-    rotate: 2deg;
-    translate: none;
-    width: 80%;
+    width: 10rem;
   }
 }
 

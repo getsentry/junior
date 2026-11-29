@@ -86,6 +86,5 @@ as icons.
 
 Marketing is the style of stickers, the mascot, and launch posts. It uses the
 brand colors at full strength: yellow headlines, pink buttons and stickers,
-violet hard shadows, square corners, heavy display type, and a dot grid. The
-docs homepage keeps one Marketing piece: the mascot and its notepad. Do not use
-it for artifacts, videos, or docs pages unless a person asks for it.
+violet hard shadows, square corners, heavy display type, and a dot grid. Do not
+use it for artifacts, videos, or docs pages unless a person asks for it.

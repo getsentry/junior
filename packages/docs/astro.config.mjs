@@ -57,8 +57,6 @@ export default defineConfig({
       customCss: [
         "@fontsource-variable/inter/wght.css",
         "@fontsource-variable/outfit/wght.css",
-        "@fontsource/caveat/500.css",
-        "@fontsource/caveat/700.css",
         "./src/styles/custom.css",
       ],
       social: [
