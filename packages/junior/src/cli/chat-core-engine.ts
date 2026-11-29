@@ -190,16 +190,15 @@ export async function runCoreEnginePrompt(
       source: "local",
       visibility: "private",
     });
+    const payload: TurnInputPayload = {
+      text: args.message,
+      actor: LOCAL_ACTOR,
+    };
     const source = {
       kind: "local",
       visibility: "private",
       conversationId: args.conversationId,
     } as const;
-    const payload: TurnInputPayload = {
-      text: args.message,
-      actor: LOCAL_ACTOR,
-      source,
-    };
     const input = {
       conversationId: args.conversationId,
       idempotencyKey: `local-cli:${randomUUID()}`,

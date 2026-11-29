@@ -33,7 +33,7 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import { findTurnDestination } from "@/core/turn/inbox";
-import { juniorConversations, juniorTurnInbox } from "@/db/schema";
+import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 
@@ -88,20 +88,13 @@ async function promptHookContext(
   const latest = inputs.at(-1)!;
   const { actor } = turnInputPayloadSchema.parse(latest.payload);
   const db = executor.db();
-  const [[row], destination, [conversation]] = await Promise.all([
-    db
-      .select({ source: juniorTurnInbox.source })
-      .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.id, latest.inputId)),
+  const [destination, [conversation]] = await Promise.all([
     findTurnDestination({ executor }, turn.turnId),
     db
       .select({ location: juniorConversations.location })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, turn.conversationId)),
   ]);
-  if (!row) {
-    throw new Error(`Input ${latest.inputId} has no inbox row`);
-  }
   const location = conversation?.location
     ? locationSchema.parse(conversation.location)
     : undefined;
@@ -109,13 +102,13 @@ async function promptHookContext(
     app,
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
-    source: row.source,
+    source: latest.source,
     destination: turnDestination(turn.conversationId, destination, location),
     actor,
     resolveActorIdentity: () =>
       readIdentityByIdFromSql(db, latest.actorIdentityId),
     // Main's request text: what people asked. Other Sources ask nothing.
-    userText: isInstructionInput(row.source)
+    userText: isInstructionInput(latest.source)
       ? inputs
           .map(({ payload }) =>
             turnInputPayloadSchema.parse(payload).text.trim(),

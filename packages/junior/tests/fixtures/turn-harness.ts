@@ -240,13 +240,12 @@ export async function createTurnHarness({
   };
 
   async function append(input: HarnessInput): Promise<AppendedInput> {
-    const source = input.source ?? slackSource;
     const payload: TurnInputPayload = {
       text: input.text,
       actor: input.actor ?? ACTOR,
-      source,
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
+    const source = input.source ?? slackSource;
     await appendInput(engineCtx, {
       conversationId,
       actorIdentityId,

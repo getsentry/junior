@@ -647,24 +647,14 @@ describe("Slack webhook Turn engine switch", () => {
     await place();
     const { turns, inputs } = await coreRows(conversationId);
     expect(turns).toEqual([{ id: expect.any(String), state: "queued" }]);
-    const source = {
-      kind: "slack",
-      teamId: "T123",
-      channelId: "C123",
-      messageTs: "1712345.0001",
-      threadTs: "1712345.0001",
-      visibility: "private",
-    };
     expect(inputs).toEqual([
       expect.objectContaining({
         turnId: turns[0]!.id,
         actorIdentityId: await slackIdentityId("U123"),
         idempotencyKey: `slack:T123:${conversationId}:1712345.0001`,
-        // The payload repeats the Source for the prompt's input format.
         payload: {
           text: `@${SLACK_BOT_USER_ID} deploy status`,
           actor: { platform: "slack", teamId: "T123", userId: "U123" },
-          source,
         },
         destination: {
           platform: "slack",
@@ -672,7 +662,14 @@ describe("Slack webhook Turn engine switch", () => {
           channelId: "C123",
           threadTs: "1712345.0001",
         },
-        source,
+        source: {
+          kind: "slack",
+          teamId: "T123",
+          channelId: "C123",
+          messageTs: "1712345.0001",
+          threadTs: "1712345.0001",
+          visibility: "private",
+        },
         // The Slack ts, in seconds.
         sentAt: new Date(1_712_345_000),
       }),

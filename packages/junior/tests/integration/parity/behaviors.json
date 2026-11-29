@@ -8049,7 +8049,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. An input saved before its payload had a Source stays raw. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
+    "note": "packages/junior/src/turn-steps/prompt.ts:formatInput now wraps Slack, web and local input in renderCurrentInstruction with main's author attributes (instructionActorFor; slack_ts from the Source's messageTs). Other Sources stay as ingress rendered them. It reads the Source that core returns on each unread input. Core-only case: packages/junior/tests/integration/turn-context.test.ts. Tag-fencing tests still call main's prompt builders directly."
   },
   {
     "id": "model-prompt:platform-prompt-choice",

@@ -3,7 +3,7 @@
 // turns each unread input into a user message with instruction authority for
 // its Actor, and the model settings of the claimed Turn. The host gives the
 // database and the bot settings, so this file reads no globals.
-import type { Platform } from "@sentry/junior-plugin-api";
+import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
@@ -35,10 +35,9 @@ import {
 // Main's rendering of each Source's input: a person's text goes in
 // `<current-instruction>` with its author, and other input, such as an
 // Event's or an Automation's, stays as ingress rendered it. Main's local CLI
-// names no author. An input written before the payload had its Source stays
-// as it is.
-function inputText({ text, actor, source }: TurnInputPayload): string {
-  if (!source || !isInstructionInput(source)) {
+// names no author.
+function inputText({ text, actor }: TurnInputPayload, source: Source): string {
+  if (!isInstructionInput(source)) {
     return text;
   }
   if (!isPersonSource(source)) {
@@ -58,7 +57,7 @@ function formatInput(input: UnreadInput): InputPrompt {
   return {
     message: {
       role: "user",
-      content: [{ type: "text", text: inputText(payload) }],
+      content: [{ type: "text", text: inputText(payload, input.source) }],
     },
     provenance: instructionProvenanceFor(payload.actor),
   };
