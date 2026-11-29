@@ -2,7 +2,8 @@ import { mapBounded } from "@/chat/fan-out";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorSqlExecutor } from "@/db/db";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
 import { parseContent } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -187,13 +188,13 @@ async function projectPendingMessage(
 }
 
 async function attachPendingMentions(
+  executor: JuniorSqlExecutor,
   conversationId: string,
   messages: ConversationPendingMessage[],
 ): Promise<ConversationPendingMessage[]> {
   if (!messages.some((message) => message.text?.includes("<@"))) {
     return messages;
   }
-  const executor = getSqlExecutor();
   const tenantId = (
     await loadConversationSlackTenantIds(executor, [conversationId])
   ).get(conversationId);
@@ -228,6 +229,7 @@ async function findViewerWebAuthorization(
  * hidden from the transcript.
  */
 export async function readConversationPendingMessages(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;
@@ -237,7 +239,7 @@ export async function readConversationPendingMessages(
   // A detail request passes its reader, so it reads access only once.
   const readAccess =
     options.readAccess ??
-    createConversationAccessReader(getDb(), options.viewer);
+    createConversationAccessReader(app.sql.db(), options.viewer);
   // Access has an entry only for a stored Conversation.
   const access = (await readAccess([conversationId])).get(conversationId);
   if (!access) return undefined;
@@ -255,6 +257,7 @@ export async function readConversationPendingMessages(
     projectPendingMessage(message, canExposePayload),
   );
   const messages = await attachPendingMentions(
+    app.sql,
     conversationId,
     projectedMessages.flatMap((message, index) => {
       if (!message) return [];
@@ -285,13 +288,18 @@ export async function readConversationPendingMessages(
 
 /** Load pending mailbox messages or throw a standard API not-found error. */
 export async function requireConversationPendingMessages(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;
     viewer?: User | undefined;
   } = {},
 ): Promise<ConversationPendingMessagesReport> {
-  const report = await readConversationPendingMessages(conversationId, options);
+  const report = await readConversationPendingMessages(
+    app,
+    conversationId,
+    options,
+  );
   if (!report) throwApiError(404, "Conversation not found.");
   return report;
 }

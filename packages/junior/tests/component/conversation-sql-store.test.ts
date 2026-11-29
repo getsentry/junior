@@ -1,4 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ensureConversationRow } from "@/chat/conversations/sql/conversation-row";
@@ -1474,7 +1475,7 @@ ORDER BY metric
       });
 
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(getAppContext(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -1512,7 +1513,7 @@ ORDER BY metric
         updatedAtMs: 2_000,
       });
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(getAppContext(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -1563,7 +1564,7 @@ ORDER BY metric
       });
 
       await expect(
-        readConversationFeedFromSql({ limit: 1 }),
+        readConversationFeedFromSql(getAppContext(), { limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({

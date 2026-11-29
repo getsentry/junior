@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
 import { readConversationStatsFromSql } from "@/api/conversations/stats.query";
@@ -98,7 +99,7 @@ describe("money totals in micro-USD", () => {
       const people = await readPeopleListFromSql();
       expect(people.people[0]?.windows[7].costUsd).toBe(expected);
 
-      const stats = await readConversationStatsFromSql();
+      const stats = await readConversationStatsFromSql(getAppContext());
       expect(
         microUsdTotal(stats.metricDays.map((day) => day.costUsd ?? 0)),
       ).toBe(expected);

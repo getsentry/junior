@@ -23,7 +23,7 @@ import {
  */
 export function registerCreateConversationTool(
   server: McpServer,
-  { attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, queue, user }: McpToolContext,
 ): void {
   server.registerTool(
     "createConversation",
@@ -58,6 +58,7 @@ export function registerCreateConversationTool(
       let accepted;
       try {
         accepted = await createConversationForViewer(
+          app,
           user,
           {
             idempotencyKey: idempotencyKey ?? randomUUID(),
@@ -72,7 +73,11 @@ export function registerCreateConversationTool(
       }
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(user, accepted.conversationId)),
+        ...(await readMcpPendingWorkAfterSend(
+          app,
+          user,
+          accepted.conversationId,
+        )),
         // A new Conversation has no events yet.
         cursor: encodeConversationCursor({
           conversationId: accepted.conversationId,

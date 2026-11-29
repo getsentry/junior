@@ -21,7 +21,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { logInfo } from "@/chat/logging";
 import {
   isConversationWorkDone,
@@ -42,6 +43,7 @@ import { throwApiError } from "../http";
 import { readConversationAccessFromSql } from "./access";
 import { readUserSettings } from "../user-settings";
 import { readLastUserMessageAtByConversation } from "./user-message-activity";
+import { subqueries } from "@/db/subqueries";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -78,7 +80,7 @@ function runCutoff(run: ArchiveRun): Date {
  * would keep it from ever being quiet.
  */
 function treeIsQuiet(run: ArchiveRun) {
-  const active = getDb()
+  const active = subqueries
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(
@@ -112,7 +114,7 @@ function treeIsQuiet(run: ArchiveRun) {
  * An archived child counts for nothing, as in the tree state.
  */
 function treeNeedsNoOne() {
-  const assignedToPerson = getDb()
+  const assignedToPerson = subqueries
     .select({ id: juniorTodos.id })
     .from(juniorTodos)
     .where(
@@ -122,7 +124,7 @@ function treeNeedsNoOne() {
         inArray(juniorTodos.status, OPEN_TODO_STATUSES),
       ),
     );
-  const needing = getDb()
+  const needing = subqueries
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(
@@ -157,7 +159,7 @@ function treeNeedsNoOne() {
  */
 function noParticipantKeepsRoot() {
   const keeper = alias(juniorConversationParticipants, "keeping_participant");
-  const keeping = getDb()
+  const keeping = subqueries
     .select({ userId: keeper.userId })
     .from(keeper)
     .where(
@@ -180,7 +182,7 @@ function noParticipantKeepsRoot() {
  */
 function rootIsArchivable() {
   const root = alias(juniorConversations, "archive_root");
-  const eligible = getDb()
+  const eligible = subqueries
     .select({ conversationId: root.conversationId })
     .from(root)
     .where(
@@ -231,8 +233,12 @@ type CandidateCursor = { lastMessageAt: string; rootConversationId: string };
  * a run reads only rows older than the cutoff. Archive writes during the run
  * do not move `lastMessageAt`, so they do not skip rows.
  */
-async function selectCandidateRoots(run: ArchiveRun, after?: CandidateCursor) {
-  return await getDb()
+async function selectCandidateRoots(
+  db: JuniorDatabase,
+  run: ArchiveRun,
+  after?: CandidateCursor,
+) {
+  return await db
     .select({
       // Text keeps the full timestamp precision for the next page.
       lastMessageAt: sql<string>`${juniorConversationParticipants.lastMessageAt}::text`,
@@ -263,6 +269,7 @@ async function selectCandidateRoots(run: ArchiveRun, after?: CandidateCursor) {
  * history read covers only roots with finished work.
  */
 async function selectDoneRoots(
+  db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
 ): Promise<string[]> {
@@ -280,7 +287,7 @@ async function selectDoneRoots(
       ),
   );
   const lastUserMessageAtById = await readLastUserMessageAtByConversation(
-    getDb(),
+    db,
     finished,
   );
   return rootIds.filter((id) =>
@@ -301,11 +308,12 @@ async function selectDoneRoots(
  * user, in one statement, and count the archived roots.
  */
 async function archiveRoots(
+  db: JuniorDatabase,
   run: ArchiveRun,
   rootConversationIds: string[],
 ): Promise<number> {
   if (rootConversationIds.length === 0) return 0;
-  const archivable = getDb()
+  const archivable = subqueries
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
     .innerJoin(
@@ -322,7 +330,7 @@ async function archiveRoots(
       ),
     );
   return await setArchivedAt(
-    getDb(),
+    db,
     rootConversationIds,
     run.now,
     and(isNull(juniorConversations.archivedAt), sql`exists (${archivable})`),
@@ -331,6 +339,7 @@ async function archiveRoots(
 
 /** Archive every done conversation of one user and count the rows. */
 async function archiveUserDoneConversations(
+  db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: number; scanned: number }> {
   const cutoffMs = runCutoff(run).getTime();
@@ -339,13 +348,14 @@ async function archiveUserDoneConversations(
   let scanned = 0;
   /* oxlint-disable no-await-in-loop -- Each page starts after the last root of the page before. */
   for (;;) {
-    const rows = await selectCandidateRoots(run, after);
+    const rows = await selectCandidateRoots(db, run, after);
     if (rows.length === 0) break;
     scanned += rows.length;
     const rootIds = rows.map((row) => row.rootConversationId);
     archived += await archiveRoots(
+      db,
       run,
-      await selectDoneRoots(rootIds, cutoffMs),
+      await selectDoneRoots(db, rootIds, cutoffMs),
     );
     if (rows.length < AUTO_ARCHIVE_PAGE_SIZE) break;
     after = rows.at(-1);
@@ -358,8 +368,8 @@ async function archiveUserDoneConversations(
  * Users with auto-archive on by default or for at least one unarchived
  * conversation. Most users never turn it on, so the sweep reads only these.
  */
-async function selectAutoArchiveUsers() {
-  const optedInConversation = getDb()
+async function selectAutoArchiveUsers(db: JuniorDatabase) {
+  const optedInConversation = subqueries
     .select({ userId: juniorConversationParticipants.userId })
     .from(juniorConversationParticipants)
     .where(
@@ -369,7 +379,7 @@ async function selectAutoArchiveUsers() {
         rootIsArchivable(),
       ),
     );
-  return await getDb()
+  return await db
     .select({
       graceHours: juniorUsers.autoArchiveGraceHours,
       id: juniorUsers.id,
@@ -388,15 +398,17 @@ async function selectAutoArchiveUsers() {
  * Run one auto-archive sweep over every user who wants it and return how
  * many participant rows it checked and how many roots it archived.
  */
-export async function runAutoArchiveSweep(args: {
-  nowMs: number;
-}): Promise<{ archived: number; scanned: number }> {
+export async function runAutoArchiveSweep(
+  app: Pick<AppContext, "sql">,
+  args: { nowMs: number },
+): Promise<{ archived: number; scanned: number }> {
+  const db = app.sql.db();
   const now = new Date(args.nowMs);
   let archived = 0;
   let scanned = 0;
-  for (const user of await selectAutoArchiveUsers()) {
+  for (const user of await selectAutoArchiveUsers(db)) {
     // oxlint-disable-next-line no-await-in-loop -- The sweep archives for one user at a time to keep database load low.
-    const result = await archiveUserDoneConversations({
+    const result = await archiveUserDoneConversations(db, {
       graceHours: user.graceHours,
       kind: "scheduled",
       now,
@@ -418,10 +430,11 @@ export async function runAutoArchiveSweep(args: {
  * off.
  */
 export async function archiveViewerDoneConversations(
+  app: Pick<AppContext, "sql">,
   viewer: User,
 ): Promise<{ archived: number }> {
   const settings = await readUserSettings(viewer.id);
-  const { archived } = await archiveUserDoneConversations({
+  const { archived } = await archiveUserDoneConversations(app.sql.db(), {
     graceHours:
       settings?.autoArchiveGraceHours ?? AUTO_ARCHIVE_DEFAULT_GRACE_HOURS,
     kind: "manual",
@@ -433,12 +446,14 @@ export async function archiveViewerDoneConversations(
 
 /** Turn auto-archive on or off for one conversation and the viewer. */
 export async function setConversationAutoArchive(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   autoArchive: boolean,
 ): Promise<{ autoArchive: boolean }> {
+  const db = app.sql.db();
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     [conversationId],
     viewer,
   );
@@ -446,10 +461,10 @@ export async function setConversationAutoArchive(
     throwApiError(404, "Conversation not found.");
   }
   const rootConversationId = await resolveRootConversationId(
-    getSqlExecutor(),
+    app.sql,
     conversationId,
   );
-  const [root] = await getDb()
+  const [root] = await db
     .select({ lastActivityAt: juniorConversations.lastActivityAt })
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, rootConversationId))
@@ -457,7 +472,7 @@ export async function setConversationAutoArchive(
   if (!root) throwApiError(404, "Conversation not found.");
   // The detail ETag reads the auto-archive choice on each request.
   // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
-  await getDb()
+  await db
     .insert(juniorConversationParticipants)
     .values({
       autoArchive,

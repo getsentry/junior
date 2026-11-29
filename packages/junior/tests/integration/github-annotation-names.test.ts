@@ -125,9 +125,9 @@ async function annotationsOf(conversationId: string) {
 }
 
 async function conversationsFound(q: string): Promise<string[]> {
-  return (await readConversationFeedFromSql({ q })).conversations.map(
-    (row) => row.conversationId,
-  );
+  return (
+    await readConversationFeedFromSql(getAppContext(), { q })
+  ).conversations.map((row) => row.conversationId);
 }
 
 /** Answer issue reads of one repository, and count them by number. */

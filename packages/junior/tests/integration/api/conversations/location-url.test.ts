@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -40,7 +41,9 @@ describe("conversation Location URL", () => {
         .set({ sessionSource: null })
         .where(eq(juniorConversations.conversationId, conversationId));
 
-      await expect(readConversationFeedFromSql()).resolves.toMatchObject({
+      await expect(
+        readConversationFeedFromSql(getAppContext()),
+      ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
             conversationId,
@@ -69,7 +72,9 @@ describe("conversation Location URL", () => {
         })
         .where(eq(juniorConversations.conversationId, conversationId));
 
-      await expect(readConversationFeedFromSql()).resolves.toMatchObject({
+      await expect(
+        readConversationFeedFromSql(getAppContext()),
+      ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
             conversationId,
@@ -97,7 +102,7 @@ describe("conversation Location URL", () => {
         visibility: "private",
       });
       const privateSummary = (
-        await readConversationFeedFromSql()
+        await readConversationFeedFromSql(getAppContext())
       ).conversations.find(
         (conversation) =>
           conversation.conversationId === "slack:D123:1700000000.000200",
@@ -133,7 +138,7 @@ describe("conversation Location URL", () => {
         visibility: "public",
       });
       const sharedSummary = (
-        await readConversationFeedFromSql()
+        await readConversationFeedFromSql(getAppContext())
       ).conversations.find(
         (conversation) =>
           conversation.conversationId === "slack:C456:1700000000.000300",

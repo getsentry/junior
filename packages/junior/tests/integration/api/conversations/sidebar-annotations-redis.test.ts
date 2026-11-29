@@ -23,6 +23,7 @@ import { measureRedis } from "../../../fixtures/redis-budget";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
+import { getAppContext } from "@/app/context";
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -115,13 +116,15 @@ describe("conversation list card reads", () => {
 
       const readPage = async () => {
         // The first read of a page also fills the feed's own caches.
-        await readConversationFeedFromSql({ viewer: alice });
+        await readConversationFeedFromSql(getAppContext(), { viewer: alice });
         const outbound = recordOutboundRequests();
         const {
           commands,
           result: { result, sql },
         } = await measureRedis(() =>
-          measureSql(() => readConversationFeedFromSql({ viewer: alice })),
+          measureSql(() =>
+            readConversationFeedFromSql(getAppContext(), { viewer: alice }),
+          ),
         );
         outbound.stop();
         expect(outbound.urls).toEqual([]);
@@ -198,7 +201,9 @@ describe("conversation list card reads", () => {
         const {
           result: { conversations },
           sql,
-        } = await measureSql(() => readConversationFeedFromSql({ viewer }));
+        } = await measureSql(() =>
+          readConversationFeedFromSql(getAppContext(), { viewer }),
+        );
         expect(
           conversations.map((row) => row.sidebarAnnotations?.[0]?.label),
         ).toEqual(ids.map((id) => `Row ${id}`).reverse());

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -221,7 +222,7 @@ describe("dashboard model usage reporting", () => {
     await appendVisibleHistory(childConversationId, "Unprojected child answer");
 
     const rootSummary = (
-      await readConversationFeedFromSql()
+      await readConversationFeedFromSql(getAppContext())
     ).conversations.find(
       (conversation) => conversation.conversationId === rootConversationId,
     );

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
@@ -270,7 +271,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     expect(
-      await readConversationDetail(rootConversationId, {
+      await readConversationDetail(getAppContext(), rootConversationId, {
         viewer: await signedInViewer("other@example.com"),
       }),
     ).toMatchObject({
@@ -278,6 +279,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     const rootParticipantDetail = await readConversationDetail(
+      getAppContext(),
       rootConversationId,
       { viewer: await signedInViewer(" owner@example.COM ") },
     );
@@ -289,7 +291,7 @@ describe("dashboard canonical event reporting", () => {
       text: "Private owner answer",
     });
     const rootParticipantSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(getAppContext(), {
         viewer: rootViewer!,
       })
     ).conversations.find(
@@ -312,6 +314,7 @@ describe("dashboard canonical event reporting", () => {
       surface: rootParticipantSummary!.surface,
     });
     const childParticipantDetail = await readConversationDetail(
+      getAppContext(),
       childConversationId,
       { viewer: rootViewer! },
     );
@@ -325,7 +328,9 @@ describe("dashboard canonical event reporting", () => {
       .set({ emailVerified: false })
       .where(eq(juniorIdentities.providerSubjectId, "U-owner"));
     expect(
-      await readConversationDetail(rootConversationId, { viewer: rootViewer! }),
+      await readConversationDetail(getAppContext(), rootConversationId, {
+        viewer: rootViewer!,
+      }),
     ).toMatchObject({
       eventHistory: { status: "available" },
       isParticipant: true,
@@ -396,7 +401,7 @@ describe("dashboard canonical event reporting", () => {
       .where(eq(juniorConversations.conversationId, cyclicRoot));
 
     await expect(
-      readConversationDetail(cyclicRoot, {
+      readConversationDetail(getAppContext(), cyclicRoot, {
         viewer: await signedInViewer("cyclic-owner@example.com"),
       }),
     ).resolves.toMatchObject({
@@ -424,7 +429,7 @@ describe("dashboard canonical event reporting", () => {
     );
     expect(destinationlessViewer).toBeDefined();
     await expect(
-      readConversationDetail(destinationlessRoot, {
+      readConversationDetail(getAppContext(), destinationlessRoot, {
         viewer: destinationlessViewer!,
       }),
     ).resolves.toMatchObject({
@@ -432,7 +437,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: true,
     });
     const destinationlessSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(getAppContext(), {
         viewer: destinationlessViewer!,
       })
     ).conversations.find(
@@ -460,7 +465,7 @@ describe("dashboard canonical event reporting", () => {
     const foreignViewer = await resolveViewerUser("foreign-owner@example.com");
     expect(foreignViewer).toBeDefined();
     await expect(
-      readConversationDetail(malformedTopLevel, {
+      readConversationDetail(getAppContext(), malformedTopLevel, {
         viewer: foreignViewer!,
       }),
     ).resolves.toMatchObject({
@@ -468,7 +473,7 @@ describe("dashboard canonical event reporting", () => {
       isParticipant: false,
     });
     const malformedSummary = (
-      await readConversationFeedFromSql({
+      await readConversationFeedFromSql(getAppContext(), {
         viewer: foreignViewer!,
       })
     ).conversations.find(

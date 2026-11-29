@@ -536,7 +536,9 @@ describe("conversation stats API", () => {
         review("2026-06-15T12:44:00.000Z", "tool-after"),
       ]);
       vi.setSystemTime(new Date("2026-06-15T12:45:00.000Z"));
-      const later = await measureSql(readConversationStatsFromSql);
+      const later = await measureSql(() =>
+        readConversationStatsFromSql(getAppContext()),
+      );
       expect(later.sql.statements).toBe(5);
       expect(later.result.guardian.metricHours?.at(0)).toEqual(
         report.guardian.metricHours?.at(0),

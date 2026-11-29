@@ -26,7 +26,7 @@ const EVENT_SCAN_LIMIT = 200;
 /** Register `listConversationMessages`, which pages a transcript backward. */
 export function registerListConversationMessagesTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "listConversationMessages",
@@ -68,7 +68,7 @@ export function registerListConversationMessagesTool(
     },
     async ({ before, conversationId, limit }) => {
       const record = (await isConversationParticipant(user, conversationId))
-        ? await readConversationRecordFromSql(conversationId)
+        ? await readConversationRecordFromSql(app.sql.db(), conversationId)
         : undefined;
       if (!record) return mcpToolError("Conversation not found.");
       const beforeSeq = before

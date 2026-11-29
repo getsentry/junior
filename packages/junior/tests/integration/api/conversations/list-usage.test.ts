@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -82,7 +83,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(getAppContext());
 
       expect(feed.conversations.map((item) => item.conversationId)).toEqual([
         "slack:C1:root",
@@ -154,7 +155,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const laterFeed = await readConversationFeedFromSql();
+      const laterFeed = await readConversationFeedFromSql(getAppContext());
 
       expect(laterFeed.conversations[0]?.childAgentTotals).toMatchObject({
         auxiliaryCostUsd: 0.0007,
@@ -206,7 +207,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const purgedFeed = await readConversationFeedFromSql();
+      const purgedFeed = await readConversationFeedFromSql(getAppContext());
 
       expect(purgedFeed.conversations[0]?.auxiliaryCosts).toEqual({
         costUsd: 0.0012,
@@ -296,7 +297,7 @@ describe("conversation list API usage rollup", () => {
           },
         ]);
 
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(getAppContext());
 
       expect(feed.conversations).toContainEqual(
         expect.objectContaining({

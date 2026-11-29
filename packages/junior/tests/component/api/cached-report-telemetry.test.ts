@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import * as z from "zod";
 import { createCachedReport } from "@/api/cached-report";
+import { getAppContext } from "@/app/context";
 import * as Sentry from "@/chat/sentry";
 import { createWaitUntilCollector } from "../../fixtures/wait-until";
 import { useAppContext } from "../../fixtures/app-context";
@@ -48,7 +49,7 @@ describe("cached report telemetry", () => {
       schema: z.object({ count: z.number() }).strict(),
     });
     const read = async () => {
-      await readReport({ waitUntil: background.fn });
+      await readReport({ app: getAppContext(), waitUntil: background.fn });
       return spans
         .filter((span) => span.attributes?.["sentry.op"] === "cache.get")
         .at(-1);

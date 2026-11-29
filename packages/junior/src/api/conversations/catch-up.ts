@@ -2,7 +2,8 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { ConversationReportEvent } from "@/api/schema/conversation";
 import { transcriptEntriesFromReportEvents } from "@/chat/conversations/transcript-entries";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorSqlExecutor } from "@/db/db";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "../http";
 import type {
@@ -18,6 +19,7 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
+  executor: JuniorSqlExecutor,
   conversationId: string,
   range: ConversationCatchUpBody,
 ): Promise<{ events: ConversationReportEvent[]; omittedEarlierRows: boolean }> {
@@ -26,7 +28,7 @@ async function readUnreadEvents(
   let beforeSeq: number | undefined = range.throughSeq + 1;
   while (beforeSeq !== undefined && beforeSeq > range.afterSeq + 1) {
     // oxlint-disable-next-line no-await-in-loop -- Each page reads back from the oldest row of the page before.
-    const page = await readConversationEventPage(getSqlExecutor(), {
+    const page = await readConversationEventPage(executor, {
       beforeSeq,
       canExposePayload: true,
       conversationId,
@@ -50,15 +52,16 @@ async function readUnreadEvents(
  * place and nothing is stored to share.
  */
 export async function catchUpOnConversation(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   range: ConversationCatchUpBody,
   modelId: string,
 ): Promise<ConversationCatchUp> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
@@ -67,6 +70,7 @@ export async function catchUpOnConversation(
   }
 
   const { events, omittedEarlierRows } = await readUnreadEvents(
+    app.sql,
     conversationId,
     range,
   );

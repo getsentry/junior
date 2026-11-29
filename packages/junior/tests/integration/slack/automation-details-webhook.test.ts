@@ -342,8 +342,11 @@ describe("Slack Work Object details", () => {
     expect(JSON.stringify(stored)).not.toMatch(/active|Every day|drink/);
     const owner = await signedInViewer("owner@example.com");
     const live = async () =>
-      (await readConversationDetail(conversationId, { viewer: owner }))
-        ?.annotations;
+      (
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer: owner,
+        })
+      )?.annotations;
     expect(await live()).toMatchObject([
       {
         kind: "object",
@@ -360,9 +363,13 @@ describe("Slack Work Object details", () => {
     expect(await live()).toMatchObject([{ key: task.id, status: "paused" }]);
     // Another person cannot see the private Automation: only the stored
     // title, its label, and the link.
-    const other = await readConversationDetail(conversationId, {
-      viewer: await signedInViewer("other@example.com"),
-    });
+    const other = await readConversationDetail(
+      getAppContext(),
+      conversationId,
+      {
+        viewer: await signedInViewer("other@example.com"),
+      },
+    );
     expect(other?.annotations).toMatchObject([
       { key: task.id, label: "Automation", title: task.title, url },
     ]);
