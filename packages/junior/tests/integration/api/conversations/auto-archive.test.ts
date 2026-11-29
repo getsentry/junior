@@ -159,10 +159,10 @@ describe("conversation auto-archive API", () => {
       email: "manual@example.com",
       lastMessageAt: new Date(nowMs - 30 * hour),
     });
-    await updateUserSettings(viewer.id, {
+    await updateUserSettings(getAppContext(), viewer.id, {
       autoArchiveDefault: true,
     });
-    await updateUserSettings(otherViewer.id, {
+    await updateUserSettings(getAppContext(), otherViewer.id, {
       autoArchiveDefault: true,
       autoArchiveGraceHours: 36,
     });
@@ -570,7 +570,7 @@ describe("conversation auto-archive API", () => {
           userId: viewer.id,
         });
     }
-    await updateUserSettings(viewer.id, {
+    await updateUserSettings(getAppContext(), viewer.id, {
       autoArchiveGraceHours: 1,
     });
     await createApp({ dashboard: { disabled: true } });
@@ -656,7 +656,7 @@ describe("conversation auto-archive API", () => {
     // The starter's message made them a participant.
     const viewer = await resolveViewerUser(SLACK_VIEWER.email);
     if (!viewer) throw new Error("missing starter viewer");
-    await updateUserSettings(viewer.id, {
+    await updateUserSettings(getAppContext(), viewer.id, {
       autoArchiveDefault: true,
       autoArchiveGraceHours: 1,
     });

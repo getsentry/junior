@@ -1,6 +1,6 @@
+import type { JuniorDatabase } from "@/db/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { codeRepositoryUrl } from "@/chat/code/links";
-import { getDb } from "@/chat/db";
 import { listWorkspacesByRepository } from "@/chat/workspaces/store";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
@@ -30,11 +30,11 @@ function countState(state: CodeChangeState) {
  * change.
  */
 export async function readCodeRepository(
+  db: JuniorDatabase,
   repositoryId: string,
   options: { nowMs?: number; state?: CodeChangeState } = {},
 ): Promise<CodeRepositoryReport | undefined> {
   const nowMs = options.nowMs ?? Date.now();
-  const db = getDb();
   // The state counts ride on the repository lookup, so they add no round
   // trip.
   const [row] = await db
@@ -56,7 +56,7 @@ export async function readCodeRepository(
   if (!row) return undefined;
   const { closed, merged, open, ...repository } = row;
   const [windows, changes, workspaces] = await Promise.all([
-    readCodeWindows({ nowMs, repositoryId }),
+    readCodeWindows(db, { nowMs, repositoryId }),
     db
       .select(codeChangeReportColumns)
       .from(juniorCodeChanges)

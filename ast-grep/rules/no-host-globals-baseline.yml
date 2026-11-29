@@ -16,10 +16,6 @@ files:
 ignores:
   - packages/junior/src/api.ts
   - packages/junior/src/api/acp/conversations.ts
-  - packages/junior/src/api/automations/routes.ts
-  - packages/junior/src/api/code/overview.ts
-  - packages/junior/src/api/code/repository.ts
-  - packages/junior/src/api/code/search.query.ts
   - packages/junior/src/api/conversations/attachments.ts
   - packages/junior/src/api/conversations/auxiliary-costs.ts
   - packages/junior/src/api/conversations/cancel-pending-messages.ts
@@ -30,37 +26,16 @@ ignores:
   - packages/junior/src/api/conversations/space.ts
   - packages/junior/src/api/conversations/stop.ts
   - packages/junior/src/api/conversations/watches.ts
-  - packages/junior/src/api/gateway-providers/routes.ts
   - packages/junior/src/api/inbox-items/routes.ts
   - packages/junior/src/api/inbox-snoozes/routes.ts
-  - packages/junior/src/api/locations/query.ts
-  - packages/junior/src/api/mcp/tool-context.ts
-  - packages/junior/src/api/mcp/tools/get-conversation.ts
-  - packages/junior/src/api/mcp/tools/list-conversation-messages.ts
-  - packages/junior/src/api/mcp/tools/search-inbox-items.ts
-  - packages/junior/src/api/mcp/tools/send-message.ts
-  - packages/junior/src/api/notifications/routes.ts
   - packages/junior/src/api/objects/conversation.ts
   - packages/junior/src/api/objects/person.ts
   - packages/junior/src/api/objects/resolve.ts
   - packages/junior/src/api/objects/slack-message.ts
   - packages/junior/src/api/objects/subject-cards.ts
   - packages/junior/src/api/objects/web-page/resolve.ts
-  - packages/junior/src/api/people/card.ts
-  - packages/junior/src/api/people/list.query.ts
-  - packages/junior/src/api/people/person-report.ts
-  - packages/junior/src/api/people/profile.query.ts
-  - packages/junior/src/api/people/routes.ts
-  - packages/junior/src/api/people/search.query.ts
-  - packages/junior/src/api/people/spend.query.ts
-  - packages/junior/src/api/people/user-search.query.ts
-  - packages/junior/src/api/people/user-search.ts
   - packages/junior/src/api/service-accounts/routes.ts
-  - packages/junior/src/api/spaces/space.ts
   - packages/junior/src/api/user-customization/routes.ts
-  - packages/junior/src/api/user-settings.ts
-  - packages/junior/src/api/versions.ts
-  - packages/junior/src/api/workspaces/routes.ts
   - packages/junior/src/app.ts
   - packages/junior/src/app/context.ts
   - packages/junior/src/chat/agent-dispatch/context.ts
@@ -366,11 +341,7 @@ ignores:
 metadata:
   baseline:
     packages/junior/src/api.ts: 6
-    packages/junior/src/api/acp/conversations.ts: 4
-    packages/junior/src/api/automations/routes.ts: 3
-    packages/junior/src/api/code/overview.ts: 7
-    packages/junior/src/api/code/repository.ts: 2
-    packages/junior/src/api/code/search.query.ts: 2
+    packages/junior/src/api/acp/conversations.ts: 2
     packages/junior/src/api/conversations/attachments.ts: 2
     packages/junior/src/api/conversations/auxiliary-costs.ts: 2
     packages/junior/src/api/conversations/cancel-pending-messages.ts: 2
@@ -381,37 +352,16 @@ metadata:
     packages/junior/src/api/conversations/space.ts: 2
     packages/junior/src/api/conversations/stop.ts: 2
     packages/junior/src/api/conversations/watches.ts: 2
-    packages/junior/src/api/gateway-providers/routes.ts: 3
-    packages/junior/src/api/inbox-items/routes.ts: 16
-    packages/junior/src/api/inbox-snoozes/routes.ts: 4
-    packages/junior/src/api/locations/query.ts: 11
-    packages/junior/src/api/mcp/tool-context.ts: 2
-    packages/junior/src/api/mcp/tools/get-conversation.ts: 2
-    packages/junior/src/api/mcp/tools/list-conversation-messages.ts: 2
-    packages/junior/src/api/mcp/tools/search-inbox-items.ts: 2
-    packages/junior/src/api/mcp/tools/send-message.ts: 3
-    packages/junior/src/api/notifications/routes.ts: 6
+    packages/junior/src/api/inbox-items/routes.ts: 8
+    packages/junior/src/api/inbox-snoozes/routes.ts: 2
     packages/junior/src/api/objects/conversation.ts: 3
     packages/junior/src/api/objects/person.ts: 3
     packages/junior/src/api/objects/resolve.ts: 7
     packages/junior/src/api/objects/slack-message.ts: 2
     packages/junior/src/api/objects/subject-cards.ts: 2
     packages/junior/src/api/objects/web-page/resolve.ts: 2
-    packages/junior/src/api/people/card.ts: 7
-    packages/junior/src/api/people/list.query.ts: 17
-    packages/junior/src/api/people/person-report.ts: 8
-    packages/junior/src/api/people/profile.query.ts: 10
-    packages/junior/src/api/people/routes.ts: 2
-    packages/junior/src/api/people/search.query.ts: 2
-    packages/junior/src/api/people/spend.query.ts: 2
-    packages/junior/src/api/people/user-search.query.ts: 2
-    packages/junior/src/api/people/user-search.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 5
-    packages/junior/src/api/spaces/space.ts: 2
     packages/junior/src/api/user-customization/routes.ts: 2
-    packages/junior/src/api/user-settings.ts: 3
-    packages/junior/src/api/versions.ts: 2
-    packages/junior/src/api/workspaces/routes.ts: 3
     packages/junior/src/app.ts: 21
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/context.ts: 3

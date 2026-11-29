@@ -46,7 +46,9 @@ export function registerMarkConversationReadTool(
       },
     },
     async ({ conversationId, lastReadSeq }) => {
-      if (!(await isConversationParticipant(user, conversationId))) {
+      if (
+        !(await isConversationParticipant(app.sql.db(), user, conversationId))
+      ) {
         return mcpToolError("Conversation not found.");
       }
       try {

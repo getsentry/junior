@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
@@ -279,6 +280,7 @@ describe("conversation stop API", () => {
       state,
     });
     const conversations = createAcpConversations({
+      sql: getAppContext().sql,
       conversationStore,
       eventStore: getConversationEventStore(),
       queue,

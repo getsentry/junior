@@ -150,10 +150,13 @@ describe("people list API", () => {
 
       // One round of bounded reads, whatever the history length.
       await seedDashboardScale();
-      const report = await expectSqlBudget(() => readPeopleListFromSql(), {
-        statements: 4,
-        serialRounds: 1,
-      });
+      const report = await expectSqlBudget(
+        () => readPeopleListFromSql(getAppContext().sql.db()),
+        {
+          statements: 4,
+          serialRounds: 1,
+        },
+      );
 
       expect(report.people.map((person) => person.actor.email)).toEqual([
         "bob@example.com",
@@ -278,7 +281,7 @@ describe("people list API", () => {
         });
       }
 
-      const report = await readPeopleListFromSql();
+      const report = await readPeopleListFromSql(getAppContext().sql.db());
       const person = (email: string) =>
         report.people.find((entry) => entry.actor.email === email);
       expect(person("ana@example.com")).toMatchObject({
@@ -307,7 +310,10 @@ describe("people list API", () => {
         });
       }
       await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
-      const profile = await readPeopleProfileFromSql("ana@example.com");
+      const profile = await readPeopleProfileFromSql(
+        getAppContext().sql.db(),
+        "ana@example.com",
+      );
       // Recent order follows Ana's own last Turn, not Ben's later activity.
       expect(
         profile.recentConversations.map((item) => item.conversationId),
@@ -322,7 +328,7 @@ describe("people list API", () => {
       // in it, on the day of their last Turn, until a later Turn starts.
       const failed = async (email: string) => {
         const { activityDays, locations, totals } =
-          await readPeopleProfileFromSql(email);
+          await readPeopleProfileFromSql(getAppContext().sql.db(), email);
         return {
           day: activityDays.find((entry) => entry.date === "2026-06-14")
             ?.failed,
@@ -355,10 +361,18 @@ describe("people list API", () => {
 
       const nowMs = Date.now();
       expect(
-        await readPersonalSpendFromSql("ana@example.com", nowMs),
+        await readPersonalSpendFromSql(
+          getAppContext().sql.db(),
+          "ana@example.com",
+          nowMs,
+        ),
       ).toMatchObject({ thirtyDaysUsd: 0.1 });
       expect(
-        await readPersonalSpendFromSql("ben@example.com", nowMs),
+        await readPersonalSpendFromSql(
+          getAppContext().sql.db(),
+          "ben@example.com",
+          nowMs,
+        ),
       ).toMatchObject({ thirtyDaysUsd: 0.3 });
     } finally {
       vi.useRealTimers();

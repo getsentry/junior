@@ -7,7 +7,6 @@ import {
   readConversationMessageEventSeq,
 } from "@/api/conversations/event-page";
 import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
-import { getSqlExecutor } from "@/chat/db";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
@@ -57,12 +56,14 @@ export function registerSendMessageTool(
       },
     },
     async ({ conversationId, delivery, idempotencyKey, message }) => {
-      if (!(await isConversationParticipant(user, conversationId))) {
+      if (
+        !(await isConversationParticipant(app.sql.db(), user, conversationId))
+      ) {
         return mcpToolError("Conversation not found.");
       }
       // Read the position before the send, so the reply always comes after it.
       const lastSeq = await readConversationLastEventSeq(
-        getSqlExecutor(),
+        app.sql,
         conversationId,
       );
       let accepted;
@@ -83,7 +84,7 @@ export function registerSendMessageTool(
       const messageSeq =
         accepted.status === "duplicate"
           ? await readConversationMessageEventSeq(
-              getSqlExecutor(),
+              app.sql,
               accepted.conversationId,
               accepted.messageId,
             )

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
@@ -761,6 +762,7 @@ describe("remote ACP recovery", () => {
       streamReplies("First Turn complete."),
     );
     const conversations = createAcpConversations({
+      sql: getAppContext().sql,
       conversationStore: harness.conversationStore,
       eventStore: getConversationEventStore(),
       queue: harness.queue,

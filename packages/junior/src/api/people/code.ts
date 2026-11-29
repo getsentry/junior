@@ -1,10 +1,12 @@
 import type { User } from "@sentry/junior-plugin-api";
+import type { JuniorDatabase } from "@/db/db";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { readPersonCodeOverview } from "../code/overview";
 import type { CodePersonReport } from "../schema/code";
 
 /** Read person-scoped native code activity for one People profile. */
 export async function readPeopleCode(
+  db: JuniorDatabase,
   email: string,
   cursor: string | undefined,
   viewer: User | undefined,
@@ -29,7 +31,7 @@ export async function readPeopleCode(
       ).toISOString(),
     };
   }
-  return await readPersonCodeOverview({
+  return await readPersonCodeOverview(db, {
     cursor,
     userId: subject.id,
     viewer,

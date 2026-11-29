@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { AppContext } from "@/app/context-types";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
 import {
@@ -13,13 +14,15 @@ import {
 } from "./query";
 
 /** Create the HTTP routes owned by the locations API. */
-export function createLocationRoutes(): Hono<JuniorApiEnv> {
+export function createLocationRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", async () =>
     jsonResponse(
       locationDirectoryReportSchema,
-      await readLocationDirectoryFromSql(),
+      await readLocationDirectoryFromSql(options.app.sql.db()),
     ),
   );
 
@@ -30,6 +33,7 @@ export function createLocationRoutes(): Hono<JuniorApiEnv> {
       const { locationId } = context.req.valid("param");
       const viewer = context.get("viewer");
       const report = await readLocationDetailFromSql(
+        options.app.sql.db(),
         locationId,
         viewer ? { viewer } : {},
       );

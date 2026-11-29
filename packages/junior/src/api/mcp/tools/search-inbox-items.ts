@@ -1,6 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInConversation,
@@ -13,7 +12,7 @@ import { mcpToolResult, type McpToolContext } from "../tool-context";
 /** Register `searchInboxItems`, which searches open Inbox items for the user. */
 export function registerSearchInboxItemsTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "searchInboxItems",
@@ -56,7 +55,7 @@ export function registerSearchInboxItemsTool(
     async ({ conversationId, limit, q }) => {
       // Read one more item than the limit to learn whether more match.
       const items = await searchInboxItems(
-        getDb(),
+        app.sql.db(),
         conversationId
           ? await inboxItemReaderForUserInConversation(user, conversationId)
           : inboxItemReaderForUser(user),

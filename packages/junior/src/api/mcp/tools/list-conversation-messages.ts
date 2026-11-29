@@ -6,7 +6,6 @@ import {
 } from "@/api/conversations/cursor";
 import { readConversationEventPage } from "@/api/conversations/event-page";
 import { readConversationRecordFromSql } from "@/api/conversations/record";
-import { getSqlExecutor } from "@/chat/db";
 import {
   mcpConversationIdSchema,
   mcpMessages,
@@ -67,7 +66,11 @@ export function registerListConversationMessagesTool(
       },
     },
     async ({ before, conversationId, limit }) => {
-      const record = (await isConversationParticipant(user, conversationId))
+      const record = (await isConversationParticipant(
+        app.sql.db(),
+        user,
+        conversationId,
+      ))
         ? await readConversationRecordFromSql(app.sql.db(), conversationId)
         : undefined;
       if (!record) return mcpToolError("Conversation not found.");
@@ -83,7 +86,7 @@ export function registerListConversationMessagesTool(
         return mcpToolResult({ messages: [] });
       }
       // Participants can see private content.
-      const page = await readConversationEventPage(getSqlExecutor(), {
+      const page = await readConversationEventPage(app.sql, {
         beforeSeq,
         canExposePayload: true,
         conversationId,

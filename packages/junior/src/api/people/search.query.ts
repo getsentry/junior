@@ -1,5 +1,5 @@
+import type { JuniorDatabase } from "@/db/db";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,
@@ -25,6 +25,7 @@ const PEOPLE_SEARCH_TERMS = 4;
  * shows once.
  */
 export async function readPeopleSearchFromSql(
+  db: JuniorDatabase,
   query: string,
   slackTeamId?: string,
 ): Promise<MentionablePerson[]> {
@@ -35,7 +36,6 @@ export async function readPeopleSearchFromSql(
   if (terms.length === 0) return [];
   // The terms hold only letters and digits, so they cannot add tsquery syntax.
   const tsquery = terms.map((term) => `${term}:*`).join(" & ");
-  const db = getDb();
   const rows = await db
     .select({
       avatarUrl: juniorIdentities.avatarUrl,

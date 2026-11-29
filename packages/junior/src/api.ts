@@ -125,7 +125,11 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     async (context) =>
       jsonResponse(
         versionsSchema,
-        await readVersions(context.get("viewer"), context.req.valid("query")),
+        await readVersions(
+          options.app.sql.db(),
+          context.get("viewer"),
+          context.req.valid("query"),
+        ),
         { headers: { "cache-control": "private, no-store" } },
       ),
   );
@@ -149,26 +153,39 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(
     "/api/inbox-items",
     createInboxItemRoutes({
+      app: options.app,
       delivery: {
         queue,
         show: createInboxItemShow(getProductionSlackAdapter),
       },
     }),
   );
-  app.route("/api/inbox/snoozes", createInboxSnoozeRoutes());
-  app.route("/api/code", createCodeRoutes());
+  app.route(
+    "/api/inbox/snoozes",
+    createInboxSnoozeRoutes({ app: options.app }),
+  );
+  app.route("/api/code", createCodeRoutes({ app: options.app }));
   app.route("/api/connections", createConnectionRoutes());
-  app.route("/api/notifications", createNotificationRoutes(bot.userName));
+  app.route(
+    "/api/notifications",
+    createNotificationRoutes({
+      agentName: bot.userName,
+      app: options.app,
+    }),
+  );
   app.route("/api/personal-tokens", createPersonalTokenRoutes());
   app.route("/api/service-accounts", createServiceAccountRoutes(bot.userName));
   app.route("/api/cache-warming", createCacheWarmingRoutes(bot));
-  app.route("/api/gateway-providers", createGatewayProviderRoutes(bot));
+  app.route(
+    "/api/gateway-providers",
+    createGatewayProviderRoutes({ app: options.app, warmed: bot }),
+  );
   app.route("/api/images", createImageRoutes());
   app.route("/api/objects", createObjectRoutes());
   app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
-  app.route("/api/locations", createLocationRoutes());
+  app.route("/api/locations", createLocationRoutes({ app: options.app }));
   app.route("/api/search", createSearchRoutes());
-  app.route("/api/spaces", createSpaceRoutes());
+  app.route("/api/spaces", createSpaceRoutes({ app: options.app }));
   app.route(
     "/api/spaces",
     createSpaceArchiveRoutes({ app: options.app, queue }),
@@ -176,8 +193,8 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/spaces", createSpaceConfigurationRoutes());
   app.route("/api/user-pages", createUserPageRoutes());
   app.route("/api/user-customization", createUserCustomizationRoutes());
-  app.route("/api/automations", createAutomationRoutes());
-  app.route("/api/workspaces", createWorkspaceRoutes());
+  app.route("/api/automations", createAutomationRoutes({ app: options.app }));
+  app.route("/api/workspaces", createWorkspaceRoutes({ app: options.app }));
   app.notFound(() =>
     jsonResponse(
       apiErrorSchema,

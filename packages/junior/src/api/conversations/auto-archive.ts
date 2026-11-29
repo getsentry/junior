@@ -433,7 +433,7 @@ export async function archiveViewerDoneConversations(
   app: Pick<AppContext, "sql">,
   viewer: User,
 ): Promise<{ archived: number }> {
-  const settings = await readUserSettings(viewer.id);
+  const settings = await readUserSettings(app, viewer.id);
   const { archived } = await archiveUserDoneConversations(app.sql.db(), {
     graceHours:
       settings?.autoArchiveGraceHours ?? AUTO_ARCHIVE_DEFAULT_GRACE_HOURS,
