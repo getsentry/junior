@@ -162,7 +162,6 @@ ignores:
   - packages/junior/src/chat/plugins/unfinished-work.ts
   - packages/junior/src/chat/plugins/user-pages.ts
   - packages/junior/src/chat/plugins/viewer.ts
-  - packages/junior/src/chat/providers/slack/input.ts
   - packages/junior/src/chat/providers/slack/processing-reaction.ts
   - packages/junior/src/chat/providers/slack/resume.ts
   - packages/junior/src/chat/providers/slack/runtime.ts
@@ -380,7 +379,7 @@ metadata:
     packages/junior/src/chat/inbox-snoozes/viewer.ts: 3
     packages/junior/src/chat/ingress/slack-conversation-unfurl.ts: 8
     packages/junior/src/chat/ingress/slack-skipped-message.ts: 2
-    packages/junior/src/chat/ingress/slack-webhook.ts: 12
+    packages/junior/src/chat/ingress/slack-webhook.ts: 8
     packages/junior/src/chat/local/credential-sync.ts: 4
     packages/junior/src/chat/local/oauth-relay.ts: 2
     packages/junior/src/chat/local/runner.ts: 4
@@ -423,7 +422,6 @@ metadata:
     packages/junior/src/chat/plugins/unfinished-work.ts: 3
     packages/junior/src/chat/plugins/user-pages.ts: 5
     packages/junior/src/chat/plugins/viewer.ts: 8
-    packages/junior/src/chat/providers/slack/input.ts: 2
     packages/junior/src/chat/providers/slack/processing-reaction.ts: 5
     packages/junior/src/chat/providers/slack/resume.ts: 4
     packages/junior/src/chat/providers/slack/runtime.ts: 4
@@ -434,7 +432,7 @@ metadata:
     packages/junior/src/chat/related-conversations/find.ts: 8
     packages/junior/src/chat/runtime/dev-agent-trace.ts: 3
     packages/junior/src/chat/runtime/request-deadline.ts: 2
-    packages/junior/src/chat/runtime/thread-state.ts: 6
+    packages/junior/src/chat/runtime/thread-state.ts: 2
     packages/junior/src/chat/runtime/turn-preparation.ts: 3
     packages/junior/src/chat/sandbox/docker/api.ts: 2
     packages/junior/src/chat/sandbox/docker/container.ts: 2

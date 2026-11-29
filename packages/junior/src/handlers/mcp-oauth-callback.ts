@@ -165,6 +165,7 @@ async function wakeAuthorizedMcpTurn(
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 
 async function readMcpAuthorizationAttempt(
+  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
 ): Promise<McpAuthorizationAttempt> {
@@ -173,7 +174,7 @@ async function readMcpAuthorizationAttempt(
     return "expired";
   }
 
-  const currentState = await getPersistedThreadState(conversationId);
+  const currentState = await getPersistedThreadState(app, conversationId);
   const conversation = coerceThreadConversationState(currentState);
   const pendingAuth = getConversationPendingAuth({
     conversation,
@@ -227,7 +228,8 @@ async function runCurrentMcpCredentialMutation<T>(
   }
   try {
     if (
-      (await readMcpAuthorizationAttempt(authSession, provider)) === "expired"
+      (await readMcpAuthorizationAttempt(app, authSession, provider)) ===
+      "expired"
     ) {
       throw new McpOAuthAttemptExpiredError();
     }
@@ -321,7 +323,7 @@ export async function GET(
     const pendingSession = await getMcpAuthSession(app, state);
     const attempt =
       pendingSession?.provider === provider
-        ? await readMcpAuthorizationAttempt(pendingSession, provider)
+        ? await readMcpAuthorizationAttempt(app, pendingSession, provider)
         : "expired";
     if (!pendingSession || attempt === "expired") {
       if (pendingSession) {

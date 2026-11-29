@@ -336,7 +336,7 @@ async function savePersonMessage(
   pendingAuth?: ConversationPendingAuthState,
 ) {
   const conversation = coerceThreadConversationState({});
-  await persistThreadStateById(threadId, {
+  await persistThreadStateById(getAppContext(), threadId, {
     conversation: {
       ...conversation,
       processing: { ...conversation.processing, pendingAuth },

@@ -117,7 +117,7 @@ export async function supersedeTurnForInput(
   },
 ): Promise<void> {
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(args.conversationId),
+    await getPersistedThreadState(app, args.conversationId),
   );
   const turnId = conversation.processing.activeTurnId;
   if (
@@ -140,5 +140,5 @@ export async function supersedeTurnForInput(
     conversationId: args.conversationId,
     turns: [turn],
   });
-  await persistThreadStateById(args.conversationId, { conversation });
+  await persistThreadStateById(app, args.conversationId, { conversation });
 }

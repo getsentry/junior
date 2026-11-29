@@ -389,7 +389,7 @@ function buildResumedRun(
     durability: {
       ...savedRun.durability,
       onSandboxRefChanged: async (sandboxRef) => {
-        await persistThreadStateById(threadId, {
+        await persistThreadStateById(args.app, threadId, {
           sandboxRef,
         });
         await savedRun.durability?.onSandboxRefChanged?.(sandboxRef);
@@ -514,6 +514,7 @@ async function resumeSlackTurnInContext(
         };
       }
       const persistedState = await getPersistedThreadState(
+        args.app,
         visibleConversationId,
       );
       const conversation = coerceThreadConversationState(persistedState);

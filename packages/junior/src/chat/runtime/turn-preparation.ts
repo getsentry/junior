@@ -187,7 +187,7 @@ export function createPrepareTurnState(
     args: PrepareTurnStateInput,
   ): Promise<PreparedTurnState> {
     const { conversationId } = args.context;
-    const existingState = await getPersistedThreadState(conversationId);
+    const existingState = await getPersistedThreadState(app, conversationId);
     const sandboxRef = getPersistedSandboxState(existingState);
     const conversation = coerceThreadConversationState(existingState);
     if (isVisionEnabled(deps.bot)) {
@@ -199,7 +199,7 @@ export function createPrepareTurnState(
     await hydrateConversationMessages({ conversation, conversationId });
     const locationConfiguration =
       args.locationConfiguration ??
-      getLocationConfigurationService(args.destination);
+      getLocationConfigurationService(app, args.destination);
     const configuration = await locationConfiguration.resolveValues();
 
     const backfillSource = args.skipBackfill

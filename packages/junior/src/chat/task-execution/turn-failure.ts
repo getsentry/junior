@@ -107,7 +107,7 @@ export async function failConversationTurn(
       userMessageId,
       markConversationMessage,
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(app, conversationId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });

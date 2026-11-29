@@ -121,11 +121,17 @@ export interface PausedTurnRunOptions {
 }
 
 /** Persist a delivered paused-turn reply as the terminal thread state. */
-async function persistCompletedReplyState(args: {
-  turn: TurnRecord;
-  reply: AgentRunResult;
-}): Promise<void> {
-  const currentState = await getPersistedThreadState(args.turn.conversationId);
+async function persistCompletedReplyState(
+  app: Pick<AppContext, "state">,
+  args: {
+    turn: TurnRecord;
+    reply: AgentRunResult;
+  },
+): Promise<void> {
+  const currentState = await getPersistedThreadState(
+    app,
+    args.turn.conversationId,
+  );
   const conversation = coerceThreadConversationState(currentState);
   await hydrateConversationMessages({
     conversation,
@@ -139,7 +145,7 @@ async function persistCompletedReplyState(args: {
     userMessageId: userMessage?.id,
   });
 
-  await persistThreadStateById(args.turn.conversationId, {
+  await persistThreadStateById(app, args.turn.conversationId, {
     ...statePatch,
   });
 }
@@ -173,11 +179,11 @@ async function failTurnBestEffort(
 
 /** Persist failed thread and turn state after a paused run cannot finish. */
 async function persistFailedReplyState(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
   errorMessage = "Paused agent run failed while continuing",
 ): Promise<void> {
-  const currentState = await getPersistedThreadState(turn.conversationId);
+  const currentState = await getPersistedThreadState(app, turn.conversationId);
   const conversation = coerceThreadConversationState(currentState);
   await hydrateConversationMessages({
     conversation,
@@ -197,14 +203,14 @@ async function persistFailedReplyState(
     turn,
     errorMessage,
   });
-  await persistThreadStateById(turn.conversationId, {
+  await persistThreadStateById(app, turn.conversationId, {
     conversation,
   });
 }
 
 /** Close a paused turn that was stopped before it delivered a reply. */
 async function persistStoppedTurnState(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
 ): Promise<void> {
   await abandonTurnRecord(app, {
@@ -212,7 +218,7 @@ async function persistStoppedTurnState(
     turnId: turn.turnId,
     errorMessage: "Turn interrupted",
   });
-  const currentState = await getPersistedThreadState(turn.conversationId);
+  const currentState = await getPersistedThreadState(app, turn.conversationId);
   const conversation = coerceThreadConversationState(currentState);
   await hydrateConversationMessages({
     conversation,
@@ -231,12 +237,12 @@ async function persistStoppedTurnState(
     nowMs: Date.now(),
     sessionId: turn.turnId,
   });
-  await persistThreadStateById(turn.conversationId, { conversation });
+  await persistThreadStateById(app, turn.conversationId, { conversation });
 }
 
 /** Convert startup failures into durable failed state before rethrowing. */
 async function failPausedTurnStart(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     errorMessage: string;
     turn: TurnRecord;
@@ -368,6 +374,7 @@ async function runPausedTurnInContext(
         const { dispatch, surface } = options.routingContext ?? {};
 
         const currentState = await getPersistedThreadState(
+          options.app,
           payload.conversationId,
         );
         const conversation = coerceThreadConversationState(currentState);
@@ -424,7 +431,7 @@ async function runPausedTurnInContext(
               turnId: turn.turnId,
             });
             clearPendingAuth(conversation, turn.turnId);
-            await persistThreadStateById(payload.conversationId, {
+            await persistThreadStateById(options.app, payload.conversationId, {
               conversation,
             });
             return false;
@@ -467,13 +474,15 @@ async function runPausedTurnInContext(
             ...authorization,
           });
           conversation.processing.activeTurnId = turn.turnId;
-          await persistThreadStateById(payload.conversationId, {
+          await persistThreadStateById(options.app, payload.conversationId, {
             conversation,
           });
         }
 
-        const locationConfiguration =
-          getLocationConfigurationService(destination);
+        const locationConfiguration = getLocationConfigurationService(
+          options.app,
+          destination,
+        );
         const sandboxRef = getPersistedSandboxState(currentState);
         const routing = await resolveTurnResumeRouting(options.app, {
           conversationId: payload.conversationId,
@@ -585,14 +594,18 @@ async function runPausedTurnInContext(
               checkIn: runOptions.checkIn,
               recordPendingAuth: async (nextPendingAuth) => {
                 conversation.processing.pendingAuth = nextPendingAuth;
-                await persistThreadStateById(payload.conversationId, {
-                  conversation,
-                });
+                await persistThreadStateById(
+                  options.app,
+                  payload.conversationId,
+                  {
+                    conversation,
+                  },
+                );
               },
             },
           },
           commitResult: async (reply: AgentRunResult) => {
-            await persistCompletedReplyState({
+            await persistCompletedReplyState(options.app, {
               turn: activeTurn,
               reply,
             });
@@ -619,7 +632,7 @@ async function runPausedTurnInContext(
             await recordDispatchOutcome("failed");
           },
           onAuthPause: async () => {
-            await persistAuthPauseTurnState({
+            await persistAuthPauseTurnState(options.app, {
               sessionId: payload.turnId,
               threadStateId: payload.conversationId,
             });
@@ -668,7 +681,7 @@ async function failStrandedTurnWithFallback(
     errorMessage: args.errorMessage,
   });
   if (!failed) return false;
-  const currentState = await getPersistedThreadState(args.conversationId);
+  const currentState = await getPersistedThreadState(app, args.conversationId);
   const conversation = coerceThreadConversationState(currentState);
   await hydrateConversationMessages({
     conversation,
@@ -681,7 +694,7 @@ async function failStrandedTurnWithFallback(
     userMessageId: getTurnUserMessage(conversation, failed.turnId)?.id,
     markConversationMessage,
   });
-  await persistThreadStateById(args.conversationId, { conversation });
+  await persistThreadStateById(app, args.conversationId, { conversation });
 
   const eventName = "agent.turn.stranded_session.failed";
   const eventId = logException(new Error(args.errorMessage), eventName, {
@@ -773,7 +786,7 @@ async function runNextPausedTurnInContext(
   runOptions: PausedTurnRunOptions,
 ): Promise<boolean> {
   let summaries = await listTurnSummaries(conversationId);
-  const persisted = await getPersistedThreadState(conversationId);
+  const persisted = await getPersistedThreadState(options.app, conversationId);
   const conversation = coerceThreadConversationState(persisted);
   await hydrateConversationMessages({ conversation, conversationId });
   const newest = summaries[0];
@@ -805,7 +818,9 @@ async function runNextPausedTurnInContext(
         nowMs: Date.now(),
         sessionId: running.turnId,
       });
-      await persistThreadStateById(conversationId, { conversation });
+      await persistThreadStateById(options.app, conversationId, {
+        conversation,
+      });
       return false;
     }
 

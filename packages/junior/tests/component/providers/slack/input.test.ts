@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
 import { loadConversationProjection } from "@/chat/conversations/projection";
@@ -82,14 +83,23 @@ describe("saveSteeringMessages", () => {
     );
 
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first] }),
+      saveSteeringMessages(getAppContext(), {
+        conversationId,
+        messages: [first],
+      }),
     ).resolves.toBe(true);
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first] }),
+      saveSteeringMessages(getAppContext(), {
+        conversationId,
+        messages: [first],
+      }),
     ).resolves.toBe(true);
     // A repeated mailbox delivery has the saved message and a new one.
     await expect(
-      saveSteeringMessages({ conversationId, messages: [first, second] }),
+      saveSteeringMessages(getAppContext(), {
+        conversationId,
+        messages: [first, second],
+      }),
     ).resolves.toBe(true);
 
     const saved = await savedInput(conversationId);
@@ -101,7 +111,7 @@ describe("saveSteeringMessages", () => {
   it("keeps the author of each message as its instruction actor", async () => {
     const conversationId = "slack:C0STEERAUTHOR:1700000000.000";
 
-    await saveSteeringMessages({
+    await saveSteeringMessages(getAppContext(), {
       conversationId,
       messages: [
         steering(
@@ -147,7 +157,7 @@ describe("saveSteeringMessages", () => {
 
     try {
       await expect(
-        saveSteeringMessages({
+        saveSteeringMessages(getAppContext(), {
           conversationId,
           messages: [
             steering(

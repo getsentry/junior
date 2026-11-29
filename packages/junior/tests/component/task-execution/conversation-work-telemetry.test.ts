@@ -347,7 +347,7 @@ describe("conversation work telemetry", () => {
         reason: "yield",
       }),
     );
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(getAppContext(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
