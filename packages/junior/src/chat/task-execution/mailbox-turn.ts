@@ -30,7 +30,10 @@ import {
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/store";
-import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
+import {
+  isSavedParentMessage,
+  parentMessageAuthor,
+} from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
@@ -69,9 +72,12 @@ export function turnInputFactsFromConversationMessage(
     visibility?: ConversationPrivacy | undefined;
   },
 ): TurnInputFacts | undefined {
-  // A parent message's Turn always saved its Actor and Source.
-  if (args.savedSource?.kind === "parent_message") {
-    return args.savedActor && message.author
+  // A parent message's Turn always saved its Actor and Source. Without
+  // them, it fails closed instead of becoming a person's input.
+  if (isSavedParentMessage(message.meta)) {
+    return args.savedActor &&
+      args.savedSource?.kind === "parent_message" &&
+      message.author
       ? {
           actor: args.savedActor,
           author: message.author,
