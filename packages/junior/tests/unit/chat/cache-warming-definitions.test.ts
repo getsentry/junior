@@ -19,6 +19,9 @@ import {
 } from "../../fixtures/app-context";
 import { useConfig } from "../../fixtures/config";
 import { mockTitleModel } from "../../fixtures/title-model";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

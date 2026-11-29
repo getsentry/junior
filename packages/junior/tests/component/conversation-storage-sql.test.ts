@@ -24,6 +24,7 @@ import {
   buildJuniorSqlConversation,
   createEmptyJuniorSqlFixture,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../fixtures/sql";
 import {
   loadConnectedMcpProviders,
@@ -38,6 +39,8 @@ import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-life
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

@@ -9,6 +9,9 @@ import {
   getConversationStore,
 } from "@/chat/db";
 import { useAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

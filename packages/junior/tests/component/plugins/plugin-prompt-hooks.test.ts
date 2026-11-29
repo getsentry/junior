@@ -147,6 +147,9 @@ import { getConversationEventStore } from "@/chat/db";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { installTestAppContext } from "../../fixtures/app-context";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 const LOCAL_DESTINATION = {
   platform: "local",

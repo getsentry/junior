@@ -21,8 +21,11 @@ import {
   createJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
   type LocalJuniorSqlFixture,
+  useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
+
+useDatabase();
 
 const CONVERSATION_ID = "local:conversation-1";
 const SOURCE = {

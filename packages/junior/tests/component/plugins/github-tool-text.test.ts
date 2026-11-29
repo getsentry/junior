@@ -12,6 +12,9 @@ import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
 } from "../../fixtures/conversation-work";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 describe("GitHub tool text", () => {
   afterEach(async () => {

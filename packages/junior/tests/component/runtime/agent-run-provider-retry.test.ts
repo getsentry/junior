@@ -559,6 +559,7 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
+useDatabase();
 useAppContext({
   env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
@@ -698,6 +699,7 @@ import {
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import type { AgentHistory } from "@/chat/agent/types";
+import { useDatabase } from "../../fixtures/sql";
 
 /** Commit an earlier Turn, then start `turnId` after it. */
 async function committedEarlierTurn(

@@ -5,6 +5,13 @@ import {
   type LocalPgliteFixture,
 } from "@sentry/junior-testing/pglite";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
+import pg from "pg";
+import { afterAll, beforeEach, inject } from "vitest";
+import {
+  getPostgresWorkerDatabaseUrl,
+  parsePostgresHarnessConfig,
+  resetPostgresTestDatabase,
+} from "@sentry/junior-testing/postgres";
 import {
   createEmptyJuniorSqlFixture as createEmptyPostgresJuniorSqlFixture,
   createMigratedJuniorSqlFixture,
@@ -51,6 +58,55 @@ async function createPgliteJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
     sql,
     close: () => fixture.close(),
   };
+}
+
+/**
+ * Opt the tests of this file or `describe` into the per-worker test
+ * database. Each test starts with empty tables. Call it at file or describe
+ * scope. Without a Postgres harness, it does nothing.
+ */
+export function useDatabase(): void {
+  const harness = inject("juniorPostgresHarness");
+  if (!harness) {
+    return;
+  }
+  let pool: pg.Pool | undefined;
+  beforeEach(async ({ task }) => {
+    task.meta.database = true;
+    pool ??= await openResetPool(harness);
+    await resetPostgresTestDatabase(pool, {
+      // Migration 0069 creates the system Identity. Truncation removes it, so
+      // add it again like a migrated database has it.
+      afterTruncate: async (client) => {
+        await client.query(`
+INSERT INTO "junior_identities" (
+  "id", "kind", "provider", "provider_tenant_id", "provider_subject_id",
+  "display_name", "created_at", "updated_at"
+)
+VALUES (
+  'system', 'system', 'junior', '', 'system', 'System',
+  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+)
+`);
+      },
+    });
+  });
+  afterAll(async () => {
+    await pool?.end();
+  });
+}
+
+async function openResetPool(harness: unknown): Promise<pg.Pool> {
+  const pool = new pg.Pool({
+    connectionString: await getPostgresWorkerDatabaseUrl(
+      parsePostgresHarnessConfig(harness),
+    ),
+    max: 1,
+  });
+  pool.on("error", (error) => {
+    console.warn(`Postgres reset pool client failed: ${error.message}`);
+  });
+  return pool;
 }
 
 /** Create an isolated fixture with the current Junior schema. */

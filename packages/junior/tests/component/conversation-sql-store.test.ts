@@ -24,8 +24,11 @@ import { CONVERSATION_ID, inboundMessage } from "../fixtures/conversation-work";
 import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
+  useDatabase,
 } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 

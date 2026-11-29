@@ -11,6 +11,9 @@ import {
 } from "../../../fixtures/agent-runner";
 import { installTestAppContext } from "../../../fixtures/app-context";
 import { getCapturedSlackApiCalls } from "../../../msw/handlers/slack-api";
+import { useDatabase } from "../../../fixtures/sql";
+
+useDatabase();
 
 const TEST_SLACK_DESTINATION = {
   platform: "slack",

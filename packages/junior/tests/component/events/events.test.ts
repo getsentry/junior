@@ -34,6 +34,9 @@ import {
   useAppContext,
 } from "../../fixtures/app-context";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+import { useDatabase } from "../../fixtures/sql";
+
+useDatabase();
 
 useAppContext();
 

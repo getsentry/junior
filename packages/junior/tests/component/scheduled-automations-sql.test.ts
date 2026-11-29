@@ -9,8 +9,10 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { deferred } from "../fixtures/conversation-work";
-import { createEmptyJuniorSqlFixture } from "../fixtures/sql";
+import { createEmptyJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+
+useDatabase();
 
 useAppContext();
 
