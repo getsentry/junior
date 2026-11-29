@@ -117,14 +117,6 @@ export async function findWaitingInputs(
     );
 }
 
-// A Turn's inputs, those that placement carried into it last. A carried
-// input keeps its hold time, and it is context, such as a held Event.
-const firstPlacedInput = [
-  sql`${juniorTurnInbox.heldAt} is not null`,
-  asc(juniorTurnInbox.createdAt),
-  asc(juniorTurnInbox.id),
-];
-
 /**
  * Finds Conversations with an input that waited `staleMs` with no Turn and no
  * hold, while no Turn is open to place it when the Turn ends and none ended
@@ -173,6 +165,14 @@ export async function findUnplacedConversations(
     stalledMs: row.oldest ? Math.max(0, nowMs - row.oldest.getTime()) : 0,
   }));
 }
+
+// A Turn's inputs, those that placement carried into it last. A carried
+// input keeps its hold time, and it is context, such as a held Event.
+const firstPlacedInput = [
+  sql`${juniorTurnInbox.heldAt} is not null`,
+  asc(juniorTurnInbox.createdAt),
+  asc(juniorTurnInbox.id),
+];
 
 /**
  * Finds where a Turn's answer goes: the Destination of its first input that
