@@ -64,7 +64,7 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentConversationId({
+    const childConversationId = await findChildAgentConversationId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });

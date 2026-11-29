@@ -490,6 +490,7 @@ describe("inbox item push", () => {
     await user("bob@example.com");
     await conversation(ROOT, "public");
     const tool = createUpdateTodosTool(
+      getAppContext(),
       { conversationId: ROOT },
       services.findMentionedUserId,
     );

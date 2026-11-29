@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   definePluginTool,
   PluginToolInputError,
@@ -6,7 +7,6 @@ import {
 import * as z from "zod";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
 import { findChildAgentConversationId } from "@/chat/child-agents/bindings";
-import { getDb, getSqlExecutor } from "@/chat/db";
 import { renderTodoAssignee } from "@/chat/todos/prompt";
 import {
   changeTodos,
@@ -147,6 +147,7 @@ function outputTodoWithAssignee(todo: Todo) {
  * To-do, as with `stopAgent`.
  */
 async function resolveTodoAssignee(
+  app: Pick<AppContext, "sql">,
   context: Pick<ToolRuntimeContext, "conversationId">,
   value: string,
   findMentionedUserId: FindMentionedUserId,
@@ -158,7 +159,7 @@ async function resolveTodoAssignee(
   ) {
     return { conversationId: context.conversationId };
   }
-  const childConversationId = await findChildAgentConversationId({
+  const childConversationId = await findChildAgentConversationId(app, {
     parentConversationId: context.conversationId,
     target: text,
   });
@@ -166,7 +167,7 @@ async function resolveTodoAssignee(
   // An email or a mention. Its errors say how to fix a person who has no
   // Junior User.
   if (text.includes("@")) {
-    const db = getDb();
+    const db = app.sql.db();
     const tenant = (
       await readConversationAccessFromSql(db, [context.conversationId])
     ).get(context.conversationId)?.tenant;
@@ -203,12 +204,13 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
  * checks the assignee again under the parent's lock.
  */
 async function splitParentUpdates(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   update: TodoUpdateInput[],
 ) {
   const parent = new Map<number, ClosedTodoStatus>();
   if (update.length === 0) return { own: update, parent };
-  const parentIds = await listParentTodoIds(getSqlExecutor(), conversationId);
+  const parentIds = await listParentTodoIds(app.sql, conversationId);
   const own: TodoUpdateInput[] = [];
   for (const entry of update) {
     const id = parseTodoRef(entry.id);
@@ -220,18 +222,20 @@ async function splitParentUpdates(
 
 // Change the To-dos of one conversation and return the changed ones.
 async function updateTodos(
+  app: Pick<AppContext, "sql">,
   context: Pick<ToolRuntimeContext, "conversationId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
 ): Promise<z.input<typeof updateTodosOutputSchema>> {
   const assignee = (value: string) =>
-    resolveTodoAssignee(context, value, findMentionedUserId);
+    resolveTodoAssignee(app, context, value, findMentionedUserId);
   const add = input.add ?? [];
   const remove = (input.remove ?? []).map(parseTodoRef);
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   // Split before any write, so a bad change to a parent's To-do fails
   // the whole call.
   const split = await splitParentUpdates(
+    app,
     context.conversationId,
     input.update ?? [],
   );
@@ -310,6 +314,7 @@ async function updateTodos(
  * mention names a person through `findMentionedUserId`.
  */
 export function createUpdateTodosTool(
+  app: Pick<AppContext, "sql">,
   context: Pick<ToolRuntimeContext, "conversationId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {
@@ -340,7 +345,12 @@ export function createUpdateTodosTool(
           "This Turn has no conversation, so it has no To-dos.",
         );
       }
-      return await updateTodos({ conversationId }, findMentionedUserId, input);
+      return await updateTodos(
+        app,
+        { conversationId },
+        findMentionedUserId,
+        input,
+      );
     },
   });
 }
