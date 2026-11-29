@@ -16,7 +16,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Inferred: core maps credentials from the Turn's Actor only (src/turn-steps/tools.ts header)."
+    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -4487,7 +4487,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... dispatch skill, outcomes and attribution' and 'credential subjects'. The open questions are part of the input text, so they reach core."
+    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... dispatch skill, outcomes and attribution'. The creator credential subject now reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -6427,7 +6427,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... credential subjects'."
+    "note": "Core ingress stores the subject that timerWatchCredentialSubject verifies, and each step checks it again with verifiedTimerWatchSubject and acts with it only when every input of the Turn has a valid subject for the same user (src/turn-steps/requester.ts)."
   },
   {
     "id": "intake:timer-watch-fires",
@@ -9489,7 +9489,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools. Credential subjects on run dispatch are also unmapped (getsentry/junior#4622)."
+    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools. Core acts with the run dispatch's credential subject (src/turn-steps/requester.ts)."
   },
   {
     "id": "product-features:auto-delete-dismisses-run-items",
@@ -12853,7 +12853,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "core builds the context with credentialContextForActor(actor) of the latest input (turn-steps/tools.ts); delegated credential subjects are not mapped on core per #4622 ('credential subjects' unmapped) → known-core-gap for Automation/creator-credential Turns"
+    "note": "core builds the context with credentialContextForActor of the Turn requester's Actor and the delegated subject that every input carries, from a creator-mode Automation run or a timer Watch (turn-steps/requester.ts), and passes the run Source's credentialAuditSource (turn-steps/tools.ts)"
   },
   {
     "id": "tools-guardian:dangling-calls-after-turn-end",

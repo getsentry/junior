@@ -5,7 +5,7 @@
 // Main's Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
-import { credentialContextForActor } from "@/chat/credentials/context";
+import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createAgentSandbox } from "@/chat/agent/sandbox";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -141,10 +141,10 @@ async function turnTools(
   turn: ClaimedTurn,
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const [sandboxRef, { actor, review }] = await Promise.all([
+  const [sandboxRef, { requester, review }] = await Promise.all([
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
-    findTurnRequester(deps, turn.turnId).then(async (requester) => ({
-      actor: requester.requester.payload.actor,
+    findTurnRequester(deps, turn).then(async (requester) => ({
+      requester,
       review: await createTurnToolReview(deps, turn, requester),
     })),
   ]);
@@ -157,7 +157,8 @@ async function turnTools(
     skills: [],
     traceContext: { conversationId: turn.conversationId },
     conversationId: turn.conversationId,
-    credentialEgress: credentialContextForActor(actor),
+    credentialEgress: requester.credentialContext,
+    credentialAuditSource: credentialAuditSource(requester.requester.source),
     prepareSandbox: () => {},
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>

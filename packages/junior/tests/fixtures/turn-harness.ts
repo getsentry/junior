@@ -9,7 +9,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import { getAppContext } from "@/app/context";
+import { getAppContext, installAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
 import { getSqlExecutor } from "@/chat/db";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
@@ -141,6 +141,12 @@ export type TurnHarness = {
   send: (input: HarnessInput) => Promise<SentInput>;
   /** The Turn that an input is in, once a placement placed it. */
   inputTurn: (input: AppendedInput) => Promise<string | undefined>;
+  /**
+   * Runs `run` with this harness's queue as the app's queue, so that a
+   * Source's own send, such as a timer heartbeat on the core Turn engine,
+   * reaches the harness.
+   */
+  withAppQueue: <T>(run: () => Promise<T>) => Promise<T>;
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
   /** Delivers due wakes and Turn-ended messages until none is left. */
@@ -172,19 +178,22 @@ export type TurnHarness = {
  * Creates a root Slack Conversation and its queue for one test. The host's
  * Turn steps give the model `tools`: the same list at every step, or what a
  * tools builder, such as the host's own, gives each step. `leaseMs` is the
- * function duration that each wake has.
+ * function duration that each wake has. `conversationId` replaces the
+ * thread's own, such as for an Automation run's Conversation.
  */
 export async function createTurnHarness({
   tools = [],
   leaseMs = LEASE_MS,
+  conversationId: givenConversationId,
 }: {
   tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
   leaseMs?: number;
+  conversationId?: string;
 } = {}): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
-  const conversationId = `slack:C123:${threadTs}`;
+  const conversationId = givenConversationId ?? `slack:C123:${threadTs}`;
   const location: SlackLocation = {
     id: "location:slack:T123:C123",
     provider: "slack",
@@ -301,6 +310,15 @@ export async function createTurnHarness({
     return { ...appended, turnId };
   }
 
+  async function withAppQueue<T>(run: () => Promise<T>): Promise<T> {
+    const app = installAppContext({ ...getAppContext(), queue });
+    try {
+      return await run();
+    } finally {
+      installAppContext(app);
+    }
+  }
+
   async function runWake() {
     if (!(await queue.deliverNext(TURN_WAKE_TOPIC))) {
       throw new Error("No wake is due");
@@ -357,6 +375,7 @@ export async function createTurnHarness({
     append,
     send,
     inputTurn,
+    withAppQueue,
     runWake,
     runUntilIdle,
     advanceTime,
