@@ -143,7 +143,7 @@ export const juniorConversations = pgTable(
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
     // The Conversation status (`design/conversation-status.md`), written
-    // only by `refreshConversationStatus`. No reader uses it yet.
+    // only by `setConversationStatus`. No reader uses it yet.
     status: text("status").$type<StoredConversationStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),

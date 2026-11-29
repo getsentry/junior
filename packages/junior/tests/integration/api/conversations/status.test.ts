@@ -4,7 +4,7 @@ import {
   CONVERSATION_DETAIL_VERSION_HEADER,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { getDb } from "@/chat/db";
+import { getConversationEventStore, getDb } from "@/chat/db";
 import { inboxItemOwnedByConversation } from "@/chat/inbox-items/access";
 import { getSpaceLead } from "@/chat/lead/conversation";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -580,6 +580,14 @@ describe("conversation status", () => {
         provider: "notion",
       });
       await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
+      await recordAuthorizationCompleted({
+        actorId: SLACK_VIEWER.slackUserId,
+        authorizationId: "stored-sign-in",
+        conversationId,
+        kind: "mcp",
+        provider: "notion",
+      });
+      await expect(storedStatus(conversationId)).resolves.toBe("working");
     });
 
     it("needs input while a question waits, until a person dismisses it", async () => {
@@ -597,6 +605,20 @@ describe("conversation status", () => {
         outcome: "no_reply",
         turnId: "stored-asked",
       });
+      await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
+      // A Slack thread message that does not mention Junior is only stored.
+      await getConversationEventStore().append(conversationId, [
+        {
+          createdAtMs: Date.now(),
+          data: {
+            type: "message",
+            messageId: "stored-passive",
+            role: "user",
+            text: "unrelated chatter",
+            meta: { explicitMention: false },
+          },
+        },
+      ]);
       await expect(storedStatus(conversationId)).resolves.toBe("needs_input");
       // The record of a dismiss is a person's message, so the wait ends.
       const dismissed = await fixture.request(

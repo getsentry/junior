@@ -3,10 +3,10 @@
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { turnStartedKey } from "@/chat/conversations/turn-lifecycle";
 import { nextDetailVersion } from "./detail-version";
 
 /** What one Conversation's own work needs. */
@@ -67,9 +67,15 @@ export function eventStatus(
       return { status: "failed", endedTurnId: data.turnId };
     case "authorization_requested":
       return { status: "needs_input" };
+    case "authorization_completed":
+      return { status: "working" };
     case "message":
-      // A person's message, such as the record of a dismiss, ends a wait.
-      return data.role === "user"
+      // A person's message to the Conversation, such as the record of a
+      // dismiss, ends a wait. A Slack thread message that Junior only
+      // stored, with no Turn, does not.
+      return data.role === "user" &&
+        data.meta?.["explicitMention"] !== false &&
+        data.meta?.["skippedReason"] === undefined
         ? { status: "done", replaces: "needs_input" }
         : undefined;
     default:
@@ -107,23 +113,18 @@ export async function setConversationStatus(
     );
 }
 
-// A `turn_started` of another Turn after the start of `turnId`. With no
-// start of `turnId`, the comparison is null, so nothing is later.
+// A `turn_started` after the start of `turnId`, which is another Turn's.
+// With no start of `turnId`, the comparison is null, so nothing is later.
 function laterTurnStart(turnId: string) {
   const events = juniorConversationEvents;
-  const started = alias(events, "status_turn_started");
+  const onConversation = eq(
+    events.conversationId,
+    juniorConversations.conversationId,
+  );
   return sql`select 1 from ${events}
-    where ${and(
-      eq(events.conversationId, juniorConversations.conversationId),
-      eq(events.type, "turn_started"),
-      sql`${events.payload}->>'turnId' <> ${turnId}`,
-    )}
+    where ${and(onConversation, eq(events.type, "turn_started"))}
     and ${events.seq} > (
-      select max(${started.seq}) from ${events} as ${started}
-      where ${and(
-        eq(started.conversationId, juniorConversations.conversationId),
-        eq(started.type, "turn_started"),
-        sql`${started.payload}->>'turnId' = ${turnId}`,
-      )}
+      select ${events.seq} from ${events}
+      where ${and(onConversation, eq(events.idempotencyKey, turnStartedKey(turnId)))}
     )`;
 }

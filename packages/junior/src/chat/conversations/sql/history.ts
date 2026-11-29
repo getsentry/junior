@@ -277,7 +277,8 @@ class SqlConversationEventStore implements ConversationEventStore {
           }
         }
         /* oxlint-enable no-await-in-loop */
-        // A retry of events that are stored already sets no status.
+        // A retry of events that are stored already sets no status. Only a
+        // Turn's end passes a status, and it appends one event.
         const status =
           options.status ??
           pending
