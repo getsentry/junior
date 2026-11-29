@@ -20,7 +20,6 @@ import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { loadInboxItemInput } from "@/chat/inbox-items/prompt-input";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { readSlackRawMessageContext } from "@/chat/slack/context";
 import {
@@ -161,6 +160,17 @@ async function inputFacts(message: InboundMessage): Promise<InputFacts> {
   }
 }
 
+// As in main, a message that records an answer goes to the model as its
+// Inbox item tag, and its text stays for the transcript. The mailbox store
+// imports this file, so the prompt code loads only when an answer comes.
+async function answerInput(message: InboundMessage) {
+  const record = message.input.reviewItemChange;
+  if (!record) return undefined;
+  const { loadInboxItemInput } =
+    await import("@/chat/inbox-items/prompt-input");
+  return await loadInboxItemInput(record);
+}
+
 /**
  * Appends a mailbox message as a core input that waits for placement. The
  * message id is the idempotency key, so a redelivery writes nothing and is
@@ -174,9 +184,7 @@ export async function appendCoreInboundMessage(
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
-  // As in main, a message that records an answer goes to the model as its
-  // Inbox item tag, and its text stays for the transcript.
-  const answer = await loadInboxItemInput(message.input.reviewItemChange);
+  const answer = await answerInput(message);
   const { duplicate } = await appendInput(
     createEngineContext(getChatConfig()),
     {
