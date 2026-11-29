@@ -66,7 +66,7 @@ convert brand/slack/junior-done-source.png -filter Lanczos -resize 128x128 \
 
 | Name   | Hex       | CSS variable  | Use                                     |
 | ------ | --------- | ------------- | --------------------------------------- |
-| Yellow | `#fcb818` | `--jr-yellow` | Main accent: headlines, current page.   |
+| Yellow | `#fcb818` | `--jr-yellow` | Main accent: headlines, stickers.       |
 | Violet | `#6c4c9c` | `--jr-violet` | Second accent: shadows, sections, tags. |
 | Pink   | `#ec4c98` | `--jr-pink`   | Buttons and stickers.                   |
 | Cream  | `#fff7df` | `--jr-cream`  | Light background, text on dark.         |
