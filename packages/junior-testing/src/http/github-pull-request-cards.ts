@@ -8,14 +8,15 @@ const ALIASED_OPERATIONS = new Set([
 ]);
 
 /**
- * Answer an aliased card or head-facts query of getsentry/junior with the
- * card that `cardOf` returns for each number. Return undefined for another
- * query, or when `cardOf` knows none of its pull requests, so another
- * fixture can answer it.
+ * Answer an aliased card or head-facts query of `repo` with the card that
+ * `cardOf` returns for each number. Return undefined for another query, or
+ * when `cardOf` knows none of its pull requests, so another fixture can
+ * answer it.
  */
 export function pullRequestCardsResponse(
   body: { operationName?: string; variables?: Record<string, unknown> },
   cardOf: (number: number) => object | undefined,
+  repo = "getsentry/junior",
 ): Response | undefined {
   if (!ALIASED_OPERATIONS.has(body.operationName ?? "")) return undefined;
   const variables = body.variables ?? {};
@@ -24,8 +25,7 @@ export function pullRequestCardsResponse(
   for (let index = 0; `number${index}` in variables; index++) {
     const number = variables[`number${index}`];
     const card =
-      variables[`owner${index}`] === "getsentry" &&
-      variables[`name${index}`] === "junior" &&
+      `${variables[`owner${index}`]}/${variables[`name${index}`]}` === repo &&
       typeof number === "number"
         ? cardOf(number)
         : undefined;

@@ -9,5 +9,6 @@ export {
 } from "./github";
 export { interceptTestGitHubChecksHttp } from "./github-checks";
 export { interceptTestGitHubDraftsHttp } from "./github-drafts";
+export { interceptTestGitHubReviewHttp } from "./github-review-pull-request";
 export { interceptTestHttp } from "./intercept";
 export type { HttpInterceptRequest } from "./intercept";

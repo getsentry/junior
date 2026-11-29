@@ -3,6 +3,7 @@ import {
   interceptTestGitHubChecksHttp,
   interceptTestGitHubDraftsHttp,
   interceptTestGitHubIssuesHttp,
+  interceptTestGitHubReviewHttp,
   resetTestGitHubHttpFixtures,
 } from "@sentry/junior-testing/http";
 
@@ -55,6 +56,7 @@ export const githubApiHandlers = [
     const response =
       (await interceptTestGitHubChecksHttp(request, url)) ??
       (await interceptTestGitHubDraftsHttp(request, url)) ??
+      (await interceptTestGitHubReviewHttp(request, url)) ??
       (await interceptTestGitHubIssuesHttp(request, url));
     if (response) return response;
     // A matched MSW handler that returns undefined bypasses the network guard.

@@ -4,6 +4,7 @@ import {
   interceptTestGitHubDraftsHttp,
   resetTestGitHubDraftFixtures,
 } from "./github-drafts";
+import { interceptTestGitHubReviewHttp } from "./github-review-pull-request";
 
 const GITHUB_API_HOST = "api.github.com";
 
@@ -464,6 +465,11 @@ export async function interceptTestGitHubHttp(input: {
     input.upstreamUrl,
   );
   if (drafts) return drafts;
+  const review = await interceptTestGitHubReviewHttp(
+    input.request,
+    input.upstreamUrl,
+  );
+  if (review) return review;
   if (input.upstreamUrl.hostname !== GITHUB_API_HOST) return undefined;
   return await githubResponse(input.request, input.upstreamUrl);
 }

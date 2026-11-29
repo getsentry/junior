@@ -2,6 +2,7 @@ import {
   checkRunCounts,
   pullRequestCardsResponse,
 } from "./github-pull-request-cards";
+import { reviewReactionResponse, reviewResponse } from "./github-reviews";
 
 // The watch event and every read of its PR must describe the same failed run.
 const repo = "getsentry/junior";
@@ -50,14 +51,6 @@ const run = {
   check_suite_id: 42,
   pull_requests: [pullRequest],
 };
-// The reviews that the review Watch evals send for this PR, by id, with the
-// login that wrote each one.
-const reviewers = new Map([
-  [9_002, "octo-reviewer"],
-  [9_003, "octo-requester"],
-  [9_004, "octo-requester"],
-  [9_005, "octo-requester"],
-]);
 // The cache card of the PR, which a check event reads when it has none.
 const card = {
   additions: 12,
@@ -135,24 +128,8 @@ export async function interceptTestGitHubChecksHttp(
     );
     if (cards) return cards;
     const query = body.query ?? "";
-    // A review body has no REST reactions endpoint, so its reactions go
-    // through GraphQL on the review's node id.
-    const reviewNodeId = /^PRR_eval(\d+)$/.exec(
-      body.variables?.subjectId ?? "",
-    )?.[1];
-    if (reviewNodeId && reviewers.has(Number(reviewNodeId))) {
-      const reaction = { reaction: { content: body.variables?.content } };
-      switch (body.operationName) {
-        case "ReviewReactions":
-          return Response.json({ data: { node: { reactionGroups: [] } } });
-        case "AddReviewReaction":
-          return Response.json({ data: { addReaction: reaction } });
-        case "RemoveReviewReaction":
-          return Response.json({ data: { removeReaction: reaction } });
-        default:
-          return undefined;
-      }
-    }
+    const reviewReaction = reviewReactionResponse(body);
+    if (reviewReaction) return reviewReaction;
     if (
       !/\bmutation\b/.test(query) &&
       /\bpullRequest\s*\(/.test(query) &&
@@ -235,16 +212,7 @@ export async function interceptTestGitHubChecksHttp(
   const reviewId = url.pathname.match(
     new RegExp(`^${api}/pulls/691/reviews/(\\d+)$`),
   )?.[1];
-  if (reviewId) {
-    const login = reviewers.get(Number(reviewId));
-    return login
-      ? Response.json({
-          id: Number(reviewId),
-          node_id: `PRR_eval${reviewId}`,
-          user: { login, type: "User" },
-        })
-      : Response.json({ message: "Not Found" }, { status: 404 });
-  }
+  if (reviewId) return reviewResponse(Number(reviewId));
   // The PR has reviews but no inline review comments, so GitHub finds no
   // review comment for a review id.
   if (url.pathname.startsWith(`${api}/pulls/comments/`)) {

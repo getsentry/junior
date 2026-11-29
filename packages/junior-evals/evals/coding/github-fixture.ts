@@ -12,3 +12,13 @@ export const repositoryRef = {
   name: repository.name,
   url: "https://api.github.com/repos/getsentry/junior",
 };
+
+// The pull request that review Watch evals send reviews for. Its checks pass,
+// and its diff, gh reads, and clone all show the same change.
+export const reviewedPullRequest = "getsentry/deploy-bot#12";
+export const reviewedRepository = {
+  full_name: "getsentry/deploy-bot",
+  id: 2,
+  name: "deploy-bot",
+  owner: { login: "getsentry" },
+};

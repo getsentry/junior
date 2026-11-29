@@ -12,7 +12,10 @@ import {
   toolOutput,
 } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
-import { pullRequest, repository } from "./github-fixture";
+import {
+  reviewedPullRequest as pullRequest,
+  reviewedRepository as repository,
+} from "./github-fixture";
 
 // The Slack person who asked, on GitHub. GitHub authenticates `sender.id`,
 // so core trusts the review author by it.
@@ -35,7 +38,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
-        pull_request: { number: 691 },
+        pull_request: { number: 12 },
         repository,
         review: {
           body: "LGTM, ship it.",
@@ -77,7 +80,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
-        pull_request: { number: 691 },
+        pull_request: { number: 12 },
         repository,
         review: {
           body: "Can we not move this whole script into a workflow job and set workflow concurrency to the SHA instead?",
@@ -121,7 +124,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
-        pull_request: { number: 691 },
+        pull_request: { number: 12 },
         repository,
         review: {
           body: "Maybe we should clarify the intent of the tools in design/lead.md so we don't have to maintain the exact list going forward.",
@@ -172,7 +175,7 @@ describe("Watches", () => {
       const delivery = await conversation.continue(
         githubWebhook("pull_request_review", {
           action: "submitted",
-          pull_request: { number: 691 },
+          pull_request: { number: 12 },
           repository,
           review: {
             body,
@@ -215,7 +218,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
-        pull_request: { number: 691 },
+        pull_request: { number: 12 },
         repository,
         review: {
           body: "Please add a regression test.",
@@ -275,7 +278,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(
       githubWebhook("pull_request_review", {
         action: "submitted",
-        pull_request: { number: 691 },
+        pull_request: { number: 12 },
         repository,
         review: {
           body: "Please add a regression test.",
