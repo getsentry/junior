@@ -5,6 +5,7 @@
  * sibling. Delivery does not change: each watch still wakes the Conversation
  * that created it.
  */
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import {
   listDescendantAgents,
@@ -27,11 +28,12 @@ export type OwnedWatch = {
 
 /** List the active watches that one Conversation owns, oldest first. */
 export async function listOwnedWatches(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
     listWatches({ conversationId }),
-    listDescendantAgents(conversationId),
+    listDescendantAgents(app, conversationId),
   ]);
   const childWatches = await mapBounded(childAgents, async (childAgent) =>
     (await listWatches({ conversationId: childAgent.conversationId })).map(
@@ -47,15 +49,18 @@ export async function listOwnedWatches(
  * Find one watch by id in any status. Returns undefined when the Conversation
  * does not own it.
  */
-export async function findOwnedWatch(input: {
-  conversationId: string;
-  id: string;
-}): Promise<Watch | undefined> {
+export async function findOwnedWatch(
+  app: Pick<AppContext, "sql" | "stores">,
+  input: {
+    conversationId: string;
+    id: string;
+  },
+): Promise<Watch | undefined> {
   const watch = await getWatch({ id: input.id });
   if (!watch || watch.conversationId === input.conversationId) {
     return watch;
   }
-  const childAgents = await listDescendantAgents(input.conversationId);
+  const childAgents = await listDescendantAgents(app, input.conversationId);
   return childAgents.some(
     (childAgent) => childAgent.conversationId === watch.conversationId,
   )

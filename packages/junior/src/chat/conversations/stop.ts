@@ -136,12 +136,12 @@ export async function stopConversationAndChildAgents(
     stoppedAtMs: options.stoppedAtMs,
     state: options.state,
   });
-  await cancelWaitingParentMessages(conversationId, {
+  await cancelWaitingParentMessages(app, conversationId, {
     nowMs: options.stoppedAtMs,
     state: options.state,
   });
   const [result] = await stopConversationTree(app, [conversationId], options);
   if (!result) throw new Error("Stop returned no result");
-  await dropOwnUnreadLoopReplies(conversationId, options.state);
+  await dropOwnUnreadLoopReplies(app, conversationId, options.state);
   return result;
 }

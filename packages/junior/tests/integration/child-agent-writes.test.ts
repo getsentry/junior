@@ -374,7 +374,7 @@ describe("spawn and messageAgent", () => {
       // An agent writes the child's instructions, so Guardian reads no actor.
       // A Turn records its input before it runs, so it reads its own task.
       // Each parent task and message counts as the user, and nothing else.
-      const { messages } = await readRootConversation({
+      const { messages } = await readRootConversation(getAppContext(), {
         actor: undefined,
         conversationId: childId,
       });

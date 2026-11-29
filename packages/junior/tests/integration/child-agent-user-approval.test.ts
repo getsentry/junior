@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { webActorFromUser } from "@/chat/conversations/web-input";
@@ -111,7 +112,7 @@ describe("user approval for child agents", () => {
       await deskAnswer("sam@example.com", "Approve: delete every automation");
 
       await expect(
-        readRootConversation({
+        readRootConversation(getAppContext(), {
           actor: user,
           conversationId: slackParentConversationId,
         }),
@@ -147,7 +148,7 @@ describe("user approval for child agents", () => {
       });
       const localActor = { platform: "local", userId: "local-cli" } as const;
       await expect(
-        readRootConversation({
+        readRootConversation(getAppContext(), {
           actor: localActor,
           conversationId: localConversationId,
         }),
@@ -156,7 +157,7 @@ describe("user approval for child agents", () => {
       });
       // The system Identity alone never makes a Slack Actor's message.
       await expect(
-        readRootConversation({
+        readRootConversation(getAppContext(), {
           actor: user,
           conversationId: localConversationId,
         }),
@@ -210,7 +211,7 @@ describe("user approval for child agents", () => {
           createdAtMs: 9_000,
         },
       ]);
-      const read = await readRootConversation({
+      const read = await readRootConversation(getAppContext(), {
         actor: user,
         conversationId: slackParentConversationId,
       });

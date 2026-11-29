@@ -7,7 +7,6 @@ import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import type { Actor } from "@/chat/actor";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
@@ -107,7 +106,7 @@ async function createChildAgentConversation(
     await listOpenChildAgents(app, input.parentConversationId),
     childConversationId,
   );
-  await getConversationStore().createChild({
+  await app.stores.conversations.createChild({
     childConversationId,
     kind: input.kind,
     parentConversationId: input.parentConversationId,
@@ -141,6 +140,7 @@ type ChildAgentWorkOptions = {
  * a lost wake is recovered like any other stranded mailbox input.
  */
 async function giveChildAgentWork<T>(
+  app: Pick<AppContext, "sql" | "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
     Pick<SubagentStart, "agentName" | "reasoningLevel" | "title">,
   options: ChildAgentWorkOptions,
@@ -150,7 +150,7 @@ async function giveChildAgentWork<T>(
   }>,
 ): Promise<T> {
   const message = buildParentMessage(work);
-  const prepared = await getSqlExecutor().withLock(
+  const prepared = await app.sql.withLock(
     getChildAgentLockName(work.parentConversationId),
     async () => {
       const prepared = await prepare();
@@ -159,7 +159,7 @@ async function giveChildAgentWork<T>(
       }
       // The marker pairs by the parent message id, so the child's end finds
       // it by key.
-      await recordSubagentStartedMarker({
+      await recordSubagentStartedMarker(app, {
         agentName: work.agentName,
         childConversationId: work.childConversationId,
         createdAtMs: work.nowMs,
@@ -241,11 +241,12 @@ async function isStoppedInTurn(
  * authority.
  */
 async function assertSameSpawn(
+  app: Pick<AppContext, "sql" | "stores">,
   input: SpawnInput,
   child: { conversationId: string; kind: string },
 ): Promise<void> {
   const [sender, config] = await Promise.all([
-    readChildConversationSender(child.conversationId),
+    readChildConversationSender(app, child.conversationId),
     readAgentConfig(child.conversationId),
   ]);
   const expected = spawnAgentConfig(input);
@@ -282,6 +283,7 @@ export async function spawnChildAgent(
     input.idempotencyKey,
   );
   await giveChildAgentWork(
+    app,
     {
       ...input,
       childConversationId,
@@ -290,11 +292,11 @@ export async function spawnChildAgent(
     },
     options,
     async () => {
-      const child = await getConversationStore().get({
+      const child = await app.stores.conversations.get({
         conversationId: childConversationId,
       });
       if (child) {
-        await assertSameSpawn(input, child);
+        await assertSameSpawn(app, input, child);
         return { delivery: "replay", value: undefined };
       }
       // A new child has no Turn to read a note, so a stopped parent cannot
@@ -352,8 +354,12 @@ export async function messageChildAgent(
   nowMs = Date.now(),
 ): Promise<{ delivery: "noted" | "queued" | "started" }> {
   const { parentTurnId, ...work } = input;
-  const sender = await readChildConversationSender(input.childConversationId);
+  const sender = await readChildConversationSender(
+    app,
+    input.childConversationId,
+  );
   const delivery = await giveChildAgentWork(
+    app,
     {
       ...work,
       agentName: sender?.agentName,

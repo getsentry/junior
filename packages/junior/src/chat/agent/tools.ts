@@ -588,7 +588,7 @@ export async function wireAgentTools(
       agentWatch
         ? {
             rootConversation: async () =>
-              await readRootConversation({
+              await readRootConversation(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
                   : args.currentActor?.platform !== "system"

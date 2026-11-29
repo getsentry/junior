@@ -128,7 +128,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
       watch: watch!,
     },
     input: {},
-    rootConversation: await readRootConversation({
+    rootConversation: await readRootConversation(getAppContext(), {
       actor: watch!.creator.actor,
       conversationId,
     }),

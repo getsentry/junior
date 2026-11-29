@@ -6,7 +6,6 @@ import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -48,7 +47,7 @@ export async function stopChildAgent(
   // A child is stopped until new input clears its stop.
   const wasStopped =
     (await getConversationStoppedAtMs(args.childConversationId)) !== undefined;
-  const conversationIds = await lockOwnedChildAgentTree(args);
+  const conversationIds = await lockOwnedChildAgentTree(app, args);
   if (!conversationIds) {
     return undefined;
   }
@@ -91,7 +90,7 @@ export async function stopChildAgentsOf(
     return;
   }
   const nowMs = Date.now();
-  const conversationIds = await lockChildAgentTree(conversationId, {
+  const conversationIds = await lockChildAgentTree(app, conversationId, {
     createdAfterMs: stoppedAtMs,
   });
   // They take the stop of this Conversation, so input that ends it ends
@@ -103,7 +102,7 @@ export async function stopChildAgentsOf(
     state,
   });
   await dropUnreadLoopReplies(conversationIds, stoppedIds, state);
-  await dropOwnUnreadLoopReplies(conversationId, state);
+  await dropOwnUnreadLoopReplies(app, conversationId, state);
 }
 
 /**
@@ -130,7 +129,7 @@ export async function stopChildAgentsBelow(
   },
 ): Promise<void> {
   const { nowMs, queue, sentAtOrBeforeMs, stoppedAtMs, state } = options;
-  const conversationIds = await lockChildAgentTree(conversationId);
+  const conversationIds = await lockChildAgentTree(app, conversationId);
   const stoppedIds = conversationIds.filter((id) => id !== conversationId);
   await finishStoppedTree(app, stoppedIds, {
     nowMs,
@@ -186,11 +185,12 @@ async function dropUnreadLoopReplies(
  * is stored: the parent mailbox lock then drops a later reply.
  */
 export async function dropOwnUnreadLoopReplies(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
   // A child agent has one parent, so this finds at most one mailbox.
-  const parents = await getSqlExecutor()
+  const parents = await app.sql
     .db()
     .select({ id: juniorConversations.parentConversationId })
     .from(juniorConversations)
@@ -212,7 +212,7 @@ async function finishStoppedTree(
   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
 ): Promise<void> {
   await mapBounded(conversationIdsToStop, (conversationId) =>
-    cancelWaitingParentMessages(conversationId, {
+    cancelWaitingParentMessages(app, conversationId, {
       nowMs: options.stoppedAtMs,
       state: options.state,
     }),
@@ -226,10 +226,11 @@ async function finishStoppedTree(
  * none of them runs after the stop and no stop request outlives the stop.
  */
 export async function cancelWaitingParentMessages(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
-  await recordChildAgentEnded(conversationId, "aborted", {
+  await recordChildAgentEnded(app, conversationId, "aborted", {
     includeWaiting: true,
     nowMs: options.nowMs,
     state: options.state,
@@ -258,7 +259,7 @@ export async function reportPersonStopToParent(
   if (!(await readAgentConfig(conversationId))) {
     return;
   }
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) {
     return;
   }
@@ -307,9 +308,10 @@ export async function reportPersonStopToParent(
  * caller's transaction ends. Each child agent stores its agent config.
  */
 async function lockAgentConversationTree(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<string[]> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const conversationIds = [conversationId];
   let parents = conversationIds;
   /* oxlint-disable no-await-in-loop -- Each level reads the children of the level before, after it holds their parents' locks. */
@@ -346,11 +348,12 @@ async function lockAgentConversationTree(
  * it.
  */
 async function withChildAgentsCreatedAfter(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   conversationIds: readonly string[],
   createdAfterMs: number,
 ): Promise<string[]> {
-  const links = await getSqlExecutor()
+  const links = await app.sql
     .db()
     .select({
       childConversationId: juniorConversations.conversationId,
@@ -385,11 +388,14 @@ async function withChildAgentsCreatedAfter(
  * Lock the tree of one direct child agent of a parent. Returns undefined
  * when the child does not belong to the parent.
  */
-async function lockOwnedChildAgentTree(args: {
-  childConversationId: string;
-  parentConversationId: string;
-}): Promise<string[] | undefined> {
-  const [child] = await getSqlExecutor()
+async function lockOwnedChildAgentTree(
+  app: Pick<AppContext, "sql">,
+  args: {
+    childConversationId: string;
+    parentConversationId: string;
+  },
+): Promise<string[] | undefined> {
+  const [child] = await app.sql
     .db()
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
@@ -400,7 +406,9 @@ async function lockOwnedChildAgentTree(args: {
         isNotNull(juniorConversations.agentConfig),
       ),
     );
-  return child ? await lockChildAgentTree(args.childConversationId) : undefined;
+  return child
+    ? await lockChildAgentTree(app, args.childConversationId)
+    : undefined;
 }
 
 /**
@@ -411,16 +419,18 @@ async function lockOwnedChildAgentTree(args: {
  * and the Conversations below them, are listed.
  */
 async function lockChildAgentTree(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: { createdAfterMs?: number } = {},
 ): Promise<string[]> {
-  return await getSqlExecutor().withLock(
+  return await app.sql.withLock(
     getChildAgentLockName(conversationId),
     async () => {
-      const lockedIds = await lockAgentConversationTree(conversationId);
+      const lockedIds = await lockAgentConversationTree(app, conversationId);
       return options.createdAfterMs === undefined
         ? lockedIds
         : await withChildAgentsCreatedAfter(
+            app,
             conversationId,
             lockedIds,
             options.createdAfterMs,

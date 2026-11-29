@@ -191,7 +191,7 @@ export async function deliverToStarter(
   // TODO(dcramer): Tell the starter about a wait, as `design/agent-teams.md`
   // states. Today only the Watches on the child hear it.
   if (key.type === "waiting") return;
-  const sender = await readChildConversationSender(args.conversationId);
+  const sender = await readChildConversationSender(app, args.conversationId);
   if (!sender) return;
   const update = await args.update();
   const status = update?.status;

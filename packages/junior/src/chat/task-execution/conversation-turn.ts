@@ -500,7 +500,7 @@ export function createConversationTurnWorker(
             conversation,
             conversationId: context.conversationId,
           });
-          await commitParentMessageFork({
+          await commitParentMessageFork(app, {
             conversationId: context.conversationId,
             inputs: resolved.batch.map((entry) => entry.message),
           });

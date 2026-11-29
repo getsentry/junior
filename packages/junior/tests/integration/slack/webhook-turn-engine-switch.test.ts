@@ -282,7 +282,7 @@ describe("Slack webhook Turn engine switch", () => {
     ).resolves.toEqual([{ actorIdentityId: null }]);
     // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation({
+      readRootConversation(getAppContext(), {
         actor: createSlackActor("T123", "UBOT", null),
         conversationId,
       }),

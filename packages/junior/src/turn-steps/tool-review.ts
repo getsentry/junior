@@ -99,7 +99,7 @@ export async function createTurnToolReview(
       ...(actor.platform !== "system"
         ? {
             rootConversation: () =>
-              readRootConversation({
+              readRootConversation(app, {
                 actor,
                 conversationId: turn.conversationId,
               }),

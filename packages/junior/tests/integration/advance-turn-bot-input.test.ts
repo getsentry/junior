@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // A bot's Slack input through core's Slack ingress and a whole core Turn.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl } from "chat";
@@ -79,7 +80,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     expect(stored?.data).not.toHaveProperty("authorIdentityId");
     // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation({
+      readRootConversation(getAppContext(), {
         actor: bot,
         conversationId: harness.conversationId,
       }),
