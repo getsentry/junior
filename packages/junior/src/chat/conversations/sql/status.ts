@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { EndedTurn } from "@/chat/conversations/turn-update";
-import type { ConversationReportStatus } from "@/api/schema/conversation";
+import type { ConversationReportStatus } from "@/api/schema/conversation-status";
 import {
   inboxItemNeedsInput,
   inboxItemOwnedByConversation,

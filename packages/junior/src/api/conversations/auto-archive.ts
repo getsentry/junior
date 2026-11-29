@@ -28,7 +28,6 @@ import {
 } from "@/chat/plugins/unfinished-work";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { resolveRootConversationId } from "@/chat/conversations/sql/participants";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
 import {
   juniorConversationParticipants,
@@ -140,7 +139,7 @@ function treeNeedsNoOne() {
           ),
         ),
         or(
-          sql`${conversationStatusSql(juniorConversations)} = 'needs_input'`,
+          eq(juniorConversations.status, "needs_input"),
           sql`exists (${assignedToPerson})`,
         ),
       ),

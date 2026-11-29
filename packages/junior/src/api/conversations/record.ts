@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/chat/db";
 import type { Conversation } from "@/chat/conversations/store";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
 import { locationFromRow } from "@/chat/conversations/sql/location";
 import { parseSessionSource } from "@/chat/source";
 import type { JuniorDatabase } from "@/db/db";
@@ -13,14 +12,12 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 
-/**
- * The columns of one Conversation record, for `selectConversationRecords`.
- * Build them for each query: the status binds the app clock.
- */
+/** The columns of one Conversation record, for `selectConversationRecords`. */
 export const conversationRecordColumns = () => ({
   conversation: juniorConversations,
-  status: conversationStatusSql(juniorConversations),
+  status: conversationStatusColumn(juniorConversations),
   location: juniorDestinations,
   identityDisplayName: juniorIdentities.displayName,
   identityEmail: juniorIdentities.email,

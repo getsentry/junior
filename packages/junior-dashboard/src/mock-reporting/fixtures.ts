@@ -2596,7 +2596,7 @@ function summaryFromConversation(
   const summaryWithActivity = {
     ...summary,
     ...(activityPreview ? { activityPreview } : undefined),
-    ...(latestTurnFailed ? { latestTurnFailed: true } : undefined),
+    ...(latestTurnFailed ? { status: "failed" as const } : undefined),
   };
   const withViewerState = withMockViewerState(summaryWithActivity);
   return withViewerState.channel &&
@@ -3433,7 +3433,7 @@ export function readMockConversationChildAgents(
     return {
       agents: [SENTAUR_RUNS_THREAD_ID, SENTAUR_LOGS_THREAD_ID].map((id) => ({
         ...thread(id),
-        treeState: "needs_you" as const,
+        treeState: "needs_input" as const,
       })),
       conversationId,
     };

@@ -126,7 +126,7 @@ describe("conversation list API", () => {
       ).toEqual([
         expect.objectContaining({
           conversationId: privateId,
-          status: "done",
+          status: "idle",
         }),
       ]);
       const archivedResponse = await app.request(

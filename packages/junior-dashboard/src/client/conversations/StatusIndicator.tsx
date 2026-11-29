@@ -1,12 +1,12 @@
 import { cn } from "../styles";
-import type { Conversation } from "../types";
+import type { ConversationStatus } from "../types";
 
 /**
  * What a status indicator shows: an amber dot, a red dot, or a rippling ring.
  * A row with none shows nothing.
  */
 export const STATUS_INDICATOR_STATES = [
-  "needs_you",
+  "needs_input",
   "failed",
   "working",
 ] as const;
@@ -14,48 +14,38 @@ export const STATUS_INDICATOR_STATES = [
 type StatusIndicatorState = (typeof STATUS_INDICATOR_STATES)[number];
 
 /**
- * The facts that decide the indicator of a Conversation, a Thread, a child
- * agent, or a Space. Each surface maps its own data to these.
+ * The status of a Conversation, a Thread, a child agent, or a Space. A row
+ * with a tree shows its roll-up, `treeState`, and other rows their own
+ * `status`.
  */
 type StatusIndicatorSource = {
   archivedAt?: string | null | undefined;
-  /** A Turn waits on the viewer to sign in. */
-  awaitingAuthorization?: boolean | undefined;
-  latestTurnFailed?: boolean | undefined;
-  treeState?: Conversation["treeState"];
-  turnActive?: boolean | undefined;
-  /** An Inbox ask waits on the viewer. */
-  waitsOnViewer?: boolean | undefined;
+  status?: ConversationStatus | undefined;
+  treeState?: ConversationStatus | undefined;
 };
 
 /**
- * Pick the indicator for today's status data. Every status indicator, sort,
- * and filter reads it, so a change to the statuses changes only this. A row
- * that needs nothing, such as a done or archived one, shows none.
+ * Pick the indicator for a status. Every status indicator, sort, and filter
+ * reads it. Idle, done, stopped, and archived rows show none.
  */
 export function statusIndicatorState(
   source: StatusIndicatorSource,
 ): StatusIndicatorState | undefined {
-  // Planned statuses: needs_input is amber, failed is red, working ripples,
-  // and idle, done, stopped, or archived shows nothing. Today a failed Turn
-  // also reads as `needs_you`, so it is red unless an ask or a sign-in waits
-  // on the viewer.
   if (source.archivedAt) return undefined;
-  if (source.waitsOnViewer || source.awaitingAuthorization) return "needs_you";
-  if (source.latestTurnFailed) return "failed";
-  if (source.treeState === "needs_you") return "needs_you";
-  if (source.treeState === "working" || source.turnActive) return "working";
-  return undefined;
+  const status = source.treeState ?? source.status;
+  return status === "needs_input" || status === "failed" || status === "working"
+    ? status
+    : undefined;
 }
 
 /** Say whether an indicator asks for the viewer: amber or red. */
 export function needsViewer(state: StatusIndicatorState | undefined): boolean {
-  return state === "needs_you" || state === "failed";
+  return state === "needs_input" || state === "failed";
 }
 
 const LABELS: Record<StatusIndicatorState, string> = {
   failed: "Failed",
-  needs_you: "Waiting on you",
+  needs_input: "Needs input",
   working: "Working",
 };
 
@@ -64,7 +54,7 @@ const LABELS: Record<StatusIndicatorState, string> = {
 // out. Under reduced motion only the ring shows.
 const DOT_CLASSES: Record<StatusIndicatorState, string> = {
   failed: "size-1.5 bg-dashboard-failed",
-  needs_you: "size-1.5 bg-dashboard-needs-you",
+  needs_input: "size-1.5 bg-dashboard-needs-you",
   working:
     "relative size-2 border-[1.5px] border-dashboard-text-muted after:absolute after:-inset-[1.5px] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
 };

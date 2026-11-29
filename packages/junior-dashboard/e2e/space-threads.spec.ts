@@ -52,8 +52,7 @@ async function seedThreads(page: Page) {
               treeState: "working",
             }),
             row(2, "Backfill invoice IDs", { watching: true }),
-            // An answer that the viewer has not read, which is no ask.
-            row(3, "Approve the cutover window", { treeState: "needs_you" }),
+            row(3, "Approve the cutover window", {}),
             row(4, "Reconcile Stripe balances", { lastResult: "failed" }),
             row(5, "Migrate tax settings", {
               status: "running",
@@ -81,8 +80,8 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
     .getByRole("region", { exact: true, name: "Agents" });
 
   // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Finished Threads, and one
-  // whose answer the viewer has not read, wait behind "Show more".
+  // state keeps the loaded order, newest first. Finished Threads wait
+  // behind "Show more".
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,

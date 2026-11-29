@@ -11,9 +11,9 @@ import {
 } from "@/db/schema";
 import {
   conversationIsActiveSql,
-  conversationStatusSql,
   conversationTurnFailedSql,
 } from "@/chat/conversations/sql/status";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
 import type {
@@ -341,7 +341,7 @@ export async function recentActorRows(email: string) {
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END`,
       source: juniorConversations.source,
-      status: conversationStatusSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
       usage: juniorConversations.usage,

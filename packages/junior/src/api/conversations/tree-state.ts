@@ -1,20 +1,10 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import type { ConversationTreeState } from "@/api/schema/conversation-tree-state";
-import { awaitsAuthorizationFrom } from "@/chat/conversations/sql/authorization-wait";
-import {
-  conversationIsActiveSql,
-  conversationWaitsOnUserSql,
-} from "@/chat/conversations/sql/status";
+import { desc, eq, isNull, or, sql } from "drizzle-orm";
+import type { ConversationReportStatus } from "@/api/schema/conversation-status";
 import {
   conversationSubtree,
   conversationSubtreeColumns,
 } from "@/chat/conversations/sql/subtree";
 import { listConversationsWithWatches } from "@/chat/events/store";
-import {
-  conversationOwnsInboxItem,
-  inboxItemForUser,
-  inboxItemNeedsInput,
-} from "@/chat/inbox-items/access";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
 
@@ -25,49 +15,41 @@ import { juniorConversations } from "@/db/schema";
  */
 const WATCH_LOOKUP_LIMIT = 50;
 
-/** The tree state of one Conversation, and whether its tree watches. */
+/** The roll-up of one Conversation's tree, and whether its tree watches. */
 export type ConversationTreeRead = {
-  treeState: ConversationTreeState;
+  treeState: ConversationReportStatus;
   watching: boolean;
 };
 
-/**
- * SQL: the Conversation needs input from this User. An open action Review
- * item that it added is assigned to the User, to Everyone, or to no one, or
- * a Turn waits on the User to sign in.
- */
-function needsUserSql(userId: string) {
-  return sql<boolean>`(${conversationOwnsInboxItem(
-    juniorConversations.conversationId,
-    and(inboxItemNeedsInput(), inboxItemForUser(userId, ["open"]))!,
-  )} or ${awaitsAuthorizationFrom(juniorConversations.conversationId, userId)})`;
-}
+const ROLL_UP_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
 /**
- * Read the tree state of each Conversation for one viewer, over its whole
- * tree. Input that waits on another person is not shown, and an archived
- * child and its descendants count for nothing, since the feed hides them. A
- * viewer who can see the row may see its tree state: it shows no child's
- * content.
+ * Read the roll-up of each Conversation's tree
+ * (`design/conversation-status.md`). An archived child counts for nothing.
+ * A root reads its tree from `junior_conversations_root_idx`; only a child
+ * walks down by parent.
  */
 export async function readConversationTreeStates(
   db: JuniorDatabase,
   conversationIds: readonly string[],
-  viewerUserId: string | undefined,
 ): Promise<Map<string, ConversationTreeRead>> {
   if (conversationIds.length === 0) return new Map();
   const scopeId = conversationSubtreeColumns.scopeConversationId;
-  const needsViewer = viewerUserId
-    ? sql<boolean>`bool_or(${needsUserSql(viewerUserId)} or ${conversationWaitsOnUserSql(
-        juniorConversations,
-        viewerUserId,
-      )})`
-    : sql<boolean>`false`;
+  const status = juniorConversations.status;
+  const rollUp = sql<ConversationReportStatus>`case
+    ${sql.join(
+      ROLL_UP_ORDER.map(
+        (value) => sql`when bool_or(${status} = ${value}) then ${value}`,
+      ),
+      sql` `,
+    )}
+    when bool_or(${juniorConversations.conversationId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
+    else 'done'
+  end`;
   const rows = await db
     .select({
       conversationId: scopeId,
-      needsViewer,
-      working: sql<boolean>`bool_or(${conversationIsActiveSql(juniorConversations)})`,
+      treeState: rollUp,
       // A stopped Conversation saves its Watch Events and starts no Turn.
       watchable: sql<string[] | null>`(array_agg(${
         juniorConversations.conversationId
@@ -97,11 +79,7 @@ export async function readConversationTreeStates(
     rows.map((row) => [
       row.conversationId,
       {
-        treeState: row.needsViewer
-          ? "needs_you"
-          : row.working
-            ? "working"
-            : "done",
+        treeState: row.treeState,
         watching: (row.watchable ?? []).some((id) => watched.has(id)),
       },
     ]),
