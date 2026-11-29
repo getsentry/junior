@@ -2,7 +2,7 @@ import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { afterEach, describe, expect, it } from "vitest";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
 import { githubPlugin } from "@sentry/junior-github";
@@ -492,7 +492,7 @@ describe("conversation detail API", () => {
 
   it("links GitHub references and accounts in the text it shows", async () => {
     // createApp installs its plugins; the next test starts without them.
-    useAppContext();
+    installTestAppContext();
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const conversationId = "slack:C123:github-links-detail";
     await getConversationStore().recordActivity({

@@ -41,6 +41,9 @@ import {
   scheduledWarmup,
   segmentGaps,
 } from "../../fixtures/cache-warming-idle";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
@@ -266,8 +269,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("warms a segment with no gaps of its own with the gaps of its parent", async () => {
-    const state = getStateAdapter();
-    await createApp({
+    const { context } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -286,6 +288,7 @@ describe("cache warming gap segments", () => {
         }),
       ]),
     });
+    const { state } = context;
     await getConversationStore().recordActivity({
       conversationId: openWorkConversationId,
       destination: {

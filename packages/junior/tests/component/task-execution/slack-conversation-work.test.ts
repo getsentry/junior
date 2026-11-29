@@ -65,6 +65,9 @@ import {
   slackEnvelope,
   slackWebhookRequest,
 } from "../../fixtures/conversation-work";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[0];
 

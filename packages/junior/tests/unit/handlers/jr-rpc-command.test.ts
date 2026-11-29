@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type { ConfigEntry } from "@/chat/configuration/types";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function makeLocationConfiguration() {
   const entries = new Map<string, ConfigEntry>();
@@ -180,7 +180,7 @@ describe("jr-rpc custom command", () => {
   });
 
   it("lists installed plugins", async () => {
-    useAppContext({
+    installTestAppContext({
       pluginConfig: {
         inlineManifests: [
           {

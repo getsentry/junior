@@ -1,4 +1,5 @@
 import path from "node:path";
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
   defineJuniorPlugin,
@@ -42,7 +43,7 @@ import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness
 import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
 import { getConversationEventStore, getConversationStore } from "@/chat/db";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const EVAL_MCP_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
@@ -240,7 +241,9 @@ describe("local agent runner", () => {
           { type: "text", text: "Eval Auth is connected." },
         ]);
       });
-      oauthCallback = await startLocalOAuthCallbackServer();
+      oauthCallback = await startLocalOAuthCallbackServer(
+        getAppContext().catalog,
+      );
       const completeAuthorization = async (authorizationUrl: string) => {
         const providerResponse = await fetch(authorizationUrl, {
           redirect: "manual",
@@ -531,7 +534,7 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const loadedRuns: PluginRunContext[] = [];
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -756,7 +759,7 @@ describe("local agent runner", () => {
 
     const delivered: LocalAgentReply[] = [];
     let taskRuns = 0;
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

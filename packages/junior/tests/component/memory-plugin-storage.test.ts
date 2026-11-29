@@ -31,6 +31,9 @@ import {
   defineJuniorPlugin,
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",

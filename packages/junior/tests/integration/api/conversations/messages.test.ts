@@ -29,6 +29,7 @@ import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../../fixtures/conversation-work";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { patchConfig } from "../../../fixtures/config";
 import { signedInViewer } from "../../../fixtures/user";
 
@@ -243,6 +244,8 @@ describe("conversation messages on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
+    // The app context builds its queue client from this config.
+    installTestAppContext({ config: getChatConfig() });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const sourceOf = async (visibility: "private" | "public") => {

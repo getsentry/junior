@@ -183,6 +183,9 @@ import { executeAgentRun } from "@/chat/agent";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 

@@ -28,7 +28,9 @@ import { createSwitchWorkspaceTool } from "@/chat/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/chat/workspaces/tools/update";
 import { listWorkspaceNamesByRepository } from "@/chat/workspaces/store";
 import { readStats } from "@/stats";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext, useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -57,7 +59,7 @@ describe("Workspace tools", () => {
   });
 
   it("runs Workspace tools through the real agent tool path", async () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

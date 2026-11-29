@@ -5,6 +5,11 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
   authenticatePersonalToken: vi.fn(),
@@ -54,7 +59,7 @@ describe("dashboard plugin routes", () => {
 
   it("mounts dashboard routes through core app config", async () => {
     mockDashboardVirtualConfig();
-    const app = await createApp({
+    const { app } = await createApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,
@@ -92,7 +97,7 @@ describe("dashboard plugin routes", () => {
   it("mounts plugin API route apps under the authenticated namespace", async () => {
     mockDashboardVirtualConfig();
     const pluginApp = notesRoutes();
-    const app = await createApp({
+    const { app } = await createApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,

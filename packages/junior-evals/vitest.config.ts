@@ -45,6 +45,10 @@ export default defineConfig({
       path.resolve(juniorPackageRoot, "tests/msw/setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/postgres/setup.ts"),
       path.resolve(juniorPackageRoot, "tests/fixtures/experimental-setup.ts"),
+      path.resolve(
+        juniorPackageRoot,
+        "tests/fixtures/integration-app-context-setup.ts",
+      ),
     ],
   },
 });

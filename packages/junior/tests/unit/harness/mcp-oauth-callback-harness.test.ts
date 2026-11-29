@@ -9,6 +9,9 @@ vi.mock("@/handlers/mcp-oauth-callback", () => ({
 }));
 
 import { runMcpOauthCallbackRoute } from "../../fixtures/mcp-oauth-callback-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("MCP OAuth callback harness", () => {
   afterEach(() => {

@@ -50,6 +50,7 @@ import {
 } from "../../fixtures/conversation-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { installTestAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 
 /** Read the Identity id that Slack ingress saved for one author. */
@@ -585,6 +586,8 @@ describe("Slack webhook Turn engine switch", () => {
       turnEngine: "core",
       queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
     });
+    // The app context builds its queue client from this config.
+    installTestAppContext({ config: getChatConfig() });
   }
 
   // The placement that a wake's loop runs first. The queue server has no

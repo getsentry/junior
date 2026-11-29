@@ -10,6 +10,9 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const CONVERSATION_ID = "slack:C1:1700000000.000100";

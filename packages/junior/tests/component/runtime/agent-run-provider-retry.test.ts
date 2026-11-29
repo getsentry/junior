@@ -683,20 +683,6 @@ vi.mock("@/chat/sandbox/sandbox", () => ({
   })),
 }));
 
-vi.mock("@/app/context", () => {
-  const catalog = {
-    getMcpProviders: () => [],
-    getProviders: () => [],
-  };
-  const context = {
-    plugins: [],
-    catalog,
-    slackTeamDomains: { entries: new Map(), inflight: new Map() },
-    slackUsers: new Map(),
-  };
-  return { getAppContext: () => context };
-});
-
 vi.mock("@/chat/skills", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/skills")>()),
   discoverSkills: async () => [],
@@ -720,6 +706,7 @@ import {
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import type { AgentHistory } from "@/chat/agent/types";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 /** Commit an earlier Turn, then start `turnId` after it. */
 async function committedEarlierTurn(
@@ -785,6 +772,7 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = false;
     sessionLogState.toolExecutionAppendCalls = 0;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });

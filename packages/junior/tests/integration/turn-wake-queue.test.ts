@@ -15,7 +15,7 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import {
-  getQueueProvider,
+  createQueueProvider,
   type QueueConsumer,
   type QueueMessageMetadata,
 } from "@/chat/queue/provider";
@@ -24,6 +24,7 @@ import * as Sentry from "@/chat/sentry";
 import { setActiveSpanAttributes } from "@/core/telemetry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
+import { loadConfig } from "@/config";
 import { useConfig } from "../fixtures/config";
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
@@ -103,7 +104,8 @@ afterEach(async () => {
 
 // The queue and lease parts of the engine context. The consumer only records
 // its runs, so it needs no database.
-const engineCtx = { queue: getQueueProvider(), leaseMs: LEASE_MS };
+const queue = createQueueProvider(loadConfig({ env: process.env }));
+const engineCtx = { queue, leaseMs: LEASE_MS };
 
 /** A wake runner that only records its runs. */
 const turnWake = createWakeConsumer(engineCtx, async (message, metadata) => {
@@ -122,7 +124,7 @@ const turnWake = createWakeConsumer(engineCtx, async (message, metadata) => {
  * sooner.
  */
 async function startConsumer(consumer: QueueConsumer): Promise<void> {
-  const callback = getQueueProvider().createCallback(consumer);
+  const callback = queue.createCallback(consumer);
   server = await startLocalVercelQueueServer({
     consumers: [
       {
@@ -297,11 +299,11 @@ describe("turn wake queue on the local Vercel Queues server", () => {
 
     // Change the signed Conversation id, then send the real message after it.
     const otherConversationId = `slack:C123:${randomUUID()}`;
-    await getQueueProvider().send(TURN_WAKE_TOPIC, {
+    await queue.send(TURN_WAKE_TOPIC, {
       ...payloads[0],
       conversationId: otherConversationId,
     });
-    await getQueueProvider().send(TURN_WAKE_TOPIC, payloads[0]);
+    await queue.send(TURN_WAKE_TOPIC, payloads[0]);
     await waitFor(() => runsOfThisConversation().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 

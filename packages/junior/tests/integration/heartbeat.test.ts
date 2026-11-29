@@ -23,7 +23,7 @@ import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -129,7 +129,7 @@ describe("plugin heartbeat", () => {
     process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
     process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
     process.env["JUNIOR_SECRET"] = "dispatch-secret";
-    useAppContext();
+    installTestAppContext();
     await disconnectStateAdapter();
   });
 
@@ -157,7 +157,7 @@ describe("plugin heartbeat", () => {
 
   it("runs plugin heartbeat hooks", async () => {
     const seen: number[] = [];
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

@@ -15,6 +15,9 @@ import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-
 import { textCharsForTokens } from "@/chat/services/token-estimate";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),

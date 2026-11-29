@@ -144,7 +144,7 @@ import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { getConversationEventStore } from "@/chat/db";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const LOCAL_DESTINATION = {
   platform: "local",
@@ -159,7 +159,7 @@ describe("plugin prompt hook composition", () => {
     captured.steeredMessages = [];
     captured.systemPrompt = "";
     captured.userPromptTexts = [];
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -239,7 +239,7 @@ describe("plugin prompt hook composition", () => {
         return String(this.context.content["note"]);
       },
     };
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -315,7 +315,7 @@ describe("plugin prompt hook composition", () => {
       renderPrompt: ({ memories }) => memories[0]!.content,
     });
     let recallCount = 0;
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

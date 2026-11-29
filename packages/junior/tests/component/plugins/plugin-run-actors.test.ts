@@ -142,6 +142,9 @@ vi.mock("@/chat/plugins/hooks/runner", async (importOriginal) => {
 import { executeAgentRun } from "@/chat/agent";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const LOCAL_DESTINATION = {
   platform: "local",

@@ -3,6 +3,9 @@ import * as z from "zod";
 import { createCachedReport } from "@/api/cached-report";
 import * as Sentry from "@/chat/sentry";
 import { createWaitUntilCollector } from "../../fixtures/wait-until";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("cached report telemetry", () => {
   const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];

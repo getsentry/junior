@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
 import { request as httpRequest } from "node:http";
 
 const { mcpCallback } = vi.hoisted(() => ({
@@ -10,12 +11,17 @@ vi.mock("@/handlers/mcp-oauth-callback", () => ({
 }));
 
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("local OAuth callback server", () => {
   let close: (() => Promise<void>) | undefined;
 
   async function startCallback() {
-    const callback = await startLocalOAuthCallbackServer();
+    const callback = await startLocalOAuthCallbackServer(
+      getAppContext().catalog,
+    );
     close = callback.close;
     return callback;
   }

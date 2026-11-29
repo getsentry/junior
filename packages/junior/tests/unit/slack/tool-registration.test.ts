@@ -12,7 +12,7 @@ import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createApp } from "@/app";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -100,7 +100,7 @@ function ctx(
 
 describe("Slack tool registration", () => {
   beforeEach(() => {
-    useAppContext();
+    installTestAppContext();
   });
 
   afterEach(() => {
@@ -108,7 +108,7 @@ describe("Slack tool registration", () => {
   });
 
   it("lists only plugins that can verify or search identity accounts", () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         eventPlugin(),
         defineJuniorPlugin({
@@ -244,7 +244,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers the same tools for every Turn origin in a Slack Conversation", () => {
-    useAppContext({ plugins: [eventPlugin()] });
+    installTestAppContext({ plugins: [eventPlugin()] });
     const slackActor = {
       platform: "slack" as const,
       teamId: "T123",

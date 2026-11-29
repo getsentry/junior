@@ -53,7 +53,7 @@ import {
   conversationsInfoOk,
   usersInfoOk,
 } from "../fixtures/slack/factories/api";
-import { useAppContext } from "../fixtures/app-context";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -2273,7 +2273,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
   it("scheduler tools bind to the runtime-owned source", async () => {
     // Verifies that real getPluginTools wiring passes Source through to
     // the scheduler, which stores it as the task destination.
-    useAppContext();
+    installTestAppContext();
     const fixture = await useSchedulerSqlPlugin();
     try {
       const TEAM_ID = `TWIRING${Date.now()}`;

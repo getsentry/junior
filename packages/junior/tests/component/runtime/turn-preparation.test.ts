@@ -10,6 +10,9 @@ import {
   createTestThread,
   type TestThread,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 // Compaction, image summaries, and Slack profile lookups have their own
 // tests. These cases need only the thread and the stored transcript.

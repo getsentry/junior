@@ -11,19 +11,18 @@ import {
   type RuntimeLimits,
 } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import {
   createAppContext,
-  getAppContext,
   installAppContext,
+  type AppContext,
 } from "@/app/context";
-import { validatePlugins } from "@/chat/plugins/hooks/registry";
+import { resolveAppPaths } from "@/chat/discovery";
 import {
-  type PluginRouteRegistration,
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
   getPluginRoutes,
@@ -121,12 +120,9 @@ import { getAttachmentStorage } from "@/chat/attachments/storage";
 import { publicArtifactGET } from "@/handlers/artifacts";
 import type { WaitUntilFn } from "@/handlers/types";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import {
-  createIdentityDispatcher,
-  type IdentityDispatcher,
-} from "@/chat/agent-dispatch/identity";
+import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { StateAdapter } from "chat";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { createAcpHttpHandler } from "@/api/acp/route";
 import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
@@ -395,10 +391,11 @@ function hasConfiguredPluginCatalog(
 }
 
 function warnUnregisteredConfigDefaults(
+  catalog: AppContext["catalog"],
   defaults: Record<string, unknown> | undefined,
 ): void {
   for (const key of Object.keys(defaults ?? {})) {
-    if (!getAppContext().catalog.isConfigKey(key)) {
+    if (!catalog.isConfigKey(key)) {
       logWarn("config.default.unregistered", { "app.config.key": key });
     }
   }
@@ -472,8 +469,20 @@ function mountRoutes(app: Hono, routes: HostRouteRegistration[]): void {
   }
 }
 
-/** Create a Hono app with all Junior routes. */
-export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
+/** A Junior app: its routes, and the app context that it owns. */
+export interface JuniorApp {
+  app: Hono;
+  /**
+   * The app services. `context.close()` releases them and puts back the
+   * context and config that the app replaced.
+   */
+  context: AppContext;
+}
+
+/** Create a Hono app with all Junior routes, and the app context it uses. */
+export async function createApp(
+  options?: JuniorAppOptions,
+): Promise<JuniorApp> {
   // The build puts the bot name in the system prompt, so only the build sets it.
   if (options && "botName" in options) {
     throw new Error(
@@ -491,90 +500,140 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
     validateBuildIncludesPluginPackages(pluginConfig, virtualConfig);
   }
   validateBuildIncludesPluginRuntimeRegistrations(plugins, virtualConfig);
-  validatePlugins(plugins);
-  getDb();
   const shouldValidatePluginCatalog =
     hasConfiguredPluginCatalog(pluginConfig) ||
     Boolean(configuredPlugins?.registrations.length) ||
     Boolean(Object.keys(options?.configDefaults ?? {}).length);
-  const previousAppContext = installAppContext(
-    createAppContext({ plugins, pluginConfig }),
-  );
-  let restoreChatConfig: (() => void) | undefined;
-  const restoreRuntimeConfig = (): void => {
+  // Resolve the whole config from env and this app's options, so this app
+  // cannot inherit an earlier app's models, limits, or Slack settings.
+  const config = loadConfig({
+    env: process.env,
+    options: appConfigInput(options, virtualConfig),
+  });
+  const services = createAppContext({
+    config,
+    env: process.env,
+    paths: resolveAppPaths(),
+    plugins,
+    pluginConfig,
+  });
+  const restorePrevious = () => {
     installAppContext(previousAppContext);
-    restoreChatConfig?.();
+    installChatConfig(previousChatConfig);
   };
-  let pluginRoutes: PluginRouteRegistration[] = [];
-  let pluginApiRoutes: PluginApiRouteRegistration[] = [];
+  const context: AppContext = {
+    ...services,
+    // Closing the app puts back the context and config that it replaced,
+    // unless a later context replaced this one.
+    close: async () => {
+      try {
+        await services.close();
+      } finally {
+        const installed = installAppContext(undefined);
+        if (installed === context) {
+          restorePrevious();
+        } else {
+          installAppContext(installed);
+        }
+      }
+    },
+  };
+  // Module getters read these until callers take the context.
+  const previousAppContext = installAppContext(context);
+  const previousChatConfig = installChatConfig(config);
+  try {
+    // Fail at startup on a bad database config, not on the first request.
+    context.sql.db();
+    return await mountApp({
+      configuredPlugins,
+      context,
+      dashboard,
+      options,
+      plugins,
+      shouldValidatePluginCatalog,
+      virtualConfig,
+    });
+  } catch (error) {
+    restorePrevious();
+    // Startup failed before any request, so nothing waits on the close.
+    void context.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+interface AppMount {
+  configuredPlugins: JuniorAppOptions["plugins"];
+  context: AppContext;
+  dashboard: JuniorAppOptions["dashboard"];
+  options: JuniorAppOptions | undefined;
+  plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
+  shouldValidatePluginCatalog: boolean;
+  virtualConfig: Awaited<ReturnType<typeof resolveVirtualConfig>>;
+}
+
+// Build the routes of an app whose context is installed. A throw here makes
+// createApp put back the previous context and close this one.
+async function mountApp({
+  configuredPlugins,
+  context,
+  dashboard,
+  options,
+  plugins,
+  shouldValidatePluginCatalog,
+  virtualConfig,
+}: AppMount): Promise<JuniorApp> {
   const events = createEventAppPublisher({
     conversationWork: () => ({
       ...getConversationWorkOptions(),
       queue: conversationWorkQueue,
     }),
   });
-  let sandboxEgressTracePropagationDomains: string[] = [];
-  let signInConfig: SignInAuthConfig | undefined;
-  let allowedDomains: string[] = [];
-  let dispatchForIdentity: IdentityDispatcher;
-  try {
-    sandboxEgressTracePropagationDomains =
-      normalizeSandboxEgressTracePropagationDomains(
-        options?.sandbox?.egressTracePropagationDomains,
-      );
-    // Resolve the whole config from env and this app's options, so this app
-    // cannot inherit an earlier app's models, limits, or Slack settings.
-    const previousChatConfig = installChatConfig(
-      loadConfig({
-        env: process.env,
-        options: appConfigInput(options, virtualConfig),
-      }),
+  const sandboxEgressTracePropagationDomains =
+    normalizeSandboxEgressTracePropagationDomains(
+      options?.sandbox?.egressTracePropagationDomains,
     );
-    restoreChatConfig = () => installChatConfig(previousChatConfig);
-    warnUnregisteredConfigDefaults(options?.configDefaults);
-    // One domain list for Slack authors and dashboard sign-ins.
-    assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
-    allowedDomains = getChatConfig().trust.allowedDomains;
-    if (allowedDomains.length === 0) {
-      logWarn("app.allowed_domains.unset", {
-        "app.reason":
-          "allowedDomains is empty, so any Slack workspace member can use the bot",
-      });
-    }
-    // One entry point for plugin routes and heartbeats, so both use the
-    // same rules for who counts as a person.
-    dispatchForIdentity = createIdentityDispatcher({
-      conversationWorkQueue: () => conversationWorkQueue,
+  warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
+  // One domain list for Slack authors and dashboard sign-ins.
+  assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
+  const allowedDomains = context.config.trust.allowedDomains;
+  if (allowedDomains.length === 0) {
+    logWarn("app.allowed_domains.unset", {
+      "app.reason":
+        "allowedDomains is empty, so any Slack workspace member can use the bot",
     });
-    if (dashboard && !dashboard.disabled) {
-      signInConfig = resolveSignInAuthConfig(
-        botConfig.userName,
-        allowedDomains,
-        dashboard,
-      );
-    }
-    if (shouldValidatePluginCatalog) {
-      getAppContext().catalog.getSignature();
-      validatePluginRegistrations(configuredPlugins?.registrations ?? []);
-      validatePluginEgressCredentialHooks(
-        configuredPlugins?.registrations ?? [],
-      );
-    }
-    pluginRoutes = getPluginRoutes({
-      dispatchForIdentity,
-      events,
-      // The queue is chosen below, before any route runs.
-      sendPluginTask: (message, options) => sendPluginTask(message, options),
-      showInboxItem: createInboxItemShow(getProductionSlackAdapter),
-    });
-    if (dashboard && !dashboard.disabled) {
-      pluginApiRoutes = getPluginApiRoutes();
-      // Fail at load when two link types claim the same URLs.
-      readObjectLinkTypes(plugins);
-    }
-  } catch (error) {
-    restoreRuntimeConfig();
-    throw error;
+  }
+  // One entry point for plugin routes and heartbeats, so both use the
+  // same rules for who counts as a person.
+  const dispatchForIdentity = createIdentityDispatcher({
+    conversationWorkQueue: () => conversationWorkQueue,
+  });
+  const signInConfig: SignInAuthConfig | undefined =
+    dashboard && !dashboard.disabled
+      ? resolveSignInAuthConfig(botConfig.userName, allowedDomains, dashboard)
+      : undefined;
+  if (shouldValidatePluginCatalog) {
+    context.catalog.getSignature();
+    validatePluginRegistrations(
+      context.catalog,
+      configuredPlugins?.registrations ?? [],
+    );
+    validatePluginEgressCredentialHooks(
+      context.catalog,
+      configuredPlugins?.registrations ?? [],
+    );
+  }
+  const pluginRoutes = getPluginRoutes({
+    dispatchForIdentity,
+    events,
+    // The queue is chosen below, before any route runs.
+    sendPluginTask: (message, options) => sendPluginTask(message, options),
+    showInboxItem: createInboxItemShow(getProductionSlackAdapter),
+  });
+  let pluginApiRoutes: PluginApiRouteRegistration[] = [];
+  if (dashboard && !dashboard.disabled) {
+    pluginApiRoutes = getPluginApiRoutes();
+    // Fail at load when two link types claim the same URLs.
+    readObjectLinkTypes(plugins);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
@@ -635,14 +694,14 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
   let acpRuntime:
     | {
         handleRequest(request: Request): Promise<Response>;
-        state: ReturnType<typeof getStateAdapter>;
+        state: StateAdapter;
       }
     | undefined;
   /** Create ACP state and Conversation bindings only after the first ACP request. */
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
     const work = getConversationWorkOptions();
-    const state = work.state ?? getStateAdapter();
+    const state = work.state ?? context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
         ...(dashboard && !dashboard.disabled
@@ -670,8 +729,7 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(dashboard);
-  const getMcpState = () =>
-    options?.conversationWork?.state ?? getStateAdapter();
+  const getMcpState = () => options?.conversationWork?.state ?? context.state;
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
@@ -701,17 +759,12 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
           ...(mcpEnabled ? [mcpConsentRoute] : []),
         ]
       : [];
-  try {
-    validateDashboardRouteOwnership({
-      authenticatedRoutes,
-      coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
-      dashboard,
-      routes: pluginRoutes,
-    });
-  } catch (error) {
-    restoreRuntimeConfig();
-    throw error;
-  }
+  validateDashboardRouteOwnership({
+    authenticatedRoutes,
+    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    dashboard,
+    routes: pluginRoutes,
+  });
   // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
     ? createSignInAuth(signInConfig)
@@ -792,6 +845,7 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
 
   app.get("/api/oauth/callback/:provider", (c) => {
     return oauthCallbackGET(c.req.raw, c.req.param("provider"), waitUntil, {
+      catalog: context.catalog,
       conversationWorkQueue,
     });
   });
@@ -816,7 +870,7 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
     | undefined;
   // Built after createApp installs the config, so the lease and the queue visibility
   // timeout use this app's functionMaxDurationSeconds.
-  const chatConfig = getChatConfig();
+  const chatConfig = context.config;
   const engineCtx = createEngineContext(chatConfig);
   const turnEnds = turnEndedConsumer(
     engineCtx,
@@ -913,5 +967,5 @@ export async function createApp(options?: JuniorAppOptions): Promise<Hono> {
     });
   });
 
-  return app;
+  return { app, context };
 }

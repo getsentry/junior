@@ -272,15 +272,6 @@ vi.mock("@/chat/sandbox/sandbox", () => ({
   }),
 }));
 
-vi.mock("@/app/context", () => {
-  const catalog = {
-    getMcpProviders: () => [],
-    getProviders: () => [],
-  };
-  const context = { plugins: [], catalog, slackUsers: new Map() };
-  return { getAppContext: () => context };
-});
-
 vi.mock("@/chat/skills", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/skills")>()),
   discoverSkills: async () => [],
@@ -295,6 +286,7 @@ import {
   getTurnRecord,
   upsertTurnRecord,
 } from "@/chat/task-execution/turn-cursor";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const TEST_DESTINATION = {
   platform: "slack",
@@ -322,6 +314,7 @@ describe("paused turn composition", () => {
     promptMode.value = "settlesAfterAbort";
     promptSettled.value = false;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+    installTestAppContext();
     await disconnectStateAdapter();
     vi.useFakeTimers();
   });

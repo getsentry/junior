@@ -3,7 +3,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function githubManifest() {
   return {
@@ -41,7 +41,7 @@ describe("plugin egress", () => {
       provider: "github",
       scope: "repo",
     };
-    useAppContext({
+    installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -103,7 +103,7 @@ describe("plugin egress", () => {
 
   it("rejects non-HTTPS provider URLs before issuing credentials", async () => {
     const issueCredential = vi.fn();
-    useAppContext({
+    installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -140,7 +140,7 @@ describe("plugin egress", () => {
   });
 
   it("returns upstream permission denied responses to plugin callers", async () => {
-    useAppContext({
+    installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -188,7 +188,7 @@ describe("plugin egress", () => {
   });
 
   it("denies pull request approvals on plugin egress even when operation is set", async () => {
-    useAppContext({
+    installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [githubPlugin()],
     });

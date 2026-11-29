@@ -18,7 +18,7 @@ import {
   tool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const customerResultSchema = pluginToolOutputSchema.extend({
   customer_id: z.string(),
@@ -80,7 +80,7 @@ describe("Pi tool adapter integration", () => {
           ),
       ),
     };
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

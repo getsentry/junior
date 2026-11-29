@@ -12,6 +12,9 @@ import {
   createConversationFixture,
 } from "../../fixtures/conversation";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("Event Turn delivery to a Location", () => {
   afterEach(async () => {

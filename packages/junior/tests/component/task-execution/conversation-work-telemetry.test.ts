@@ -43,6 +43,9 @@ import {
 } from "../../fixtures/conversation-work";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { createConversationFixture } from "../../fixtures/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 /** Reply "done" without running the agent. */
 const doneAgentRunner = {
@@ -115,7 +118,10 @@ describe("conversation work telemetry", () => {
 
     const queue = createVercelConversationWorkQueue({
       topic: "junior_test_work",
-      client: { send: async () => ({ messageId: "msg_1" }) },
+      client: {
+        messagingSystem: "vercel_queue",
+        send: async () => ({ messageId: "msg_1" }),
+      },
     });
     // Ingress binds Slack values to the same messaging attribute keys.
     await withLogContext({ platform: "slack", destinationName: "C123" }, () =>
