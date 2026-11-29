@@ -40,7 +40,6 @@ import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
   getDispatchConversationId,
-  getDispatchIdForConversation,
   getDispatchInputMessageId,
   getDispatchRecord,
   getDispatchTurnId,
@@ -221,8 +220,8 @@ export async function enqueueAgentDispatch(
   await confirmDispatchMailboxAppend(claimedDispatch.id);
 }
 
-/** Parse dispatch routing metadata from a durable mailbox message. */
-function dispatchIdFromMessages(
+/** Parse dispatch routing metadata from durable mailbox messages. */
+export function dispatchIdFromMessages(
   messages: readonly InboundMessage[],
 ): string | undefined {
   if (messages.length === 0) {
@@ -258,17 +257,18 @@ function dispatchIdFromMessages(
  * execution routing authority.
  */
 export async function resolveAgentDispatchId(
-  context: ConversationWorkerContext,
+  conversationId: string,
+  messages: readonly InboundMessage[],
 ): Promise<string | undefined> {
-  const mailboxDispatchId = dispatchIdFromMessages(context.attempt.messages);
+  const mailboxDispatchId = dispatchIdFromMessages(messages);
   if (mailboxDispatchId) {
     return mailboxDispatchId;
   }
-  if (context.attempt.messages.length > 0) {
+  if (messages.length > 0) {
     return undefined;
   }
 
-  const summaries = await listTurnSummaries(context.conversationId);
+  const summaries = await listTurnSummaries(conversationId);
   const activeDispatchIds = new Set(
     summaries
       .filter(
@@ -281,7 +281,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple active dispatches`,
+      `Conversation ${conversationId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -295,7 +295,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple dispatch sessions`,
+      `Conversation ${conversationId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -609,8 +609,12 @@ export function createAgentDispatchConversationWorker(
  */
 export async function failStoppedDispatch(
   conversationId: string,
+  pendingMessages: readonly InboundMessage[],
 ): Promise<void> {
-  const dispatchId = await getDispatchIdForConversation(conversationId);
+  const dispatchId = await resolveAgentDispatchId(
+    conversationId,
+    pendingMessages,
+  );
   if (dispatchId) {
     await markDispatchFailed(
       dispatchId,

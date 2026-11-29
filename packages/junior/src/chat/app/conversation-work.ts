@@ -188,7 +188,8 @@ export function createConversationWork(
     );
   };
   return {
-    beforeWorkStops: failStoppedDispatch,
+    beforeWorkStops: (conversationId, _inboundMessageIds, pendingMessages) =>
+      failStoppedDispatch(conversationId, pendingMessages),
     conversationStore: options.conversationStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,

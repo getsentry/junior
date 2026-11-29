@@ -205,34 +205,6 @@ export function getDispatchInputMessageId(dispatchId: string): string {
   return `${DISPATCH_ID_PREFIX}${dispatchId}`;
 }
 
-function dispatchConversationKey(conversationId: string): string {
-  return `${DISPATCH_PREFIX}:conversation:${conversationId}`;
-}
-
-/**
- * Return the dispatch of a dispatch Conversation, such as an Automation run,
- * while its record lasts. Other Conversations have no dispatch.
- */
-export async function getDispatchIdForConversation(
-  conversationId: string,
-): Promise<string | undefined> {
-  const stored = await readState(dispatchConversationKey(conversationId));
-  if (typeof stored === "string" && stored) return stored;
-  return legacyDispatchIdFromConversationId(conversationId);
-}
-
-/**
- * Read the dispatch id out of the Conversation id of a record that was saved
- * before records stored their Conversation. Remove it once those records
- * expire, `JUNIOR_THREAD_STATE_TTL_MS` after the release that stores them.
- */
-function legacyDispatchIdFromConversationId(
-  conversationId: string,
-): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
-}
-
 /** Return the stable turn id used by every run of one dispatch. */
 export function getDispatchTurnId(dispatchId: string): string {
   return `dispatch:${dispatchId}`;
@@ -293,13 +265,6 @@ async function putRecord(
     next,
     JUNIOR_THREAD_STATE_TTL_MS,
   );
-  // The Conversation id carries no meaning, so its dispatch is stored. It
-  // lasts as long as the record.
-  await state.set(
-    dispatchConversationKey(getDispatchConversationId(next)),
-    next.id,
-    JUNIOR_THREAD_STATE_TTL_MS,
-  );
 }
 
 async function updatePendingDispatchMailboxAppendIndex(
@@ -342,13 +307,9 @@ async function updatePendingDispatchMailboxAppendIndex(
 export async function getDispatchRecord(
   id: string,
 ): Promise<DispatchRecord | undefined> {
-  return parseDispatchRecord(await readState(getDispatchStorageKey(id)));
-}
-
-async function readState(key: string): Promise<unknown> {
   const state = getStateAdapter();
   await state.connect();
-  return await state.get(key);
+  return parseDispatchRecord(await state.get(getDispatchStorageKey(id)));
 }
 
 /** Create a dispatch idempotently within its owner namespace. */
@@ -564,7 +525,9 @@ export async function confirmDispatchMailboxAppend(id: string): Promise<void> {
 
 /** List dispatches whose durable mailbox append may not have completed. */
 export async function listPendingDispatchMailboxAppends(): Promise<string[]> {
-  const stored = await readState(pendingDispatchMailboxAppendIndexKey());
+  const state = getStateAdapter();
+  await state.connect();
+  const stored = await state.get(pendingDispatchMailboxAppendIndexKey());
   return stored === undefined || stored === null
     ? []
     : [...new Set(pendingDispatchMailboxAppendIndexSchema.parse(stored))];

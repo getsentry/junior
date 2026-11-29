@@ -12,10 +12,8 @@ import {
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
-import {
-  getDispatchIdForConversation,
-  getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+import { getDispatchRecord } from "@/chat/agent-dispatch/store";
+import { dispatchIdFromMessages } from "@/chat/agent-dispatch/work";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -131,7 +129,7 @@ function eventFacts(message: InboundMessage): InputFacts {
 // A dispatch message only names its dispatch, and the dispatch record has
 // the request.
 async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
-  const dispatchId = await getDispatchIdForConversation(message.conversationId);
+  const dispatchId = dispatchIdFromMessages([message]);
   const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);
