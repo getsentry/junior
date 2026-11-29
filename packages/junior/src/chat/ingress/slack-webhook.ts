@@ -512,7 +512,7 @@ async function routeParsedMessage(
   // when an open item can match, so most replies need no profile lookup.
   const closeAnswered = async () => {
     if (message.author.isBot === true) return;
-    await closeInboxItemsAnsweredByReply({
+    await closeInboxItemsAnsweredByReply(app, {
       ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
       conversationId,
       delivery: {

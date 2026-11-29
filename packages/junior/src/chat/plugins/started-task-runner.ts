@@ -5,12 +5,12 @@
  * which delivers the message again after the fixed plugin task backoff. The
  * last allowed delivery logs `plugin.task.failed` and acknowledges.
  */
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
   PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { getDb } from "@/chat/db";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
 import { logException, withSpan } from "@/chat/logging";
@@ -43,6 +43,7 @@ interface StartedTaskOptions {
 }
 
 function startedTaskContext(
+  app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
   name: string,
   payload: unknown,
@@ -51,7 +52,7 @@ function startedTaskContext(
   const pluginName = plugin.manifest.name;
   return {
     annotations: createPluginConversationAnnotations({
-      db: getDb,
+      db: () => app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(pluginName),
@@ -60,11 +61,11 @@ function startedTaskContext(
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),
-    db: getDb(),
+    db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
       forConversation: (conversationId) =>
-        createPluginInboxItems({
+        createPluginInboxItems(app, {
           conversationId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
@@ -87,6 +88,7 @@ function startedTaskContext(
 
 /** Run one delivery of a started task. */
 export async function processStartedPluginTask(
+  app: Pick<AppContext, "sql">,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,
 ): Promise<void> {
@@ -119,7 +121,7 @@ export async function processStartedPluginTask(
       {},
       async () => {
         await definition.run(
-          startedTaskContext(plugin, message.name, payload.data, options),
+          startedTaskContext(app, plugin, message.name, payload.data, options),
         );
       },
       attributes,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sql } from "drizzle-orm";
 import type {
   PluginInboxItems,
@@ -33,9 +34,9 @@ export async function ownTestPluginSubject(
  * plugin records the owner before it adds the item.
  */
 export function ownedPluginInboxItems(
-  args: Parameters<typeof createPluginInboxItems>[0],
+  args: Parameters<typeof createPluginInboxItems>[1],
 ): PluginInboxItems {
-  const items = createPluginInboxItems(args);
+  const items = createPluginInboxItems(getAppContext(), args);
   return {
     ...items,
     async upsert(notice) {

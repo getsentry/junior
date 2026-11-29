@@ -204,7 +204,7 @@ export async function runHeartbeat(args: {
     logException(error, "scheduled_automations.heartbeat.failed");
   }
   try {
-    const woke = await runInboxSnoozeTimers(args.app.sql.db(), args.nowMs);
+    const woke = await runInboxSnoozeTimers(args.app, args.nowMs);
     if (woke > 0) {
       logInfo("inbox_snoozes.heartbeat.woken", {
         "app.inbox_snooze.count": woke,

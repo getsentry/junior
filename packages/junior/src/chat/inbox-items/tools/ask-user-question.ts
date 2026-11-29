@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getDb } from "@/chat/db";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/chat/inbox-items/changes";
 import { askQuestionId } from "@/chat/inbox-items/request";
@@ -49,17 +49,21 @@ const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The an
  * and any person in the thread can answer on the card.
  */
 async function defaultAssignees(
+  app: Pick<AppContext, "sql">,
   scope: InboxItemAgentScope,
   conversationId: string,
 ): Promise<ResolvedAssignees> {
   const userId =
     scope.user?.id ??
     (scope.reader.automationId
-      ? await automationCreatorUserId(getDb(), scope.reader.automationId)
+      ? await automationCreatorUserId(app.sql.db(), scope.reader.automationId)
       : undefined);
   if (userId) return { everyone: false, userIds: [userId] };
   if (scope.actorIsPerson) return { everyone: false, userIds: [] };
-  const participants = await activeParticipantUserIds(getDb(), conversationId);
+  const participants = await activeParticipantUserIds(
+    app.sql.db(),
+    conversationId,
+  );
   return {
     everyone: false,
     userIds: participants.filter((id) => id !== scope.appUserId),
@@ -98,8 +102,8 @@ export function createAskUserQuestionTool(
     ...askUserQuestionToolDefinition,
     execute: async (input, options) => {
       const content = questionContent(input.questions);
-      const db = getDb();
-      const scope = await readInboxItemAgentScope(context);
+      const db = context.app.sql.db();
+      const scope = await readInboxItemAgentScope(context.app, context);
       // Each call asks a new question. A retry of the same tool call keeps
       // the same question id, so it cannot add a second item.
       // Its answer names the call, so a call without an id gets none.
@@ -113,7 +117,7 @@ export function createAskUserQuestionTool(
         ? "private"
         : "public";
       const conversationIds = [context.conversationId];
-      await requireInboxItemLinks({
+      await requireInboxItemLinks(context.app, {
         allowedIds: new Set(conversationIds),
         conversationIds,
         scope,
@@ -127,7 +131,7 @@ export function createAskUserQuestionTool(
             scope.tenant,
             services.findMentionedUserId,
           )
-        : await defaultAssignees(scope, context.conversationId);
+        : await defaultAssignees(context.app, scope, context.conversationId);
       // Only an assignee gets the item in their Inbox count. A Turn
       // without a person, such as one that an app asked for, has nobody to
       // show it to, so it needs an assignee.
@@ -140,7 +144,7 @@ export function createAskUserQuestionTool(
           "Only people answer questions, and this one would have none: this Turn has no person, and no default assignee has a User. Set `assignees` to the person who should answer, or reply in text.",
         );
       }
-      await requireInboxItemAssignees({
+      await requireInboxItemAssignees(context.app, {
         assignees,
         automationId: scope.reader.automationId,
         conversationIds,

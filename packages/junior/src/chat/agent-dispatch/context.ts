@@ -11,7 +11,6 @@ import {
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { getDb } from "@/chat/db";
 import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -123,7 +122,7 @@ export function createHeartbeatContext(args: {
   return {
     plugin: { name: pluginName },
     annotations: createPluginConversationAnnotations({
-      db: getDb,
+      db: () => args.app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(pluginName),
@@ -133,12 +132,12 @@ export function createHeartbeatContext(args: {
       show: args.showInboxItem ?? (async () => {}),
     }),
     nowMs: args.nowMs,
-    db: getDb(),
+    db: args.app.sql.db(),
     embedder: createPluginEmbedder(args.app.config.bot, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>
-        createPluginInboxItems({
+        createPluginInboxItems(args.app, {
           conversationId,
           plugin: pluginName,
           show: args.showInboxItem ?? (async () => {}),

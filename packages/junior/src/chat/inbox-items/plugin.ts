@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -10,7 +11,6 @@ import {
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getDb } from "@/chat/db";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
@@ -217,11 +217,14 @@ export async function closePluginInboxItem(
  * through `show`. The plugin's owner table names the Conversation that owns
  * each item, and its Destination sets who can see the item.
  */
-export function createPluginInboxItems(args: {
-  conversationId: string;
-  plugin: string;
-  show: ShowInboxItem;
-}): PluginInboxItems {
+export function createPluginInboxItems(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    plugin: string;
+    show: ShowInboxItem;
+  },
+): PluginInboxItems {
   const { conversationId, show } = args;
   /**
    * Write one notice, and return the item it changed and whether the
@@ -338,7 +341,7 @@ export function createPluginInboxItems(args: {
   return {
     async history(subject) {
       const items = await listInboxItemsBySubject(
-        getDb(),
+        app.sql.db(),
         pluginItemSubject(args.plugin, subject),
       );
       // The subject names the owner, so one check covers every item.
@@ -364,7 +367,7 @@ export function createPluginInboxItems(args: {
       // Upserts of one subject run one at a time. Each one then reads the
       // assignees that the one before it wrote, so none drops another's
       // ask, and a second add of the item updates the first.
-      const changed = await getDb().transaction(async (tx) => {
+      const changed = await app.sql.db().transaction(async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext(${`junior:inbox-item-subject:${subject.kind}:${subject.id}`}))`,
         );
@@ -387,7 +390,7 @@ export function createPluginInboxItems(args: {
       }
     },
     async close(input) {
-      const itemId = await closePluginInboxItem(getDb(), {
+      const itemId = await closePluginInboxItem(app.sql.db(), {
         ...input,
         conversationId,
         plugin: args.plugin,

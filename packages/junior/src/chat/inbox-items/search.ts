@@ -1,7 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, union, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { getDb } from "@/chat/db";
 import {
   juniorCodeChanges,
   juniorInboxItems,
@@ -75,11 +75,12 @@ function subjectQuestion(
  * `junior_code_changes_search_idx`.
  */
 export async function searchInboxItemsForUser(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   query: TypedQuery,
   limit: number,
 ): Promise<InboxItemSearchMatch[]> {
-  const db = getDb();
+  const db = app.sql.db();
   const items = juniorInboxItems;
   // Search finds closed items too.
   const statuses = ["open", "done", "dismissed"] as const;
