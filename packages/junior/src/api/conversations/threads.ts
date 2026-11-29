@@ -50,14 +50,13 @@ type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
 
 /**
  * Read the stored Threads under the listed rows for the feed, with their
- * read-time titles and each Thread's tree state for the viewer. It needs
+ * read-time titles and each Thread's roll-up. It needs
  * no access, so it can start with the other feed reads. The caller passes only unarchived roots, so a root archive
  * hides its tree with no writes to the children.
  */
 export async function readFeedThreadRecords(
   db: JuniorDatabase,
   rootIds: string[],
-  viewerUserId: string | undefined,
 ) {
   if (rootIds.length === 0) return undefined;
   const rows = await selectConversationRecords(db)
@@ -95,7 +94,6 @@ export async function readFeedThreadRecords(
     readConversationTreeStates(
       db,
       threads.map(({ conversation }) => conversation.conversationId),
-      viewerUserId,
     ),
   ]);
   return {

@@ -243,7 +243,6 @@ export type {
   ConversationReportEvent,
   ConversationReportEventData,
   ConversationReportMessageEvent,
-  ConversationReportStatus,
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
   ConversationModelUsage,
@@ -253,6 +252,7 @@ export type {
   ConversationSurface,
   ConversationUsage,
 } from "./schema/conversation";
+export type { ConversationReportStatus } from "./schema/conversation-status";
 export type {
   CancelConversationPendingMessagesBody,
   CancelConversationPendingMessagesResponse,

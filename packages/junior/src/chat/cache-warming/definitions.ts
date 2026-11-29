@@ -70,7 +70,11 @@ export async function definitionsFingerprint(
   return createHash("sha256")
     .update(
       JSON.stringify({
-        systemPrompt: await buildDeploymentSystemPrompt(key.platform, key.mode),
+        systemPrompt: await buildDeploymentSystemPrompt(
+          key.platform,
+          key.mode,
+          getChatConfig().bot.userName,
+        ),
         tools,
         mcpProviders: configuredMcpProviders(),
       }),

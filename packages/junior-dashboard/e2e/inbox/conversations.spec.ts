@@ -678,16 +678,16 @@ test.describe("new UI", () => {
       exact: true,
     });
     const work = details.getByRole("region", { exact: true, name: "Agents" });
+    await expect(work.getByRole("button", { name: /^reviewer/ })).toContainText(
+      "The reviewer needs access to the dashboard repository.",
+    );
+    await work.getByRole("button", { name: "Show more" }).click();
     await expect(
-      work.getByRole("button", { name: /^Blocked reviewer/ }),
-    ).toContainText("The reviewer needs access to the dashboard repository.");
-    await work.getByRole("button", { name: "Show finished" }).click();
-    await expect(
-      work.getByRole("button", { name: /^Done Review the dashboard plan/ }),
+      work.getByRole("button", { name: /^Review the dashboard plan/ }),
     ).toBeVisible();
     await screenshot(page, "conversation-subagents");
     // A row opens the same Task transcript drawer as the transcript row.
-    await work.getByRole("button", { name: /^Blocked reviewer/ }).click();
+    await work.getByRole("button", { name: /^reviewer/ }).click();
     const reviewerDrawer = page.getByRole("dialog", { name: "reviewer" });
     await expect(
       reviewerDrawer.getByText("blocked", { exact: true }),

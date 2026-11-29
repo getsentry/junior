@@ -5,7 +5,6 @@
 // main's shapes and idempotency keys, as `commitAcceptedReply` does.
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
-import { botConfig } from "@/chat/config";
 import type { NewConversationEvent } from "@/chat/conversations/history";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { claimProviderConversation } from "@/chat/conversations/sql/bindings";
@@ -44,6 +43,7 @@ type CompatReply = {
 export async function compat__writeReplyDelivered(
   { executor }: Executor,
   args: {
+    botName: string;
     conversationId: string;
     turnId: string;
     reply: CompatReply;
@@ -52,9 +52,13 @@ export async function compat__writeReplyDelivered(
 ): Promise<void> {
   await createSqlConversationEventStore(executor).append(
     args.conversationId,
-    await compatReplyEvents({ executor }, args.conversationId, args.turnId, [
-      args.reply,
-    ]),
+    await compatReplyEvents(
+      { executor },
+      args.conversationId,
+      args.turnId,
+      [args.reply],
+      args.botName,
+    ),
   );
   const { destination } = args.reply;
   if (destination?.platform !== "slack" || !args.providerConversationId) {
@@ -82,6 +86,7 @@ export async function compat__writeReplyDelivered(
 export async function compat__writeTurnEnded(
   { executor }: Executor,
   message: TurnEndedMessage,
+  botName: string,
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
@@ -130,6 +135,7 @@ export async function compat__writeTurnEnded(
         turn.conversationId,
         turn.turnId,
         undelivered,
+        botName,
       )),
       compatEndEvent(turn, endedAt.getTime(), replies.length > 0),
     ]),
@@ -147,6 +153,7 @@ async function compatReplyEvents(
   conversationId: string,
   turnId: string,
   replies: CompatReply[],
+  botName: string,
 ): Promise<NewConversationEvent[]> {
   if (replies.length === 0) {
     return [];
@@ -181,7 +188,7 @@ async function compatReplyEvents(
         role: "assistant",
         text: normalizeConversationText(reply.text),
         createdAtMs: reply.createdAtMs,
-        author: { userName: botConfig.userName, isBot: true },
+        author: { userName: botName, isBot: true },
         meta: {
           turnId,
           ...(reply.destination?.platform === "slack"

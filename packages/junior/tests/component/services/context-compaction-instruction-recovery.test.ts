@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
-
-const ORIGINAL_ENV = { ...process.env };
+import { loadConfig } from "@/config";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -20,21 +21,13 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active context compaction instruction recovery", () => {
-  beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_STATE_ADAPTER: "memory",
-    };
-    vi.resetModules();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+  beforeEach(() => {
+    installTestAppContext({
+      config: loadConfig({
+        env: process.env,
+        options: { state: { adapter: "memory" } },
+      }),
+    });
   });
 
   it("retains the latest instruction event verbatim without pending messages", async () => {
@@ -68,6 +61,7 @@ describe("active context compaction instruction recovery", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",

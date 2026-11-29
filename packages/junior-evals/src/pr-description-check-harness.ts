@@ -6,12 +6,12 @@
  * the GitHub plugin gets. It does not run the agent, GitHub, Postgres, or
  * Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
-import { botConfig } from "@/chat/config";
 import { createPluginDecider } from "@/chat/plugins/model";
 import { pullRequestDescriptionFixes } from "../../junior-github/src/tool-support/pull-request-description";
 
@@ -33,7 +33,7 @@ export const pullRequestDescriptionCheckHarness = createHarness<
   name: "pull-request-description-check",
   run: async ({ input }) => {
     const fixes = await pullRequestDescriptionFixes(
-      createPluginDecider("github"),
+      createPluginDecider(getAppContext().config.bot, "github"),
       input.body,
     );
     const problems =
@@ -59,7 +59,7 @@ export const pullRequestDescriptionCheckHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: botConfig.decisionModelId,
+        model: getAppContext().config.bot.decisionModelId,
       },
     };
   },

@@ -6,18 +6,28 @@ import { withConversationEventLock } from "@/conversation-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { appendAgentHistory } from "@/core/history/write";
 import { juniorTurns } from "@/db/schema";
-import { turnTools } from "@/turn-steps/tools";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  hostTurnTools,
+  ONE_STEP_LEASE_MS,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 import { storedReply } from "../fixtures/turn-engine";
 
 // Main's per-Turn limits on a core Turn, through the host's tools.
 
-/** Starts a harness whose steps use the host's tools. */
-async function startHarness(): Promise<TurnHarness> {
-  const harness = await createTurnHarness({ tools: turnTools });
+/**
+ * Starts a harness whose steps use the host's tools. With
+ * `ONE_STEP_LEASE_MS`, each wake runs one step.
+ */
+async function startHarness(leaseMs?: number): Promise<TurnHarness> {
+  const harness = await createTurnHarness({
+    tools: hostTurnTools(),
+    leaseMs,
+  });
   onTestFinished(() => harness.close());
   return harness;
 }
@@ -70,7 +80,7 @@ describe("core Turn limits", () => {
 
   it("does not count the results it writes for an earlier Turn's pending calls", async () => {
     useConfig({ limits: { maxToolCallsPerTurn: 1 } });
-    const harness = await startHarness();
+    const harness = await startHarness(ONE_STEP_LEASE_MS);
     const reply = createAssistantMessage({ type: "text", text: "It is noon." });
     await setModelReplies([
       createAssistantMessage({
@@ -84,7 +94,7 @@ describe("core Turn limits", () => {
       reply,
     ]);
     const first = await harness.send({ text: "What time is it?" });
-    await harness.runStep();
+    await harness.runWake();
     // The Turn fails with its two tool calls pending, and a new Turn starts.
     await harness.engineCtx.executor
       .db()
@@ -135,7 +145,7 @@ describe("core Turn limits", () => {
 
   it("counts the cost of the failed replies that the Turn dropped against its budget", async () => {
     useConfig({ limits: { maxTurnCostUsd: 1 } });
-    const harness = await startHarness();
+    const harness = await startHarness(ONE_STEP_LEASE_MS);
     await setModelReplies([timeCall("call-1")]);
     const { turnId } = await harness.send({ text: "What time is it?" });
     // Earlier tries of this Turn whose failed replies spent the budget.
@@ -145,8 +155,8 @@ describe("core Turn limits", () => {
       .set({ discardedCostMicroUsd: 1_000_000 })
       .where(eq(juniorTurns.id, turnId));
 
-    await harness.runStep();
-    await harness.runStep();
+    await harness.runWake();
+    await harness.runWake();
 
     expect(await harness.history()).toContainEqual(wrapUpResult("call-1"));
   });

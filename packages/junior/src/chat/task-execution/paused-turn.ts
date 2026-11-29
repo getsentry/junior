@@ -6,6 +6,7 @@
  * generation; started continues must durably record success, failure, auth
  * pause, or another safe pause boundary.
  */
+import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import { savedInputInstruction } from "@/chat/inbox-items/prompt-input";
@@ -108,6 +109,7 @@ import { latestProgressStatus } from "@/chat/runtime/report-progress";
 /** Runtime ports for paused turn scheduling. */
 export interface PausedTurnOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   /** Exact persisted input ids accepted while running the paused turn. */
   inputMessageIds?: readonly string[];
   routingContext?: Pick<
@@ -431,6 +433,7 @@ async function runPausedTurnInContext(
   });
 
   return await resumeSlackTurn({
+    app: options.app,
     messageText: "",
     conversationId: payload.conversationId,
     turnId: payload.turnId,
@@ -896,7 +899,12 @@ async function runNextPausedTurnInContext(
     // be dead or blocked, and recovery cannot tell which. Resume the turn once
     // from its last save. A second loss fails the turn, so one bad turn cannot
     // block one instance after another.
-    if (!(await pauseLostWorkerTurn(running))) {
+    if (
+      !(await pauseLostWorkerTurn(
+        running,
+        options.app.config.bot.maxSlicesPerTurn,
+      ))
+    ) {
       await failStrandedTurnWithFallback({
         conversationId,
         errorMessage: LOST_WORKER_FAILURE,

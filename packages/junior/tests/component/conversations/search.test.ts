@@ -11,6 +11,9 @@ import { juniorConversations } from "@/db/schema";
 import { readConversationMetadata } from "@/chat/conversations/metadata/store";
 import { storeConversationMetadataFixture } from "../../fixtures/conversation-metadata";
 import { createJuniorSqlFixture } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("Conversation search", () => {
   it("searches the summary of public roots of every surface", async () => {

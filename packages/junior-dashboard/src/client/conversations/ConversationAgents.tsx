@@ -1,26 +1,14 @@
-import {
-  Circle,
-  CircleAlert,
-  CircleCheck,
-  CircleX,
-  Clock,
-  Eye,
-  type LucideIcon,
-} from "lucide-react";
-import { type ReactNode, useContext, useState } from "react";
+import { useContext, useState } from "react";
 import {
   isAgentUpdateEventType,
   isLegacyResultEventType,
   type ConversationChildAgent,
   type ConversationDetailReport,
-  type ConversationWatch,
+  type ConversationReportStatus,
 } from "@sentry/junior/api/schema";
 
-import { statusToneClass } from "../components/StatusChip";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
-import { Spinner } from "../components/ui/spinner";
 import { DisplayText } from "../display-text/DisplayText";
-import { cn } from "../styles";
 import { ArchiveChildDialog } from "./ArchiveChildDialog";
 import { useArchiveConversation } from "./conversationArchive";
 import {
@@ -28,12 +16,7 @@ import {
   useConversationChildAgents,
 } from "./ConversationChildAgents";
 import type { ConversationDrawerTarget } from "./ConversationDrawer";
-import { ConversationStateIcon } from "./ConversationStateIcon";
 import { conversationPath } from "./conversationRoutes";
-import {
-  useConversationWatches,
-  WatchCancelItems,
-} from "./ConversationWatches";
 import {
   DetailsRow,
   DetailsRowLine,
@@ -41,6 +24,7 @@ import {
   DetailsSection,
 } from "./DetailsList";
 import { FeedThreads } from "./feedThreads";
+import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 
 /** Where a child Conversation stands, from its own run only. */
 export type ChildState =
@@ -54,14 +38,18 @@ export type ChildState =
   | "done";
 
 /**
- * Read where a child Conversation stands. A wait on the viewer comes first,
- * then a run that is going, then how an earlier Turn ended. An archived
- * child is done.
+ * Read where a child Conversation stands. An open ask for the viewer comes
+ * first, then a run that is going, then how an earlier Turn ended. An
+ * answer that the viewer has not read is not an ask, so it does not lead.
+ * An archived child is done.
  */
-export function childState(child: ConversationChildAgent): ChildState {
+export function childState(
+  child: ConversationChildAgent,
+  asksViewer: boolean,
+): ChildState {
   if (child.archivedAt) return "done";
   const { lastResult, status, treeState } = child;
-  if (treeState === "needs_you") return "needs_you";
+  if (asksViewer) return "needs_you";
   if (status === "running" || status === "pending") return "running";
   if (status === "failed") return "failed";
   if (status === "idle" && lastResult === "failed") return "failed";
@@ -73,7 +61,7 @@ export function childState(child: ConversationChildAgent): ChildState {
   return status === "stopped" ? "stopped" : "done";
 }
 
-/** Finished children hide behind "Show finished". */
+/** Finished children hide behind "Show more". */
 const FINISHED_STATES: ReadonlySet<ChildState> = new Set(["done", "stopped"]);
 
 /**
@@ -113,67 +101,30 @@ function childTitle(
   return feedTitle || child.title || child.name || kind;
 }
 
-const stateLabels: Record<ChildState, string> = {
-  blocked: "Blocked",
-  done: "Done",
-  failed: "Failed",
-  needs_you: "Waiting on you",
-  paused: "Paused",
-  running: "Running",
-  stopped: "Stopped",
-  watching: "Watching",
+// The status that each child state shows. Only an open ask from the child
+// is amber, as the panel sorts it.
+const CHILD_STATUSES: Partial<Record<ChildState, ConversationReportStatus>> = {
+  failed: "failed",
+  needs_you: "needs_input",
+  running: "working",
 };
 
-const stateIcons: Record<
-  Exclude<ChildState, "needs_you" | "running">,
-  LucideIcon
-> = {
-  blocked: CircleAlert,
-  done: CircleCheck,
-  failed: CircleX,
-  paused: Clock,
-  stopped: Circle,
-  watching: Eye,
-};
-
-/**
- * Mark where a child stands with the sidebar's icons for a wait on the
- * viewer and a run, or with the colors of the transcript's child chip for
- * blocked and failed.
- */
-function ChildStateIcon(props: { state: ChildState }) {
-  const label = stateLabels[props.state];
-  if (props.state === "needs_you") {
-    return <ConversationStateIcon className="size-4" state="needs_you" />;
-  }
-  if (props.state === "running") {
-    return (
-      <Spinner aria-label={label} className="size-4 text-dashboard-accent" />
-    );
-  }
-  const Icon = stateIcons[props.state];
-  return (
-    <Icon
-      aria-label={label}
-      className={cn(
-        "size-4",
-        props.state === "blocked"
-          ? statusToneClass.warning
-          : props.state === "failed"
-            ? statusToneClass.danger
-            : "text-dashboard-text-muted",
-      )}
-      role="img"
-    />
-  );
+/** Read a child's status indicator from its own run and its tree. */
+function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
+  return statusIndicatorState({
+    archivedAt: child.archivedAt,
+    status: CHILD_STATUSES[state],
+  });
 }
 
 /**
  * List the child Conversations of one Conversation, Threads and Tasks, by
  * their own state. A blocked or failed child names why. Finished and
- * archived children hide behind "Show finished".
+ * archived children hide behind "Show more".
  */
 export function ConversationAgents(props: {
+  /** Children with an open ask that Needs you shows. */
+  askingChildIds: ReadonlySet<string>;
   canEdit: boolean;
   conversationId: string;
   /** The parent's loaded Events, which hold each child's last update. */
@@ -182,16 +133,16 @@ export function ConversationAgents(props: {
 }) {
   const children =
     useConversationChildAgents(props.conversationId).data?.agents ?? [];
-  const watches =
-    useConversationWatches(props.conversationId).data?.watches ?? [];
   const reasons = childUpdateReasons(props.events);
   const rows = children.map((child) => {
-    const state = childState(child);
+    const state = childState(
+      child,
+      props.askingChildIds.has(child.conversationId),
+    );
     const row = (
       <ChildRow
         canEdit={props.canEdit}
         child={child}
-        conversationId={props.conversationId}
         key={child.conversationId}
         onOpenTask={props.onOpenTask}
         reason={
@@ -200,9 +151,6 @@ export function ConversationAgents(props: {
             : undefined
         }
         state={state}
-        watches={watches.filter(
-          (watch) => watch.childAgent?.conversationId === child.conversationId,
-        )}
       />
     );
     return { row, state };
@@ -220,7 +168,7 @@ export function ConversationAgents(props: {
     .sort((left, right) => rank(left.state) - rank(right.state));
   return (
     <DetailsSection
-      finished={rows
+      more={rows
         .filter((item) => FINISHED_STATES.has(item.state))
         .map((item) => item.row)}
       rows={open.map((item) => item.row)}
@@ -232,11 +180,9 @@ export function ConversationAgents(props: {
 function ChildRow(props: {
   canEdit: boolean;
   child: ConversationChildAgent;
-  conversationId: string;
   onOpenTask(target: ConversationDrawerTarget): void;
   reason: string | undefined;
   state: ChildState;
-  watches: ConversationWatch[];
 }) {
   const { child } = props;
   const feedThread = useContext(FeedThreads).get(child.conversationId);
@@ -244,17 +190,17 @@ function ChildRow(props: {
   // Archive checks the child's last activity, which only a feed Thread has.
   const lastSeenAt = feedThread?.lastSeenAt;
   const menu =
-    props.canEdit && !child.redacted && (lastSeenAt || props.watches.length) ? (
-      <ChildMenu child={child} lastSeenAt={lastSeenAt} title={title}>
-        <WatchCancelItems
-          conversationId={props.conversationId}
-          watches={props.watches}
-        />
-      </ChildMenu>
+    props.canEdit && !child.redacted && lastSeenAt ? (
+      <ChildMenu child={child} lastSeenAt={lastSeenAt} title={title} />
     ) : null;
   return (
     <DetailsRow
-      icon={<ChildStateIcon state={props.state} />}
+      icon={
+        <StatusIndicator
+          className="size-4"
+          state={childIndicatorState(child, props.state)}
+        />
+      }
       menu={menu}
       title={title}
       {...childOpener(child, props.onOpenTask)}
@@ -292,14 +238,13 @@ function childOpener(
 }
 
 /**
- * Archive a child after a confirm, plus Cancel for the child's Watches. A
- * Task, or an archived Thread, has no feed row with its last activity, so
- * it is archived or restored from its own page.
+ * Archive a child after a confirm. A Task, or an archived Thread, has no
+ * feed row with its last activity, so it is archived or restored from its
+ * own page.
  */
 function ChildMenu(props: {
-  children: ReactNode;
   child: ConversationChildAgent;
-  lastSeenAt: string | undefined;
+  lastSeenAt: string;
   title: string;
 }) {
   const { child, lastSeenAt } = props;
@@ -311,12 +256,9 @@ function ChildMenu(props: {
         disabled={archive.isPending}
         label={`Change ${props.title}`}
       >
-        {props.children}
-        {lastSeenAt ? (
-          <DropdownMenuItem onClick={() => setConfirmArchive(true)}>
-            Archive
-          </DropdownMenuItem>
-        ) : null}
+        <DropdownMenuItem onClick={() => setConfirmArchive(true)}>
+          Archive
+        </DropdownMenuItem>
       </DetailsRowMenu>
       {confirmArchive ? (
         <ArchiveChildDialog
@@ -324,7 +266,7 @@ function ChildMenu(props: {
           onClose={() => setConfirmArchive(false)}
           onConfirm={() => {
             setConfirmArchive(false);
-            if (lastSeenAt) archive.mutate({ archived: true, lastSeenAt });
+            archive.mutate({ archived: true, lastSeenAt });
           }}
         />
       ) : null}

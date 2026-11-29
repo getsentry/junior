@@ -171,7 +171,10 @@ async function swapPreparedCompaction(
     ...args.piMessages,
     ...pendingMessages.map((entry) => entry.message),
   ];
-  const triggerTokens = getAgentContextCompactionTriggerTokens(args.modelId);
+  const triggerTokens = getAgentContextCompactionTriggerTokens(
+    args.modelId,
+    args.contextWindowTokens,
+  );
   const estimatedTokens = estimateHistoryTokens(
     sourceMessages,
     args.modelId,
@@ -195,7 +198,13 @@ async function swapPreparedCompaction(
         ),
       });
       if (Date.now() < waitUntilMs) {
-        if (estimatedTokens < getAgentContextInputLimitTokens(args.modelId)) {
+        if (
+          estimatedTokens <
+          getAgentContextInputLimitTokens(
+            args.modelId,
+            args.contextWindowTokens,
+          )
+        ) {
           setSpanAttributes({ "app.compaction.outcome": "deferred" });
           return { compacted: false, reason: "deferred" };
         }
@@ -263,6 +272,7 @@ export async function swapPreparedCompactionOnIdle(args: {
   beforeReplace: () => Promise<void>;
   conversationId: string;
   modelId: string;
+  contextWindowTokens: number;
   requestOverheadTokens: number;
   shouldReplace: (replacementTokens: number) => boolean;
 }): Promise<CompactContextResult> {
@@ -293,6 +303,7 @@ export async function swapPreparedCompactionOnIdle(args: {
         conversationId: args.conversationId,
         mode: "idle",
         modelId: args.modelId,
+        contextWindowTokens: args.contextWindowTokens,
         piMessages: projection.messages,
         requestOverheadTokens: args.requestOverheadTokens,
       },
@@ -307,7 +318,10 @@ export async function swapPreparedCompactionOnIdle(args: {
         ),
         historyVersion: latest.historyVersion,
         projection,
-        triggerTokens: getAgentContextCompactionTriggerTokens(args.modelId),
+        triggerTokens: getAgentContextCompactionTriggerTokens(
+          args.modelId,
+          args.contextWindowTokens,
+        ),
       },
     );
   });
@@ -432,7 +446,10 @@ async function applyPreparedSummary(
           estimatedInputTokens: budget.estimatedTokens,
           replacementInputTokens: replacementTokens,
           triggerTokens: budget.triggerTokens,
-          inputLimitTokens: getAgentContextInputLimitTokens(args.modelId),
+          inputLimitTokens: getAgentContextInputLimitTokens(
+            args.modelId,
+            args.contextWindowTokens,
+          ),
           inputMessageCount: args.piMessages.length + pendingMessages.length,
           retainedMessageCount:
             retained.length + kept.length + pendingMessages.length,

@@ -4,21 +4,31 @@
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
-import { createApp } from "@/app";
+import type * as Junior from "@/app";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { getSqlExecutor } from "@/chat/db";
-import {
-  closeConversationFixture,
-  createConversationWebHarness,
-} from "../tests/fixtures/conversation";
+import { createAppContext, installAppContext } from "@/app/context";
+import { resolveAppPaths } from "@/chat/discovery";
+import { loadConfig } from "@/config";
+import { createConversationWebHarness } from "../tests/fixtures/conversation";
 import { streamScript } from "../tests/fixtures/conversation-work";
 
 const DEFAULT_PORT = 3099;
 const DEFAULT_REPLY = "Local Junior ACP completed this Turn.";
 const JUNIOR_PACKAGE_ROOT = path.resolve(import.meta.dirname, "..");
+
+function hasCreateApp(mod: unknown): mod is Pick<typeof Junior, "createApp"> {
+  return (
+    typeof mod === "object" &&
+    mod !== null &&
+    "createApp" in mod &&
+    typeof mod.createApp === "function"
+  );
+}
 
 function localPort(): number {
   const raw = process.env["JUNIOR_ACP_LOCAL_PORT"]?.trim();
@@ -30,7 +40,30 @@ function localPort(): number {
   return port;
 }
 
-await migrateSchema(getSqlExecutor());
+// createApp loads the dashboard of the app in the working directory, and
+// that dashboard imports the built Junior. Run the app from the same built
+// copy, so the dashboard reads the context that createApp installs.
+const appRequire = createRequire(path.join(process.cwd(), "package.json"));
+const builtJunior = pathToFileURL(
+  createRequire(appRequire.resolve("@sentry/junior-dashboard")).resolve(
+    "@sentry/junior",
+  ),
+).href;
+const built: unknown = await import(builtJunior);
+if (!hasCreateApp(built)) {
+  throw new Error(`${builtJunior} does not export createApp`);
+}
+const { createApp } = built;
+
+// The harness runs Junior's source modules, which read this context. Both
+// contexts use the same Postgres and Redis.
+const harnessContext = createAppContext({
+  config: loadConfig({ env: process.env }),
+  env: process.env,
+  paths: resolveAppPaths(),
+});
+installAppContext(harnessContext);
+await migrateSchema(harnessContext.sql);
 const harness = await createConversationWebHarness(
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );
@@ -38,7 +71,7 @@ const harness = await createConversationWebHarness(
 delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
-const app = await createApp({
+const { app, context } = await createApp({
   conversationWork: harness.conversationWork,
   dashboard: { authRequired: false },
 });
@@ -75,7 +108,7 @@ console.log(`Local ACP URL: ${url}`);
 let smoke: ReturnType<typeof spawn> | undefined;
 let shutdownPromise: Promise<void> | undefined;
 
-/** Stop the HTTP client and server, then close test adapters. */
+/** Stop the HTTP client and server, then close both app contexts. */
 function shutdown(): Promise<void> {
   shutdownPromise ??= (async () => {
     clearInterval(drainTimer);
@@ -84,7 +117,7 @@ function shutdown(): Promise<void> {
     }
     server.close();
     await once(server, "close");
-    await closeConversationFixture();
+    await Promise.all([context.close(), harnessContext.close()]);
   })();
   return shutdownPromise;
 }

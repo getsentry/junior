@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createSlackSource,
   defineJuniorPlugin,
@@ -115,6 +116,7 @@ describe("Event author trust", () => {
       slackUserId: "U456",
     });
     getPluginTools({
+      app: getAppContext(),
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,

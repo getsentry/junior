@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
@@ -37,6 +38,9 @@ import {
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const CHILD_CONVERSATION_ID = "advisor:child-1";
@@ -979,12 +983,20 @@ INSERT INTO junior_conversation_events (
     // The next thread context delta needs Messages after the cursor.
     const cursor = conversation.messages[99]!.seq;
     expect(
-      await trimConversationMessages(conversation, async () => cursor),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => cursor,
+      ),
     ).toBe(true);
     expect(conversation.messages[0]?.id).toBe("message-100");
 
     expect(
-      await trimConversationMessages(conversation, async () => undefined),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => undefined,
+      ),
     ).toBe(true);
     const kept = conversation.messages.map((message) => message.id);
     expect(kept.length).toBeLessThan(2_000 - 864);

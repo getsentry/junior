@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getDispatchConversationId,
@@ -92,6 +93,7 @@ describe("agent dispatch recovery", () => {
     // A paused run whose resume fails ends the dispatch on that delivery.
     const unresumable = await createDispatch("resume-failure");
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId: getDispatchConversationId(unresumable),
       dispatchId: unresumable.id,
       messages: [

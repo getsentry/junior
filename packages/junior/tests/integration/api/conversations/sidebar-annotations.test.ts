@@ -27,7 +27,7 @@ import {
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
-import { useAppContext } from "../../../fixtures/app-context";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list sidebar annotations", () => {
   test("shows resource links as chips on viewable feed conversations", async () => {
@@ -37,7 +37,7 @@ describe("conversation list sidebar annotations", () => {
     const privateId = "slack:D123:annotated-private";
 
     try {
-      useAppContext({
+      installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
@@ -244,7 +245,12 @@ describe("child agent worker crash", () => {
             source: createLocalSource(parentConversationId),
             turnId: "parent-turn",
           },
-          { conversationStore, queue, state },
+          {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            conversationStore,
+            queue,
+            state,
+          },
         )!({ kind, task: "Check the deploy." }, { toolCallId: "call-1" });
         for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
           // Injected fault: the worker of this try is killed mid-run.

@@ -20,11 +20,16 @@ import {
   setModelReplies,
 } from "../fixtures/ai-emulator";
 import type { LocalJuniorSqlFixture } from "../fixtures/sql";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  ONE_STEP_LEASE_MS,
+  personText,
+  turnContext,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   CONVERSATION_ID,
-  LEASE_MS,
   MAX_ATTEMPTS,
   stepWith,
   sendTool,
@@ -33,7 +38,6 @@ import {
   testInputs,
   promptForEveryTurn,
   testPrompt,
-  userText,
   type TurnEngine,
 } from "../fixtures/turn-engine";
 
@@ -89,21 +93,26 @@ function danglingResult(toolCallId: string, text: string) {
   });
 }
 
-// The real path: an input goes through scheduleInput, and the host's Turn
-// step consumer runs each step from the queue.
+// The real path: an input goes through appendInput, and the host's wake
+// consumer runs the steps from the queue.
 describe("advanceTurn at the end of a Turn", () => {
   /** Starts this test's harness, whose steps give the model `tools`. */
-  async function startHarness(tools: ToolDefinition[] = []) {
-    harness = await createTurnHarness({ tools });
+  async function startHarness(tools: ToolDefinition[] = [], leaseMs?: number) {
+    harness = await createTurnHarness({ tools, leaseMs });
     onTestFinished(() => harness.close());
   }
 
   it("closes an earlier Turn's pending tool calls without running them, and the model sees the results", async () => {
     const executed: string[] = [];
-    await startHarness([
-      sendTool(executed),
-      { ...sendTool(executed), name: "lookup", replay: "safe" as const },
-    ]);
+    // One step per wake, so the Turn can fail between the model step and its
+    // tool step.
+    await startHarness(
+      [
+        sendTool(executed),
+        { ...sendTool(executed), name: "lookup", replay: "safe" as const },
+      ],
+      ONE_STEP_LEASE_MS,
+    );
     const { engineCtx } = harness;
     const reply = createAssistantMessage({
       type: "toolCalls",
@@ -119,7 +128,7 @@ describe("advanceTurn at the end of a Turn", () => {
       { ...replyRule(checked), match: { hasToolResult: true } },
     ]);
     const first = await harness.send({ text: "How many Turns?" });
-    await harness.runStep();
+    await harness.runWake();
     // The Turn fails with its tool calls pending, and a new Turn starts.
     await engineCtx.executor
       .db()
@@ -135,7 +144,8 @@ describe("advanceTurn at the end of a Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
       danglingResult(
         "call-1",
@@ -145,7 +155,8 @@ describe("advanceTurn at the end of a Turn", () => {
         "call-2",
         "The previous Turn ended before this call returned, so there is no result. Call it again if you still need it.",
       ),
-      userText("Did it send?"),
+      turnContext(),
+      personText("Did it send?"),
       storedReply(checked),
     ]);
   });
@@ -204,7 +215,7 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     await engine.close();
   });
 
-  it("drops the inputs a failed attempt claimed, and moves an input that came after it only once", async () => {
+  it("drops the inputs a failed attempt claimed, and returns an input that came after it only once", async () => {
     const claimedId = await engine.addTestInput("How many Turns?");
     // Injected fault: the model provider rejects the request.
     const step = stepWith([modelRejected()]);
@@ -221,30 +232,37 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     });
 
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
-    const next = await readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId);
-    expect(next).toMatchObject({ state: "queued" });
-    const inputs = [
-      { id: claimedId, turnId, idempotencyKey: `slack-event:${claimedId}` },
-      { id: lateId, turnId: next!.id, idempotencyKey: `slack-event:${lateId}` },
-    ];
+    await expect(
+      readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId),
+    ).resolves.toBeUndefined();
+    const claimed = {
+      id: claimedId,
+      turnId,
+      idempotencyKey: `slack-event:${claimedId}`,
+    };
+    const late = { id: lateId, idempotencyKey: `slack-event:${lateId}` };
     await expect(
       readInputs(engine.engineCtx, CONVERSATION_ID),
-    ).resolves.toEqual(inputs);
-    expect(engine.sentStepMessages(next!.id)).toBe(1);
+    ).resolves.toEqual([claimed, { ...late, turnId: null }]);
+    // One pass sends no wake: its loop places the input at the next pass.
+    expect(engine.sentWakes()).toBe(0);
 
-    // The new Turn's attempt claims the moved input, so its failure drops it.
+    // The next pass places the late input in a new Turn, whose attempt
+    // claims it, so its failure drops it.
     // Injected fault: the model provider rejects the request.
-    await engine.advance(stepWith([modelRejected()]), LEASE_MS, next!.id);
+    await engine.advance(stepWith([modelRejected()]));
 
+    const next = await readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId);
+    expect(next).toMatchObject({ state: "failed" });
     await expect(
       readInputs(engine.engineCtx, CONVERSATION_ID),
-    ).resolves.toEqual(inputs);
+    ).resolves.toEqual([claimed, { ...late, turnId: next!.id }]);
     await expect(
       fixture.sql.db().select({ id: juniorTurns.id }).from(juniorTurns),
     ).resolves.toHaveLength(2);
   });
 
-  it("keeps a failed Turn's late input on a queued Turn when the process dies before it publishes", async () => {
+  it("keeps a failed Turn's late input waiting when the process dies before it publishes", async () => {
     await engine.addTestInput("How many Turns?");
     // Injected fault: the model provider rejects the request.
     const step = stepWith([modelRejected()]);
@@ -268,14 +286,13 @@ describe("advanceTurn at the end of a Turn, with a test step", () => {
     ).rejects.toThrow("The process died");
 
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "failed" });
-    const next = await readOtherTurn(engine.engineCtx, CONVERSATION_ID, turnId);
-    expect(next).toMatchObject({ state: "queued" });
+    // The input waits in the fail commit, so the sweep finds it.
     await expect(
       readInputs(engine.engineCtx, CONVERSATION_ID),
     ).resolves.toContainEqual(
-      expect.objectContaining({ id: lateId, turnId: next!.id }),
+      expect.objectContaining({ id: lateId, turnId: null }),
     );
-    expect(engine.sentStepMessages(next!.id)).toBe(0);
+    expect(engine.sentWakes()).toBe(0);
   });
 
   it("ends the Turn as failed on the first try when a required loader throws TurnFailedError", async () => {

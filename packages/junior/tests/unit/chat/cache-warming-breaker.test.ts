@@ -6,6 +6,9 @@ import {
   sendWarmup,
 } from "@/chat/cache-warming/request";
 import { mockTitleModel } from "../../fixtures/title-model";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const MINUTE = 60_000;
 const modelId = "anthropic/claude-opus-5.5";

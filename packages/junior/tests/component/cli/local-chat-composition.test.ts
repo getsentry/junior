@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -41,7 +42,6 @@ function successReply(text: string): AgentRunResult {
 
 describe("local chat CLI composition", () => {
   beforeEach(() => {
-    vi.resetModules();
     executeAgentRunMock.mockReset();
     vi.stubGlobal(
       "fetch",
@@ -55,10 +55,7 @@ describe("local chat CLI composition", () => {
     process.chdir(ORIGINAL_CWD);
     restoreEnv("JUNIOR_STATE_ADAPTER", ORIGINAL_STATE_ADAPTER);
     restoreEnv("REDIS_URL", ORIGINAL_REDIS_URL);
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
     vi.unstubAllGlobals();
-    vi.resetModules();
   });
 
   it("loads app plugins and applies the local memory default before runtime config", async () => {
@@ -84,7 +81,13 @@ export const plugins = {
 `,
     );
     process.chdir(tempDir);
-    executeAgentRunMock.mockImplementation(async (request) => {
+    let stateAdapter: string | undefined;
+    let pluginNames: string[] = [];
+    executeAgentRunMock.mockImplementation(async (app: AppContext, request) => {
+      stateAdapter = app.config.state.adapter;
+      pluginNames = app.catalog
+        .getProviders()
+        .map((plugin) => plugin.manifest.name);
       await deliverAssistantMessagesForTest(request, [{ text: "hello local" }]);
       return completedAgentRun(successReply("hello local"));
     });
@@ -103,15 +106,10 @@ export const plugins = {
         }),
       ).resolves.toBe(0);
 
-      const { getChatConfig } = await import("@/chat/config");
-      expect(getChatConfig().state.adapter).toBe("memory");
-      const { getAppContext } = await import("@/app/context");
-      expect(
-        getAppContext()
-          .catalog.getProviders()
-          .map((plugin) => plugin.manifest.name),
-      ).toContain("local-chat-plugin");
+      expect(stateAdapter).toBe("memory");
+      expect(pluginNames).toContain("local-chat-plugin");
       expect(executeAgentRunMock).toHaveBeenCalledWith(
+        expect.objectContaining({ config: expect.any(Object) }),
         expect.objectContaining({
           authorization: expect.objectContaining({
             createState: expect.any(Function),

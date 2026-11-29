@@ -1,3 +1,4 @@
+import { readChatConfig } from "@/chat/config";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Message } from "chat";
 import { persistConversationMessages } from "@/chat/conversations/messages";
@@ -10,12 +11,16 @@ import {
   createTestThread,
   type TestThread,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 // Compaction, image summaries, and Slack profile lookups have their own
 // tests. These cases need only the thread and the stored transcript.
 const prepareTurnState = createPrepareTurnState({
   hydrateConversationVisionContext: async () => {},
   resolveBackfillMessageActors: async () => {},
+  bot: readChatConfig().bot,
 });
 
 async function prepare(thread: TestThread, message: Message) {

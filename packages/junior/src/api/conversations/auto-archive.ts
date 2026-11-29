@@ -28,7 +28,6 @@ import {
 } from "@/chat/plugins/unfinished-work";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { resolveRootConversationId } from "@/chat/conversations/sql/participants";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
 import {
   juniorConversationParticipants,
@@ -106,9 +105,9 @@ function treeIsQuiet(run: ArchiveRun) {
 
 /**
  * True when nothing in the participant row's tree needs a person: no
- * `needs_input` status and no open To-do assigned to a person. Archive
- * applies to everyone, so input that waits on anyone keeps the tree. An
- * archived child counts for nothing, as in the tree state.
+ * `needs_input` or `failed` status and no open To-do assigned to a person.
+ * Archive applies to everyone, so input that waits on anyone keeps the tree.
+ * An archived child counts for nothing, as in the tree state.
  */
 function treeNeedsNoOne() {
   const assignedToPerson = getDb()
@@ -140,7 +139,7 @@ function treeNeedsNoOne() {
           ),
         ),
         or(
-          sql`${conversationStatusSql(juniorConversations)} = 'needs_input'`,
+          inArray(juniorConversations.status, ["needs_input", "failed"]),
           sql`exists (${assignedToPerson})`,
         ),
       ),

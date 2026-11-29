@@ -6,7 +6,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
-import { waitForRender, waitForRequestsToEnd } from "./harness";
+import { waitForRequestsToEnd } from "./harness";
 
 /** Default desktop browser size for route shots. */
 export const desktop = { height: 900, name: "desktop", width: 1440 } as const;
@@ -195,34 +195,27 @@ async function capture(page: Page, name: string, options: ScreenshotOptions) {
 }
 
 /**
- * Make the viewport as tall as the page, so the capture fits it, and settle
- * at that size. Chrome resizes a page that does not fit during the capture,
- * and its resize handlers run first: charts shrink to a few pixels, and a
- * pinned transcript scrolls. A page can change height as it settles, such as
- * a list that loads, so then fit and settle again.
+ * Make the viewport as tall as the page, so the capture fits it. Chrome
+ * resizes a page that does not fit during the capture, and its resize
+ * handlers run first: charts shrink to a few pixels, and a pinned transcript
+ * scrolls. Measure the page only after it settles at each size.
  */
 async function fitPage(page: Page, view: ViewSize, clip: boolean) {
   await page.setViewportSize({ height: view.height, width: view.width });
-  // Let the page render at the new width before it is measured.
-  await waitForRender(page);
-  let settled = false;
-  for (let resizes = 0; ;) {
-    const height = clip
-      ? view.height
-      : Math.max(view.height, await page.evaluate(pageHeight));
-    if (height !== page.viewportSize()?.height) {
-      if (resizes === MAX_FIT_RESIZES) {
-        throw new Error(
-          `The page kept changing height with the viewport after ${MAX_FIT_RESIZES} resizes.`,
-        );
-      }
-      resizes += 1;
-      await page.setViewportSize({ height, width: view.width });
-    } else if (settled) {
-      return;
-    }
+  for (let resizes = 0; ; resizes += 1) {
+    // Media query listeners hear of a resize a frame later. Until React
+    // renders for the new width, the page can be taller than it will be. The
+    // height counts the viewport, so a fit to it never shrinks back.
     await settle(page);
-    settled = true;
+    if (clip) return;
+    const height = Math.max(view.height, await page.evaluate(pageHeight));
+    if (height === page.viewportSize()?.height) return;
+    if (resizes === MAX_FIT_RESIZES) {
+      throw new Error(
+        `The page kept changing height with the viewport after ${MAX_FIT_RESIZES} resizes.`,
+      );
+    }
+    await page.setViewportSize({ height, width: view.width });
   }
 }
 

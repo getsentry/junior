@@ -36,6 +36,8 @@ export interface AutomationToolContext {
    * no Location that an Automation can deliver to.
    */
   destination?: AutomationDestination;
+  /** The model that writes a title when the input has none. */
+  titleModelId: string;
   /** Conversation visibility. A new or moved Automation stores it. */
   visibility?: "public" | "private";
   now?: () => number;
@@ -98,6 +100,7 @@ export function automationToolContext(
           },
         }
       : undefined),
+    titleModelId: context.app.config.bot.fastModelId,
     ...("visibility" in source ? { visibility: source.visibility } : undefined),
     users: {
       resolveActor: context.resolveActorIdentity ?? (async () => undefined),

@@ -21,6 +21,10 @@ export default defineConfig({
         replacement: path.resolve(import.meta.dirname, "../junior/src/app.ts"),
       },
       {
+        find: /^@sentry\/junior\/api$/,
+        replacement: path.resolve(import.meta.dirname, "../junior/src/api.ts"),
+      },
+      {
         find: /^@sentry\/junior\/api\/schema$/,
         replacement: path.resolve(
           import.meta.dirname,
