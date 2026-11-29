@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CacheEntry, PluginCache } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { getStateValues } from "@/chat/state/adapter";
+import { mapBounded } from "@/chat/fan-out";
 import type { BatchedReads } from "@/chat/state/batched-reads";
 import { withLock } from "@/chat/state/locks";
 
@@ -93,11 +93,11 @@ export function createCache(
   hooks: { onStale?(storedAtMs: number): void; reads?: BatchedReads } = {},
 ): PluginCache {
   // `reads` serves a read outside a load lock from the request's copy, and
-  // a write drops that copy.
+  // a write drops that copy. Without it, each key is its own read.
   const readMany = async (cacheKeys: readonly string[]) =>
     hooks.reads
       ? await hooks.reads.getMany(cacheKeys)
-      : await getStateValues(state, cacheKeys);
+      : await mapBounded(cacheKeys, (cacheKey) => state.get(cacheKey));
   const read = async <T>(cacheKey: string) => {
     if (!hooks.reads) return await state.get<StoredEntry<T>>(cacheKey);
     const [hit] = await readMany([cacheKey]);

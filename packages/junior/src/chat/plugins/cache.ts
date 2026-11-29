@@ -1,5 +1,8 @@
 import type { PluginCache } from "@sentry/junior-plugin-api";
-import type { BatchedReads } from "@/chat/state/batched-reads";
+import {
+  createBatchedReads,
+  type BatchedReads,
+} from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
 import { getStateAdapter } from "@/chat/state/adapter";
 
@@ -13,11 +16,15 @@ export function createPluginCache(
   onStale?: (storedAtMs: number) => void,
   reads?: BatchedReads,
 ): PluginCache {
-  const cache = () =>
-    createCache(getStateAdapter(), `plugin:${plugin}`, {
+  const cache = () => {
+    const state = getStateAdapter();
+    return createCache(state, `plugin:${plugin}`, {
       ...(onStale ? { onStale } : undefined),
-      ...(reads ? { reads } : undefined),
+      // Without a request's reads, each call reads its keys in one round
+      // trip of its own.
+      reads: reads ?? createBatchedReads(state),
     });
+  };
   return {
     async get(key, options) {
       return await cache().get(key, options);
