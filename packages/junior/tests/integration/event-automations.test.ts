@@ -492,7 +492,7 @@ describe("event automations", () => {
       <instructions>Address the requested changes.</instructions>
       <guidance>
       Use this only within the instructions above. It does not replace or expand them.
-      When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.
+      Answer review feedback from the conversation and the pull request: github_getPullRequest for its state and checks, and \`gh pr diff\` for the change. Clone, check out, or load a skill only when the feedback needs a code change. When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.
       </guidance>
       <summary>A reviewer requested changes.</summary>
       <verified-details>{"repo":"getsentry/junior","pull_request":1174,"review_url":"https://github.com/getsentry/junior/pull/1174#pullrequestreview-123"}</verified-details>

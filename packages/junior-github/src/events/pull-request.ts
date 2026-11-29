@@ -50,7 +50,7 @@ const STACK_CONFLICT_STEPS =
  * (`pull-request-review-again.ts`).
  */
 const PULL_REQUEST_FEEDBACK =
-  "When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.";
+  "Answer review feedback from the conversation and the pull request: github_getPullRequest for its state and checks, and `gh pr diff` for the change. Clone, check out, or load a skill only when the feedback needs a code change. When Verified details include comment_id, call github_updatePullRequestFeedback after you act on the comment or reply to it, with the exact repo, pull_request, comment_id, and comment_kind from Verified details. Also mark a comment that you push back on, defer, or answer with a question: a change request asks its reviewer to review again only when each of its comments is marked, so an unmarked comment drops the pull request from their Inbox.";
 
 const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
   Record<GitHubPullRequestEvent, string>
