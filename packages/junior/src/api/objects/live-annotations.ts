@@ -4,6 +4,7 @@
  * object's subject, title, and link, so a card that cannot read the object
  * shows only the label that the plugin makes from the link.
  */
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import {
   objectPresentation,
   type ConversationAnnotation,
@@ -108,12 +109,14 @@ function liveAnnotation(
  * call and shows what the caches hold.
  */
 export async function readLiveAnnotations(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   annotations: readonly ConversationAnnotation[],
   fallback: AnnotationFallback = "label",
   mode: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<LiveAnnotation[]> {
   const views = await resolveObjectCards(
+    app,
     viewer,
     annotations.map((annotation) => {
       // A link saved before links had a type names no link type to read.
@@ -138,11 +141,13 @@ export async function readLiveAnnotations(
  * Conversation.
  */
 export async function readLiveAnnotationsById(
+  app: ObjectLinkApp,
   viewer: User | undefined,
   byConversation: ReadonlyMap<string, readonly ConversationAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
   const entries = [...byConversation];
   const live = await readLiveAnnotations(
+    app,
     viewer,
     entries.flatMap(([, annotations]) => annotations),
     "title",

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
@@ -438,7 +439,9 @@ describe("event automation management", () => {
     ]);
     // The reply shows no card for the deleted Automation, not even the
     // create's card, but Linked work keeps it.
-    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+    await expect(
+      loadPendingMessageCards(getAppContext(), conversationId),
+    ).resolves.toEqual([]);
     await expect(
       listConversationAnnotations(getDb(), conversationId),
     ).resolves.toMatchObject([

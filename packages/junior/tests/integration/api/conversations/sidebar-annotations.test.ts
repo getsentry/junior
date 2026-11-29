@@ -369,6 +369,7 @@ describe("conversation list sidebar annotations", () => {
       await expect(chips(bob)).resolves.toEqual(stored);
       // A pull request at its issue URL shows from the pulls cache too.
       const [atIssueUrl] = await resolveObjectLinks(
+        getAppContext(),
         bob,
         [`${GITHUB_REPO}/issues/36`],
         { cacheOnly: true },

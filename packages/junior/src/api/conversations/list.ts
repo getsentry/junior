@@ -583,7 +583,7 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -827,6 +827,7 @@ export async function readConversationFeedFromSql(
       ),
       // The chips show each object as the caches hold it for the viewer.
       readLiveAnnotationsById(
+        app,
         options.viewer,
         visibleAnnotationsByConversation,
       ).then((live) =>
@@ -971,7 +972,7 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

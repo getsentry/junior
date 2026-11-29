@@ -534,7 +534,7 @@ async function resumeSlackTurnInContext(
         return;
       }
       failureCode = "delivery_failed";
-      const cards = await loadPendingMessageCards(conversationId);
+      const cards = await loadPendingMessageCards(args.app, conversationId);
       const deliveryState = await getDeliveryConversation();
       // Plugin reply formatting reads the configuration that the Run did.
       const configuration = await resolveConversationConfiguration({

@@ -273,7 +273,7 @@ async function runLocalAgentTurnInContext(
       return;
     }
     failureCode = "delivery_failed";
-    const cards = await loadPendingMessageCards(input.conversationId);
+    const cards = await loadPendingMessageCards(deps.app, input.conversationId);
     await deps.deliverReply({
       text: [text, ...cards.map(messageCardText)].join("\n\n"),
     });

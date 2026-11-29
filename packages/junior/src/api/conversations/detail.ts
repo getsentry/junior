@@ -152,7 +152,7 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -244,7 +244,7 @@ async function readConversationDetailFromSql(
     // only they read the objects. A page load reads only the caches.
     (canExposePayload
       ? listConversationAnnotations(db, conversationId).then((saved) =>
-          readLiveAnnotations(options.viewer, saved, "title", {
+          readLiveAnnotations(app, options.viewer, saved, "title", {
             cacheOnly: true,
           }),
         )
@@ -413,7 +413,7 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */

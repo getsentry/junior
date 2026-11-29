@@ -181,7 +181,7 @@ export async function readPersonCard(
   const key = `${viewer.id}:${createHash("sha256").update(normalizedEmail).digest("hex")}`;
   return createCache(state, "person-cards").getOrLoad(key, async () => {
     const [card, activity, mergedChanges] = await Promise.all([
-      link ? resolvePersonLink(new URL(link)) : undefined,
+      link ? resolvePersonLink(db, new URL(link)) : undefined,
       readPersonActivity(db, normalizedEmail, viewer, Date.now()),
       // The People profile lists the same code changes to every viewer.
       readPersonMergedChanges(db, {

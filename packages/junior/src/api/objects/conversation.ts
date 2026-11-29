@@ -1,10 +1,10 @@
+import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import {
   getDashboardConversationLink,
   parseDashboardConversationLink,
 } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import { readConversationAccessFromSql } from "../conversations/access";
 import { readFirstHumanMessageTexts } from "../conversations/first-message";
 import { readConversationParticipants } from "../conversations/participants";
@@ -19,15 +19,16 @@ import type { PrefetchedObjectCard } from "./link-types";
  * in. A link to no Conversation returns false.
  */
 export async function canViewConversationLink(
+  db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
   const conversationId = parseDashboardConversationLink(url.href);
   if (!conversationId) return false;
   return (
-    (
-      await readConversationAccessFromSql(getDb(), [conversationId], viewer)
-    ).get(conversationId)?.canViewPrivateContent ?? false
+    (await readConversationAccessFromSql(db, [conversationId], viewer)).get(
+      conversationId,
+    )?.canViewPrivateContent ?? false
   );
 }
 
@@ -37,10 +38,11 @@ export async function canViewConversationLink(
  * nothing.
  */
 export async function resolveConversationLink(
+  db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const prefetched = (await prefetchConversationLinks(viewer, [url])).get(
+  const prefetched = (await prefetchConversationLinks(db, viewer, [url])).get(
     url.href,
   );
   return prefetched?.canView ? prefetched.object : undefined;
@@ -51,6 +53,7 @@ export async function resolveConversationLink(
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchConversationLinks(
+  db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],
 ): Promise<Map<string, PrefetchedObjectCard>> {
@@ -64,7 +67,6 @@ export async function prefetchConversationLinks(
       : [];
   });
   const ids = [...new Set(links.map((link) => link.conversationId))];
-  const db = getDb();
   const [records, accesses] = await Promise.all([
     readConversationRecordsFromSql(db, ids),
     readConversationAccessFromSql(db, ids, viewer),

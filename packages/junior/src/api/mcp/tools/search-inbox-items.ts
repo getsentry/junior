@@ -67,7 +67,7 @@ export function registerSearchInboxItemsTool(
         },
       );
       const page = items.slice(0, limit);
-      const cards = await resolveInboxItemSubjects(user, page);
+      const cards = await resolveInboxItemSubjects(app, user, page);
       return mcpToolResult({
         items: page.map((item) => mcpInboxItem(item, user.id, cards)),
         truncated: items.length > limit,

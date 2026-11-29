@@ -1,10 +1,10 @@
+import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import {
   getDashboardPersonLink,
   parseDashboardPersonLink,
 } from "@/chat/dashboard-link";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { userAvatarUrlsFromIdentities } from "@/chat/identities/avatar";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
@@ -26,12 +26,13 @@ function linkEmail(url: URL): string | undefined {
  * name, email, Slack handle, and photo) and a verified linked GitHub login.
  */
 export async function resolvePersonLink(
+  db: JuniorDatabase,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
   const email = normalizeIdentityEmail(linkEmail(url));
   if (!email) return undefined;
   // The People pages find a person by the primary email of their User.
-  const cached = await readCachedUserByEmail(getDb(), email);
+  const cached = await readCachedUserByEmail(db, email);
   const canonicalUrl =
     cached && getDashboardPersonLink(cached.user.primaryEmail);
   if (!cached || !canonicalUrl) return undefined;
@@ -76,11 +77,14 @@ export async function resolvePersonLink(
  * Only account-linking flows put a provider Identity on a User, so the match
  * is verified. Two people with the same handle get no card.
  */
-export async function resolvePersonByAccount(account: {
-  handle: string;
-  provider: string;
-}): Promise<ObjectAnnotation | undefined> {
-  const rows = await getDb()
+export async function resolvePersonByAccount(
+  db: JuniorDatabase,
+  account: {
+    handle: string;
+    provider: string;
+  },
+): Promise<ObjectAnnotation | undefined> {
+  const rows = await db
     .selectDistinct({ email: juniorUsers.primaryEmail })
     .from(juniorIdentities)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
@@ -94,5 +98,5 @@ export async function resolvePersonByAccount(account: {
     )
     .limit(2);
   const link = rows.length === 1 && getDashboardPersonLink(rows[0]!.email);
-  return link ? await resolvePersonLink(new URL(link)) : undefined;
+  return link ? await resolvePersonLink(db, new URL(link)) : undefined;
 }
