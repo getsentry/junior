@@ -3,11 +3,7 @@
 // holds the plugin prompt contributions, such as recalled memories, the
 // Conversation notes, the sender's user customization and timezone, and the
 // session context until the history has it.
-import {
-  destinationSchema,
-  type Destination,
-  type Source,
-} from "@sentry/junior-plugin-api";
+import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isUserActor } from "@/chat/actor";
@@ -18,7 +14,6 @@ import {
 } from "@/chat/agent/prompt";
 import { ownLocalDestination } from "@/chat/conversations/destination";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { isPersonSource } from "@/chat/conversations/kind-behavior";
 import { locationSchema, type Location } from "@/chat/conversations/location";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
@@ -32,26 +27,20 @@ import {
   skip,
   type PromptBuildContext,
 } from "@/core/prompt/layout";
-import {
-  findTurnDestination,
-  findTurnInputs,
-  type UnreadInput,
-} from "@/core/turn/inbox";
+import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
+import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnInputPayloadSchema } from "./input-payload";
+import {
+  findTurnRequester,
+  isInstructionInput,
+  type TurnRequester,
+} from "./requester";
 
 // Main gives each plugin hook its own timeout, so this only bounds a stuck
 // load.
 const TURN_CONTEXT_TIMEOUT_MS = 15_000;
-
-/**
- * True when the input from this Source is a person's instruction: a person
- * Source's, or the local CLI's, whose text main also sends as a person's.
- */
-export function isInstructionInput(source: Source): boolean {
-  return isPersonSource(source) || source.kind === "local";
-}
 
 // Where the Turn acts: its Destination, else its Slack Location's thread,
 // else the Conversation's local Destination. Core keeps a Destination of a
@@ -76,6 +65,28 @@ function turnDestination(
   return ownLocalDestination(conversationId);
 }
 
+/** Reads where the Turn acts, and its Conversation's Location. */
+export async function readTurnDestination(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+): Promise<{ destination: Destination; location: Location | undefined }> {
+  const [destination, [conversation]] = await Promise.all([
+    findTurnDestination({ executor }, turn.turnId),
+    executor
+      .db()
+      .select({ location: juniorConversations.location })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, turn.conversationId)),
+  ]);
+  const location = conversation?.location
+    ? locationSchema.parse(conversation.location)
+    : undefined;
+  return {
+    destination: turnDestination(turn.conversationId, destination, location),
+    location,
+  };
+}
+
 /** What the Turn context reads: the database and the app's services. */
 export type TurnContextDeps = Pick<EngineContext, "executor"> & {
   app: AppContext;
@@ -95,36 +106,27 @@ function requestText(inputs: UnreadInput[]): string {
     .join("\n\n");
 }
 
-// The context that main gives plugin prompt hooks: the latest input's Source
-// and Actor, and where the Turn acts. The hooks keep only an Actor of the
-// Source's platform.
+// The context that main gives plugin prompt hooks: the Turn requester's
+// Source and Actor, and where the Turn acts. The hooks keep only an Actor of
+// the Source's platform.
 async function promptHookContext(
   { executor, app }: TurnContextDeps,
   { turn, inputs }: PromptBuildContext,
+  { requester }: TurnRequester,
 ): Promise<PromptHookContext> {
-  // Every input of a Turn has the same Actor.
-  const latest = inputs.at(-1)!;
-  const { actor } = turnInputPayloadSchema.parse(latest.payload);
-  const db = executor.db();
-  const [destination, [conversation]] = await Promise.all([
-    findTurnDestination({ executor }, turn.turnId),
-    db
-      .select({ location: juniorConversations.location })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, turn.conversationId)),
-  ]);
-  const location = conversation?.location
-    ? locationSchema.parse(conversation.location)
-    : undefined;
+  const { destination, location } = await readTurnDestination(
+    { executor },
+    turn,
+  );
   return {
     app,
     conversationId: turn.conversationId,
     ...(location ? { locationId: location.id } : undefined),
-    source: latest.source,
-    destination: turnDestination(turn.conversationId, destination, location),
-    actor,
+    source: requester.source,
+    destination,
+    actor: requester.payload.actor,
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(db, latest.actorIdentityId),
+      readIdentityByIdFromSql(executor.db(), requester.actorIdentityId),
     userText: requestText(inputs),
   };
 }
@@ -134,10 +136,9 @@ async function promptHookContext(
 // Turn's first inputs shows them. It need not be step 0: that step can close
 // an earlier Turn's dangling tool calls.
 async function loadNotes(
-  { executor }: TurnContextDeps,
   { turn, inputs }: PromptBuildContext,
+  turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
-  const turnInputs = await findTurnInputs({ executor }, turn.turnId);
   if (turnInputs.length > inputs.length) return undefined;
   return await loadTurnConversationNotes({
     conversationId: turn.conversationId,
@@ -152,7 +153,8 @@ async function loadTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
 ): Promise<string | null> {
-  const context = await promptHookContext(deps, ctx);
+  const requester = await findTurnRequester(deps, ctx.turn.turnId);
+  const context = await promptHookContext(deps, ctx, requester);
   const { actor } = context;
   const [
     pluginPromptContributions,
@@ -166,7 +168,7 @@ async function loadTurnContext(
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    loadNotes(deps, ctx),
+    loadNotes(ctx, requester.inputs),
     isUserActor(actor) ? loadUserCustomization(context) : undefined,
     loadAskerTimezone(actor, context),
   ]);

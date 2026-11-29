@@ -17,7 +17,9 @@ import {
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { mockEmbeddings } from "../fixtures/retrieval-models";
 import {
+  ACTOR,
   createTurnHarness,
+  hostTurnTools,
   instructionText,
   ONE_STEP_LEASE_MS,
   turnContextText,
@@ -278,6 +280,42 @@ describe("the Turn context of a core Turn", () => {
     ]);
     expect(embedded.flat()).toContain("What broke?");
     expect(embedded.flat().join("\n")).not.toContain("Deploy 42 failed.");
+  });
+
+  it("acts for the person when a carried Event is newer than the person's input", async () => {
+    harness = await createTurnHarness({ tools: hostTurnTools() });
+    mockEmbeddings(() => [1, 0]);
+    await setModelReplies([reply("Looking.")]);
+    const event = await harness.append({
+      text: "Deploy 42 failed.",
+      actor: { platform: "system", name: "event" },
+      source: createEventSource({
+        eventKey: "deploy-42",
+        eventType: "deploy.failed",
+        identifier: "deploys",
+        namespace: "test",
+      }),
+    });
+    // A held Event joins the next person's Turn. This one was sent after
+    // the person's input, so it is the Turn's newest input.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurnInbox)
+      .set({ heldAt: sql`now()`, sentAt: sql`now() + interval '1 minute'` })
+      .where(eq(juniorTurnInbox.id, event.inputId));
+    await harness.send({ text: "What broke?" });
+
+    await harness.runUntilIdle();
+
+    const [call] = await modelCalls();
+    expect(userTexts(call).slice(1)).toEqual([
+      instructionText("What broke?"),
+      "Deploy 42 failed.",
+    ]);
+    // Only a person's Actor gives the session context an `<actor>` block.
+    expect(contextBlocks(call)[0]).toContain(
+      `<actor>\n- user_id: ${ACTOR.userId}\n</actor>`,
+    );
   });
 
   it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {

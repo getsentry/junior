@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { getAppContext } from "@/app/context";
 import type { ToolDefinition } from "@/core/tool";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { createTurnTools } from "@/turn-steps/tools";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { sendCallReply, sendTool, storedReply } from "../fixtures/turn-engine";
 import {
   createTurnHarness,
+  hostTurnTools,
   ONE_STEP_LEASE_MS,
   personText,
   turnContext,
@@ -48,7 +47,7 @@ describe("advanceTurn with tools", () => {
   }
 
   it("runs the host's systemTime tool for the model", async () => {
-    await startHarness(createTurnTools(getAppContext().config.bot));
+    await startHarness(hostTurnTools());
     const call = createAssistantMessage({
       type: "toolCalls",
       calls: [
