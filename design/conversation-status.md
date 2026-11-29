@@ -27,8 +27,8 @@ failed, or still runs, without opening each Conversation.
   `needs_input`, `failed`, `stopped`, `idle`, or `done`. It describes the
   Conversation's own work, not the work of its child agents. Junior sets it
   at each event that changes it: a Turn is queued, starts, or ends, a
-  sign-in is requested, a person sends a message, or a person or the parent
-  stops the Conversation. Feature modules, such as the Inbox and To-dos, do
+  sign-in is requested or completed, a person sends a message, or a person
+  or the parent stops the Conversation. Feature modules, such as the Inbox and To-dos, do
   not set it.
 - `working` While a Turn is queued or running, the status is `working`. New
   input that starts work makes it `working`.
