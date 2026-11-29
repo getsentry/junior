@@ -1,5 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -77,6 +79,7 @@ function continueAgentRun(args: {
         turnId: args.sessionId,
       },
       {
+        app: getAppContext(),
         agentRunner,
         pausedTurns: turnWakeModule.createPausedTurns({ queue }),
         sendPluginTask: sendVercelPluginTask,
@@ -108,6 +111,7 @@ describe("paused turn Slack integration", () => {
     });
 
     vi.resetModules();
+    await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");

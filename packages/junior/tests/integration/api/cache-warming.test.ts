@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
@@ -17,7 +18,6 @@ import {
   replaceHistorySavings,
   type HistorySavings,
 } from "@/chat/cache-warming/savings";
-import { botConfig } from "@/chat/config";
 import { closeDb, getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { mswServer } from "../../msw/server";
@@ -161,7 +161,7 @@ async function authenticatedApi(email: string) {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -350,7 +350,7 @@ describe("cache warming API", () => {
       new Set(sentry.reads.map((url) => url.searchParams.get("project"))),
     ).toEqual(new Set(["4242"]));
     expect(sentry.reads[0]?.searchParams.get("query")).toBe(
-      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${botConfig.modelId}"`,
+      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${getAppContext().config.bot.modelId}"`,
     );
     expect(report).toMatchObject({
       status: "ok",

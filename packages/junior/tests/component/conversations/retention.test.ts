@@ -49,6 +49,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,
@@ -135,6 +138,7 @@ async function seedTurn(
       payload: { text: "private input" },
       idempotencyKey: `slack-event:${conversationId}`,
       turnId,
+      delivery: "defer",
       sentAt: new Date(BASE_MS),
     });
   return turnId;

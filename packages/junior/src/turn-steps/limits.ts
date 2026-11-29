@@ -4,7 +4,7 @@
 // ends the Turn as failed. The counts come from the Turn's own history, plus
 // the cost of the failed replies that the Turn dropped.
 import type { ToolCall } from "@earendil-works/pi-ai";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {
   TURN_LIMIT_WRAP_UP_MESSAGE,
@@ -23,6 +23,12 @@ import { turnUsage } from "@/turn-steps/usage";
 // Turn knows that the model was told to stop.
 const WRAPPED_UP = "wrapped_up";
 
+/** The per-Turn limits from the bot config. */
+export type TurnLimits = Pick<
+  BotConfig,
+  "maxToolCallsPerTurn" | "maxTurnCostUsd"
+>;
+
 /**
  * Checks one tool batch of a Turn against main's limits. Undefined when the
  * batch may run. The first time the Turn is over a limit, gives the wrap-up
@@ -32,6 +38,7 @@ export async function checkTurnLimits(
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
   calls: ToolCall[],
+  limits: TurnLimits,
 ): Promise<Map<string, ToolResult> | undefined> {
   const history = await loadTurnAgentHistory(ctx, turnId);
   const replies = history.filter((message) => message.role === "assistant");
@@ -44,8 +51,8 @@ export async function checkTurnLimits(
   const results = history.filter((message) => message.role === "toolResult");
   // Dropped replies are not in the history, but the Turn paid for them too.
   const costUsd = agentTurnCostUsd(await turnUsage(ctx, turnId, history)) ?? 0;
-  const overBudget = costUsd >= botConfig.maxTurnCostUsd;
-  const overToolCalls = toolCallCount > botConfig.maxToolCallsPerTurn;
+  const overBudget = costUsd >= limits.maxTurnCostUsd;
+  const overToolCalls = toolCallCount > limits.maxToolCallsPerTurn;
   const attributes = {
     "app.ai.cost.total_usd": costUsd,
     "app.ai.tool_call_count": toolCallCount,
@@ -54,8 +61,8 @@ export async function checkTurnLimits(
     // The tool-call total only grows, so a stop under it came from spend.
     const error =
       overToolCalls && !overBudget
-        ? new TurnToolCallLimitExceededError(botConfig.maxToolCallsPerTurn)
-        : new TurnBudgetExceededError(botConfig.maxTurnCostUsd);
+        ? new TurnToolCallLimitExceededError(limits.maxToolCallsPerTurn)
+        : new TurnBudgetExceededError(limits.maxTurnCostUsd);
     const failure: TurnFailure = { failureCode: "agent_run_failed" };
     const eventId = logException(error, "agent.turn.limit.exceeded", {
       ...attributes,

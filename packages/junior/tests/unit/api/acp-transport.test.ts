@@ -252,6 +252,31 @@ describe("ACP transport", () => {
       state,
     });
     await expect(state.getList(STREAM_ITEMS_KEY)).resolves.toEqual(redelivered);
+
+    // Later output keeps the stream alive past the first map write's TTL,
+    // and the retry still finds its pending delivery.
+    vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+    try {
+      vi.advanceTimersByTime(20 * 60 * 60 * 1000);
+      await completeAcpRequest({
+        connectionId: CONNECTION_ID,
+        receipt: replayReceipt(),
+        requestKey: `${requestKey}-later`,
+        state,
+      });
+      vi.advanceTimersByTime(5 * 60 * 60 * 1000);
+      const kept = [...(await state.getList(STREAM_ITEMS_KEY))];
+      expect(kept).toHaveLength(5);
+      await completeAcpRequest({
+        connectionId: CONNECTION_ID,
+        receipt: loadReceipt(),
+        requestKey,
+        state,
+      });
+      await expect(state.getList(STREAM_ITEMS_KEY)).resolves.toEqual(kept);
+    } finally {
+      vi.useRealTimers();
+    }
     await state.disconnect();
   });
 });

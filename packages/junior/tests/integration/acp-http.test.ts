@@ -32,7 +32,7 @@ describe("remote ACP HTTP", () => {
 
   it("mounts the endpoint without extra app config", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
@@ -46,7 +46,7 @@ describe("remote ACP HTTP", () => {
 
   it("stays mounted without dashboard authentication", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: { disabled: true },
     });
@@ -61,7 +61,7 @@ describe("remote ACP HTTP", () => {
 
   it("initializes with isolated cookies and rejects a valid personal token", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
@@ -110,7 +110,7 @@ describe("remote ACP HTTP", () => {
 
   it("validates JSON-RPC envelopes and initialization", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const nullId = await app.fetch(initializeRequest(null));
@@ -172,7 +172,7 @@ describe("remote ACP HTTP", () => {
 
   it("requires ACP authentication before session methods", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
@@ -211,10 +211,10 @@ describe("remote ACP HTTP", () => {
     const harness = await createConversationWebHarness(
       streamReplies("First ACP reply."),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const expectedFirstPromptText =
@@ -441,7 +441,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createConversationWebHarness(
       streamReplies("Typed id reply."),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
@@ -531,10 +531,10 @@ describe("remote ACP HTTP", () => {
 
   it("coordinates an SSE stream across handoff and request abort", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const initialized = await app.fetch(initializeRequest());
@@ -593,7 +593,7 @@ describe("remote ACP HTTP", () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: createIndependentConversationWork(harness, state),
     });
     const initialized = await app.fetch(initializeRequest());
@@ -635,7 +635,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createConversationWebHarness(
       streamReplies("Completed after disconnect."),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const promptAccepted = deferred();
@@ -767,10 +767,10 @@ describe("remote ACP HTTP", () => {
         },
       ]),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const sessionCreated = deferred<string>();
@@ -873,7 +873,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createConversationWebHarness(
       createModelStream([{ type: "error", errorMessage: "model unavailable" }]),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     let sessionId: string | undefined;
@@ -929,7 +929,7 @@ describe("remote ACP HTTP", () => {
 
   it("rejects unsupported MCP and prompt content at the protocol boundary", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const errors = await withAcpClient({

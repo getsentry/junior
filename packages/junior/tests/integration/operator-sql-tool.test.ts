@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -6,7 +7,7 @@ import { createTools } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { SUITE_EXPERIMENTAL } from "../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
 
 const rootTurnTools = turnBehavior({
@@ -21,6 +22,7 @@ function context(
   conversationPrivacy: ToolRuntimeContext["conversationPrivacy"],
 ): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     conversationPrivacy,

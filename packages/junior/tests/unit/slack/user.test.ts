@@ -6,6 +6,9 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("lookupSlackUser", () => {
   it("uses the real name instead of the custom Slack display name", async () => {

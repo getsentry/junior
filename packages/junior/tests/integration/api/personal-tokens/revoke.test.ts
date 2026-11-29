@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -19,7 +20,7 @@ function authenticatedApi(email = "person@example.com") {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 

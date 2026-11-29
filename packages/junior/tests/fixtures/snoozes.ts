@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { generateKeyPairSync } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -236,7 +237,13 @@ export function api(fixture: ConversationFixture, viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   const json = async (path: string) =>
     (await app.request(`http://localhost/api${path}`)).json();
   const snoozes = (method: "DELETE" | "POST", body: unknown) =>

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -38,6 +39,7 @@ async function deliverChannelCreated(autoJoinNewChannels: boolean) {
     }),
     waitUntil: waitUntil.fn,
     services: {
+      app: getAppContext(),
       autoJoinNewChannels,
       getSlackAdapter: () =>
         createJuniorSlackAdapter({

@@ -22,8 +22,6 @@ export const inboxItemRelatedLinkSchema = z
     "A related link has a `url` or a `conversationId`, not both.",
   );
 
-export type InboxItemRelatedLink = z.output<typeof inboxItemRelatedLinkSchema>;
-
 /**
  * The question of an Inbox item with its related links. The links are part
  * of the question, so they are stored with it in `request`.

@@ -2596,7 +2596,7 @@ function summaryFromConversation(
   const summaryWithActivity = {
     ...summary,
     ...(activityPreview ? { activityPreview } : undefined),
-    ...(latestTurnFailed ? { latestTurnFailed: true } : undefined),
+    ...(latestTurnFailed ? { status: "failed" as const } : undefined),
   };
   const withViewerState = withMockViewerState(summaryWithActivity);
   return withViewerState.channel &&
@@ -2696,6 +2696,13 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
   };
 }
 
+/** The mock Leads as feed rows. Only a search finds them, as in the API. */
+export function readMockLeadFeedRows(): ConversationFeedItem[] {
+  return mockConversations(NOW_MS)
+    .filter((conversation) => conversation.kind === "lead")
+    .map(feedItemFromConversation);
+}
+
 /**
  * Active root summaries used by mock aggregates and directories. Like the
  * feed, they leave out unlisted Conversations.
@@ -2712,7 +2719,7 @@ function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
     .filter((summary) => !summary.archivedAt);
 }
 
-/** Root ids whose latest Turn failed, like `conversationTurnFailedSql`. */
+/** Root ids whose latest Turn failed, so their stored status is `failed`. */
 function mockTurnFailedIds(nowMs: number): Set<string> {
   const ids = new Set<string>();
   for (const conversation of mockConversations(nowMs)) {
@@ -3426,7 +3433,7 @@ export function readMockConversationChildAgents(
     return {
       agents: [SENTAUR_RUNS_THREAD_ID, SENTAUR_LOGS_THREAD_ID].map((id) => ({
         ...thread(id),
-        treeState: "needs_you" as const,
+        treeState: "needs_input" as const,
       })),
       conversationId,
     };

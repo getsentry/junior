@@ -11,6 +11,9 @@ import type { SkillMetadata } from "@/chat/skills";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { instructionForInputs, turnRequestText } from "@/chat/agent/prompt";
 import { renderTaskBatchInput, renderTaskInput } from "@/chat/task-input";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
 

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getConversationStore } from "@/chat/db";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
@@ -55,6 +56,7 @@ function harness() {
     signingSecret: SLACK_SIGNING_SECRET,
   });
   const services = {
+    app: getAppContext(),
     getSlackAdapter: () => slackAdapter,
     queue,
     runtime: createNoopSlackWebhookRuntime(),

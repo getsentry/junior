@@ -63,6 +63,18 @@ function stripThinking(text: string): string {
 }
 
 /**
+ * The text blocks of an assistant message without leaked thinking, trimmed.
+ * Empty when the message has no text that a person could read.
+ */
+export function assistantVisibleText(message: AssistantMessage): string {
+  return stripThinking(
+    message.content
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n"),
+  ).trim();
+}
+
+/**
  * The text that an assistant message delivers to a person, or undefined when
  * it is no reply. Text next to a tool call is the model working, not a reply.
  */
@@ -72,11 +84,7 @@ export function assistantReplyText(
   if (message.content.some((part) => part.type === "toolCall")) {
     return undefined;
   }
-  const text = stripThinking(
-    message.content
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n"),
-  ).trim();
+  const text = assistantVisibleText(message);
   return text && !LEGACY_NO_REPLY_MARKERS.includes(text) ? text : undefined;
 }
 

@@ -40,6 +40,28 @@ function splitMeta(meta: Record<string, unknown> | undefined): {
   };
 }
 
+// Sender facts are set once, when the message is first saved. A writer that
+// predates one, or a stale snapshot, can save an edit without it, so an edit
+// keeps the value that an earlier event stored.
+const WRITE_ONCE_META_KEYS = [
+  "eventType",
+  "fromParentAgent",
+  "turnId",
+] as const;
+
+function keepWriteOnceMeta(
+  previous: ConversationMessageMeta | undefined,
+  next: ConversationMessageMeta | undefined,
+): ConversationMessageMeta | undefined {
+  const kept: Record<string, unknown> = {};
+  for (const key of WRITE_ONCE_META_KEYS) {
+    if (previous?.[key] !== undefined && next?.[key] === undefined) {
+      kept[key] = previous[key];
+    }
+  }
+  return Object.keys(kept).length > 0 ? { ...next, ...kept } : next;
+}
+
 function missingBaselineError(event: MessageEvent): Error {
   return new Error(
     `Message event ${event.data.type} at seq ${event.seq} references ${event.data.messageId} before message`,
@@ -76,9 +98,11 @@ export function projectConversationMessages(
         if (history.historyFromSeq > 0) continue;
         throw missingBaselineError(event);
       }
+      const meta = keepWriteOnceMeta(current?.message.meta, message.meta);
       byId.set(data.messageId, {
         message: {
           ...message,
+          ...(meta ? { meta } : undefined),
           createdAtMs: current?.message.createdAtMs ?? message.createdAtMs,
           // An edit keeps the seq of the first save, so it is not new again.
           seq: current?.message.seq ?? event.seq,

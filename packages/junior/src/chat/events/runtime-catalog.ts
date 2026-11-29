@@ -1,4 +1,4 @@
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import {
   CORE_EVENT_NAMESPACE,
@@ -24,7 +24,7 @@ export function getEventCatalog(): EventCatalog {
   const agent = agentEvents();
   const catalog: Record<string, EventCatalog[string]> = {
     [CORE_EVENT_NAMESPACE]: eventCatalogEntry({
-      displayName: botConfig.userName,
+      displayName: getChatConfig().bot.userName,
       resourceTypes: [
         ...snapshot.resourceTypes,
         ...agent.resourceTypes,

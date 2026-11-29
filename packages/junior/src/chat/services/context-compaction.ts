@@ -22,8 +22,10 @@ import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
 import {
   calculateContextCompactionTargetTokens,
-  getAgentContextCompactionTriggerTokens,
-  getAgentContextInputLimitTokens,
+  calculateContextCompactionTriggerTokens,
+  calculateContextInputLimitTokens,
+  getModelContextBudget,
+  type ModelContextBudget,
 } from "@/chat/services/context-budget";
 import {
   estimateMessagesTokens,
@@ -94,6 +96,7 @@ export interface CompactContextResult {
 export interface ActiveContextCompactionArgs {
   conversationId: string;
   modelId: string;
+  contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
   pendingMessages?:
     | Array<{
@@ -756,12 +759,13 @@ export async function compactActiveContextIfNeeded(
   if ("reason" in source) {
     return { compacted: false, reason: source.reason };
   }
-  const triggerTokens = getAgentContextCompactionTriggerTokens(args.modelId);
+  const budget = getModelContextBudget(args.modelId, args.contextWindowTokens);
+  const triggerTokens = calculateContextCompactionTriggerTokens(budget);
   if (source.estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
   return await withCompactionSpan(args.mode, "summary", () =>
-    compactActiveAboveThreshold(args, summarize, source, triggerTokens),
+    compactActiveAboveThreshold(args, summarize, source, budget),
   );
 }
 
@@ -772,12 +776,13 @@ async function compactActiveAboveThreshold(
     signal?: AbortSignal,
   ) => Promise<ContextSummary>,
   source: { estimatedTokens: number; messages: PiMessage[] },
-  triggerTokens: number,
+  budget: ModelContextBudget,
 ): Promise<CompactContextResult> {
   const pendingMessages = args.pendingMessages ?? [];
   const retainUserMessages =
     args.mode === "blocking" && pendingMessages.length > 0;
-  const inputLimitTokens = getAgentContextInputLimitTokens(args.modelId);
+  const triggerTokens = calculateContextCompactionTriggerTokens(budget);
+  const inputLimitTokens = calculateContextInputLimitTokens(budget);
   // `app.compaction.skip_reason`. `over_target`: the kept context is above
   // the target without a summary. `last_over_threshold`: the first model call
   // after the latest full compaction was above the threshold.

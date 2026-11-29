@@ -346,20 +346,33 @@ async function appendStreamOutputWithLock(args: {
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
-  if (id !== args.id) {
-    args.deliveries[id] = args.id;
-    await args.state.set(
-      streamDeliveriesKey(route),
-      args.deliveries,
-      ACP_STATE_TTL_MS,
-    );
-  }
+  if (id !== args.id) args.deliveries[id] = args.id;
+  // The state has no multi-key write, so each append writes the map both
+  // before its list, so that a new entry exists before its item, and after
+  // it, for longer than the list, so that the map never expires first.
+  // Entries never change once written, so a map that outlives its list is
+  // harmless.
+  await writeStreamDeliveries(args.state, route, args.deliveries);
   await args.state.appendToList(
     streamListKey(route),
     { id, output } satisfies StoredAcpStreamItem,
     { ttlMs: ACP_STATE_TTL_MS },
   );
+  await writeStreamDeliveries(args.state, route, args.deliveries);
   args.existingIds.add(id);
+}
+
+async function writeStreamDeliveries(
+  state: AcpState,
+  route: AcpStreamRoute,
+  deliveries: Record<string, string>,
+): Promise<void> {
+  if (Object.keys(deliveries).length === 0) return;
+  await state.set(
+    streamDeliveriesKey(route),
+    deliveries,
+    ACP_STATE_TTL_MS + MUTATION_LOCK_TTL_MS,
+  );
 }
 
 class AcpStreamFullError extends Error {

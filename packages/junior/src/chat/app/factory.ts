@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -24,7 +25,6 @@ import {
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
 import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
 import { markConversationMessage } from "@/chat/services/conversation-memory";
-import { botConfig } from "@/chat/config";
 import { cancelSubscriptions as cancelWatches } from "@/chat/events/store";
 import { recordSubscribedReplyRoute } from "@/chat/conversations/projection";
 import { createSlackDispatchTurnRunner } from "@/chat/slack/dispatch-turn";
@@ -40,6 +40,7 @@ import {
 } from "@/chat/task-execution/turn-wake";
 
 export interface CreateSlackRuntimeOptions {
+  app: AppContext;
   getSlackAdapter: () => SlackAdapter;
   now?: (() => number) | undefined;
   pausedTurns?: PausedTurns;
@@ -61,7 +62,8 @@ function clearSkippedTurnIfActive(
 }
 
 export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
-  const services = createJuniorRuntimeServices(options.services);
+  const { bot } = options.app.config;
+  const services = createJuniorRuntimeServices(options.app, options.services);
   const prepareTurnState = createPrepareTurnState({
     hydrateConversationVisionContext:
       services.visionContext.hydrateConversationVisionContext,
@@ -87,8 +89,10 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
           ),
       );
     },
+    bot,
   });
   const executeSlackTurn = createSlackTurn({
+    app: options.app,
     executeTurn: services.executeTurn,
     getSlackAdapter: options.getSlackAdapter,
     pausedTurns: options.pausedTurns ?? createPausedTurns(),
@@ -102,10 +106,10 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     PreparedTurnState,
     AssistantLifecycleEvent
   >({
-    assistantUserName: botConfig.userName,
+    assistantUserName: bot.userName,
     cancelWatches,
     getBotUserId: () => options.getSlackAdapter().botUserId,
-    modelId: botConfig.modelId,
+    modelId: bot.modelId,
     now: options.now ?? (() => Date.now()),
     prepareTurnState,
     persistPreparedState: async ({ conversationId, preparedState }) => {
@@ -200,6 +204,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       sourceChannelId,
     }) => {
       await initializeAssistantThreadImpl({
+        assistantName: bot.userName,
         channelId,
         threadTs,
         sourceChannelId,

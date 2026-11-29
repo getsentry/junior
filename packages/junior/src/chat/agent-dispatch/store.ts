@@ -216,9 +216,7 @@ function dispatchConversationKey(conversationId: string): string {
 export async function getDispatchIdForConversation(
   conversationId: string,
 ): Promise<string | undefined> {
-  const state = getStateAdapter();
-  await state.connect();
-  const stored = await state.get(dispatchConversationKey(conversationId));
+  const stored = await readState(dispatchConversationKey(conversationId));
   if (typeof stored === "string" && stored) return stored;
   return legacyDispatchIdFromConversationId(conversationId);
 }
@@ -344,9 +342,13 @@ async function updatePendingDispatchMailboxAppendIndex(
 export async function getDispatchRecord(
   id: string,
 ): Promise<DispatchRecord | undefined> {
+  return parseDispatchRecord(await readState(getDispatchStorageKey(id)));
+}
+
+async function readState(key: string): Promise<unknown> {
   const state = getStateAdapter();
   await state.connect();
-  return parseDispatchRecord(await state.get(getDispatchStorageKey(id)));
+  return await state.get(key);
 }
 
 /** Create a dispatch idempotently within its owner namespace. */
@@ -562,9 +564,7 @@ export async function confirmDispatchMailboxAppend(id: string): Promise<void> {
 
 /** List dispatches whose durable mailbox append may not have completed. */
 export async function listPendingDispatchMailboxAppends(): Promise<string[]> {
-  const state = getStateAdapter();
-  await state.connect();
-  const stored = await state.get(pendingDispatchMailboxAppendIndexKey());
+  const stored = await readState(pendingDispatchMailboxAppendIndexKey());
   return stored === undefined || stored === null
     ? []
     : [...new Set(pendingDispatchMailboxAppendIndexSchema.parse(stored))];

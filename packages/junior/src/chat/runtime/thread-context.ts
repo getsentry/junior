@@ -1,5 +1,4 @@
 import type { Message, Thread } from "chat";
-import { botConfig } from "@/chat/config";
 import { toOptionalString } from "@/chat/coerce";
 import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
@@ -34,12 +33,14 @@ function readOptionalStringField(
 
 interface StripLeadingBotMentionOptions {
   botUserId?: string | undefined;
+  /** The bot name, as in `@name` or `<@U123|name>`. */
+  botUserName: string;
   stripLeadingSlackMentionToken?: boolean;
 }
 
 export function stripLeadingBotMention(
   text: string,
-  options: StripLeadingBotMentionOptions = {},
+  options: StripLeadingBotMentionOptions,
 ): string {
   if (!text.trim()) return text;
 
@@ -58,13 +59,13 @@ export function stripLeadingBotMention(
   }
 
   const mentionByNameRe = new RegExp(
-    `^\\s*@${escapeRegExp(botConfig.userName)}\\b[\\s,:-]*`,
+    `^\\s*@${escapeRegExp(options.botUserName)}\\b[\\s,:-]*`,
     "i",
   );
   next = next.replace(mentionByNameRe, "").trim();
 
   const mentionByLabeledEntityRe = new RegExp(
-    `^\\s*<@[^>|]+\\|${escapeRegExp(botConfig.userName)}>[\\s,:-]*`,
+    `^\\s*<@[^>|]+\\|${escapeRegExp(options.botUserName)}>[\\s,:-]*`,
     "i",
   );
   next = next.replace(mentionByLabeledEntityRe, "").trim();

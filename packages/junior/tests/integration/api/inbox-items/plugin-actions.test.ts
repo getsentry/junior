@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type InboxItemActionHookContext,
@@ -76,7 +77,13 @@ function api(fixture: ConversationFixture, viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return {
     act: (id: string, body: unknown) =>
       app.request(`http://localhost/api/inbox-items/${id}/actions`, {

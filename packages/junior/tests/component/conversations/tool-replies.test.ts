@@ -7,6 +7,9 @@ import {
   createConversationFixture,
 } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 afterEach(closeConversationFixture);
 

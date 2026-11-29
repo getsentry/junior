@@ -6,7 +6,17 @@ import * as z from "zod";
 
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
-  .object({ text: z.string().min(1), actor: actorSchema })
+  .object({
+    text: z.string().min(1),
+    actor: actorSchema,
+    // The prompt input that the runtime wrote in place of `text`, such as an
+    // answer's `<question-answer>`. Nobody typed it, so it is not an
+    // instruction. `requestText` is what it asks, for plugin prompt hooks.
+    runtimeInput: z
+      .object({ text: z.string().min(1), requestText: z.string().optional() })
+      .strict()
+      .optional(),
+  })
   .strict();
 
 /** The payload of an inbox row that the host writes and reads. */

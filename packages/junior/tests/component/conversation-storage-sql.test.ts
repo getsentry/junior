@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
@@ -12,6 +13,7 @@ import {
 import { getConversationEventStore } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import {
+  appendConversationMessages,
   hydrateConversationMessages,
   persistConversationMessageWindow,
 } from "@/chat/conversations/messages";
@@ -36,6 +38,9 @@ import {
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { trimConversationMessages } from "@/chat/services/conversation-memory";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const CHILD_CONVERSATION_ID = "advisor:child-1";
@@ -978,12 +983,20 @@ INSERT INTO junior_conversation_events (
     // The next thread context delta needs Messages after the cursor.
     const cursor = conversation.messages[99]!.seq;
     expect(
-      await trimConversationMessages(conversation, async () => cursor),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => cursor,
+      ),
     ).toBe(true);
     expect(conversation.messages[0]?.id).toBe("message-100");
 
     expect(
-      await trimConversationMessages(conversation, async () => undefined),
+      await trimConversationMessages(
+        conversation,
+        getAppContext().config.bot,
+        async () => undefined,
+      ),
     ).toBe(true);
     const kept = conversation.messages.map((message) => message.id);
     expect(kept.length).toBeLessThan(2_000 - 864);
@@ -1274,6 +1287,68 @@ INSERT INTO junior_conversation_events (
         },
       ]);
       expect(await store.loadHistory(CONVERSATION_ID)).toHaveLength(3);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("keeps a message's sender fields when a stale snapshot edits it", async () => {
+    const fixture = await createEmptyJuniorSqlFixture();
+
+    try {
+      await migrateSchema(fixture.sql);
+      await seedConversation(fixture, CONVERSATION_ID);
+      const store = createSqlConversationEventStore(fixture.sql);
+      // Rows as the backfill leaves them.
+      const sender = {
+        parent: { fromParentAgent: true },
+        event: { eventType: "legacy" },
+        reply: { turnId: "turn-1" },
+      } as const;
+      await store.append(
+        CONVERSATION_ID,
+        Object.entries(sender).map(([id, meta], index) => ({
+          idempotencyKey: `message:${id}`,
+          data: {
+            type: "message",
+            messageId: id,
+            role: id === "reply" ? "assistant" : "user",
+            text: "before",
+            meta,
+          },
+          createdAtMs: 1_000 + index,
+        })),
+      );
+      // A worker from before the release saves an edit without the fields.
+      const conversation = coerceThreadConversationState({});
+      conversation.messages = Object.keys(sender).map((id, index) => ({
+        id,
+        role: id === "reply" ? "assistant" : "user",
+        text: "after",
+        createdAtMs: 1_000 + index,
+      }));
+      await appendConversationMessages(store, {
+        conversation,
+        conversationId: CONVERSATION_ID,
+      });
+
+      const history = await store.loadMessageHistory(CONVERSATION_ID);
+      expect(
+        history.events.filter((event) => event.data.type === "message_updated"),
+      ).toHaveLength(3);
+      expect(
+        projectConversationMessages(history).map(({ id, meta, text }) => ({
+          id,
+          meta,
+          text,
+        })),
+      ).toEqual(
+        Object.entries(sender).map(([id, meta]) => ({
+          id,
+          meta,
+          text: "after",
+        })),
+      );
     } finally {
       await fixture.close();
     }

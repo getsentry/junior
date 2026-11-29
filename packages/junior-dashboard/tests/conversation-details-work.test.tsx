@@ -66,7 +66,7 @@ describe("a child Conversation's state", () => {
         archivedAt: "2026-08-03T07:00:00.000Z",
         status: "running",
       }),
-    ].map(childState);
+    ].map((child) => childState(child, false));
     expect(states).toEqual([
       "done",
       "running",
@@ -80,15 +80,13 @@ describe("a child Conversation's state", () => {
     ]);
   });
 
-  it("shows a failed Thread that waits on the viewer as waiting on you", () => {
-    expect(
-      childState(
-        thread("Retry the export", {
-          lastResult: "failed",
-          treeState: "needs_you",
-        }),
-      ),
-    ).toBe("needs_you");
+  it("shows a Thread as waiting on you only for an open ask", () => {
+    const failed = thread("Retry the export", {
+      lastResult: "failed",
+      treeState: "needs_input",
+    });
+    expect(childState(failed, true)).toBe("needs_you");
+    expect(childState(failed, false)).toBe("failed");
   });
 
   it("reads why a child is blocked from its latest blocked update", () => {

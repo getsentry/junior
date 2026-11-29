@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -60,6 +61,7 @@ async function person(name: string, teamId = "T1") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -138,6 +140,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
     providerSubjectId: actor.identityId,
   };
   const context = {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: { platform: "local", conversationId: CONVERSATION_ID },

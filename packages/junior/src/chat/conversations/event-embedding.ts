@@ -28,7 +28,7 @@ import { logException, logInfo, withSpan } from "@/chat/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { createConversationEmbedder } from "./embedding";
-import { isEventEmbeddingsEnabled } from "./event-embedding-config";
+import { eventEmbeddingModelId } from "./event-embedding-config";
 import {
   DEFAULT_MAX_LEXEME_EVENTS,
   seqIn,
@@ -171,7 +171,8 @@ export async function embedConversationEvents(
  */
 export async function indexConversationEvents(args: {
   conversationId: string;
-  embedEvents: boolean;
+  /** The model that embeds the events. Unset stores only lexemes. */
+  embeddingModelId: string | undefined;
   turnId: string;
 }): Promise<void> {
   const { conversationId, turnId } = args;
@@ -191,11 +192,12 @@ export async function indexConversationEvents(args: {
           // Wait for both before the lock is released, even when one fails.
           const [lexemeResult, embeddingResult] = await Promise.allSettled([
             storeConversationEventLexemes(getDb(), conversationId),
-            args.embedEvents
+            args.embeddingModelId
               ? embedConversationEvents(
                   getDb(),
                   createConversationEmbedder({
                     cost: { conversationId, turnId },
+                    modelId: args.embeddingModelId,
                     operation: "conversation_embedding",
                   }),
                   conversationId,
@@ -251,7 +253,7 @@ export async function indexEndedTurnEvents(args: {
   try {
     await indexConversationEvents({
       conversationId,
-      embedEvents: isEventEmbeddingsEnabled(),
+      embeddingModelId: eventEmbeddingModelId(),
       turnId,
     });
   } catch (error) {
@@ -264,10 +266,10 @@ export async function indexEndedTurnEvents(args: {
 
 /**
  * Core task registration that indexes the events of a completed Turn:
- * lexemes, and vectors when `embedEvents` is set.
+ * lexemes, and vectors when `embeddingModelId` is set.
  */
 export function eventSearchTaskRegistration(options: {
-  embedEvents: boolean;
+  embeddingModelId: string | undefined;
 }): PluginRegistration {
   return {
     manifest: {
@@ -281,7 +283,7 @@ export function eventSearchTaskRegistration(options: {
           const run = await context.run.load();
           await indexConversationEvents({
             conversationId: run.conversationId,
-            embedEvents: options.embedEvents,
+            embeddingModelId: options.embeddingModelId,
             turnId: run.runId,
           });
         },

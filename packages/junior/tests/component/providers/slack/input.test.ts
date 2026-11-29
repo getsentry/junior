@@ -10,6 +10,9 @@ import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { createTestMessage } from "../../../fixtures/slack-harness";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 const TEAM_ID = "T123";
 
