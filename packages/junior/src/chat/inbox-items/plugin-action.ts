@@ -1,4 +1,5 @@
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
+import { readConversationLineage } from "@/chat/conversations/lineage";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
@@ -29,6 +30,7 @@ export async function runPluginInboxItemAction(args: {
   const plugin = getPlugins().find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
+  const owner = (await readConversationLineage(conversationId)).at(-1);
   const events = createEventAppPublisher({
     conversationWork: () => ({ queue: args.delivery.queue }),
   });
@@ -53,6 +55,9 @@ export async function runPluginInboxItemAction(args: {
         }),
     },
     state: createPluginState(pluginName),
-    watches: createPluginConversationWatches(plugin, conversationId),
+    watches: createPluginConversationWatches(plugin, {
+      conversationId,
+      parentConversationId: owner?.parentConversationId,
+    }),
   });
 }

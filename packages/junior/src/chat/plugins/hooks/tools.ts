@@ -149,7 +149,10 @@ export function getPluginTools(
       plugin: pluginName,
     });
     const mcp = pluginMcpContext(plugin, context);
-    const events = createPluginWatches(plugin, context.conversationId);
+    const events = createPluginWatches(plugin, {
+      conversationId: context.conversationId,
+      parentConversationId: context.parentConversationId,
+    });
     const resolveActor =
       context.resolveActorIdentity ?? (async () => undefined);
     const onCost = createPluginModelCostRecorder({
