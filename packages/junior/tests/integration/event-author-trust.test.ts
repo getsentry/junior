@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createSlackSource,
   defineJuniorPlugin,
@@ -20,11 +21,7 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
-import {
-  EVENT_AUTHOR_ID,
-  EVENT_SYSTEM_ACTOR,
-  isEventConversationMessage,
-} from "@/chat/events/actor";
+import { EVENT_AUTHOR_ID, EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
   canJoinTurn,
   canShareTurn,
@@ -119,6 +116,7 @@ describe("Event author trust", () => {
       slackUserId: "U456",
     });
     getPluginTools({
+      app: getAppContext(),
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
@@ -278,11 +276,6 @@ describe("Event author trust", () => {
     // neither batches with other authors nor joins a paused system Turn.
     expect(byBot!.input.authorId).toBe(`${EVENT_AUTHOR_ID}:demo:cursor[bot]`);
     expect(byBot!.input.authorIdentityId).toBeUndefined();
-    // A Message saved without `eventType` still reads as an Event by this
-    // author id on resume.
-    expect(
-      isEventConversationMessage({ author: { userId: byBot!.input.authorId } }),
-    ).toBe(true);
     const systemTurn = {
       actor: EVENT_SYSTEM_ACTOR,
       actorIdentityId: SYSTEM_IDENTITY_ID,

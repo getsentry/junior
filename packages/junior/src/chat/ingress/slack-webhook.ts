@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -52,7 +53,6 @@ import {
   type SlackChannelMessageAuthor,
 } from "@/chat/slack/channel-message-events";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import { botConfig } from "@/chat/config";
 import {
   getThreadStopDecision,
   SubscribedReplyReason,
@@ -110,6 +110,7 @@ function slackEventLogContext(
 }
 
 export interface SlackWebhookServices {
+  app: AppContext;
   getUserTokenStore?: () => UserTokenStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
@@ -359,6 +360,7 @@ async function persistSlackMessage(args: {
 
 async function routeParsedMessage(args: {
   adapter: SlackAdapter;
+  botUserName: string;
   event: SlackInboundEvent;
   installation: SlackInstallationContext;
   message: Message;
@@ -403,7 +405,7 @@ async function routeParsedMessage(args: {
   }
 
   const stopDecision = getThreadStopDecision({
-    botUserName: botConfig.userName,
+    botUserName: args.botUserName,
     rawText: args.event.text ?? "",
     text: args.event.text ?? "",
     isExplicitMention: isMention,
@@ -512,6 +514,7 @@ async function routeParsedMessage(args: {
       },
       text: stripLeadingBotMention(parseContent(message).topLevelText, {
         botUserId: args.adapter.botUserId,
+        botUserName: args.botUserName,
         stripLeadingSlackMentionToken: true,
       }),
     });
@@ -741,6 +744,7 @@ async function handleSlackEvent(args: {
             () =>
               routeParsedMessage({
                 adapter,
+                botUserName: args.services.app.config.bot.userName,
                 event,
                 installation,
                 message,
@@ -828,6 +832,7 @@ export async function handleSlackWebhook(args: {
     return await handleSlackForm({
       adapter,
       body,
+      botName: args.services.app.config.bot.userName,
       getUserTokenStore: () => getUserTokenStore(args.services),
       isAuthorAllowed: (userId, installation) =>
         isTrustedSlackAuthor({

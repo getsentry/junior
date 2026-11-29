@@ -62,6 +62,9 @@ const cliResult = await run(
     env: {
       ...process.env,
       TSX_TSCONFIG_PATH: juniorTsconfigPath,
+      // Load the app's plugins through tsx, so they share Junior's source
+      // modules instead of loading the built package beside them.
+      JITI_TRY_NATIVE: "true",
     },
   },
 );

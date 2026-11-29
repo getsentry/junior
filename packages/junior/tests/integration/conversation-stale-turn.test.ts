@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
@@ -43,6 +44,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const destination = { platform: "local" as const, conversationId };
     const staleTurnId = conversationTurnIdForMessage(first.messageId);
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
       turnId: staleTurnId,
@@ -70,7 +72,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       { conversationStore, queue, state },
     );
-    const worker = createConversationTurnWorker({
+    const worker = createConversationTurnWorker(getAppContext(), {
       run: async () => {
         throw new Error("Run stops after the Turn starts");
       },
@@ -154,6 +156,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const agentRuns: AgentRun[] = [];
     // The Turn saves a step, then Slack rejects the reply.
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         return createModelStream([

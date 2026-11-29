@@ -40,6 +40,11 @@ export async function stopConversation(args: {
   /** The message or button press that asked for the stop, if any. */
   message?: StopRequest | undefined;
   queue: ConversationWorkQueue;
+  /**
+   * When a stop with no message was asked for, such as an archive. Without
+   * it or a message, the stop drops all person input.
+   */
+  sentAtMs?: number | undefined;
   state?: StateAdapter;
 }): Promise<StopConversationResult> {
   // The claim stays outside the try. A failed claim leaves no claim of this
@@ -62,7 +67,8 @@ export async function stopConversation(args: {
     // One stop time for the whole tree, so a late cascade of a child agent
     // knows which Conversations this stop already reached.
     const nowMs = Date.now();
-    const stoppedAtMs = args.message?.createdAtMs ?? nowMs;
+    const sentAtMs = args.message?.createdAtMs ?? args.sentAtMs;
+    const stoppedAtMs = sentAtMs ?? nowMs;
     // The report goes first: a retry after a later step fails finds the
     // work that this stop cuts, and the report's key makes it send once.
     await reportPersonStopToParent(args.conversationId, {
@@ -78,7 +84,7 @@ export async function stopConversation(args: {
         stopSaved = true;
       },
       queue: args.queue,
-      sentAtOrBeforeMs: args.message ? stoppedAtMs : undefined,
+      sentAtOrBeforeMs: sentAtMs,
       state: args.state,
       stoppedAtMs,
     });
@@ -121,6 +127,7 @@ export async function stopConversationAndChildAgents(
   await stopChildAgentsBelow(conversationId, {
     nowMs: options.nowMs,
     queue: options.queue,
+    sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     stoppedAtMs: options.stoppedAtMs,
     state: options.state,
   });

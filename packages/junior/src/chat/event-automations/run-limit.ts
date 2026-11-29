@@ -7,7 +7,7 @@
  */
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 import { getStateAdapter } from "@/chat/state/adapter";
 
 const RUN_LIST_PREFIX = "junior:event_automation_runs:v1";
@@ -28,7 +28,7 @@ function runListKey(automationId: string): string {
 }
 
 function runListMaxLength(): number {
-  return botConfig.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
+  return getChatConfig().bot.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
 }
 
 async function appendRunEntry(
@@ -39,7 +39,7 @@ async function appendRunEntry(
   await state.connect();
   await state.appendToList(runListKey(automationId), entry, {
     maxLength: runListMaxLength(),
-    ttlMs: botConfig.eventAutomationRunWindowMs,
+    ttlMs: getChatConfig().bot.eventAutomationRunWindowMs,
   });
 }
 
@@ -62,9 +62,11 @@ function describeRunWindow(windowMs: number): string {
 
 /** Reason stored on an Event automation that the run limit blocked. */
 export function eventAutomationRunLimitReason(): string {
-  const window = describeRunWindow(botConfig.eventAutomationRunWindowMs);
+  const window = describeRunWindow(
+    getChatConfig().bot.eventAutomationRunWindowMs,
+  );
   return (
-    `This automation reached its limit of ${botConfig.maxEventAutomationRuns} runs per ${window}. ` +
+    `This automation reached its limit of ${getChatConfig().bot.maxEventAutomationRuns} runs per ${window}. ` +
     "Check that its trigger is not too broad, then resume it."
   );
 }
@@ -108,7 +110,8 @@ export async function admitEventAutomationRun(args: {
       id: args.runKey,
     });
   }
-  const windowStartMs = args.nowMs - botConfig.eventAutomationRunWindowMs;
+  const windowStartMs =
+    args.nowMs - getChatConfig().bot.eventAutomationRunWindowMs;
   const { entries, length } = await readEntries();
   // Only runs after the last reset count. A retry finds its entry there too,
   // so a resume or revive also clears the answer for an earlier delivery.
@@ -132,7 +135,7 @@ export async function admitEventAutomationRun(args: {
       runKeys.add(entry.id);
     }
     if (entry.id === args.runKey) {
-      return full || runKeys.size > botConfig.maxEventAutomationRuns
+      return full || runKeys.size > getChatConfig().bot.maxEventAutomationRuns
         ? "limited"
         : "allowed";
     }

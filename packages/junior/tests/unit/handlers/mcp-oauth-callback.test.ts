@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -51,12 +52,14 @@ vi.mock("@/chat/oauth-flow", async (importOriginal) => ({
 }));
 
 import { GET } from "@/handlers/mcp-oauth-callback";
-import { botConfig } from "@/chat/config";
 import { McpProviderError } from "@/chat/mcp/errors";
 import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 let waitUntil: WaitUntilCollector;
 
@@ -114,7 +117,7 @@ describe("mcp oauth callback handler", () => {
       makeRequest("https://example.com/api/oauth/callback/mcp/demo?code=abc"),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -136,7 +139,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -162,7 +165,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -211,7 +214,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -237,13 +240,13 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(500);
     const body = await response.text();
     expect(body).toContain(
-      `${botConfig.userName} could not finish the authorization callback. Return to ${botConfig.userName} and retry the original request.`,
+      `${getAppContext().config.bot.userName} could not finish the authorization callback. Return to ${getAppContext().config.bot.userName} and retry the original request.`,
     );
     expect(logExceptionMock).toHaveBeenCalledWith(
       expect.any(McpProviderError),
@@ -280,7 +283,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -308,7 +311,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -360,7 +363,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(400);
@@ -390,7 +393,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -398,7 +401,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${botConfig.userName}.`,
+      `You can close this tab and return to ${getAppContext().config.bot.userName}.`,
     );
     expect(body).not.toContain("You can close this tab and return to Slack.");
     expect(waitUntil.pendingCount()).toBe(0);
@@ -445,7 +448,7 @@ describe("mcp oauth callback handler", () => {
       ),
       "demo",
       waitUntil.fn,
-      {},
+      { botName: getAppContext().config.bot.userName },
     );
 
     expect(response.status).toBe(200);
@@ -453,7 +456,7 @@ describe("mcp oauth callback handler", () => {
     expect(body).toContain("Your MCP access is connected");
     expect(body).not.toContain("in the local client");
     expect(body).toContain(
-      `You can close this tab and return to ${botConfig.userName}.`,
+      `You can close this tab and return to ${getAppContext().config.bot.userName}.`,
     );
   });
 });

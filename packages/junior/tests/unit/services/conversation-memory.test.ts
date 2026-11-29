@@ -78,7 +78,7 @@ describe("normalizeConversationText", () => {
 });
 
 describe("turnHasReply", () => {
-  it("recognizes delivered assistant message ids", () => {
+  it("recognizes a delivered reply by its stored Turn", () => {
     const conversation = coerceThreadConversationState({});
     conversation.messages = [
       {
@@ -86,6 +86,7 @@ describe("turnHasReply", () => {
         role: "assistant",
         text: "Working on it.",
         createdAtMs: 1,
+        meta: { turnId: "turn-1" },
       },
     ];
 

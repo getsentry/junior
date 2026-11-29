@@ -8,6 +8,7 @@
  * when Junior replied in it. A message from another app is in the Slack mock
  * only.
  */
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { SlackFormatConverter } from "@chat-adapter/slack";
 import type {
@@ -15,7 +16,6 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
 import { appendConversationMessages } from "@/chat/conversations/messages";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import {
@@ -223,7 +223,7 @@ function assistantPiMessage(
   content: AssistantMessage["content"],
   timestamp: number,
 ): AssistantMessage {
-  const modelId = botConfig.modelId;
+  const modelId = getAppContext().config.bot.modelId;
   return {
     role: "assistant",
     content,
@@ -234,7 +234,9 @@ function assistantPiMessage(
       ? "toolUse"
       : "stop",
     // Pi stamps the requested level on every agent-loop response.
-    thinkingLevel: toPiReasoningLevel(botConfig.reasoningLevel),
+    thinkingLevel: toPiReasoningLevel(
+      getAppContext().config.bot.reasoningLevel,
+    ),
     timestamp,
     usage: {
       input: 0,
@@ -598,7 +600,7 @@ export async function loadHistory(args: {
             })
           : undefined;
       state.messages.push({
-        author: { isBot: true, userName: botConfig.userName },
+        author: { isBot: true, userName: getAppContext().config.bot.userName },
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {

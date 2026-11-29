@@ -4,6 +4,9 @@ import {
   ensureBlockSpacing,
   normalizeSlackReplyMarkdown,
 } from "@/chat/slack/mrkdwn";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("normalizeSlackReplyMarkdown", () => {
   it("normalizes line endings and block spacing for Slack replies", () => {

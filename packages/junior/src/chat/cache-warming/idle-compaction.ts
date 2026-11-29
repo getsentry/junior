@@ -57,7 +57,11 @@ export function mayCompactOnIdle(input: {
   prefixTokens: number;
 }): boolean {
   return (
-    input.prefixTokens >= getAgentBackgroundCompactionMarkTokens(input.modelId)
+    input.prefixTokens >=
+    getAgentBackgroundCompactionMarkTokens(
+      input.modelId,
+      getChatConfig().bot.contextWindowTokens,
+    )
   );
 }
 
@@ -90,6 +94,7 @@ export async function compactOnIdle(
           beforeReplace: fence,
           conversationId: input.conversationId,
           modelId: input.modelId,
+          contextWindowTokens: getChatConfig().bot.contextWindowTokens,
           requestOverheadTokens,
           shouldReplace: (compactedTokens) => {
             chosen = input.choose(compactedTokens);

@@ -4,7 +4,6 @@
  * Durable writes go through `saveTurnCheckpoint` only.
  */
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { ConversationMessageProvenance } from "@/chat/conversations/provenance";
 import {
@@ -59,6 +58,8 @@ interface ResumeStateArgs {
   turnStart?: TurnStart | undefined;
   /** Event seq of each message of the history that the caller loaded. */
   historySeqs: readonly number[];
+  /** Slices one turn may use, from the bot config. */
+  maxSlicesPerTurn: number;
 }
 
 type AuthPauseOutcome = Extract<AgentRunOutcome, { status: "awaiting_auth" }>;
@@ -335,6 +336,7 @@ export function createResumeState(args: ResumeStateArgs) {
           reason: "auth",
           ...writeBase(resumeMessages),
           sliceId: currentSliceId,
+          maxSlicesPerTurn: args.maxSlicesPerTurn,
           durationMs: durationMs(),
           usage,
           messages: resumeMessages,
@@ -435,6 +437,7 @@ export function createResumeState(args: ResumeStateArgs) {
         reason,
         ...writeBase(parkMessages),
         sliceId: currentSliceId,
+        maxSlicesPerTurn: args.maxSlicesPerTurn,
         durationMs: durationMs(),
         usage,
         messages: parkMessages,
@@ -453,7 +456,7 @@ export function createResumeState(args: ResumeStateArgs) {
           ...(usage ? { usage } : undefined),
         };
       }
-      throw new TurnSliceLimitExceededError(botConfig.maxSlicesPerTurn);
+      throw new TurnSliceLimitExceededError(args.maxSlicesPerTurn);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { messageCardRef, type MessageCard } from "@/chat/conversations/cards";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import type {
   ConversationMessage,
   ThreadConversationState,
@@ -52,11 +52,12 @@ function buildImageContextSuffix(
  */
 export function renderConversationMessageLine(
   message: ConversationMessage,
+  assistantName: string,
   conversation?: ThreadConversationState,
   text: string = message.text,
 ): string {
   const displayName = escapeTagTextAndQuotes(
-    conversationAuthorDisplayName(message),
+    conversationAuthorDisplayName(message, assistantName),
   );
   const lineText = escapeTagTextAndQuotes(text.replace(/\s+/g, " "));
 
@@ -77,9 +78,13 @@ export function renderConversationMessageLine(
   return `[${message.role}] ${displayName}: ${lineText}${imageContext}${markerSuffix}`;
 }
 
-/** Return the name to show for a Message author, never a raw Slack id. */
+/**
+ * Return the name to show for a Message author, never a raw Slack id. An
+ * assistant Message with no author name shows `assistantName`.
+ */
 export function conversationAuthorDisplayName(
   message: ConversationMessage,
+  assistantName: string,
 ): string {
   const author = message.author;
   const fullName = authorDisplayField(author?.fullName, author?.userId);
@@ -87,7 +92,7 @@ export function conversationAuthorDisplayName(
   return (
     fullName ??
     userName ??
-    (message.role === "assistant" ? botConfig.userName : message.role)
+    (message.role === "assistant" ? assistantName : message.role)
   );
 }
 
@@ -104,10 +109,13 @@ function authorDisplayField(
 /** Estimate the visible Message working set that trimming bounds. */
 export function estimateConversationMessagesTokens(
   conversation: ThreadConversationState,
+  assistantName: string,
 ): number {
   return estimateTextTokens(
     conversation.messages
-      .map((message) => renderConversationMessageLine(message, conversation))
+      .map((message) =>
+        renderConversationMessageLine(message, assistantName, conversation),
+      )
       .join("\n"),
   );
 }
@@ -137,6 +145,8 @@ export function upsertConversationMessage(
 
 /** Record one assistant message after its destination accepts it. */
 export function recordDeliveredAssistantMessage(args: {
+  /** The bot name, as the author of the reply. */
+  assistantName: string;
   cards?: MessageCard[] | undefined;
   conversation: ThreadConversationState;
   sessionId: string;
@@ -160,7 +170,7 @@ export function recordDeliveredAssistantMessage(args: {
     text: normalizeConversationText(args.text),
     createdAtMs: Date.now(),
     author: {
-      userName: botConfig.userName,
+      userName: args.assistantName,
       isBot: true,
     },
     meta: {
@@ -256,12 +266,16 @@ export function getThreadTitleSourceMessage(
  */
 export async function trimConversationMessages(
   conversation: ThreadConversationState,
+  bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "userName">,
   /** Load the seq after which a thread context delta still needs Messages. */
   loadKeepAfterSeq: () => Promise<number | undefined>,
 ): Promise<boolean> {
-  let estimatedTokens = estimateConversationMessagesTokens(conversation);
+  let estimatedTokens = estimateConversationMessagesTokens(
+    conversation,
+    bot.userName,
+  );
   setSpanAttributes({ "app.context_tokens_estimated": estimatedTokens });
-  const triggerTokens = getConversationContextCompactionTriggerTokens();
+  const triggerTokens = getConversationContextCompactionTriggerTokens(bot);
   if (estimatedTokens <= triggerTokens) return false;
 
   const targetTokens = calculateContextCompactionTargetTokens(triggerTokens);
@@ -277,7 +291,7 @@ export async function trimConversationMessages(
       break;
     }
     estimatedTokens -= estimateTextTokens(
-      `${renderConversationMessageLine(message, conversation)}\n`,
+      `${renderConversationMessageLine(message, bot.userName, conversation)}\n`,
     );
     dropped += 1;
   }
@@ -291,8 +305,10 @@ export async function trimConversationMessages(
   }
   setSpanAttributes({
     "app.thread_messages.trimmed": dropped,
-    "app.context_tokens_estimated":
-      estimateConversationMessagesTokens(conversation),
+    "app.context_tokens_estimated": estimateConversationMessagesTokens(
+      conversation,
+      bot.userName,
+    ),
   });
   return true;
 }

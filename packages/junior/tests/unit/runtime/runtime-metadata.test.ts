@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRuntimeMetadata } from "@/chat/config";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("getRuntimeMetadata", () => {
   afterEach(() => {

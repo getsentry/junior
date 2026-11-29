@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it } from "vitest";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -17,6 +18,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
     const adapter = createSlackAdapterFixture();
     const queue = createConversationWorkQueueTestAdapter();
     const services = {
+      app: getAppContext(),
       getSlackAdapter: () => adapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),

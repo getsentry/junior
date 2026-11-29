@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
@@ -12,7 +13,7 @@ import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createApp } from "@/app";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -57,6 +58,7 @@ function ctx(
 ): ToolRuntimeContext {
   if (!channelId) {
     return {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "local:test:tool-registration",
       destination: {
@@ -70,6 +72,7 @@ function ctx(
   }
 
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
@@ -100,7 +103,7 @@ function ctx(
 
 describe("Slack tool registration", () => {
   beforeEach(() => {
-    useAppContext();
+    installTestAppContext();
   });
 
   afterEach(() => {
@@ -108,7 +111,7 @@ describe("Slack tool registration", () => {
   });
 
   it("lists only plugins that can verify or search identity accounts", () => {
-    useAppContext({
+    installTestAppContext({
       plugins: [
         eventPlugin(),
         defineJuniorPlugin({
@@ -244,7 +247,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers the same tools for every Turn origin in a Slack Conversation", () => {
-    useAppContext({ plugins: [eventPlugin()] });
+    installTestAppContext({ plugins: [eventPlugin()] });
     const slackActor = {
       platform: "slack" as const,
       teamId: "T123",
@@ -377,6 +380,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId: "local:test:run-test",
         destination: {
@@ -459,9 +463,9 @@ describe("agent tool binding", () => {
       await createApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
-      expect(bindAgentTools(run, agents)).toEqual(
-        spawns ? { spawnAgent, messageAgent } : { messageAgent },
-      );
+      expect(
+        bindAgentTools(run, agents, getAppContext().config.bot.maxAgentDepth),
+      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
       expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
     },
   );

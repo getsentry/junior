@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { resolveSignInAuthConfig } from "@/chat/sign-in/auth";
 import { loadConfig, type ConfigInput } from "@/config";
 import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const TEST_DATABASE_URL = "postgres://user:pass@pooled.example.test/neon";
 const ENCRYPTION_ENV = {

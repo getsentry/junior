@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -227,6 +228,7 @@ describe("S3 attachment storage", () => {
     const app = new Hono<JuniorApiEnv>().route(
       "/api/conversations",
       createConversationRoutes({
+        app: getAppContext(),
         attachmentStorage: storage,
         queue: createConversationWorkQueueTestAdapter(),
         waitUntil: () => undefined,

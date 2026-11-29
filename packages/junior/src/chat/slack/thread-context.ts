@@ -49,6 +49,7 @@ function renderThreadContextMessage(
   message: ConversationMessage,
   conversation: ThreadConversationState,
   index: number,
+  assistantName: string,
 ): string {
   return indentTagLines(
     renderTag(
@@ -59,13 +60,14 @@ function renderThreadContextMessage(
         role: message.role,
         ...authorAttrs({
           authorId: message.author?.userId,
-          authorName: conversationAuthorDisplayName(message),
+          authorName: conversationAuthorDisplayName(message, assistantName),
         }),
         slack_ts: message.meta?.slackTs,
       },
       [
         renderConversationMessageLine(
           message,
+          assistantName,
           conversation,
           capMessageText(message.text),
         ),
@@ -104,6 +106,8 @@ interface ThreadContextBlock {
 export function buildConversationContext(
   conversation: ThreadConversationState,
   options: {
+    /** The bot name, for assistant Messages with no author name. */
+    assistantName: string;
     /** Turn input Messages, which the prompt already holds. */
     excludeMessageIds?: readonly string[];
     /**
@@ -111,7 +115,7 @@ export function buildConversationContext(
      * Turn. A Conversation from before cursors has none.
      */
     history?: { afterSeq?: number | undefined };
-  } = {},
+  },
 ): ThreadContextBlock {
   const { history } = options;
   const candidates = conversation.messages.filter(
@@ -135,6 +139,7 @@ export function buildConversationContext(
       candidates[first - 1]!,
       conversation,
       first,
+      options.assistantName,
     ).length;
     if (chars + size > THREAD_CONTEXT_MAX_CHARS) break;
     chars += size;
@@ -143,7 +148,12 @@ export function buildConversationContext(
   const shown = candidates
     .slice(first)
     .map((message, index) =>
-      renderThreadContextMessage(message, conversation, index + 1),
+      renderThreadContextMessage(
+        message,
+        conversation,
+        index + 1,
+        options.assistantName,
+      ),
     );
   const counts = {
     shownMessages: shown.length,
@@ -171,6 +181,7 @@ export function buildConversationContext(
  * previous Turn ran before cursors existed.
  */
 export async function buildTurnThreadContext(args: {
+  assistantName: string;
   conversation: ThreadConversationState;
   conversationId: string;
   /** Turn input Messages, which the prompt already holds. */
@@ -185,6 +196,7 @@ export async function buildTurnThreadContext(args: {
       })
     : undefined;
   const block = buildConversationContext(args.conversation, {
+    assistantName: args.assistantName,
     excludeMessageIds: args.excludeMessageIds,
     ...(args.hasHistory ? { history: { afterSeq } } : undefined),
   });

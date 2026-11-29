@@ -58,6 +58,10 @@ import type {
 } from "@/chat/memory/store";
 import { createMemoryFixture, type MemoryFixture } from "./fixture";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const TEST_EMBEDDING_DIMENSIONS = 1536;
 

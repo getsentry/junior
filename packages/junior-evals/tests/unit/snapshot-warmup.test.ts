@@ -6,7 +6,7 @@ const { runSnapshotCreate } = vi.hoisted(() => ({
 vi.mock("@/cli/snapshot-create", () => ({ runSnapshotCreate }));
 
 import { getAppContext } from "@/app/context";
-import { useAppContext } from "@junior-tests/fixtures/app-context";
+import { installTestAppContext } from "@junior-tests/fixtures/app-context";
 import { create as createProfile } from "@/chat/sandbox/snapshot/profile";
 import {
   defineJuniorPlugins,
@@ -21,7 +21,7 @@ afterEach(() => {
 
 it("warms the same Sentry dependency profile the scenario uses and restores the catalog", async () => {
   const packages = ["@sentry/junior-sentry"];
-  useAppContext({
+  installTestAppContext({
     pluginConfig: pluginCatalogConfigFromPluginSet(
       defineJuniorPlugins([...packages, ...evalRuntimePlugins(packages)]),
     ),
@@ -32,7 +32,7 @@ it("warms the same Sentry dependency profile the scenario uses and restores the 
     package: "sentry",
     version: "latest",
   });
-  useAppContext({ pluginConfig: { packages: [] } });
+  installTestAppContext({ pluginConfig: { packages: [] } });
   const originalProfile = createProfile("node22");
   runSnapshotCreate.mockImplementationOnce(async () => {
     expect(createProfile("node22")).toEqual(scenarioProfile);

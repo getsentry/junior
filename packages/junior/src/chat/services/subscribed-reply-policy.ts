@@ -1,4 +1,4 @@
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import {
   decideSubscribedThreadReply,
@@ -6,6 +6,8 @@ import {
 } from "@/chat/services/subscribed-decision";
 
 export interface SubscribedReplyPolicyDeps {
+  /** The bot name to classify mentions of, and the model that decides. */
+  bot: Pick<BotConfig, "decisionModelId" | "userName">;
   completeDecision: Parameters<
     typeof decideSubscribedThreadReply
   >[0]["completeDecision"];
@@ -27,8 +29,8 @@ export function createSubscribedReplyPolicy(
 ): SubscribedReplyPolicy {
   return async (args) => {
     const decision = await decideSubscribedThreadReply({
-      botUserName: botConfig.userName,
-      modelId: botConfig.decisionModelId,
+      botUserName: deps.bot.userName,
+      modelId: deps.bot.decisionModelId,
       input: args,
       completeDecision: deps.completeDecision,
       logClassifierFailure: (error) => {

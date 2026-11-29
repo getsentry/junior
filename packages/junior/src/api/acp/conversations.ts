@@ -22,6 +22,8 @@ import { isTurnReply } from "@/chat/state/turn-id";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { EngineContext } from "@/core/engine-context";
+import { compat__promptTurn } from "./compat__prompt-turn";
 import { getConversation } from "@/chat/task-execution/store";
 import { hasRunnableConversationWork } from "@/chat/task-execution/state";
 
@@ -78,6 +80,8 @@ export type AcpConversations = {
 
 interface ConversationOptions {
   conversationStore?: ConversationStore | undefined;
+  /** Set when core Turns run the Conversations. */
+  coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ConversationEventStore;
   queue: ConversationWorkQueue;
   state: StateAdapter;
@@ -234,7 +238,29 @@ export function createAcpConversations(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, conversationId, messageId, turnId }) {
+    async readTurn({
+      afterCursor,
+      conversationId,
+      messageId,
+      turnId: mainTurnId,
+    }) {
+      const promptTurn = await compat__promptTurn(options.coreTurns, {
+        conversationId,
+        messageId,
+        mainTurnId,
+      });
+      if (promptTurn.kind === "cancelled") {
+        // A stop ended the prompt before it ran, as a cancelled Turn does.
+        return {
+          cursor: afterCursor,
+          messages: [],
+          terminal: { outcome: "cancelled", status: "completed" },
+        };
+      }
+      if (promptTurn.kind === "waiting") {
+        return { cursor: afterCursor, messages: [] };
+      }
+      const { turnId } = promptTurn;
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,
@@ -244,10 +270,7 @@ export function createAcpConversations(
       const messages = page.events.flatMap((event) => {
         const data = event.data;
         return data.type === "message" &&
-          isTurnReply(
-            { id: data.messageId, meta: data.meta, role: data.role },
-            turnId,
-          )
+          isTurnReply({ meta: data.meta, role: data.role }, turnId)
           ? [
               {
                 id: data.messageId,

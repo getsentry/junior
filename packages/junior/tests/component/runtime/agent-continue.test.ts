@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -22,6 +23,9 @@ import {
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
 import { neverRunAgentRunner } from "../../fixtures/agent-runner";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function slackSessionSource(threadTs: string) {
   return createSlackSource({
@@ -187,6 +191,7 @@ describe("paused turn scheduling", () => {
       state,
       run: async () => {
         await runNextPausedTurn(conversationId, {
+          app: getAppContext(),
           agentRunner: agentRunnerShouldNotRun,
           pausedTurns: createPausedTurns(),
           sendPluginTask: sendVercelPluginTask,
@@ -230,6 +235,7 @@ describe("paused turn scheduling", () => {
 
     await expect(
       runNextPausedTurn(conversationId, {
+        app: getAppContext(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(),
         sendPluginTask: sendVercelPluginTask,
@@ -290,6 +296,7 @@ describe("paused turn scheduling", () => {
 
     await expect(
       runNextPausedTurn(conversationId, {
+        app: getAppContext(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(),
         sendPluginTask: sendVercelPluginTask,

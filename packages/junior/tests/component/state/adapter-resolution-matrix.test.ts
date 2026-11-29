@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { readChatConfig } from "@/chat/config";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -13,7 +14,6 @@ function setOrDelete(key: string, value: string | undefined) {
 describe("state adapter resolution decision matrix", () => {
   afterEach(() => {
     process.env = { ...ORIGINAL_ENV };
-    vi.resetModules();
   });
 
   it.each([
@@ -43,19 +43,15 @@ describe("state adapter resolution decision matrix", () => {
     },
   ])(
     "$label (adapter=$adapter redisUrl=$redisUrl)",
-    async ({ adapter, redisUrl, expectedAdapter }) => {
+    ({ adapter, redisUrl, expectedAdapter }) => {
       setOrDelete("JUNIOR_STATE_ADAPTER", adapter);
       setOrDelete("REDIS_URL", redisUrl);
-      vi.resetModules();
-      const { readChatConfig } = await import("@/chat/config");
       expect(readChatConfig(process.env).state.adapter).toBe(expectedAdapter);
     },
   );
 
-  it("reads the optional state key prefix", async () => {
+  it("reads the optional state key prefix", () => {
     setOrDelete("JUNIOR_STATE_KEY_PREFIX", "junior:test:123");
-    vi.resetModules();
-    const { readChatConfig } = await import("@/chat/config");
     expect(readChatConfig(process.env).state.keyPrefix).toBe("junior:test:123");
   });
 });

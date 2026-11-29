@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq } from "drizzle-orm";
@@ -49,6 +50,9 @@ import {
   queueSlackApiResponse,
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const EMAIL = "alice@example.com";
 const PUSH_ORIGIN = "https://fcm.googleapis.com/fcm/send";
@@ -84,7 +88,7 @@ async function viewerApp() {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -99,6 +103,7 @@ async function viewerMessagesApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -189,6 +194,7 @@ async function actOnItem(id: string, action: "dismiss") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -225,12 +231,11 @@ async function viewerApi() {
 /**
  * Store one completed dashboard Turn and run the tasks it schedules. `reply`
  * is the raw model text. `stored` is the Message that the Turn saved; a
- * no-reply Turn saves none. A `legacy` Message has only the old id that
- * named its Turn, as saved before Messages stored their Turn.
+ * no-reply Turn saves none.
  */
 async function completeDashboardTurn(
   reply: string,
-  stored: { legacy?: true; text: string } | null = { text: reply },
+  stored: { text: string } | null = { text: reply },
   {
     beforeTasks,
     conversationId = `local:web:${randomUUID()}`,
@@ -296,9 +301,8 @@ async function completeDashboardTurn(
           type: "message",
           role: "assistant",
           text: stored.text,
-          ...(stored.legacy
-            ? { messageId: `${turnId}:assistant:1` }
-            : { messageId: randomUUID(), meta: { turnId } }),
+          messageId: randomUUID(),
+          meta: { turnId },
         },
       },
     ]);
@@ -311,7 +315,7 @@ async function completeDashboardTurn(
       // The Conversation metadata task is out of scope here.
       if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
-      await processPluginTask(message);
+      await processPluginTask(message, { app: getAppContext() });
     },
   );
   return scheduled;
@@ -398,12 +402,6 @@ describe("reply notification task", () => {
     // A Turn with no reply notifies nobody.
     await completeDashboardTurn("Nothing to send.", null);
     expect(pushes).toHaveLength(1);
-
-    await completeDashboardTurn("The rollback finished.", {
-      legacy: true,
-      text: "The rollback finished.",
-    });
-    expect(pushes).toHaveLength(2);
   });
 
   it("turns dashboard replies into one notice for the starter, and closes it when they read the latest", async () => {

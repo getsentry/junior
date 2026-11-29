@@ -6,6 +6,9 @@ import {
   createTestThread,
   FakeSlackAdapter,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("slack harness fixture", () => {
   afterEach(async () => {

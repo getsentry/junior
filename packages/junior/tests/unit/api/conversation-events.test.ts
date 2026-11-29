@@ -15,7 +15,7 @@ import {
   type ConversationEvent,
   type ConversationEventData,
 } from "@/chat/conversations/history";
-import { useAppContext } from "../../fixtures/app-context";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function event(
   seq: number,
@@ -61,7 +61,7 @@ describe("conversation report event projection", () => {
         };
       },
     });
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -103,7 +103,7 @@ describe("conversation report event projection", () => {
         },
       },
     ]);
-    useAppContext();
+    installTestAppContext();
     expect(
       projectConversationReportEventPage({
         canExposePayload: true,
@@ -121,7 +121,7 @@ describe("conversation report event projection", () => {
         return value.count === 0 ? undefined : { title: "Background work" };
       },
     });
-    useAppContext({
+    installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {

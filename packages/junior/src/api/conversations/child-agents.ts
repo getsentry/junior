@@ -38,7 +38,7 @@ export async function requireConversationChildAgents(
     await Promise.all([
       readConversationTreeMetricsFromSql(db, childIds),
       readConversationAuxiliaryCostsFromSql(db, childIds),
-      readConversationTreeStates(db, childIds, options.viewer?.id),
+      readConversationTreeStates(db, childIds),
     ]);
 
   const agents = children.map((agent) => {

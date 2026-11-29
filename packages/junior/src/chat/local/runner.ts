@@ -6,6 +6,7 @@
  * a local destination, and only commits assistant delivery after the CLI sink
  * accepts each completed tool-free assistant message.
  */
+import type { AppContext } from "@/app/context-types";
 import { CLI_LOCAL_TENANT_ID } from "@/chat/local/conversation";
 import { messageCardText } from "@/chat/conversations/cards";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
@@ -93,6 +94,7 @@ export type LocalToolResult = ToolExecutionReport;
 
 export interface LocalAgentTurnDeps {
   agentRunner: AgentRunner;
+  app: AppContext;
   /** Complete local OAuth callback lifecycle; omit to disable interactive auth. */
   authorization?: OAuthAuthorization & {
     cancel: () => void;
@@ -275,6 +277,7 @@ async function runLocalAgentTurnInContext(
     });
     assistantMessageDelivered = true;
     const recordedMessageId = recordDeliveredAssistantMessage({
+      assistantName: deps.app.config.bot.userName,
       cards,
       conversation,
       sessionId: turnId,
@@ -541,6 +544,7 @@ async function runLocalAgentTurnInContext(
       conversationId: input.conversationId,
       createdAtMs: Date.now(),
       outcome: assistantMessageDelivered ? "success" : "no_reply",
+      ...(reply.awaitingAnswer ? { awaitingAnswer: true } : undefined),
       turnId,
     });
   } else {
@@ -564,7 +568,7 @@ async function runLocalAgentTurnInContext(
         },
         async (message) => {
           try {
-            await processPluginTask(message);
+            await processPluginTask(message, { app: deps.app });
           } catch (error) {
             logException(error, "local.plugin.session_completion_task.failed", {
               conversationId: input.conversationId,

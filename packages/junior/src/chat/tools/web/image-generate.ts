@@ -6,7 +6,6 @@ import type {
   ImageGenerateToolDeps,
   ToolHooks,
 } from "@/chat/tool-support/types";
-import { botConfig } from "@/chat/config";
 import {
   completeText,
   generateImages,
@@ -64,12 +63,13 @@ Rewrite the user's image request into a detailed image generation prompt that en
 async function enrichImagePrompt(
   rawPrompt: string,
   cost: ConversationModelCost,
+  modelId: string,
 ): Promise<string> {
   try {
     const { text } = await completeText({
       operation: "image_prompt_enrichment",
       cost,
-      modelId: botConfig.fastModelId,
+      modelId,
       system: ENRICHMENT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: rawPrompt, timestamp: Date.now() }],
       maxTokens: 1024,
@@ -179,6 +179,8 @@ function extensionForMediaType(mediaType: string): string {
 export function createImageGenerateTool(
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
+    /** The model that rewrites the prompt before generation. */
+    enrichmentModelId: string;
     modelId: string;
     canSendFilesToActiveConversation?: boolean;
     modelCost: ConversationModelCost;
@@ -242,7 +244,11 @@ export function createImageGenerateTool(
       const enrichedPrompt =
         inputImages.length > 0
           ? prompt
-          : await enrichImagePrompt(prompt, options.modelCost);
+          : await enrichImagePrompt(
+              prompt,
+              options.modelCost,
+              options.enrichmentModelId,
+            );
       const { images: generatedImages } = await generateImages({
         operation: "image_generation",
         cost: options.modelCost,

@@ -2,6 +2,7 @@ import type { StoredSlackActor } from "@/chat/actor";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { juniorConversations, juniorIdentities } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
 
@@ -144,6 +145,10 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
     },
     source: "slack",
     updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
+  });
+  // Its Turn failed.
+  await setConversationStatus(fixture.sql.db(), ["slack:C4:456"], {
+    status: "failed",
   });
   const bob = {
     email: "bob@example.com",
