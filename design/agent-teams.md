@@ -81,7 +81,9 @@ end-of-Turn contract. A person can see and steer each agent.
   reply, and it does not end the Turn.
 - `always-reports` A child agent always tells the agent that started it how
   each Turn ended: its reply, or what it is blocked on. Only a person's
-  Turn or an Automation run can end quietly.
+  Turn or an Automation run can end quietly. A person's Turn starts when a
+  person messages that agent's own Conversation. A task, a `messageAgent`
+  message, or an Event is not one, even when it carries a person's request.
 - `one-update` Every agent sends one update type, `agent.update`, when a
   Turn ends, waits on a person, is blocked, fails, or stops. Its status is
   `done`, `needs_input`, `blocked`, `failed`, or `stopped`. It holds the
