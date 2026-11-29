@@ -111,7 +111,9 @@ export const searchConversationEventsToolDefinition = zodToolDefinition({
         .nonnegative()
         .max(MAX_CONVERSATION_EVENT_SEQ)
         .nullable()
-        .describe("Exclusive event sequence lower bound; returns ascending.")
+        .describe(
+          "Exclusive lower bound on event seq. Without a query, returns the oldest events after it.",
+        )
         .optional(),
       before_seq: z
         .number()
@@ -119,7 +121,9 @@ export const searchConversationEventsToolDefinition = zodToolDefinition({
         .nonnegative()
         .max(MAX_CONVERSATION_EVENT_SEQ)
         .nullable()
-        .describe("Exclusive event sequence upper bound.")
+        .describe(
+          "Exclusive upper bound on event seq. Without a query, returns the newest events before it. Omit both bounds for the newest events.",
+        )
         .optional(),
       limit: z
         .number()
