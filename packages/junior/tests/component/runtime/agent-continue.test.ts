@@ -161,7 +161,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(getAppContext(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -280,7 +280,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(conversationId, {
+    await persistThreadStateById(getAppContext(), conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [

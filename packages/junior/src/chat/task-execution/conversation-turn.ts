@@ -257,7 +257,10 @@ export function createConversationTurnWorker(
       turnId = resolved.turnId;
     }
 
-    const persisted = await getPersistedThreadState(context.conversationId);
+    const persisted = await getPersistedThreadState(
+      app,
+      context.conversationId,
+    );
     const conversation = coerceThreadConversationState(persisted);
     await hydrateConversationMessages({
       conversation,
@@ -598,7 +601,7 @@ export function createConversationTurnWorker(
           ) {
             return await completeCancelledTurn();
           }
-          await persistThreadStateById(context.conversationId, {
+          await persistThreadStateById(app, context.conversationId, {
             conversation,
           });
           if (stopSignal?.aborted) {
@@ -708,14 +711,14 @@ export function createConversationTurnWorker(
                 checkStop: context.checkStop,
                 onSandboxRefChanged: async (nextSandboxRef) => {
                   sandboxRef = nextSandboxRef;
-                  await persistThreadStateById(context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
                 },
                 recordPendingAuth: async (pendingAuth) => {
                   conversation.processing.pendingAuth = pendingAuth;
-                  await persistThreadStateById(context.conversationId, {
+                  await persistThreadStateById(app, context.conversationId, {
                     conversation,
                     sandboxRef,
                   });
@@ -764,7 +767,7 @@ export function createConversationTurnWorker(
                 sessionId: turnId,
                 userMessageId,
               });
-              await persistThreadStateById(context.conversationId, {
+              await persistThreadStateById(app, context.conversationId, {
                 conversation: completedState.conversation,
                 sandboxRef: reply.sandboxRef ?? sandboxRef,
               });
@@ -853,7 +856,7 @@ export function createConversationTurnWorker(
               conversation,
               sessionId: turnId,
             });
-            await persistThreadStateById(context.conversationId, {
+            await persistThreadStateById(app, context.conversationId, {
               conversation,
               sandboxRef,
             });

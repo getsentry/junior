@@ -40,7 +40,7 @@ export function createSlackSystemTurnDelivery(
             conversationId,
             // Plugin formatting reads the Location defaults, as Slack Turns do.
             formatting: {
-              configuration: await getLocationConfigurationService({
+              configuration: await getLocationConfigurationService(app, {
                 platform: "slack",
                 teamId: location.teamId,
                 channelId: location.channelId,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -104,7 +105,7 @@ describe("the skills of a core Turn", () => {
     });
     expect(
       getPersistedSandboxState(
-        await getPersistedThreadState(harness.conversationId),
+        await getPersistedThreadState(getAppContext(), harness.conversationId),
       ),
     ).toBeUndefined();
   });

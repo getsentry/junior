@@ -109,7 +109,7 @@ async function persistActiveTurn(
   conversationId: string,
   activeTurnId?: string,
 ): Promise<void> {
-  await persistThreadStateById(conversationId, {
+  await persistThreadStateById(getAppContext(), conversationId, {
     conversation: {
       schemaVersion: 1,
       messages: [],

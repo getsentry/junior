@@ -1502,7 +1502,7 @@ describe("Slack conversation work execution", () => {
         },
       ],
     });
-    await persistThreadStateById(CONVERSATION_ID, {
+    await persistThreadStateById(getAppContext(), CONVERSATION_ID, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -2090,7 +2090,10 @@ describe("Slack conversation work execution", () => {
     });
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([]);
-    const persistedState = await getPersistedThreadState(CONVERSATION_ID);
+    const persistedState = await getPersistedThreadState(
+      getAppContext(),
+      CONVERSATION_ID,
+    );
     const conversation = coerceThreadConversationState(persistedState);
     expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(

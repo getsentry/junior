@@ -160,7 +160,7 @@ describe("Thread input", () => {
   it("runs a person's Turn in a Thread after its parent's task", async () => {
     const harness = await createHarness();
     try {
-      await persistThreadStateById(slackParentConversationId, {
+      await persistThreadStateById(getAppContext(), slackParentConversationId, {
         conversation: {
           ...coerceThreadConversationState({}),
           messages: [

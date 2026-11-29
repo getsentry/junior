@@ -172,7 +172,7 @@ async function linkOAuthAccountIdentity(args: {
 
 /** Queue the pending Turn, including a newer Turn that reused this auth link. */
 async function wakeAuthorizedPluginTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   stored: OAuthStatePayload,
   options: OAuthCallbackOptions,
 ): Promise<void> {
@@ -183,7 +183,7 @@ async function wakeAuthorizedPluginTurn(
   )
     return;
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(stored.resumeConversationId),
+    await getPersistedThreadState(app, stored.resumeConversationId),
   );
   const pendingAuth = getConversationPendingAuth({
     conversation,

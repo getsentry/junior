@@ -152,7 +152,10 @@ describe("local agent runner", () => {
       getConversationStore().get({ conversationId: conversationId! }),
     ).resolves.toMatchObject({ visibility: "private" });
 
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(
+      getAppContext(),
+      conversationId!,
+    );
     const conversation = coerceThreadConversationState(state);
     await hydrateConversationMessages({
       conversation,
@@ -337,7 +340,7 @@ describe("local agent runner", () => {
         ]),
       });
       const state = coerceThreadConversationState(
-        await getPersistedThreadState(conversationId!),
+        await getPersistedThreadState(getAppContext(), conversationId!),
       );
       expect(state.processing.pendingAuth).toBeUndefined();
     } finally {
@@ -367,7 +370,10 @@ describe("local agent runner", () => {
     );
 
     expect(deliverReply).not.toHaveBeenCalled();
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(
+      getAppContext(),
+      conversationId!,
+    );
     const conversation = coerceThreadConversationState(state);
     await hydrateConversationMessages({
       conversation,
@@ -666,7 +672,10 @@ describe("local agent runner", () => {
     expect(secondHistory).toContain("reply to first question");
     expect(agentRuns[1]?.instruction.context).toBeUndefined();
 
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(
+      getAppContext(),
+      conversationId!,
+    );
     expect(state["conversation"]).not.toHaveProperty("stats");
     expect(state["conversation"]).not.toHaveProperty("backfill");
     const conversation = coerceThreadConversationState(state);
@@ -913,7 +922,10 @@ describe("local agent runner", () => {
     expect(projection.some((message) => message.role === "assistant")).toBe(
       false,
     );
-    const state = await getPersistedThreadState(conversationId!);
+    const state = await getPersistedThreadState(
+      getAppContext(),
+      conversationId!,
+    );
     expect(getPersistedSandboxState(state)).toBeUndefined();
     const visible = coerceThreadConversationState(state);
     await hydrateConversationMessages({

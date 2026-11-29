@@ -746,7 +746,7 @@ describe("plugin background tasks", () => {
       visibility: "private",
     });
 
-    await persistThreadStateById(slackConversationId, {
+    await persistThreadStateById(getAppContext(), slackConversationId, {
       conversation: coerceThreadConversationState({
         conversation: {
           messages: [

@@ -84,7 +84,7 @@ describe("Thread input stop", () => {
           }),
         );
         const conversation = coerceThreadConversationState(
-          await getPersistedThreadState(threadId),
+          await getPersistedThreadState(getAppContext(), threadId),
         );
         await hydrateConversationMessages({
           conversation,

@@ -70,7 +70,6 @@ import { isTrustedSlackAuthor } from "@/chat/identities/trust";
 import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
@@ -596,7 +595,7 @@ async function handleSlackEvent(args: {
   }
 
   const adapter = args.services.getSlackAdapter();
-  const state = args.services.state ?? getStateAdapter();
+  const state = args.services.state ?? args.services.app.state;
   await state.connect();
   const installation = installationFromEnvelope(args.body);
   const channelScope = slackChannelScope(args.body);
@@ -867,7 +866,7 @@ export async function handleSlackWebhook(args: {
 
   const contentType = args.request.headers.get("content-type") || "";
   if (contentType.includes("application/x-www-form-urlencoded")) {
-    const state = args.services.state ?? getStateAdapter();
+    const state = args.services.state ?? args.services.app.state;
     return await handleSlackForm(args.services.app, {
       adapter,
       body,
@@ -908,7 +907,7 @@ export async function handleSlackWebhook(args: {
             adapter,
             channelId,
             installation: installationFromEnvelope(channelCreated.data),
-            state: args.services.state ?? getStateAdapter(),
+            state: args.services.state ?? args.services.app.state,
           }).catch((error) => {
             logException(error, "slack.channel.auto_join.failed");
           }),
