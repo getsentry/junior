@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
@@ -189,8 +190,12 @@ describe("event automations with no identifier", () => {
       const ingestAll = async (events: ReturnType<typeof opened>) => {
         let dispatched = 0;
         for (const event of events) {
-          dispatched += (await ingestEventAutomations(event, { queue, teamId }))
-            .dispatched;
+          dispatched += (
+            await ingestEventAutomations(getAppContext(), event, {
+              queue,
+              teamId,
+            })
+          ).dispatched;
         }
         return dispatched;
       };
@@ -344,6 +349,7 @@ describe("event automations with no identifier", () => {
       let key = 0;
       const ingest = (data: Record<string, unknown>) =>
         ingestEventAutomations(
+          getAppContext(),
           {
             eventKey: `sentry:alert-${(key += 1)}`,
             eventType: "metric_alert.critical",

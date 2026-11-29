@@ -4,6 +4,7 @@
  * Each matching automation is independently idempotent. Aggregate failures propagate
  * so the provider can retry the original delivery.
  */
+import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/chat/automations/task";
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { createHash } from "node:crypto";
@@ -22,7 +23,6 @@ import { automationReplyAttribution } from "@/chat/automations/reply-attribution
 import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
-import { getDb } from "@/chat/db";
 import {
   blockEventAutomation,
   findMatchingEventAutomations,
@@ -107,6 +107,7 @@ function eventInput(
  * limit both use the event key, so it runs and counts once.
  */
 export async function ingestEventAutomations(
+  app: Pick<AppContext, "sql">,
   input: unknown,
   options: {
     nowMs?: number;
@@ -115,7 +116,7 @@ export async function ingestEventAutomations(
   },
 ): Promise<{ dispatched: number }> {
   const event = eventSchema.parse(input);
-  const db = getDb();
+  const db = app.sql.db();
   const nowMs = options.nowMs ?? Date.now();
   const catalog = getEventCatalog();
   const [matches = []] = await findMatchingEventAutomations(
@@ -128,7 +129,7 @@ export async function ingestEventAutomations(
     slackChannelMessageRunsAutomation(event, task),
   );
   if (tasks.length === 0) return { dispatched: 0 };
-  const author = await resolveEventAuthor(event);
+  const author = await resolveEventAuthor(app, event);
   let dispatched = 0;
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Each dispatch takes the shared pending-append index lock, which does not wait. */

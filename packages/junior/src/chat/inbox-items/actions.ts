@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { getDb, getSqlExecutor } from "@/chat/db";
 import { AutomationEditError } from "@/chat/automations/edit-rules";
@@ -137,21 +138,24 @@ function submittedAnswer(
  * `firstCloseOnly`, only the closing call succeeds, so a card click adds one
  * Turn. `exceptConversationId`, where the person acted, gets no message.
  */
-export async function actOnInboxItem(args: {
-  action: InboxItemAction;
-  answer?: UserInputAnswer;
-  delivery: InboxItemDelivery;
-  exceptConversationId?: string;
-  firstCloseOnly?: boolean;
-  id: string;
-  /** With `done`, the id of the subject kind's action to run. */
-  kindAction?: string;
-  nowMs?: number;
-  user: User;
-}): Promise<InboxItem> {
+export async function actOnInboxItem(
+  app: Pick<AppContext, "sql">,
+  args: {
+    action: InboxItemAction;
+    answer?: UserInputAnswer;
+    delivery: InboxItemDelivery;
+    exceptConversationId?: string;
+    firstCloseOnly?: boolean;
+    id: string;
+    /** With `done`, the id of the subject kind's action to run. */
+    kindAction?: string;
+    nowMs?: number;
+    user: User;
+  },
+): Promise<InboxItem> {
   const { action, user } = args;
   const nowMs = args.nowMs ?? Date.now();
-  const db = getDb();
+  const db = app.sql.db();
   const item = await readInboxItemForUser(user, args.id);
   const todo = subjectTodo(item.subject);
   if (todo) {
@@ -275,7 +279,7 @@ export async function actOnInboxItem(args: {
       ? legacyChoiceAction(closed)
       : undefined);
   if (pluginAction) {
-    await runPluginInboxItemAction({
+    await runPluginInboxItemAction(app, {
       action: pluginAction,
       delivery: args.delivery,
       item: closed,

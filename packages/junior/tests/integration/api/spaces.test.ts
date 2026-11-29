@@ -521,6 +521,7 @@ describe("Spaces API", () => {
     // conversation in it.
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
       createListSpacesTool({
+        app: getAppContext(),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
@@ -733,6 +734,7 @@ describe("Spaces API", () => {
       const user = await signedInViewer(email);
       return await createSetConfigurationTool({
         ...extra,
+        app: getAppContext(),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${user.id}` } as Identity,
           user,
@@ -787,7 +789,7 @@ describe("Spaces API", () => {
     // A Conversation in the Space resolves the Space's value over the
     // values below it, and keeps the keys that the Space does not set.
     expect(
-      await resolveConversationConfiguration({
+      await resolveConversationConfiguration(getAppContext(), {
         configuration: { "github.repo": "a/run", "sentry.org": "run-org" },
         conversationId: inSpace,
       }),
@@ -796,7 +798,9 @@ describe("Spaces API", () => {
       "sentry.org": "run-org",
     });
     expect(
-      await resolveConversationConfiguration({ conversationId: thread }),
+      await resolveConversationConfiguration(getAppContext(), {
+        conversationId: thread,
+      }),
     ).toMatchObject({ "github.repo": "getsentry/junior" });
 
     expect(
@@ -810,6 +814,7 @@ describe("Spaces API", () => {
     // A move earlier in the Turn changes the Space that the tool writes.
     const anaUser = await signedInViewer("spaces-config-ana@example.com");
     const setInTurn = createSetConfigurationTool({
+      app: getAppContext(),
       conversationId: outside,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${anaUser.id}` } as Identity,
@@ -862,6 +867,7 @@ describe("Spaces API", () => {
     );
     await channel.set({ key: "sentry.org", value: "channel-org" });
     const read_ = await maybeExecuteJrRpcCustomCommand(
+      getAppContext(),
       "jr-rpc config get sentry.org",
       { conversationId: inSpace, locationConfiguration: channel },
     );

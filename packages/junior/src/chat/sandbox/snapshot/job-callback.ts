@@ -1,4 +1,5 @@
 /** Receive queue messages for Workspace snapshot builds. */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/chat/queue/provider";
@@ -18,19 +19,19 @@ function logWorkspaceSnapshotJobRejected(
   });
 }
 
-function workspaceSnapshotJobCallback() {
+function workspaceSnapshotJobCallback(app: Pick<AppContext, "sql">) {
   return queueCallback({
     // The saved build enforces its one-hour limit.
     maxDeliveries: null,
     onRejected: logWorkspaceSnapshotJobRejected,
-    run: async (message) => await processWorkspaceSnapshotJob(message),
+    run: async (message) => await processWorkspaceSnapshotJob(app, message),
     verify: verifyWorkspaceSnapshotJobMessage,
   });
 }
 
 /** Create the HTTP route for snapshot build messages. */
-export function createVercelWorkspaceSnapshotJobCallback(): (
-  request: Request,
-) => Promise<Response> {
-  return workspaceSnapshotJobCallback().create();
+export function createVercelWorkspaceSnapshotJobCallback(
+  app: Pick<AppContext, "sql">,
+): (request: Request) => Promise<Response> {
+  return workspaceSnapshotJobCallback(app).create();
 }

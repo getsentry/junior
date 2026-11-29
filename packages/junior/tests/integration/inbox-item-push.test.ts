@@ -90,10 +90,12 @@ const heartbeat = () =>
     app: getAppContext(),
     sendPluginTask: sendVercelPluginTask,
     conversationWorkQueue: queue,
-    dispatchForIdentity: createIdentityDispatcher({
+    dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => queue,
     }),
-    events: createEventAppPublisher({ conversationWork: () => ({ queue }) }),
+    events: createEventAppPublisher(getAppContext(), {
+      conversationWork: () => ({ queue }),
+    }),
     nowMs: Date.now(),
     showInboxItem: services.show,
   });
@@ -312,7 +314,7 @@ describe("inbox item push", () => {
       assignees: ["everyone"],
     });
     // Ana takes it, so she is its assignee now, but needs no push for it.
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "take",
       delivery: { queue, show: services.show },
       id: everyone.item.id,
@@ -615,7 +617,7 @@ describe("inbox item push", () => {
     const dismissed = await execute(tools.add, {
       ...ASK,
     });
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "dismiss",
       delivery: { queue, show: services.show },
       id: dismissed.item.id,
@@ -706,7 +708,7 @@ describe("inbox item push", () => {
     await addPhone(ana);
     await conversation(ROOT, "public");
     const asAna = api(fixture, ana);
-    const publisher = createEventAppPublisher({
+    const publisher = createEventAppPublisher(getAppContext(), {
       conversationWork: () => ({ queue: fixture.queue }),
     });
     const heartbeat = (nowMs: number) =>
@@ -714,7 +716,7 @@ describe("inbox item push", () => {
         app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         conversationWorkQueue: fixture.queue,
-        dispatchForIdentity: createIdentityDispatcher({
+        dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
           conversationWorkQueue: () => fixture.queue,
         }),
         events: publisher,

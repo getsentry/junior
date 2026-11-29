@@ -88,6 +88,7 @@ export function createSetConfigurationTool(
   context: Pick<
     ToolRuntimeContext,
     | "actor"
+    | "app"
     | "configuration"
     | "conversationId"
     | "locationConfiguration"
@@ -100,7 +101,9 @@ export function createSetConfigurationTool(
       const { key, value } = input;
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
-      const spaceId = (await readConversationSpace(context.conversationId))?.id;
+      const spaceId = (
+        await readConversationSpace(context.app, context.conversationId)
+      )?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -115,9 +118,10 @@ export function createSetConfigurationTool(
         : undefined;
 
       if (space) {
-        if (value === null) await unsetSpaceConfiguration(space.id, key);
+        if (value === null)
+          await unsetSpaceConfiguration(context.app, space.id, key);
         else {
-          const spaceError = await setSpaceConfiguration({
+          const spaceError = await setSpaceConfiguration(context.app, {
             key,
             spaceId: space.id,
             updatedByUserId: space.userId,
@@ -163,7 +167,9 @@ export function createSetConfigurationTool(
               space: {
                 id: space.id,
                 name: space.name,
-                entries: entries(await listSpaceConfiguration(space.id)),
+                entries: entries(
+                  await listSpaceConfiguration(context.app, space.id),
+                ),
               },
             }
           : undefined),
@@ -191,7 +197,7 @@ function unknownKeyWarning(key: string): string | undefined {
 }
 
 async function readMemberSpace(
-  context: Pick<ToolRuntimeContext, "resolveActorIdentity">,
+  context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity">,
   spaceId: string,
 ) {
   const user = (await context.resolveActorIdentity?.())?.user;
@@ -200,7 +206,7 @@ async function readMemberSpace(
       "This person has no linked User, so they cannot change this conversation's Space. No change to the call can fix this.",
     );
   }
-  const space = await readSpace(user.id, spaceId);
+  const space = await readSpace(context.app, user.id, spaceId);
   if (!space) {
     throw new ToolInputError(
       "This conversation's Space is gone, so its configuration cannot change.",

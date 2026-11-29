@@ -6,6 +6,7 @@
  * contributions, bootstrap turn context, resume-safe history trimming, and
  * the optional canonical telemetry view of public input messages.
  */
+import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import {
   renderSystemMessageUpdate,
@@ -455,11 +456,12 @@ function isUserContentPart(value: unknown): value is UserContentPart {
  * shared thread gets only their own customization.
  */
 export async function loadUserCustomization(
+  app: Pick<AppContext, "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   if (!isExperimentalFeatureEnabled("user-customization")) return undefined;
   const user = (await context.resolveActorIdentity?.())?.user;
-  return user ? await readUserCustomization(user.id) : undefined;
+  return user ? await readUserCustomization(app, user.id) : undefined;
 }
 
 /**
@@ -562,6 +564,7 @@ function planPromptReplay(args: PromptReplayArgs) {
  * runs.
  */
 export async function loadPromptTurnContext(
+  app: Pick<AppContext, "sql">,
   args: PromptReplayArgs & {
     context: PromptHookContext;
     currentActor?: Actor | undefined;
@@ -595,9 +598,9 @@ export async function loadPromptTurnContext(
       turnId: args.turnId,
     }),
     isUserActor(args.currentActor)
-      ? loadUserCustomization(args.context)
+      ? loadUserCustomization(app, args.context)
       : undefined,
-    listWorkspaces(getDb()),
+    listWorkspaces(app.sql.db()),
     loadAskerTimezone(args.currentActor, args.context),
   ]);
   return {

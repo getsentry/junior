@@ -215,7 +215,7 @@ describe("inbox item in a private Space", () => {
     const ben = await user("ben@example.com");
     const cy = await user("cy@example.com");
     // Ana's private Space has Cy as a member. Ben joined it and left.
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: ana,
       instructions: null,
       name: "Launch",

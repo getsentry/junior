@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { listSpaceConfiguration } from "@/chat/spaces/configuration";
 import { jsonResponse } from "../http";
@@ -11,7 +12,9 @@ import { requireSpace, spaceParamsValidator } from "./access";
  * Space reads it. Junior changes it with its `setConfiguration` tool,
  * when a member asks.
  */
-export function createSpaceConfigurationRoutes(): Hono<JuniorApiEnv> {
+export function createSpaceConfigurationRoutes(options: {
+  app: AppContext;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get(
@@ -20,8 +23,8 @@ export function createSpaceConfigurationRoutes(): Hono<JuniorApiEnv> {
     spaceParamsValidator,
     async (context) => {
       const { spaceId } = context.req.valid("param");
-      await requireSpace(context.get("viewer").id, spaceId);
-      const entries = await listSpaceConfiguration(spaceId);
+      await requireSpace(options.app, context.get("viewer").id, spaceId);
+      const entries = await listSpaceConfiguration(options.app, spaceId);
       return jsonResponse(spaceConfigurationSchema, {
         entries: entries.map((entry) => ({
           ...entry,

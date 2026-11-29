@@ -1,10 +1,10 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
   PluginEgress,
   PluginLinkedHandleLookup,
 } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
 import { searchPluginUsers } from "@/chat/plugins/user-search-hooks";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import { readCachedLinkedHandle } from "@/chat/identities/user-cache";
@@ -109,12 +109,13 @@ function slackMentionProfileFromIdentity(
 }
 
 async function storedSlackUserByEmail(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   email: string,
 ): Promise<SlackUserProfile | undefined> {
   const emailNormalized = normalizeIdentityEmail(email);
   if (!emailNormalized) return undefined;
-  const identities = await getSqlExecutor()
+  const identities = await app.sql
     .db()
     .select()
     .from(juniorIdentities)
@@ -143,6 +144,7 @@ async function storedSlackUserByEmail(
  * provider-verified. A Slack profile field is not.
  */
 async function linkedIdentitiesBySlackUser(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
   providers: string[],
@@ -150,7 +152,7 @@ async function linkedIdentitiesBySlackUser(
   const linked = new Map<string, LinkedIdentity[]>();
   const otherProviders = providers.filter((provider) => provider !== "slack");
   if (slackUserIds.length === 0 || otherProviders.length === 0) return linked;
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       slackUserId: linkedSlackIdentity.providerSubjectId,
@@ -187,11 +189,12 @@ async function linkedIdentitiesBySlackUser(
 
 /** Return the Slack user IDs in a workspace that belong to a Junior User. */
 async function slackUserIdsWithUser(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
 ): Promise<Set<string>> {
   if (slackUserIds.length === 0) return new Set();
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({ slackUserId: juniorIdentities.providerSubjectId })
     .from(juniorIdentities)
@@ -222,6 +225,7 @@ function slackUserIdFromQuery(query: string) {
 }
 
 async function findSlackUsers(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   query: string,
 ): Promise<ProviderMatches> {
@@ -232,7 +236,7 @@ async function findSlackUsers(
 
   if (looksLikeEmail(query)) {
     const profile =
-      (await storedSlackUserByEmail(teamId, query)) ??
+      (await storedSlackUserByEmail(app, teamId, query)) ??
       (await lookupSlackUserByEmail(query));
     return { provider: "slack", users: profile ? [profile] : [] };
   }
@@ -259,6 +263,7 @@ async function findSlackUsers(
  * providers, matching a subject ID, a handle, or a verified email.
  */
 async function findStoredUsers(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   providers: string[],
   query: string,
@@ -267,7 +272,7 @@ async function findStoredUsers(
   const emailNormalized = looksLikeEmail(query)
     ? normalizeIdentityEmail(query)
     : undefined;
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({ provider: juniorIdentities.provider, slack: linkedSlackIdentity })
     .from(juniorIdentities)
@@ -313,6 +318,7 @@ async function findStoredUsers(
  * known person connected on their own.
  */
 async function findPluginUsers(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -322,7 +328,7 @@ async function findPluginUsers(
     await searchPluginUsers({ egress, providers, query })
   ).filter((result) => result.accounts.length > 0);
   if (results.length === 0) return { matches: [], accounts: [] };
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       provider: juniorIdentities.provider,
@@ -388,14 +394,17 @@ async function findPluginUsers(
  * providers that matched and the person's linked accounts. Exact matches
  * come before Slack name hits, so the cap never drops them.
  */
-async function lookupResult(args: {
-  teamId: SlackTeamId;
-  providers: string[];
-  provider?: string | undefined;
-  query: string;
-  matches: ProviderMatches[];
-  accounts: UnlinkedAccount[];
-}): Promise<UserLookupResult> {
+async function lookupResult(
+  app: Pick<AppContext, "sql">,
+  args: {
+    teamId: SlackTeamId;
+    providers: string[];
+    provider?: string | undefined;
+    query: string;
+    matches: ProviderMatches[];
+    accounts: UnlinkedAccount[];
+  },
+): Promise<UserLookupResult> {
   const byUserId = new Map<string, UserLookupMatch>();
   const exactUserIds = new Set<string>();
   for (const { provider, search, users } of args.matches) {
@@ -427,8 +436,8 @@ async function lookupResult(args: {
     .slice(0, MAX_LOOKUP_USERS);
   const candidateIds = candidates.map((user) => user.id);
   const [linked, withUser] = await Promise.all([
-    linkedIdentitiesBySlackUser(args.teamId, candidateIds, args.providers),
-    slackUserIdsWithUser(args.teamId, candidateIds),
+    linkedIdentitiesBySlackUser(app, args.teamId, candidateIds, args.providers),
+    slackUserIdsWithUser(app, args.teamId, candidateIds),
   ]);
   const users = candidates.map((user) => {
     const match: UserLookupMatch = { ...user, has_user: withUser.has(user.id) };
@@ -452,6 +461,7 @@ async function lookupResult(args: {
 
 /** Run the search of one provider, or of every enabled provider. */
 async function findMatches(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -459,14 +469,17 @@ async function findMatches(
   query: string,
 ): Promise<{ matches: ProviderMatches[]; accounts: UnlinkedAccount[] }> {
   if (provider === "slack") {
-    return { matches: [await findSlackUsers(teamId, query)], accounts: [] };
+    return {
+      matches: [await findSlackUsers(app, teamId, query)],
+      accounts: [],
+    };
   }
   const otherProviders = provider
     ? [provider]
     : providers.filter((name) => name !== "slack");
   const [slack, stored, plugin] = await Promise.all([
     !provider && providers.includes("slack")
-      ? findSlackUsers(teamId, query).catch((error: unknown) => {
+      ? findSlackUsers(app, teamId, query).catch((error: unknown) => {
           // An ID that is not a Slack user can still match another provider.
           if (isSlackUserNotFound(error)) {
             return { provider: "slack", users: [] };
@@ -474,8 +487,8 @@ async function findMatches(
           throw error;
         })
       : undefined,
-    findStoredUsers(teamId, otherProviders, query),
-    findPluginUsers(teamId, egress, otherProviders, query),
+    findStoredUsers(app, teamId, otherProviders, query),
+    findPluginUsers(app, teamId, egress, otherProviders, query),
   ]);
   return {
     matches: [...(slack ? [slack] : []), ...stored, ...plugin.matches],
@@ -488,20 +501,23 @@ async function findMatches(
  * provider, or in Slack, stored accounts, and plugin searches at once. The
  * `userLookup` tool and later API and MCP surfaces share this result.
  */
-export async function lookupUsers(input: {
-  egress: PluginEgress;
-  provider?: string | undefined;
-  providers: [string, ...string[]];
-  query: string;
-  teamId: SlackTeamId;
-}): Promise<UserLookupResult> {
+export async function lookupUsers(
+  app: Pick<AppContext, "sql">,
+  input: {
+    egress: PluginEgress;
+    provider?: string | undefined;
+    providers: [string, ...string[]];
+    query: string;
+    teamId: SlackTeamId;
+  },
+): Promise<UserLookupResult> {
   const { egress, provider, providers, query, teamId } = input;
-  return await lookupResult({
+  return await lookupResult(app, {
     teamId,
     providers,
     provider,
     query,
-    ...(await findMatches(teamId, egress, providers, provider, query)),
+    ...(await findMatches(app, teamId, egress, providers, provider, query)),
   });
 }
 
@@ -511,27 +527,31 @@ export async function lookupUsers(input: {
  * account. A found handle is cached, so a repeat lookup needs no Slack call
  * and still works while Slack fails.
  */
-export async function findLinkedHandle(input: {
-  egress: PluginEgress;
-  provider: string;
-  providers: [string, ...string[]];
-  query: string;
-  teamId: SlackTeamId;
-}): Promise<PluginLinkedHandleLookup> {
+export async function findLinkedHandle(
+  app: Pick<AppContext, "sql">,
+  input: {
+    egress: PluginEgress;
+    provider: string;
+    providers: [string, ...string[]];
+    query: string;
+    teamId: SlackTeamId;
+  },
+): Promise<PluginLinkedHandleLookup> {
   const { provider, ...lookup } = input;
   return await readCachedLinkedHandle(
     input,
-    async () => await loadLinkedHandle(provider, lookup),
+    async () => await loadLinkedHandle(app, provider, lookup),
   );
 }
 
 async function loadLinkedHandle(
+  app: Pick<AppContext, "sql">,
   provider: string,
-  lookup: Parameters<typeof lookupUsers>[0],
+  lookup: Parameters<typeof lookupUsers>[1],
 ): Promise<PluginLinkedHandleLookup> {
   let result: UserLookupResult;
   try {
-    result = await lookupUsers(lookup);
+    result = await lookupUsers(app, lookup);
   } catch (error) {
     if (isSlackUserNotFound(error)) return { status: "not_found" };
     throw error;

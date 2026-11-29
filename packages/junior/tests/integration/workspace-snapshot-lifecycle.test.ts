@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/chat/db";
@@ -73,7 +74,7 @@ describe.skipIf(!sandboxCredentialsReady())(
         const workspaceId = workspace.id;
         const hash = profileHash(workspace);
 
-        await processWorkspaceSnapshotJob({
+        await processWorkspaceSnapshotJob(getAppContext(), {
           workspaceId,
           profileHash: hash,
         });

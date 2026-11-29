@@ -126,7 +126,7 @@ async function fireTimer(harness: TurnHarness, creator?: WatchCreator) {
     intent: "Send the digest.",
   });
   await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat({
+    runTimerWatchHeartbeat(getAppContext(), {
       nowMs: Date.now(),
       queue: createConversationWorkQueueTestAdapter(),
     }),

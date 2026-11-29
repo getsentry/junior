@@ -40,7 +40,7 @@ export async function buildTurnToolContext(
   const [{ destination, location }, conversation, space] = await Promise.all([
     readTurnDestination(deps, turn),
     readTurnConversation(deps, turn, requester),
-    readConversationSpace(turn.conversationId),
+    readConversationSpace(deps.app, turn.conversationId),
   ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;

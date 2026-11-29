@@ -2,6 +2,7 @@ import type {
   PluginRegistration,
   PromptHistoryMessage,
 } from "@sentry/junior-plugin-api";
+import { getAppContext } from "@/app/context";
 import { readConversationSpace } from "./configuration";
 
 const TRUST =
@@ -49,7 +50,10 @@ export const spaceInstructionsRegistration: PluginRegistration = {
       const sent = ctx.historyMessages
         ? latestSentInstructions(ctx.historyMessages())
         : undefined;
-      const space = await readConversationSpace(ctx.conversationId);
+      const space = await readConversationSpace(
+        getAppContext(),
+        ctx.conversationId,
+      );
       const instructions = space?.instructions ?? null;
       if (instructions === null) return sent ? [{ text: REMOVED }] : undefined;
       if (instructions === sent) return undefined;

@@ -191,7 +191,7 @@ describe("Conversation resume wake routing", () => {
     const { process, queue, state } = await createConversationWorkHarness(
       neverRunAgentRunner(),
     );
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: await signedInViewer(actor.email),
       instructions: null,
       name: "Deploys",
@@ -218,6 +218,7 @@ describe("Conversation resume wake routing", () => {
     // In a Space it is a child of the Lead, and its work keeps that
     // Destination.
     await setConversationSpace(
+      getAppContext(),
       child!,
       { rootConversationId: lead.conversationId, spaceId: space.id },
       null,

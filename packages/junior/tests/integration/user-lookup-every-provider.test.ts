@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -252,7 +253,7 @@ describe("readIdentityById", () => {
 
 describe("findLinkedHandle", () => {
   const findGitHubHandle = async (query: string) =>
-    await findLinkedHandle({
+    await findLinkedHandle(getAppContext(), {
       egress: {
         fetch: async () => {
           throw new Error("findLinkedHandle tests make no provider requests");

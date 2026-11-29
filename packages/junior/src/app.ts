@@ -576,7 +576,7 @@ async function mountApp({
   virtualConfig,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
-  const events = createEventAppPublisher({
+  const events = createEventAppPublisher(context, {
     conversationWork: () => ({
       ...getConversationWorkOptions(),
       queue: conversationWorkQueue,
@@ -598,7 +598,7 @@ async function mountApp({
   }
   // One entry point for plugin routes and heartbeats, so both use the
   // same rules for who counts as a person.
-  const dispatchForIdentity = createIdentityDispatcher({
+  const dispatchForIdentity = createIdentityDispatcher(context, {
     conversationWorkQueue: () => conversationWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
@@ -911,7 +911,8 @@ async function mountApp({
     | ReturnType<typeof createVercelWorkspaceSnapshotJobCallback>
     | undefined;
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
-    workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback();
+    workspaceSnapshotJobPOST ??=
+      createVercelWorkspaceSnapshotJobCallback(context);
     return workspaceSnapshotJobPOST(c.req.raw);
   });
   let cacheWarmupPOST:

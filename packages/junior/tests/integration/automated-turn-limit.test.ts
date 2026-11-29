@@ -86,7 +86,7 @@ describe("automated-turn limit", () => {
       // The root's timer Turn reaches the limit.
       const runsBefore = runs.length;
       clock.mockReturnValue(clock() + 60_000);
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue });
+      await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
       clock.mockReturnValue(clock() + 120_000);
       await harness.drain(conversationId);
       expect(runs).toHaveLength(runsBefore + 1);
@@ -113,7 +113,7 @@ describe("automated-turn limit", () => {
 
       // The root holds its next timer. The child's own timer runs a Turn,
       // and its result to the root is held too.
-      await runTimerWatchHeartbeat({ nowMs: clock(), queue });
+      await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
       clock.mockReturnValue(clock() + 120_000);
       await harness.drain(conversationId);
       await harness.drain(childConversationId);

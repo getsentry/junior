@@ -363,20 +363,23 @@ async function persistSlackMessage(args: {
   });
 }
 
-async function routeParsedMessage(args: {
-  adapter: SlackAdapter;
-  allowedBotUserIds: readonly string[];
-  botUserName: string;
-  event: SlackInboundEvent;
-  installation: SlackInstallationContext;
-  message: Message;
-  conversationStore?: ConversationStore | undefined;
-  queue: ConversationWorkQueue;
-  receivedAtMs: number;
-  /** Run the task after the caller releases the thread's ingress lock. */
-  runAfterUnlock: (task: () => Promise<void>) => void;
-  state: StateAdapter;
-}): Promise<void> {
+async function routeParsedMessage(
+  app: Pick<AppContext, "sql">,
+  args: {
+    adapter: SlackAdapter;
+    allowedBotUserIds: readonly string[];
+    botUserName: string;
+    event: SlackInboundEvent;
+    installation: SlackInstallationContext;
+    message: Message;
+    conversationStore?: ConversationStore | undefined;
+    queue: ConversationWorkQueue;
+    receivedAtMs: number;
+    /** Run the task after the caller releases the thread's ingress lock. */
+    runAfterUnlock: (task: () => Promise<void>) => void;
+    state: StateAdapter;
+  },
+): Promise<void> {
   if (shouldIgnoreMessage(args.message)) {
     return;
   }
@@ -401,7 +404,7 @@ async function routeParsedMessage(args: {
         ? "subscribed"
         : undefined;
   if (!route) {
-    await ingestChannelMessage({
+    await ingestChannelMessage(app, {
       author: { kind: "user", userId: message.author.userId },
       event: args.event,
       queue: args.queue,
@@ -548,12 +551,15 @@ async function routeParsedMessage(args: {
  * Run the channel-message automations of the channel for a new message or
  * thread reply.
  */
-async function ingestChannelMessage(args: {
-  author: SlackChannelMessageAuthor;
-  event: SlackInboundEvent;
-  queue: ConversationWorkQueue;
-  teamId?: string | undefined;
-}): Promise<void> {
+async function ingestChannelMessage(
+  app: Pick<AppContext, "sql">,
+  args: {
+    author: SlackChannelMessageAuthor;
+    event: SlackInboundEvent;
+    queue: ConversationWorkQueue;
+    teamId?: string | undefined;
+  },
+): Promise<void> {
   // Use only `message`: Slack also sends `app_mention` for a mention in code.
   const { event } = args;
   if (event.type !== "message" || !event.channel || !event.ts || !args.teamId) {
@@ -570,6 +576,7 @@ async function ingestChannelMessage(args: {
   });
   if (!channelMessage) return;
   await ingestEventAutomations(
+    app,
     { ...channelMessage, namespace: SLACK_EVENT_NAMESPACE },
     { queue: args.queue, teamId: args.teamId },
   );
@@ -737,7 +744,7 @@ async function handleSlackEvent(args: {
               "app.slack.membership": botId ? "verified" : "unverified",
             });
             if (!botId || eventMentionsBot(event, adapter.botUserId)) return;
-            await ingestChannelMessage({
+            await ingestChannelMessage(args.services.app, {
               author: { kind: "bot", botId },
               event,
               queue: args.services.queue,
@@ -757,7 +764,7 @@ async function handleSlackEvent(args: {
             state,
             `slack:ingress:${normalizeMessageThreadId(message).threadId}`,
             () =>
-              routeParsedMessage({
+              routeParsedMessage(args.services.app, {
                 adapter,
                 allowedBotUserIds:
                   args.services.app.config.trust.allowedBotUserIds,
@@ -850,7 +857,7 @@ export async function handleSlackWebhook(args: {
   const contentType = args.request.headers.get("content-type") || "";
   if (contentType.includes("application/x-www-form-urlencoded")) {
     const state = args.services.state ?? getStateAdapter();
-    return await handleSlackForm({
+    return await handleSlackForm(args.services.app, {
       adapter,
       body,
       botName: args.services.app.config.bot.userName,

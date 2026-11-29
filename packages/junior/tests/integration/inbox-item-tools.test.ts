@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -647,7 +648,7 @@ describe("inbox item tools", () => {
     });
     // Only the shows after the person's answer count.
     shown.length = 0;
-    await actOnInboxItem({
+    await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: { requestId: added.item.id, values: { q1: ["Yes"] } },
       delivery: { queue, show: async () => {} },

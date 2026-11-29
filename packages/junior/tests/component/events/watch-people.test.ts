@@ -111,6 +111,7 @@ describe("Watch Event people", () => {
 
     for (const eventType of ["job.succeeded", "job.failed"]) {
       await ingestEvent(
+        getAppContext(),
         {
           eventKey: `delivery-${eventType}`,
           eventType,

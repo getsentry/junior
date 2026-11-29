@@ -680,7 +680,7 @@ it("reads each delivered card once with the access of the person who started the
     // Bo moves the thread into a Space that Bo created. Bo cannot see the
     // repository, but the card still reads with Alice's access.
     const bo = await signedInViewer("bo@example.com");
-    const space = await createSpace({
+    const space = await createSpace(getAppContext(), {
       creator: bo,
       instructions: null,
       name: "Uploads",
@@ -689,6 +689,7 @@ it("reads each delivered card once with the access of the person who started the
     const lead = await getSpaceRoot(space.id);
     await expect(
       setConversationSpace(
+        getAppContext(),
         conversationId,
         { rootConversationId: lead.conversationId, spaceId: space.id },
         null,

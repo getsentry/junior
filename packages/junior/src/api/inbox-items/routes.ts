@@ -659,7 +659,7 @@ export function createInboxItemRoutes(services: {
       const body = context.req.valid("json");
       const { id } = context.req.valid("param");
       try {
-        const item = await actOnInboxItem({
+        const item = await actOnInboxItem(services.app, {
           action: body.action,
           delivery: services.delivery,
           id,

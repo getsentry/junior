@@ -122,7 +122,7 @@ export async function createConversationForViewer(
 ): Promise<AcceptedConversationMessage> {
   // A Conversation in a Space has the Space's visibility.
   const space = body.spaceId
-    ? await requireSpaceForWork(viewer, body.spaceId)
+    ? await requireSpaceForWork(app, viewer, body.spaceId)
     : undefined;
   if (space && body.visibility && body.visibility !== space.visibility) {
     throwApiError(400, `A conversation in this Space is ${space.visibility}.`);

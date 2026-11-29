@@ -170,10 +170,10 @@ describe("Automation alerts", () => {
       app: getAppContext(),
       sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
-      dispatchForIdentity: createIdentityDispatcher({
+      dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
         conversationWorkQueue: () => fixture.queue,
       }),
-      events: createEventAppPublisher({
+      events: createEventAppPublisher(getAppContext(), {
         conversationWork: () => ({ queue: fixture.queue }),
       }),
       nowMs: Date.now(),

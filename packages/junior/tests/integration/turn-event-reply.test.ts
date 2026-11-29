@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // A Watch Event's Turn on the core Turn engine, from the timer heartbeat to
 // the reply's send. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
@@ -48,7 +49,7 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     intent,
   });
   await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat({
+    runTimerWatchHeartbeat(getAppContext(), {
       nowMs: Date.now(),
       queue: createConversationWorkQueueTestAdapter(),
     }),

@@ -20,10 +20,11 @@ import { readConversationAccessFromSql } from "./access";
  * moves work into a Space, and an archived Space takes no new work.
  */
 export async function requireSpaceForWork(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   spaceId: string,
 ): Promise<Space> {
-  const space = await readSpace(viewer.id, spaceId);
+  const space = await readSpace(app, viewer.id, spaceId);
   if (!space) throwApiError(404, "Space was not found.");
   if (space.archivedAt) {
     throwApiError(409, "Restore the Space before you add work to it.");
@@ -64,20 +65,21 @@ export async function setConversationSpaceForViewer(
   }
   const currentSpaceId = conversation.spaceId ?? null;
   const target = body.spaceId
-    ? await requireSpaceForWork(viewer, body.spaceId)
+    ? await requireSpaceForWork(app, viewer, body.spaceId)
     : undefined;
   const response = {
     space: target ? { id: target.id, name: target.name } : null,
   };
   if (body.spaceId === currentSpaceId) return response;
   if (currentSpaceId) {
-    const source = await readSpace(viewer.id, currentSpaceId);
+    const source = await readSpace(app, viewer.id, currentSpaceId);
     if (source && !source.viewerIsMember) {
       throwApiError(403, "Join the Space that it is in to move it.");
     }
   }
   const root = target ? await getSpaceRoot(target.id) : undefined;
   const refusal = await setConversationSpace(
+    app,
     conversationId,
     target && root
       ? { rootConversationId: root.conversationId, spaceId: target.id }
