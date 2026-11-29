@@ -200,6 +200,15 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
   };
 }
 
+/** The stored status of a Conversation. */
+export async function storedStatus(conversationId: string) {
+  const [row] = await getDb()
+    .select({ status: juniorConversations.status })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return row?.status ?? null;
+}
+
 /** Record an idle public Slack Conversation that the web test viewer is in. */
 export async function recordSlackRoot(
   conversationStore: ConversationStore,

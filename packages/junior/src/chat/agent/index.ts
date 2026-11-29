@@ -81,6 +81,7 @@ import {
 } from "@/chat/runtime/turn";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import {
+  asksPerson,
   buildTurnResult,
   isCutOffStopReason,
 } from "@/chat/services/turn-result";
@@ -1776,6 +1777,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Build turn result ────────────────────────────────────────────
     const result = buildTurnResult({
       newMessages,
+      ...(asksPerson(turnMessages()) ? { awaitingAnswer: true } : undefined),
       userInput,
       toolCalls,
       sandboxRef: wiring.getSandboxRef(),
@@ -1843,6 +1845,9 @@ async function executeAgentRunInPrivacyContext(
         status: "completed",
         result: buildTurnResult({
           newMessages: piMessages.slice(resume.beforeMessageCount),
+          ...(asksPerson(resume.turnMessages(piMessages))
+            ? { awaitingAnswer: true }
+            : undefined),
           userInput,
           toolCalls,
           sandboxRef: getSandboxRef?.() ?? lastKnownSandboxRef,

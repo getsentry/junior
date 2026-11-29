@@ -1,0 +1,1 @@
+ALTER TABLE "junior_conversations" ADD COLUMN "status" text DEFAULT 'idle';
