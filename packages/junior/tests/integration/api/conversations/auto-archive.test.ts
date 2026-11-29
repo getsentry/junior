@@ -605,6 +605,8 @@ describe("conversation auto-archive API", () => {
     // adding Messages. Its twin stopped inside the grace period.
     const stoppedId = "local:test:archive-stopped";
     const stoppedRecentlyId = "local:test:archive-stopped-recently";
+    // A failed Turn waits on a person to try again.
+    const failedId = "local:test:archive-needs-failed";
     const ids = [
       childItemId,
       childItemClosedId,
@@ -617,6 +619,7 @@ describe("conversation auto-archive API", () => {
       linkedItemId,
       stoppedId,
       stoppedRecentlyId,
+      failedId,
     ];
     for (const conversationId of ids) {
       await getConversationStore().recordActivity({
@@ -649,6 +652,7 @@ describe("conversation auto-archive API", () => {
       autoArchiveGraceHours: 1,
     });
 
+    await setConversationStatus(getDb(), [failedId], { status: "failed" });
     // A question for Everyone waits on a person too. The Turn that asked
     // it ended waiting on the answer.
     await setConversationStatus(getDb(), [`${childItemId}:child`], {

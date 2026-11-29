@@ -14,10 +14,13 @@ FROM (
       SELECT 1 FROM "junior_inbox_items" AS "item"
       WHERE "item"."status" = 'open'
         AND "item"."kind" = 'action'
-        AND (CASE "item"."subject_kind"
-          WHEN 'question' THEN (SELECT "question"."conversation_id" FROM "junior_questions" AS "question" WHERE "question"."id" = "item"."subject_id")
-          WHEN 'reply' THEN "item"."subject_id"
-        END) = "row"."conversation_id"
+        AND (
+          ("item"."subject_kind" = 'reply' AND "item"."subject_id" = "row"."conversation_id")
+          OR ("item"."subject_kind" = 'question' AND "item"."subject_id" = ANY(ARRAY(
+            SELECT "question"."id" FROM "junior_questions" AS "question"
+            WHERE "question"."conversation_id" = "row"."conversation_id"
+          )))
+        )
     ) OR COALESCE((
       SELECT "request"."created_at" > now() - interval '24 hours'
         AND NOT EXISTS (

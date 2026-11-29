@@ -105,9 +105,9 @@ function treeIsQuiet(run: ArchiveRun) {
 
 /**
  * True when nothing in the participant row's tree needs a person: no
- * `needs_input` status and no open To-do assigned to a person. Archive
- * applies to everyone, so input that waits on anyone keeps the tree. An
- * archived child counts for nothing, as in the tree state.
+ * `needs_input` or `failed` status and no open To-do assigned to a person.
+ * Archive applies to everyone, so input that waits on anyone keeps the tree.
+ * An archived child counts for nothing, as in the tree state.
  */
 function treeNeedsNoOne() {
   const assignedToPerson = getDb()
@@ -139,7 +139,7 @@ function treeNeedsNoOne() {
           ),
         ),
         or(
-          eq(juniorConversations.status, "needs_input"),
+          inArray(juniorConversations.status, ["needs_input", "failed"]),
           sql`exists (${assignedToPerson})`,
         ),
       ),

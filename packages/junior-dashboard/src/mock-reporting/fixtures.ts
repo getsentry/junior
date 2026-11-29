@@ -2719,7 +2719,7 @@ function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
     .filter((summary) => !summary.archivedAt);
 }
 
-/** Root ids whose latest Turn failed, like `conversationTurnFailedSql`. */
+/** Root ids whose latest Turn failed, so their stored status is `failed`. */
 function mockTurnFailedIds(nowMs: number): Set<string> {
   const ids = new Set<string>();
   for (const conversation of mockConversations(nowMs)) {

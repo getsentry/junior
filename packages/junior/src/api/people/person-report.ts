@@ -9,10 +9,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import {
-  conversationIsActiveSql,
-  conversationTurnFailedSql,
-} from "@/chat/conversations/sql/status";
+import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
 import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
@@ -143,7 +140,7 @@ export function rootAggregateColumns(roots: PersonRoots) {
     active: sql<number>`(count(*) FILTER (WHERE ${conversationIsActiveSql(turnRoot)}))::integer`,
     conversations: sql<number>`count(*)::integer`,
     durationMs: sql<number>`COALESCE(sum(${roots.durationMs}), 0)::double precision`,
-    failed: sql<number>`(count(*) FILTER (WHERE ${turnRoot.stoppedAt} IS NULL AND ${conversationTurnFailedSql(turnRoot)}))::integer`,
+    failed: sql<number>`(count(*) FILTER (WHERE ${turnRoot.status} = 'failed'))::integer`,
     tokens: sql<number | null>`sum(${roots.tokens})::double precision`,
   };
 }

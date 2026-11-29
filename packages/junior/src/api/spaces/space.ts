@@ -18,7 +18,7 @@ import {
   spaceReport,
   spaceResponse,
 } from "./access";
-import { readConversationTreeStates } from "../conversations/tree-state";
+import { readConversationRollUps } from "../conversations/tree-state";
 
 /** Create the routes that list, create, read, and change Spaces. */
 export function createSpaceRoutes(): Hono<JuniorApiEnv> {
@@ -34,14 +34,14 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
         context.req.valid("query"),
       );
       // A Space shows the roll-up of its Lead's tree.
-      const trees = await readConversationTreeStates(
+      const trees = await readConversationRollUps(
         getDb(),
         spaces.map((space) => space.leadConversationId),
       );
       return jsonResponse(spaceListSchema, {
         spaces: spaces.map((space) => ({
           ...spaceReport(space),
-          treeState: trees.get(space.leadConversationId)?.treeState,
+          treeState: trees.get(space.leadConversationId),
         })),
       });
     },
