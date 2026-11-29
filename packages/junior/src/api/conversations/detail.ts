@@ -152,7 +152,7 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -245,6 +245,7 @@ async function readConversationDetailFromSql(
     (canExposePayload
       ? listConversationAnnotationsById(db, subtree).then((saved) =>
           readLiveAnnotations(
+            app,
             options.viewer,
             saved.get(conversationId) ?? [],
             "title",
@@ -416,7 +417,7 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */

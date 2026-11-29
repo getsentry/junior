@@ -538,7 +538,10 @@ export function createConversationTurnWorker(
             return;
           }
           failureCode = "delivery_failed";
-          const cards = await loadPendingMessageCards(context.conversationId);
+          const cards = await loadPendingMessageCards(
+            app,
+            context.conversationId,
+          );
           let deliveryResult: DeliveryResult | undefined;
           // Read the pause at reply time: a person can pause Delivery while
           // this Turn runs.

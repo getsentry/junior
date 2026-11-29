@@ -1,3 +1,4 @@
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import { normalizeEventIdentifier, type User } from "@sentry/junior-plugin-api";
 import { viewerCanViewPluginLink } from "@/api/objects/resolve";
 import {
@@ -64,6 +65,7 @@ export function snoozeSubjectResource(
  * the viewer see the page now, as it does for the page's card.
  */
 export async function viewerSnoozeResource(
+  app: ObjectLinkApp,
   viewer: User,
   catalog: EventCatalog,
   url: string,
@@ -71,7 +73,12 @@ export async function viewerSnoozeResource(
   const resource = snoozeSubjectResource(catalog, url);
   return resource &&
     URL.canParse(url) &&
-    (await viewerCanViewPluginLink(viewer, new URL(url), resource.namespace))
+    (await viewerCanViewPluginLink(
+      app,
+      viewer,
+      new URL(url),
+      resource.namespace,
+    ))
     ? resource
     : undefined;
 }

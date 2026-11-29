@@ -827,7 +827,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             return;
           }
           boundaryFailureCode = "delivery_failed";
-          const cards = await loadPendingMessageCards(conversationId);
+          const cards = await loadPendingMessageCards(deps.app, conversationId);
           let slackMessageTs: string[] = [];
           const messageDestinations: Array<{
             destination: Extract<Destination, { platform: "slack" }>;

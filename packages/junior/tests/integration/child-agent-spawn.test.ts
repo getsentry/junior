@@ -301,7 +301,7 @@ describe("child agent spawn and result delivery", () => {
         turnId: "parent-loop-reply-turn",
       });
       await expect(
-        loadPendingMessageCards(slackParentConversationId),
+        loadPendingMessageCards(getAppContext(), slackParentConversationId),
       ).resolves.toEqual([
         expect.objectContaining({
           ...change("getsentry/junior#2"),

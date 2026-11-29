@@ -647,7 +647,11 @@ async function handleSlackEvent(args: {
             "type" in ref &&
             ref.type === "annotation"
           ) {
-            await presentSlackAnnotationDetails(event, installation.teamId);
+            await presentSlackAnnotationDetails(
+              args.services.app,
+              event,
+              installation.teamId,
+            );
           } else {
             await presentSlackAutomationDetails(event, installation.teamId);
           }

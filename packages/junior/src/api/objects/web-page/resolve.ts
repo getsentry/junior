@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import { isDashboardLink } from "@/chat/dashboard-link";
 import { imagePath } from "@/chat/images/ids";
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { StateAdapter } from "chat";
 import { createCache } from "@/chat/state/cache";
 import { guardedFetch } from "@/net/guarded-fetch";
 import { webPageObjectCard } from "../cards";
@@ -140,13 +140,14 @@ async function loadWebPage(
  * pages get no card.
  */
 async function resolveWebPageLink(
+  state: StateAdapter,
   url: URL,
   cacheOnly: boolean,
 ): Promise<ObjectAnnotation | undefined> {
   if (isDashboardLink(url)) return undefined;
   if (url.username || url.password) return undefined;
   const key = createHash("sha256").update(url.href).digest("hex");
-  const cache = createCache(getStateAdapter(), "web-pages");
+  const cache = createCache(state, "web-pages");
   const card = cacheOnly
     ? await cache.get<ObjectAnnotation | null>(key)
     : await cache.getOrLoad(key, () => loadWebPage(url));
@@ -167,7 +168,7 @@ export function webPageLinkType(): ObjectLinkType {
     objectTypes: ["web_page"],
     owner: "junior",
     // The resolver keeps one card per URL for every viewer.
-    resolve: (_viewer, url, _prefetched, read) =>
-      resolveWebPageLink(url, Boolean(read?.cacheOnly)),
+    resolve: (app, _viewer, url, _prefetched, read) =>
+      resolveWebPageLink(app.state, url, Boolean(read?.cacheOnly)),
   };
 }

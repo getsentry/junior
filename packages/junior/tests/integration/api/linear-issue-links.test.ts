@@ -302,9 +302,11 @@ describe("Linear issue link cards", () => {
     const alice = testViewer("alice@example.com");
     await linear.connect(alice, "alice");
     const pageLoad = async () =>
-      (await resolveObjectLinks(alice, [ISSUE_URL], { cacheOnly: true })).map(
-        (card) => card.object.title,
-      );
+      (
+        await resolveObjectLinks(getAppContext(), alice, [ISSUE_URL], {
+          cacheOnly: true,
+        })
+      ).map((card) => card.object.title);
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const start = Date.now();

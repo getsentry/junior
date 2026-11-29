@@ -1,6 +1,6 @@
+import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
 import { mapBounded } from "@/chat/fan-out";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -54,9 +54,11 @@ export class InboxSnoozeInputError extends Error {}
 export class InboxRowNotFoundError extends Error {}
 
 async function rootConversationId(
+  app: ObjectLinkApp,
   conversationId: string,
 ): Promise<string | undefined> {
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({
       conversationId: juniorConversations.conversationId,
       rootConversationId: juniorConversations.rootConversationId,
@@ -69,10 +71,12 @@ async function rootConversationId(
 
 /** The root Conversations of these Conversations, in one read. */
 async function rootConversationIds(
+  app: ObjectLinkApp,
   conversationIds: string[],
 ): Promise<string[]> {
   if (conversationIds.length === 0) return [];
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       conversationId: juniorConversations.conversationId,
       rootConversationId: juniorConversations.rootConversationId,
@@ -101,17 +105,18 @@ interface RowItem {
  * same.
  */
 async function visibleRowItems(
+  app: ObjectLinkApp,
   user: User,
   root: string | undefined,
   inboxItemId: string | undefined,
 ): Promise<RowItem[]> {
   if (inboxItemId) {
-    const item = await getInboxItem(getDb(), inboxItemId);
+    const item = await getInboxItem(app.sql.db(), inboxItemId);
     const owner = item && ownerConversationId(item);
     const inRow =
       root === undefined ||
       (item
-        ? await rootConversationIds([
+        ? await rootConversationIds(app, [
             ...item.conversationIds,
             ...(owner ? [owner] : []),
           ])
@@ -122,7 +127,7 @@ async function visibleRowItems(
       inRow &&
       (await canUserReadInboxItem(item, user))
     ) {
-      const links = await readSubjectLinks(getDb(), [item]);
+      const links = await readSubjectLinks(app.sql.db(), [item]);
       return [
         {
           canAct: canActOnInboxItem(item, user.id),
@@ -136,7 +141,8 @@ async function visibleRowItems(
   if (!root) return [];
   const reader = await inboxItemReaderForUserInConversation(user, root);
   const rows = await joinInboxItemOwner(
-    getDb()
+    app.sql
+      .db()
       .select({
         canAct: sql<boolean>`${inboxItemForUser(user.id, ["open"])}`,
         id: juniorInboxItems.id,
@@ -158,7 +164,7 @@ async function visibleRowItems(
     request: row.request,
     subject: { id: row.subjectId, kind: row.subjectKind },
   }));
-  const links = await readSubjectLinks(getDb(), items);
+  const links = await readSubjectLinks(app.sql.db(), items);
   return rows.map((row, index) => ({
     canAct: row.canAct,
     id: row.id,
@@ -195,6 +201,7 @@ interface ViewerSnoozeTrigger {
  * they cannot see.
  */
 async function namedResources(
+  app: ObjectLinkApp,
   user: User,
   triggers: readonly ViewerSnoozeTrigger[],
 ): Promise<Map<string, SnoozeResource>> {
@@ -203,7 +210,7 @@ async function namedResources(
   ];
   const catalog = getEventCatalog();
   const resources = await mapBounded(urls, (url) =>
-    viewerSnoozeResource(user, catalog, url),
+    viewerSnoozeResource(app, user, catalog, url),
   );
   const named = new Map<string, SnoozeResource>();
   for (const [index, url] of urls.entries()) {
@@ -285,6 +292,7 @@ function itemsWithTriggers(
  * snoozed items.
  */
 export async function createViewerSnooze(
+  app: ObjectLinkApp,
   user: User,
   input: {
     subject: InboxSnoozeSubject;
@@ -309,10 +317,10 @@ export async function createViewerSnooze(
   const root =
     conversationId === undefined
       ? undefined
-      : await rootConversationId(conversationId);
+      : await rootConversationId(app, conversationId);
   const items =
     conversationId === undefined || root
-      ? await visibleRowItems(user, root, inboxItemId)
+      ? await visibleRowItems(app, user, root, inboxItemId)
       : [];
   if (items.length === 0) {
     throw new InboxRowNotFoundError("Inbox row was not found.");
@@ -321,7 +329,7 @@ export async function createViewerSnooze(
   const snoozed = itemsWithTriggers(
     items,
     triggers,
-    await namedResources(user, triggers),
+    await namedResources(app, user, triggers),
   );
   const timerId = wakeAtMs === undefined ? undefined : snoozeTimerId(wakeAtMs);
   // Add the timer before the snoozes replace the viewer's earlier ones, so
@@ -329,7 +337,7 @@ export async function createViewerSnooze(
   if (timerId && wakeAtMs !== undefined) {
     await scheduleInboxSnoozeTimer(timerId, wakeAtMs);
   }
-  const snoozeIds = await snoozeInboxItems(getDb(), {
+  const snoozeIds = await snoozeInboxItems(app.sql.db(), {
     items: snoozed.map(({ item, triggers }) => ({
       inboxItemId: item.id,
       triggers: [
@@ -344,7 +352,7 @@ export async function createViewerSnooze(
   // snooze and removes it. That can only happen once the wake time has
   // passed, so wake the snoozes here.
   if (wakeAtMs !== undefined && Date.now() >= wakeAtMs) {
-    await settleInboxSnoozes(getDb(), {
+    await settleInboxSnoozes(app.sql.db(), {
       reason: { kind: "time" },
       snoozeIds,
       state: "woken",
@@ -358,6 +366,7 @@ export async function createViewerSnooze(
  * theirs does not change.
  */
 export async function unsnoozeViewerRow(
+  app: ObjectLinkApp,
   user: User,
   subject: InboxSnoozeSubject,
 ): Promise<void> {
@@ -365,12 +374,13 @@ export async function unsnoozeViewerRow(
   // whole.
   const { conversationId, inboxItemId } = subject;
   if (inboxItemId) {
-    await unsnoozeInboxRow(getDb(), { inboxItemId, userId: user.id });
+    await unsnoozeInboxRow(app.sql.db(), { inboxItemId, userId: user.id });
     return;
   }
-  const root = conversationId && (await rootConversationId(conversationId));
+  const root =
+    conversationId && (await rootConversationId(app, conversationId));
   if (!root) return;
-  await unsnoozeInboxRow(getDb(), {
+  await unsnoozeInboxRow(app.sql.db(), {
     rootConversationId: root,
     userId: user.id,
   });
@@ -380,9 +390,12 @@ export async function unsnoozeViewerRow(
  * Count the open items that the viewer snoozed. Snoozed shows a card for
  * each, as a root Conversation's stack does.
  */
-export async function countViewerSnoozes(user: User): Promise<number> {
+export async function countViewerSnoozes(
+  app: ObjectLinkApp,
+  user: User,
+): Promise<number> {
   const [row] = await joinInboxItemOwner(
-    getDb().select({ count: count() }).from(juniorInboxItems).$dynamic(),
+    app.sql.db().select({ count: count() }).from(juniorInboxItems).$dynamic(),
   ).where(
     and(
       eq(juniorInboxItems.status, "open"),
