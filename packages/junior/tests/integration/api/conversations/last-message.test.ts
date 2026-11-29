@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeed } from "@/api/conversations/list";
@@ -59,8 +60,8 @@ async function feedSummary(
   conversationId: string,
 ) {
   const feeds = await Promise.all([
-    readConversationFeed({ viewer }),
-    readConversationFeed({ status: "archived", viewer }),
+    readConversationFeed(getAppContext(), { viewer }),
+    readConversationFeed(getAppContext(), { status: "archived", viewer }),
   ]);
   const summary = feeds
     .flatMap((feed) => feed.conversations)

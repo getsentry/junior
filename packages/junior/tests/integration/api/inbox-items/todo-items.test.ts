@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { Event, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -450,7 +451,9 @@ describe("To-dos for a person in the Inbox", () => {
     // Bob a Participant of the Space's root: a member. He never writes in the
     // Thread. A Thread has no Participants of its own, so nobody can be one
     // without being a member.
-    await inviteToConversation(ana, SPACE_THREAD, { userId: bob.id });
+    await inviteToConversation(getAppContext(), ana, SPACE_THREAD, {
+      userId: bob.id,
+    });
     await agentTodos(SPACE_THREAD)({
       add: [
         { title: "Check the dates", assignee: "bob@example.com" },

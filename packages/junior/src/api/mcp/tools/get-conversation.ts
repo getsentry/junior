@@ -67,7 +67,7 @@ async function readMessagesAfter(
  */
 export function registerGetConversationTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "getConversation",
@@ -126,7 +126,7 @@ export function registerGetConversationTool(
         );
       }
       const detail = (await isConversationParticipant(user, conversationId))
-        ? await readConversationDetail(conversationId, {
+        ? await readConversationDetail(app, conversationId, {
             limit: RECENT_EVENT_LIMIT,
             viewer: user,
           })
@@ -151,7 +151,7 @@ export function registerGetConversationTool(
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
-        ...(await readMcpPendingWork(user, conversationId)),
+        ...(await readMcpPendingWork(app, user, conversationId)),
         cursor: encodeConversationCursor({
           conversationId: conversationId,
           seq: cursorSeq,

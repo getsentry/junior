@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { listTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { isOpenTodoStatus, type Todo } from "@/chat/todos/types";
 import { throwApiError } from "../http";
@@ -62,15 +62,20 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   const [accessByConversation, todos] = await Promise.all([
-    readConversationAccessFromSql(getDb(), [conversationId], options.viewer),
-    listTodos(getSqlExecutor(), conversationId),
+    readConversationAccessFromSql(
+      app.sql.db(),
+      [conversationId],
+      options.viewer,
+    ),
+    listTodos(app.sql, conversationId),
   ]);
   const canViewPrivateContent =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
@@ -92,13 +97,14 @@ export async function requireConversationTodos(
  * change in a To-do delta on its next Turn.
  */
 export async function setConversationTodoStatus(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   todoId: number,
   body: TodoStatusBody,
 ): Promise<ConversationTodo> {
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );
@@ -106,7 +112,7 @@ export async function setConversationTodoStatus(
   if (!conversationAccess?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const todo = await setTodoStatusByUser(getSqlExecutor(), {
+  const todo = await setTodoStatusByUser(app.sql, {
     conversationId,
     id: todoId,
     nowMs: Date.now(),

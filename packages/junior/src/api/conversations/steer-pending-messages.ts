@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { webActorUserIds } from "@/chat/conversations/legacy-web-actor-id";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { steerWebPendingMessages } from "@/chat/task-execution/store";
 import { throwApiError } from "../http";
 import type {
@@ -16,17 +16,18 @@ import { readConversationAccessFromSql } from "./access";
  * web messages, or that Junior already read, are left out of the result.
  */
 export async function steerConversationPendingMessagesForViewer(
+  app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: SteerConversationPendingMessagesBody,
 ): Promise<SteerConversationPendingMessagesResponse> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) {
     throwApiError(404, "Conversation not found.");
   }
 
   const access = await readConversationAccessFromSql(
-    getDb(),
+    app.sql.db(),
     [conversationId],
     viewer,
   );

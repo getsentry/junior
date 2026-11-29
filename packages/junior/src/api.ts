@@ -165,11 +165,14 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route("/api/gateway-providers", createGatewayProviderRoutes(bot));
   app.route("/api/images", createImageRoutes());
   app.route("/api/objects", createObjectRoutes());
-  app.route("/api/people", createPeopleRoutes({ waitUntil }));
+  app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
   app.route("/api/locations", createLocationRoutes());
   app.route("/api/search", createSearchRoutes());
   app.route("/api/spaces", createSpaceRoutes());
-  app.route("/api/spaces", createSpaceArchiveRoutes({ queue }));
+  app.route(
+    "/api/spaces",
+    createSpaceArchiveRoutes({ app: options.app, queue }),
+  );
   app.route("/api/spaces", createSpaceConfigurationRoutes());
   app.route("/api/user-pages", createUserPageRoutes());
   app.route("/api/user-customization", createUserCustomizationRoutes());

@@ -2,7 +2,7 @@ import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-
 import type { User } from "@sentry/junior-plugin-api";
 import type { Conversation } from "@/chat/conversations/store";
 import type { SpaceRef } from "@/chat/spaces/conversations";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryConversationUrl } from "@/chat/sentry-links";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
@@ -152,6 +152,7 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -162,10 +163,13 @@ async function readConversationDetailFromSql(
     viewer?: User;
   },
 ): Promise<ConversationDetailReport | undefined> {
-  const readAccess = createConversationAccessReader(getDb(), options.viewer);
+  const executor = app.sql;
+  const db = executor.db();
+  const readAccess = createConversationAccessReader(db, options.viewer);
   const { record, state, subtree } =
     options.stored ??
     (await readConversationDetailState(
+      db,
       conversationId,
       options.viewer,
       readAccess,
@@ -174,7 +178,6 @@ async function readConversationDetailFromSql(
   const { access, readPosition } = state;
   const canExposePayload = access?.canViewPrivateContent ?? false;
 
-  const executor = getSqlExecutor();
   const isPurged = record.conversation.transcriptPurgedAtMs !== undefined;
   // A poll extends the events that it has only while they still project the
   // same way. The first read of a visit asks for the unread page, which needs
@@ -228,6 +231,7 @@ async function readConversationDetailFromSql(
     page,
   ] = await Promise.all([
     readConversationAgentTree(
+      db,
       {
         conversationId,
         ...(record.conversation.parentConversationId
@@ -239,7 +243,7 @@ async function readConversationDetailFromSql(
     // Only a viewer who can see private content gets the annotations, so
     // only they read the objects. A page load reads only the caches.
     (canExposePayload
-      ? listConversationAnnotationsById(getDb(), subtree).then((saved) =>
+      ? listConversationAnnotationsById(db, subtree).then((saved) =>
           readLiveAnnotations(
             options.viewer,
             saved.get(conversationId) ?? [],
@@ -255,13 +259,13 @@ async function readConversationDetailFromSql(
       }),
     ),
     readAutomationTitlesByConversationId([record.conversation]),
-    readConversationAuxiliaryCostsFromSql(getDb(), subtree),
-    readFirstHumanMessageTexts(getDb(), [record.conversation]),
+    readConversationAuxiliaryCostsFromSql(db, subtree),
+    readFirstHumanMessageTexts(db, [record.conversation]),
     isPurged
       ? Promise.resolve([])
       : readConversationModelUsageFromSql(executor, subtree),
-    readConversationTreeMetricsFromSql(getDb(), subtree),
-    readConversationAuthors(getDb(), conversationId),
+    readConversationTreeMetricsFromSql(db, subtree),
+    readConversationAuthors(db, conversationId),
     readConversationSourceTask({
       conversationId,
       ...(options.viewer ? { viewer: options.viewer } : undefined),
@@ -271,7 +275,7 @@ async function readConversationDetailFromSql(
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(getDb(), subtree),
+    readConversationTreeStates(db, subtree),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from
@@ -412,6 +416,7 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */
@@ -424,7 +429,7 @@ export async function readConversationDetail(
     viewer?: User;
   } = {},
 ): Promise<ConversationDetailReport | undefined> {
-  return await readConversationDetailFromSql(conversationId, {
+  return await readConversationDetailFromSql(app, conversationId, {
     ...options,
     ...(options.limit === undefined
       ? {

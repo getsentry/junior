@@ -80,14 +80,17 @@ describe("conversation detail annotations", () => {
       summary: "The private summary is participant-only.",
     });
 
-    const hidden = await readConversationDetail(conversationId);
+    const hidden = await readConversationDetail(
+      getAppContext(),
+      conversationId,
+    );
     expect(hidden).toMatchObject({
       annotations: [],
       eventHistory: { status: "redacted" },
     });
     expect(hidden).not.toHaveProperty("summary");
     await expect(
-      readConversationDetail(conversationId, {
+      readConversationDetail(getAppContext(), conversationId, {
         viewer: await signedInViewer("participant@example.com"),
       }),
     ).resolves.toMatchObject({
@@ -159,9 +162,13 @@ describe("conversation detail annotations", () => {
     try {
       // Nothing holds the object yet, so the page shows the stored title
       // and the link, and asks GitHub nothing.
-      const unknown = await readConversationDetail(conversationId, {
-        viewer: alice,
-      });
+      const unknown = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: alice,
+        },
+      );
       expect(unknown?.annotations).toEqual([
         {
           createdAt: expect.any(String),
@@ -180,9 +187,13 @@ describe("conversation detail annotations", () => {
       // A live read keeps the object, as a webhook does.
       await readLiveCards(alice, [`${GITHUB_REPO}/pull/35`]);
       outbound.urls.length = 0;
-      const member = await readConversationDetail(conversationId, {
-        viewer: alice,
-      });
+      const member = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: alice,
+        },
+      );
       expect(outbound.urls).toEqual([]);
       expect(member?.annotations).toEqual([
         expect.objectContaining({
@@ -218,9 +229,13 @@ describe("conversation detail annotations", () => {
 
       // A reader without access to the repository sees the stored object
       // too, because they can read the Conversation.
-      const outsider = await readConversationDetail(conversationId, {
-        viewer: await signedInViewer("bob@example.com"),
-      });
+      const outsider = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: await signedInViewer("bob@example.com"),
+        },
+      );
       expect(outsider?.annotations).toEqual([
         expect.objectContaining({
           kind: "object",
@@ -290,9 +305,13 @@ describe("conversation detail annotations", () => {
     const outbound = recordOutboundRequests();
     try {
       // Nothing holds the issue yet, so the page shows the stored title.
-      const unknown = await readConversationDetail(conversationId, {
-        viewer: alice,
-      });
+      const unknown = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: alice,
+        },
+      );
       expect(unknown?.annotations).toEqual([
         expect.objectContaining({ kind: "object", title: "Stored title" }),
       ]);
@@ -309,16 +328,24 @@ describe("conversation detail annotations", () => {
       ];
       // A reader without a Sentry account sees the cached issue too.
       const bob = await signedInViewer("bob@example.com");
-      const outsider = await readConversationDetail(conversationId, {
-        viewer: bob,
-      });
+      const outsider = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: bob,
+        },
+      );
       expect(outsider?.annotations).toEqual(cached);
       // After the entry's five minutes, the page shows the last good issue.
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 301_000);
-      const later = await readConversationDetail(conversationId, {
-        viewer: bob,
-      });
+      const later = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+        {
+          viewer: bob,
+        },
+      );
       expect(later?.annotations).toEqual(cached);
       expect(outbound.urls).toEqual([]);
     } finally {

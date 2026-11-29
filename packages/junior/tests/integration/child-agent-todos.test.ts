@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -46,7 +47,7 @@ describe("To-dos of child agents", () => {
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childId));
     await expect(
-      setConversationArchive({
+      setConversationArchive(getAppContext(), {
         applyToChildren: false,
         archived: true,
         conversationId: childId,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, expect, it } from "vitest";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { recordToolReply } from "@/chat/conversations/tool-replies";
@@ -45,7 +46,7 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const history = await getConversationEventStore().loadHistory(conversationId);
   const posted = history.filter((event) => event.data.type === "reply_posted");
   expect(posted).toHaveLength(1);
-  const detail = await readConversationDetail(conversationId, {
+  const detail = await readConversationDetail(getAppContext(), conversationId, {
     viewer: await signedInViewer(fixture.actor.email),
   });
   expect(

@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { setConversationArchive } from "@/api/conversations/archive";
+import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 import { getConversationStore } from "@/chat/db";
@@ -45,7 +46,10 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 });
 
 /** Create the tool that archives one child agent of one conversation. */
-export function createArchiveAgentTool(conversationId: string) {
+export function createArchiveAgentTool(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+) {
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
@@ -58,7 +62,7 @@ export function createArchiveAgentTool(conversationId: string) {
           `${childConversationId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
         );
       }
-      const result = await setConversationArchive({
+      const result = await setConversationArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
         conversationId: childConversationId,

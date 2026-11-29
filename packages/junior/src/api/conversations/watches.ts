@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { listOwnedWatches } from "@/chat/events/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -13,14 +13,19 @@ import { readConversationAccessFromSql } from "./access";
  * resource type, event types, and times of each Watch.
  */
 export async function requireConversationWatches(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationWatchesReport> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   const [accessByConversation, owned] = await Promise.all([
-    readConversationAccessFromSql(getDb(), [conversationId], options.viewer),
+    readConversationAccessFromSql(
+      app.sql.db(),
+      [conversationId],
+      options.viewer,
+    ),
     listOwnedWatches(conversationId),
   ]);
   const canExposePayload =
@@ -76,12 +81,13 @@ export async function requireConversationWatches(
  * The agent gets no notice. Its next `listWatches` no longer shows the Watch.
  */
 export async function cancelConversationWatchForViewer(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   watchId: string,
 ): Promise<void> {
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    await readConversationAccessFromSql(app.sql.db(), [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent) {
     throwApiError(404, "Conversation not found.");

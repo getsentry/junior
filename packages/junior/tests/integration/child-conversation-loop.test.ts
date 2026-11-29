@@ -251,7 +251,10 @@ describe("child Turns on the Conversation loop", () => {
       // The dashboard and the Inbox see no new message.
       await expect(lastMessageAt()).resolves.toEqual(lastMessageBefore);
       // No person used the Thread, so its parent can archive it.
-      const archive = createArchiveAgentTool(slackParentConversationId);
+      const archive = createArchiveAgentTool(
+        getAppContext(),
+        slackParentConversationId,
+      );
       await expect(
         archive.execute!(
           archive.prepareArguments({

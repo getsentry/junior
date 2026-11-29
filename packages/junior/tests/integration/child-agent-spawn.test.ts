@@ -315,7 +315,7 @@ describe("child agent spawn and result delivery", () => {
           .map((annotation) => annotation.key)
           .sort(),
       ).toEqual(keys);
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(getAppContext());
       expect(
         feed.conversations
           .find((item) => item.conversationId === slackParentConversationId)

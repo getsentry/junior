@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -49,9 +50,9 @@ describe("reporting support", () => {
       visibility: "public",
     });
 
-    const summary = (await readConversationFeed()).conversations.find(
-      (item) => item.conversationId === conversationId,
-    );
+    const summary = (
+      await readConversationFeed(getAppContext())
+    ).conversations.find((item) => item.conversationId === conversationId);
     expect(summary).toMatchObject({
       channelName: "reporting-support-incidents",
       conversationId,
@@ -127,7 +128,8 @@ describe("reporting support", () => {
         : undefined),
     });
 
-    const summaries = (await readConversationFeed()).conversations;
+    const summaries = (await readConversationFeed(getAppContext()))
+      .conversations;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
       (item) => item.conversationId === testCase.conversationId,

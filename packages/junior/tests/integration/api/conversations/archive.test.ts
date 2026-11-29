@@ -98,11 +98,13 @@ describe("conversation archive API", () => {
     // Archive applies to everyone, so another participant sees it archived.
     for (const feedViewer of [viewer, otherViewer]) {
       await expect(
-        readConversationFeed({ viewer: feedViewer }),
+        readConversationFeed(getAppContext(), { viewer: feedViewer }),
       ).resolves.toMatchObject({ conversations: [] });
       expect(
         conversationDetailReportSchema.parse(
-          await readConversationDetail(conversationId, { viewer: feedViewer }),
+          await readConversationDetail(getAppContext(), conversationId, {
+            viewer: feedViewer,
+          }),
         ).archivedAt,
       ).toEqual(expect.any(String));
     }
@@ -126,13 +128,15 @@ describe("conversation archive API", () => {
       archiveConversationResponseSchema.parse(await restore.json()),
     ).toEqual({ archivedAt: null });
     await expect(
-      readConversationFeed({ viewer: otherViewer }),
+      readConversationFeed(getAppContext(), { viewer: otherViewer }),
     ).resolves.toMatchObject({
       conversations: [expect.objectContaining({ conversationId })],
     });
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer,
+        }),
       ).archivedAt,
     ).toBeNull();
   });
@@ -201,17 +205,17 @@ describe("conversation archive API", () => {
         },
       );
     const feedThreads = async (feedViewer: typeof viewer) =>
-      (await readConversationFeed({ viewer: feedViewer })).conversations.map(
-        (conversation) => ({
-          conversationId: conversation.conversationId,
-          threads: conversation.threads?.map((thread) => ({
-            conversationId: thread.conversationId,
-            kind: thread.kind,
-            parentConversationId: thread.parentConversationId,
-            archivedAt: thread.archivedAt,
-          })),
-        }),
-      );
+      (
+        await readConversationFeed(getAppContext(), { viewer: feedViewer })
+      ).conversations.map((conversation) => ({
+        conversationId: conversation.conversationId,
+        threads: conversation.threads?.map((thread) => ({
+          conversationId: thread.conversationId,
+          kind: thread.kind,
+          parentConversationId: thread.parentConversationId,
+          archivedAt: thread.archivedAt,
+        })),
+      }));
 
     // A Thread under a Task nests under the root. Tasks never show.
     const visibleThreads = [
@@ -242,14 +246,14 @@ describe("conversation archive API", () => {
     const outsider = await resolveViewerUser("thread-outsider@example.com");
     if (!outsider) throw new Error("missing outsider viewer");
     const feedTitles = async (
-      options: Parameters<typeof readConversationFeedFromSql>[0],
+      options: Parameters<typeof readConversationFeedFromSql>[1],
     ) =>
-      (await readConversationFeedFromSql(options)).conversations.map(
-        (conversation) => ({
-          displayTitle: conversation.displayTitle,
-          threads: conversation.threads?.map((thread) => thread.displayTitle),
-        }),
-      );
+      (
+        await readConversationFeedFromSql(getAppContext(), options)
+      ).conversations.map((conversation) => ({
+        displayTitle: conversation.displayTitle,
+        threads: conversation.threads?.map((thread) => thread.displayTitle),
+      }));
     await expect(feedTitles({ viewer })).resolves.toEqual([
       {
         displayTitle: "Thread archive",
@@ -265,13 +269,17 @@ describe("conversation archive API", () => {
     ]);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(threadId, { viewer: outsider }),
+        await readConversationDetail(getAppContext(), threadId, {
+          viewer: outsider,
+        }),
       ).displayTitle,
     ).toBe("Private Conversation");
 
     const lastSeen = async (conversationId: string) =>
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer,
+        }),
       ).lastSeenAt;
     const readChildRows = () =>
       getDb()
@@ -328,7 +336,9 @@ describe("conversation archive API", () => {
     }
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(threadId, { viewer: otherViewer }),
+        await readConversationDetail(getAppContext(), threadId, {
+          viewer: otherViewer,
+        }),
       ),
     ).toMatchObject({
       archivedAt: threadArchivedAt,
@@ -565,7 +575,9 @@ describe("conversation archive API", () => {
     expect(archive.status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer,
+        }),
       ).archivedAt,
     ).toEqual(expect.any(String));
   });

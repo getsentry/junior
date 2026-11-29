@@ -17,42 +17,18 @@ ignores:
   - packages/junior/src/api.ts
   - packages/junior/src/api/acp/conversations.ts
   - packages/junior/src/api/automations/routes.ts
-  - packages/junior/src/api/cached-report.ts
   - packages/junior/src/api/code/overview.ts
   - packages/junior/src/api/code/repository.ts
   - packages/junior/src/api/code/search.query.ts
-  - packages/junior/src/api/conversations/agent-tree.ts
-  - packages/junior/src/api/conversations/archive.ts
-  - packages/junior/src/api/conversations/attachment-uploads.ts
   - packages/junior/src/api/conversations/attachments.ts
-  - packages/junior/src/api/conversations/auto-archive.ts
   - packages/junior/src/api/conversations/auxiliary-costs.ts
   - packages/junior/src/api/conversations/cancel-pending-messages.ts
-  - packages/junior/src/api/conversations/catch-up.ts
-  - packages/junior/src/api/conversations/child-agents.ts
   - packages/junior/src/api/conversations/continue-in-slack.ts
   - packages/junior/src/api/conversations/create.ts
   - packages/junior/src/api/conversations/cursor.ts
   - packages/junior/src/api/conversations/delivery.ts
-  - packages/junior/src/api/conversations/detail-etag.ts
-  - packages/junior/src/api/conversations/detail.ts
-  - packages/junior/src/api/conversations/event-list.ts
-  - packages/junior/src/api/conversations/fork.ts
-  - packages/junior/src/api/conversations/list.ts
-  - packages/junior/src/api/conversations/membership.ts
-  - packages/junior/src/api/conversations/outline.ts
-  - packages/junior/src/api/conversations/pending-messages.ts
-  - packages/junior/src/api/conversations/pin.ts
-  - packages/junior/src/api/conversations/read-position.ts
-  - packages/junior/src/api/conversations/record.ts
-  - packages/junior/src/api/conversations/rename.ts
-  - packages/junior/src/api/conversations/routes.ts
   - packages/junior/src/api/conversations/space.ts
-  - packages/junior/src/api/conversations/stats.query.ts
-  - packages/junior/src/api/conversations/steer-pending-messages.ts
   - packages/junior/src/api/conversations/stop.ts
-  - packages/junior/src/api/conversations/subscription.ts
-  - packages/junior/src/api/conversations/todos.ts
   - packages/junior/src/api/conversations/watches.ts
   - packages/junior/src/api/gateway-providers/routes.ts
   - packages/junior/src/api/inbox-items/routes.ts
@@ -392,43 +368,19 @@ metadata:
     packages/junior/src/api.ts: 6
     packages/junior/src/api/acp/conversations.ts: 4
     packages/junior/src/api/automations/routes.ts: 3
-    packages/junior/src/api/cached-report.ts: 2
     packages/junior/src/api/code/overview.ts: 7
     packages/junior/src/api/code/repository.ts: 2
     packages/junior/src/api/code/search.query.ts: 2
-    packages/junior/src/api/conversations/agent-tree.ts: 2
-    packages/junior/src/api/conversations/archive.ts: 5
-    packages/junior/src/api/conversations/attachment-uploads.ts: 3
-    packages/junior/src/api/conversations/attachments.ts: 6
-    packages/junior/src/api/conversations/auto-archive.ts: 17
+    packages/junior/src/api/conversations/attachments.ts: 2
     packages/junior/src/api/conversations/auxiliary-costs.ts: 2
-    packages/junior/src/api/conversations/cancel-pending-messages.ts: 7
-    packages/junior/src/api/conversations/catch-up.ts: 6
-    packages/junior/src/api/conversations/child-agents.ts: 4
-    packages/junior/src/api/conversations/continue-in-slack.ts: 7
-    packages/junior/src/api/conversations/create.ts: 12
+    packages/junior/src/api/conversations/cancel-pending-messages.ts: 2
+    packages/junior/src/api/conversations/continue-in-slack.ts: 2
+    packages/junior/src/api/conversations/create.ts: 4
     packages/junior/src/api/conversations/cursor.ts: 2
-    packages/junior/src/api/conversations/delivery.ts: 6
-    packages/junior/src/api/conversations/detail-etag.ts: 3
-    packages/junior/src/api/conversations/detail.ts: 10
-    packages/junior/src/api/conversations/event-list.ts: 9
-    packages/junior/src/api/conversations/fork.ts: 3
-    packages/junior/src/api/conversations/list.ts: 4
-    packages/junior/src/api/conversations/membership.ts: 4
-    packages/junior/src/api/conversations/outline.ts: 6
-    packages/junior/src/api/conversations/pending-messages.ts: 4
-    packages/junior/src/api/conversations/pin.ts: 5
-    packages/junior/src/api/conversations/read-position.ts: 5
-    packages/junior/src/api/conversations/record.ts: 2
-    packages/junior/src/api/conversations/rename.ts: 4
-    packages/junior/src/api/conversations/routes.ts: 2
-    packages/junior/src/api/conversations/space.ts: 6
-    packages/junior/src/api/conversations/stats.query.ts: 4
-    packages/junior/src/api/conversations/steer-pending-messages.ts: 4
-    packages/junior/src/api/conversations/stop.ts: 6
-    packages/junior/src/api/conversations/subscription.ts: 9
-    packages/junior/src/api/conversations/todos.ts: 8
-    packages/junior/src/api/conversations/watches.ts: 7
+    packages/junior/src/api/conversations/delivery.ts: 2
+    packages/junior/src/api/conversations/space.ts: 2
+    packages/junior/src/api/conversations/stop.ts: 2
+    packages/junior/src/api/conversations/watches.ts: 2
     packages/junior/src/api/gateway-providers/routes.ts: 3
     packages/junior/src/api/inbox-items/routes.ts: 15
     packages/junior/src/api/inbox-snoozes/routes.ts: 4

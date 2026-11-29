@@ -245,7 +245,7 @@ describe("cache warming gap segments", () => {
     const conversation = await store.get({
       conversationId: workConversationId,
     });
-    await setConversationArchive({
+    await setConversationArchive(getAppContext(), {
       applyToChildren: false,
       archived: true,
       conversationId: workConversationId,

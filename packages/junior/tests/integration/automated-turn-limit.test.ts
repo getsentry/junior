@@ -81,7 +81,7 @@ describe("automated-turn limit", () => {
         maxTurns - 1
       );
       const readDetail = async (id: string) =>
-        (await readConversationDetail(id, { viewer }))!;
+        (await readConversationDetail(getAppContext(), id, { viewer }))!;
 
       // The root's timer Turn reaches the limit.
       const runsBefore = runs.length;

@@ -1,5 +1,4 @@
-import { getDb } from "@/chat/db";
-import { getStateAdapter } from "@/chat/state/adapter";
+import type { AppContext } from "@/app/context-types";
 import { microUsdToUsd } from "@/db/micro-usd";
 import { readGuardianHours } from "./guardian-hours";
 import {
@@ -362,10 +361,12 @@ function activityHours(roots: readonly WindowRoot[]) {
 }
 
 /** Build complete 90-day dashboard stats from normalized durable SQL records. */
-export async function readConversationStatsFromSql(): Promise<ConversationStatsReport> {
+export async function readConversationStatsFromSql(
+  app: Pick<AppContext, "sql" | "state">,
+): Promise<ConversationStatsReport> {
   const nowMs = Date.now();
   const { end, start } = statsWindow(nowMs);
-  const db = getDb();
+  const db = app.sql.db();
   // One hour-grained read per aggregate. Days and six-hour buckets are sums
   // of these hours.
   const [windowRoots, metrics, merges, guardian, personSpend] =
@@ -373,7 +374,7 @@ export async function readConversationStatsFromSql(): Promise<ConversationStatsR
       readWindowRoots(db, { start, end }),
       readConversationMetricBuckets(db, { start, end }),
       readWindowMerges(db, { start, end }),
-      readGuardianHours(db, getStateAdapter(), { start, end }),
+      readGuardianHours(db, app.state, { start, end }),
       readPersonSpendDays(db, { start, end }),
     ]);
   const activity = activityHours(windowRoots);

@@ -377,9 +377,9 @@ describe("conversation detail API", () => {
       source: "web",
       visibility: "public",
     });
-    await expect(readConversationDetail(conversationId)).resolves.toMatchObject(
-      { displayTitle: "API" },
-    );
+    await expect(
+      readConversationDetail(getAppContext(), conversationId),
+    ).resolves.toMatchObject({ displayTitle: "API" });
 
     await getConversationEventStore().append(conversationId, [
       {
@@ -403,18 +403,20 @@ describe("conversation detail API", () => {
       },
     ]);
     // While generation runs, the title is the first line of the human message.
-    await expect(readConversationDetail(conversationId)).resolves.toMatchObject(
-      { displayTitle: "Review this PR and check the failing tests" },
-    );
+    await expect(
+      readConversationDetail(getAppContext(), conversationId),
+    ).resolves.toMatchObject({
+      displayTitle: "Review this PR and check the failing tests",
+    });
 
     await getConversationStore().recordActivity({
       conversationId,
       nowMs: 4,
       title: "Review failing PR tests",
     });
-    await expect(readConversationDetail(conversationId)).resolves.toMatchObject(
-      { displayTitle: "Review failing PR tests" },
-    );
+    await expect(
+      readConversationDetail(getAppContext(), conversationId),
+    ).resolves.toMatchObject({ displayTitle: "Review failing PR tests" });
   });
 
   it("resolves mentioned Slack users with current names and photos", async () => {
@@ -486,9 +488,13 @@ describe("conversation detail API", () => {
       throughSeq: 1,
     });
 
-    const detail = await readConversationDetail(conversationId, {
-      viewer: await signedInViewer("owner@example.com"),
-    });
+    const detail = await readConversationDetail(
+      getAppContext(),
+      conversationId,
+      {
+        viewer: await signedInViewer("owner@example.com"),
+      },
+    );
     const message = detail?.events.find(
       (event) =>
         event.data.type === "message" && event.data.messageId === "reply-1",
@@ -594,9 +600,13 @@ describe("conversation detail API", () => {
       },
     ]);
 
-    const detail = await readConversationDetail(conversationId, {
-      viewer: await signedInViewer("owner@example.com"),
-    });
+    const detail = await readConversationDetail(
+      getAppContext(),
+      conversationId,
+      {
+        viewer: await signedInViewer("owner@example.com"),
+      },
+    );
     const data = detail?.events.map((event) => event.data);
     const octocat = "[@octocat](https://github.com/octocat)";
     const pr12 =
@@ -675,9 +685,13 @@ describe("conversation detail API", () => {
       },
     ]);
 
-    const detail = await readConversationDetail(conversationId, {
-      viewer: await signedInViewer("owner@example.com"),
-    });
+    const detail = await readConversationDetail(
+      getAppContext(),
+      conversationId,
+      {
+        viewer: await signedInViewer("owner@example.com"),
+      },
+    );
     // Messages name their author. The detail carries each author once.
     expect(detail?.events[0]?.data).toMatchObject({
       actorIdentityId: owner!.id,
@@ -796,7 +810,9 @@ describe("conversation detail API", () => {
       });
       // Before a source Automation is linked, the API uses its generic run label.
       await expect(
-        readConversationDetail(conversationId, { viewer: user! }),
+        readConversationDetail(getAppContext(), conversationId, {
+          viewer: user!,
+        }),
       ).resolves.toMatchObject({ displayTitle: "Automation run" });
       await recordAutomationExecution("sched_source_task", {
         conversationId,
@@ -806,7 +822,7 @@ describe("conversation detail API", () => {
       });
 
       await expect(
-        readConversationDetail(conversationId, {
+        readConversationDetail(getAppContext(), conversationId, {
           viewer: user!,
         }),
       ).resolves.toMatchObject({
@@ -824,11 +840,14 @@ describe("conversation detail API", () => {
         },
       });
       await expect(
-        readConversationDetail(conversationId),
+        readConversationDetail(getAppContext(), conversationId),
       ).resolves.toMatchObject({
         sourceTask: { kind: "scheduled", triggerMessageId: conversationId },
       });
-      const hidden = await readConversationDetail(conversationId);
+      const hidden = await readConversationDetail(
+        getAppContext(),
+        conversationId,
+      );
       expect(hidden?.sourceTask).not.toHaveProperty("id");
       expect(hidden?.sourceTask).not.toHaveProperty("label");
       expect(hidden?.sourceTask).not.toHaveProperty("credentialUser");

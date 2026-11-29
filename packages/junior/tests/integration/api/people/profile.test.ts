@@ -228,9 +228,13 @@ describe("people profile API", () => {
         tokens: 7,
       });
       expect(report.recentConversations[0]).not.toHaveProperty("locationId");
-      const detail = await readConversationDetail(childConversationId, {
-        viewer: await signedInViewer("owner@example.com"),
-      });
+      const detail = await readConversationDetail(
+        getAppContext(),
+        childConversationId,
+        {
+          viewer: await signedInViewer("owner@example.com"),
+        },
+      );
       expect(detail).toMatchObject(report.recentConversations[0] ?? {});
 
       const malformedConversationId = "slack:C-public:malformed-root";

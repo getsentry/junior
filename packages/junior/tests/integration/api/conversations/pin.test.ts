@@ -85,7 +85,7 @@ function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
 async function pinPositions(
   viewer: Awaited<ReturnType<typeof authenticatedApi>>["viewer"],
 ) {
-  const feed = await readConversationFeed({ viewer });
+  const feed = await readConversationFeed(getAppContext(), { viewer });
   return Object.fromEntries(
     feed.conversations.map((conversation) => [
       conversation.conversationId,
@@ -94,8 +94,8 @@ async function pinPositions(
   );
 }
 
-async function feedIds(viewer: Parameters<typeof readConversationFeed>[0]) {
-  const feed = await readConversationFeed(viewer);
+async function feedIds(viewer: Parameters<typeof readConversationFeed>[1]) {
+  const feed = await readConversationFeed(getAppContext(), viewer);
   return feed.conversations.map((conversation) => ({
     conversationId: conversation.conversationId,
     pinned: Boolean(conversation.pinnedAt),
@@ -190,7 +190,7 @@ describe("conversation pin API", () => {
     // Archive applies to everyone but leaves each person's pin alone.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(older, { viewer }),
+        await readConversationDetail(getAppContext(), older, { viewer }),
       ).pinnedAt,
     ).toEqual(expect.any(String));
     await expect(feedIds({ viewer: other.viewer })).resolves.toEqual([
@@ -222,13 +222,16 @@ describe("conversation pin API", () => {
       await addParticipant(conversationId, viewer.id);
       expect((await setPin(app, conversationId, true)).status).toBe(200);
     }
-    const firstPage = await readConversationFeedFromSql({ limit: 1, viewer });
+    const firstPage = await readConversationFeedFromSql(getAppContext(), {
+      limit: 1,
+      viewer,
+    });
     const firstIds = firstPage.conversations.map((row) => row.conversationId);
     expect(firstIds).toHaveLength(4);
     expect(firstIds).toEqual(
       expect.arrayContaining([older, ...idlePins, newest]),
     );
-    const secondPage = await readConversationFeedFromSql({
+    const secondPage = await readConversationFeedFromSql(getAppContext(), {
       cursor: firstPage.nextCursor,
       limit: 1,
       viewer,
@@ -245,7 +248,7 @@ describe("conversation pin API", () => {
     expect((await setPin(app, newer, true)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(newer, { viewer }),
+        await readConversationDetail(getAppContext(), newer, { viewer }),
       ),
     ).toMatchObject({ kind: "automation", pinnedAt: expect.any(String) });
     // So does a lead.
@@ -256,7 +259,7 @@ describe("conversation pin API", () => {
     expect((await setPin(app, older, false)).status).toBe(200);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(older, { viewer }),
+        await readConversationDetail(getAppContext(), older, { viewer }),
       ),
     ).toMatchObject({ kind: "lead", pinnedAt: null });
   });
@@ -351,7 +354,7 @@ describe("conversation pin API", () => {
     await expect(feedIds({ viewer })).resolves.toEqual([]);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(shared, { viewer }),
+        await readConversationDetail(getAppContext(), shared, { viewer }),
       ).isParticipant,
     ).toBe(false);
   });

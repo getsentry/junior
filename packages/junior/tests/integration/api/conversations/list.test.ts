@@ -334,7 +334,9 @@ describe("conversation list API", () => {
         ],
       });
 
-      await expect(readConversationFeedFromSql()).resolves.toMatchObject({
+      await expect(
+        readConversationFeedFromSql(getAppContext()),
+      ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
             conversationId: finishedUpdatedId,
@@ -460,7 +462,7 @@ describe("conversation list API", () => {
           eq(juniorConversations.conversationId, "slack:C1:provider-name"),
         );
 
-      const feed = await readConversationFeedFromSql();
+      const feed = await readConversationFeedFromSql(getAppContext());
 
       expect(feed.conversations).toContainEqual(
         expect.objectContaining({
@@ -485,7 +487,10 @@ describe("conversation list API", () => {
         }),
       );
       await expect(
-        readConversationRecordFromSql("slack:C1:provider-name"),
+        readConversationRecordFromSql(
+          getAppContext().sql.db(),
+          "slack:C1:provider-name",
+        ),
       ).resolves.toMatchObject({
         conversation: {
           actor: {
@@ -500,7 +505,9 @@ describe("conversation list API", () => {
         .update(juniorUsers)
         .set({ displayName: "" })
         .where(eq(juniorUsers.primaryEmailNormalized, "alice@example.com"));
-      await expect(readConversationFeedFromSql()).resolves.toMatchObject({
+      await expect(
+        readConversationFeedFromSql(getAppContext()),
+      ).resolves.toMatchObject({
         conversations: expect.arrayContaining([
           expect.objectContaining({
             actorIdentity: expect.objectContaining({
@@ -628,7 +635,7 @@ describe("conversation list API", () => {
         ...testViewer("morgan@example.com"),
         id: linkedUserId!,
       };
-      const feed = await readConversationFeedFromSql({
+      const feed = await readConversationFeedFromSql(getAppContext(), {
         actorEmail: "other@example.com",
         viewer,
         limit: 2,
@@ -654,7 +661,11 @@ describe("conversation list API", () => {
       // Search keeps the same membership: a newer match from someone else
       // must not use up the limit.
       await expect(
-        readConversationFeedFromSql({ viewer, q: "launch", limit: 1 }),
+        readConversationFeedFromSql(getAppContext(), {
+          viewer,
+          q: "launch",
+          limit: 1,
+        }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -663,10 +674,12 @@ describe("conversation list API", () => {
         ],
       });
       await expect(
-        readConversationFeedFromSql({ actorEmail: "other@example.com" }),
+        readConversationFeedFromSql(getAppContext(), {
+          actorEmail: "other@example.com",
+        }),
       ).resolves.toMatchObject({ conversations: [] });
       await expect(
-        readConversationFeedFromSql({
+        readConversationFeedFromSql(getAppContext(), {
           actorEmail: "morgan@example.com",
           limit: 2,
         }),
@@ -698,7 +711,7 @@ describe("conversation list API", () => {
         source: "slack",
       });
       await expect(
-        readConversationFeedFromSql({ viewer, limit: 1 }),
+        readConversationFeedFromSql(getAppContext(), { viewer, limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
@@ -869,7 +882,7 @@ describe("conversation list API", () => {
         ...testViewer("participant@example.com"),
         id: participantUserId!,
       };
-      const feed = await readConversationFeedFromSql({
+      const feed = await readConversationFeedFromSql(getAppContext(), {
         viewer,
         limit: 10,
       });

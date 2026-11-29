@@ -13,7 +13,7 @@ import {
 /** Register `markConversationRead`, which moves the user's read position. */
 export function registerMarkConversationReadTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "markConversationRead",
@@ -51,7 +51,7 @@ export function registerMarkConversationReadTool(
       }
       try {
         return mcpToolResult(
-          await markConversationRead(user, conversationId, {
+          await markConversationRead(app.sql.db(), user, conversationId, {
             // The store cuts a value past the last event to the last event.
             lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
           }),

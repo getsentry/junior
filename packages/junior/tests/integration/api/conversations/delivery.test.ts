@@ -95,13 +95,19 @@ describe("conversation delivery API", () => {
       409,
     );
     await expect(
-      readConversationDetail(conversationId, { viewer: reader.viewer }),
+      readConversationDetail(getAppContext(), conversationId, {
+        viewer: reader.viewer,
+      }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readConversationDetail(webConversationId, { viewer: owner.viewer }),
+      readConversationDetail(getAppContext(), webConversationId, {
+        viewer: owner.viewer,
+      }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readConversationDetail(conversationId, { viewer: owner.viewer }),
+      readConversationDetail(getAppContext(), conversationId, {
+        viewer: owner.viewer,
+      }),
     ).resolves.toMatchObject({ deliveryPaused: false });
 
     queueSlackApiResponse("chat.postMessage", {
@@ -116,7 +122,9 @@ describe("conversation delivery API", () => {
       true,
     );
     await expect(
-      readConversationDetail(conversationId, { viewer: owner.viewer }),
+      readConversationDetail(getAppContext(), conversationId, {
+        viewer: owner.viewer,
+      }),
     ).resolves.toMatchObject({ deliveryPaused: true });
 
     // The thread hears about the detach once, not on a repeat request.

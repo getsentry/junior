@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { stopConversation } from "@/chat/conversations/stop";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
@@ -40,12 +40,13 @@ type ArchiveResult =
  * turns off auto-archive for that person.
  */
 export async function setConversationArchive(
+  app: Pick<AppContext, "sql">,
   args: { applyToChildren: boolean; conversationId: string } & (
     | { archived: true; lastSeenAt?: string }
     | { archived: false; userId: string }
   ),
 ): Promise<ArchiveResult> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
     const [target] = await db
@@ -156,10 +157,11 @@ export async function setConversationArchive(
  * earlier call left running.
  */
 export async function stopArchivedWork(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   queue: ConversationWorkQueue,
 ): Promise<void> {
-  const db = getDb();
+  const db = app.sql.db();
   const [target] = await db
     .select({ rootConversationId: juniorConversations.rootConversationId })
     .from(juniorConversations)
@@ -207,13 +209,15 @@ export async function stopArchivedWork(
  * stops the running work of what it archived.
  */
 export async function archiveConversation(
+  app: Pick<AppContext, "sql">,
   viewer: User,
   conversationId: string,
   body: ArchiveConversationBody,
   services: { queue: ConversationWorkQueue },
 ): Promise<ArchiveConversationResponse> {
+  const db = app.sql.db();
   const access = await readConversationAccessFromSql(
-    getDb(),
+    db,
     [conversationId],
     viewer,
   );
@@ -222,6 +226,7 @@ export async function archiveConversation(
   }
   const applyToChildren = body.applyToChildren ?? false;
   const result = await setConversationArchive(
+    app,
     body.archived
       ? {
           applyToChildren,
@@ -233,11 +238,11 @@ export async function archiveConversation(
   );
   switch (result.status) {
     case "archived":
-      await stopArchivedWork(conversationId, services.queue);
+      await stopArchivedWork(app, conversationId, services.queue);
       // Archive also reads the conversation to the end for the person who
       // archived it. The archive saw no newer activity, so the end is what
       // they saw. Other participants keep their read position.
-      await markConversationRead(viewer, conversationId, {
+      await markConversationRead(db, viewer, conversationId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
       return { archivedAt: result.archivedAt };

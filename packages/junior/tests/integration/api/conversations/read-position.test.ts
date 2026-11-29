@@ -138,7 +138,9 @@ describe("conversation read position API", () => {
 
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer,
+        }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 4 });
     // The reader's client already has the stored position, so a poll after
@@ -150,7 +152,9 @@ describe("conversation read position API", () => {
     expect(poll.status).toBe(304);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer: otherViewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer: otherViewer,
+        }),
       ).readPosition,
     ).toBeUndefined();
   });
@@ -187,7 +191,10 @@ describe("conversation read position API", () => {
     // Polls do not ask for the page around the read position.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { limit: 10, viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          limit: 10,
+          viewer,
+        }),
       ).unreadPage,
     ).toBeUndefined();
 
@@ -230,7 +237,10 @@ describe("conversation read position API", () => {
     await putReadPosition(app, conversationId, 25);
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { limit: 10, viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          limit: 10,
+          viewer,
+        }),
       ).unreadCursor,
     ).toBeUndefined();
   });
@@ -287,13 +297,17 @@ describe("conversation read position API", () => {
     ).toMatchObject({ lastReadSeq: 3 });
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer,
+        }),
       ).readPosition,
     ).toEqual({ lastReadSeq: 3 });
     // A reader who has not opened the Conversation keeps no position.
     expect(
       conversationDetailReportSchema.parse(
-        await readConversationDetail(conversationId, { viewer: otherViewer }),
+        await readConversationDetail(getAppContext(), conversationId, {
+          viewer: otherViewer,
+        }),
       ).readPosition,
     ).toBeUndefined();
   });
