@@ -531,7 +531,7 @@ describe("child agents", () => {
       await harness.processUntilRun(childId);
 
       // An agent writes the child's instructions, so Guardian reads no actor.
-      const root = await readRootConversation({
+      const root = await readRootConversation(getAppContext(), {
         actor: undefined,
         conversationId: childId,
       });
@@ -673,7 +673,10 @@ describe("child agents", () => {
       // The resumed Turn recalls from the same task words as the first.
       expect(turnRequestText(resumed!)).toBe("Check the deploy.");
       await expect(
-        readRootConversation({ actor: undefined, conversationId: childId }),
+        readRootConversation(getAppContext(), {
+          actor: undefined,
+          conversationId: childId,
+        }),
       ).resolves.toMatchObject({
         messages: expect.arrayContaining([
           {

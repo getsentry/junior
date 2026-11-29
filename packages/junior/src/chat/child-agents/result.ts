@@ -10,7 +10,6 @@ import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { parentResultActor } from "@/chat/conversations/kind-behavior";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
-import { getConversationStore } from "@/chat/db";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -271,7 +270,7 @@ export async function enqueueStarterUpdate(
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const { status } = args.update;
-  await recordChildAgentEnded(senderId, UPDATE_OUTCOMES[status], {
+  await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
     state: args.state,
   });
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
@@ -350,11 +349,11 @@ export function createEndStoppedChildWork(
 ) => Promise<void> {
   return async (conversationId, inboundMessageIds) => {
     // The worker gave up on all of the child's input.
-    await recordChildAgentEnded(conversationId, "error", {
+    await recordChildAgentEnded(app, conversationId, "error", {
       includeWaiting: true,
     });
-    const conversation = await getConversationStore().get({ conversationId });
-    const sender = await readChildConversationSender(conversationId);
+    const conversation = await app.stores.conversations.get({ conversationId });
+    const sender = await readChildConversationSender(app, conversationId);
     if (!conversation || !sender) {
       return;
     }

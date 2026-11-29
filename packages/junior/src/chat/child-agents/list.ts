@@ -14,7 +14,6 @@ import {
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -52,7 +51,7 @@ export async function listChildAgents(
   app: Pick<AppContext, "sql" | "stores">,
   parentConversationId: string,
 ): Promise<ChildAgent[]> {
-  const db = getSqlExecutor().db();
+  const db = app.sql.db();
   const rows = await db
     .select({
       agentName: juniorAgentBindings.name,
@@ -96,6 +95,7 @@ export async function listChildAgents(
   const pendingInput = (conversationId: string) =>
     workStates.get(conversationId)?.execution.pendingMessages ?? [];
   const dropFacts = await readChildInputDropFacts(
+    app,
     rows.flatMap((row) =>
       row.stoppedAt ? [] : pendingInput(row.conversationId),
     ),
@@ -246,9 +246,10 @@ export type DescendantAgent = {
  * the Conversation itself, its parent, or a sibling.
  */
 export async function listDescendantAgents(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<DescendantAgent[]> {
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       conversationId: juniorConversations.conversationId,
@@ -305,7 +306,9 @@ export async function listAgentRelatives(
   const [children, family, parent] = await Promise.all([
     listChildAgents(app, conversationId),
     parentConversationId ? listChildAgents(app, parentConversationId) : [],
-    parentConversationId ? readParentAgent(parentConversationId) : undefined,
+    parentConversationId
+      ? readParentAgent(app, parentConversationId)
+      : undefined,
   ]);
   const self = family.find(
     (agent) => agent.childConversationId === conversationId,
@@ -321,9 +324,10 @@ export async function listAgentRelatives(
 }
 
 async function readParentAgent(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<ParentAgent | undefined> {
-  const [row] = await getSqlExecutor()
+  const [row] = await app.sql
     .db()
     .select({
       executionUpdatedAt: juniorConversations.executionUpdatedAt,

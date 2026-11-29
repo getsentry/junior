@@ -57,7 +57,7 @@ export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
     async execute({ id }) {
       let stoppedIds: string[];
       if (id) {
-        const owned = await findOwnedWatch({
+        const owned = await findOwnedWatch(context.app, {
           conversationId: context.conversationId,
           id,
         });
@@ -81,6 +81,7 @@ export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
       } else {
         stoppedIds = [];
         for (const { watch } of await listOwnedWatches(
+          context.app,
           context.conversationId,
         )) {
           // oxlint-disable-next-line no-await-in-loop -- Each stop takes the shared timer index lock, so stop one watch at a time.

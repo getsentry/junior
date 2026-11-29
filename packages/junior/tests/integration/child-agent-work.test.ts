@@ -220,7 +220,7 @@ describe("child agent task work", () => {
         }),
       };
       await expect(
-        withSenderActors({
+        withSenderActors(getAppContext(), {
           kind: "mailbox",
           batch: [resultEntry],
         }),
@@ -228,7 +228,7 @@ describe("child agent task work", () => {
         batch: [{ actor: slackSpawnInput.actor }],
       });
       await expect(
-        withSenderActors({
+        withSenderActors(getAppContext(), {
           kind: "mailbox",
           batch: [
             {

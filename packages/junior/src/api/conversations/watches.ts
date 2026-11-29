@@ -26,7 +26,7 @@ export async function requireConversationWatches(
       [conversationId],
       options.viewer,
     ),
-    listOwnedWatches(conversationId),
+    listOwnedWatches(app, conversationId),
   ]);
   const canExposePayload =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;

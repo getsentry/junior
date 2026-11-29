@@ -76,7 +76,7 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
     ...listWatchesToolDefinition,
     async execute() {
       const [owned, ownQuiet] = await Promise.all([
-        listOwnedWatches(context.conversationId),
+        listOwnedWatches(context.app, context.conversationId),
         receivesQuietEvents(context.conversationId),
       ]);
       const details = {

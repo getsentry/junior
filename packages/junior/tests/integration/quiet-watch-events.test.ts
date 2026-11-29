@@ -97,7 +97,10 @@ async function watchJuniorPullRequest(conversationId = CONVERSATION_ID) {
 
 /** The Watches that listWatches reports to one Conversation. */
 async function listedWatches(conversationId: string) {
-  const tool = createListWatchesTool({ conversationId } as ToolRuntimeContext);
+  const tool = createListWatchesTool({
+    app: getAppContext(),
+    conversationId,
+  } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
   };
