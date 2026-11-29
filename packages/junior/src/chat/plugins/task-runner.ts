@@ -291,6 +291,7 @@ function messageExistedAtRunCompletion(
  * local Conversations add nothing here.
  */
 async function loadConversationContextTranscriptEntries(
+  app: Pick<AppContext, "state">,
   record: TurnRecord,
   location: Location | undefined,
   visibility: ConversationPrivacy | undefined,
@@ -299,7 +300,7 @@ async function loadConversationContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedThreadState(record.conversationId);
+  const state = await getPersistedThreadState(app, record.conversationId);
   const conversation = coerceThreadConversationState(state);
   await hydrateConversationMessages({
     conversation,
@@ -413,6 +414,7 @@ async function loadPluginRun(
   );
   const contextEntries = (
     await loadConversationContextTranscriptEntries(
+      app,
       record,
       conversation?.location,
       conversation?.visibility,

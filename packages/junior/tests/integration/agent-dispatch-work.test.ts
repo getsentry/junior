@@ -365,10 +365,13 @@ describe("agent dispatch conversation work", () => {
     // The thread already has state from a person's Conversation. The run
     // keeps its own state under its Conversation id.
     const slackThreadId = `slack:${destination.channelId}:1700000000.000200`;
-    await persistThreadStateById(slackThreadId, {
+    await persistThreadStateById(getAppContext(), slackThreadId, {
       sandboxRef: { id: "sandbox-person" },
     });
-    const personThreadState = await getPersistedThreadState(slackThreadId);
+    const personThreadState = await getPersistedThreadState(
+      getAppContext(),
+      slackThreadId,
+    );
 
     await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     await processNext();
@@ -378,10 +381,13 @@ describe("agent dispatch conversation work", () => {
       channel: destination.channelId,
       thread_ts: "1700000000.000200",
     });
-    await expect(getPersistedThreadState(slackThreadId)).resolves.toEqual(
-      personThreadState,
+    await expect(
+      getPersistedThreadState(getAppContext(), slackThreadId),
+    ).resolves.toEqual(personThreadState);
+    const runThreadState = await getPersistedThreadState(
+      getAppContext(),
+      conversationId,
     );
-    const runThreadState = await getPersistedThreadState(conversationId);
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
     // The first reply binds the thread, so a person's reply before any later
@@ -624,11 +630,16 @@ describe("agent dispatch conversation work", () => {
     // Top-level runs in one channel share its channel-level Slack thread id,
     // but each keeps state under its own Conversation.
     await expect(
-      getPersistedThreadState(`slack:${destination.channelId}:`),
+      getPersistedThreadState(
+        getAppContext(),
+        `slack:${destination.channelId}:`,
+      ),
     ).resolves.toEqual({});
     for (const answered of [quietDispatch, blockedDispatch]) {
       const conversationId = getDispatchConversationId(answered);
-      await expect(getPersistedThreadState(conversationId)).resolves.toEqual({
+      await expect(
+        getPersistedThreadState(getAppContext(), conversationId),
+      ).resolves.toEqual({
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
       const stored = coerceThreadConversationState({});

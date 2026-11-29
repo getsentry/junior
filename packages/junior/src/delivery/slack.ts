@@ -41,7 +41,7 @@ export function createSlackSender(
             threadTs,
             conversationId: reply.conversationId,
             formatting: {
-              configuration: await getLocationConfigurationService({
+              configuration: await getLocationConfigurationService(app, {
                 platform: "slack",
                 teamId,
                 channelId,

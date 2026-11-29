@@ -111,7 +111,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     now: options.now ?? (() => Date.now()),
     prepareTurnState,
     persistPreparedState: async ({ conversationId, preparedState }) => {
-      await persistThreadStateById(conversationId, {
+      await persistThreadStateById(options.app, conversationId, {
         conversation: preparedState.conversation,
       });
     },
@@ -140,7 +140,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       text,
     }) => {
       const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(conversationId),
+        await getPersistedThreadState(options.app, conversationId),
       );
       recordSkippedConversationMessage({
         conversation,
@@ -148,7 +148,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         skippedReason: decision.reason,
         text: text.userText,
       });
-      await persistThreadStateById(conversationId, {
+      await persistThreadStateById(options.app, conversationId, {
         conversation,
       });
     },
@@ -160,7 +160,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       text,
     }) => {
       const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(conversationId),
+        await getPersistedThreadState(options.app, conversationId),
       );
       recordSkippedConversationMessage({
         conversation,
@@ -170,7 +170,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       });
       clearSkippedTurnIfActive(conversation, message.id);
       conversation.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(conversationId, {
+      await persistThreadStateById(options.app, conversationId, {
         conversation,
       });
     },
@@ -191,7 +191,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       );
       clearSkippedTurnIfActive(preparedState.conversation, message.id);
       preparedState.conversation.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(conversationId, {
+      await persistThreadStateById(options.app, conversationId, {
         conversation: preparedState.conversation,
       });
     },
@@ -225,7 +225,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
   return {
     ...runtime,
     runDispatchTurn: createSlackDispatchTurnRunner(options.app, {
-      getLocationConfiguration: getLocationConfigurationService,
+      getLocationConfiguration: (destination) =>
+        getLocationConfigurationService(options.app, destination),
       getSlackAdapter: options.getSlackAdapter,
       executeSlackTurn,
     }),

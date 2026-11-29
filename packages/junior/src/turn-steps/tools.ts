@@ -247,7 +247,9 @@ async function turnTools(
   limits: TurnLimits,
 ): Promise<StepTools> {
   const [sandboxRef, { requester, review, skills }] = await Promise.all([
-    getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
+    getPersistedThreadState(deps.app, turn.conversationId).then(
+      getPersistedSandboxState,
+    ),
     findTurnRequester(deps, turn).then(async (requester) => {
       const [review, skills] = await Promise.all([
         // Read at review time, after `sandbox` below exists.
@@ -297,7 +299,7 @@ async function turnTools(
       pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
-      persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
+      persistThreadRuntimeState(deps.app, turn.conversationId, { sandboxRef }),
   });
   const { context: toolContext, behavior } = await buildTurnToolContext(
     deps,

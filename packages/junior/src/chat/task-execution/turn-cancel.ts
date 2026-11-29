@@ -38,6 +38,8 @@ export async function completeCancelledConversationTurn(
     userMessageId: string | undefined;
   },
 ): Promise<void> {
+  // The stop's state holds the thread state and the web sign-in request.
+  const stateApp = { state: args.state ?? app.state };
   const pendingAuthorization =
     args.conversation.processing.pendingAuth?.sessionId === args.turnId
       ? args.conversation.processing.pendingAuth
@@ -58,15 +60,12 @@ export async function completeCancelledConversationTurn(
     sessionId: args.turnId,
   });
   if (pendingAuthorization) {
-    await deleteWebAuthorization(
-      { state: args.state ?? app.state },
-      {
-        actorId: pendingAuthorization.actorId,
-        conversationId: args.conversationId,
-      },
-    );
+    await deleteWebAuthorization(stateApp, {
+      actorId: pendingAuthorization.actorId,
+      conversationId: args.conversationId,
+    });
   }
-  await persistThreadStateById(args.conversationId, {
+  await persistThreadStateById(stateApp, args.conversationId, {
     conversation: args.conversation,
     sandboxRef: args.sandboxRef,
   });
@@ -93,8 +92,12 @@ export async function cancelSignInWait(
 ): Promise<void> {
   const turnId =
     (await getAuthPausedConversationTurnId(app, conversationId)) ??
-    coerceThreadConversationState(await getPersistedThreadState(conversationId))
-      .processing.pendingAuth?.sessionId;
+    coerceThreadConversationState(
+      await getPersistedThreadState(
+        { state: state ?? app.state },
+        conversationId,
+      ),
+    ).processing.pendingAuth?.sessionId;
   if (turnId) {
     await cancelSignInPausedTurn(app, { conversationId, state, turnId });
   }
@@ -121,7 +124,10 @@ export async function cancelSignInPausedTurn(
   });
   if (!claimed) return;
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(args.conversationId),
+    await getPersistedThreadState(
+      { state: args.state ?? app.state },
+      args.conversationId,
+    ),
   );
   await hydrateConversationMessages({
     conversation,

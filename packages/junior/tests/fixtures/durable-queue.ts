@@ -77,7 +77,7 @@ export async function expectTerminalTurn(
   );
 
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(CONVERSATION_ID),
+    await getPersistedThreadState(getAppContext(), CONVERSATION_ID),
   );
   await hydrateConversationMessages({
     conversation,
@@ -197,7 +197,7 @@ export async function expectAnotherPersonsTurn(
   );
   expect(q.replies()).toEqual(["Deploy checked."]);
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(CONVERSATION_ID),
+    await getPersistedThreadState(getAppContext(), CONVERSATION_ID),
   );
   expect(conversation.processing.activeTurnId).toBeUndefined();
   await expect(

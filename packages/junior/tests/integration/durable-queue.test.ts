@@ -216,7 +216,7 @@ async function seedDeadWorkerResidue(
   } else {
     await saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode });
   }
-  await persistThreadStateById(CONVERSATION_ID, {
+  await persistThreadStateById(getAppContext(), CONVERSATION_ID, {
     conversation: {
       schemaVersion: 1,
       messages: [
@@ -342,7 +342,7 @@ describe("durable queue contract", () => {
         }),
       ).resolves.toBe(watchConversationId);
       const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(watchConversationId),
+        await getPersistedThreadState(getAppContext(), watchConversationId),
       );
       await hydrateConversationMessages({
         conversation,

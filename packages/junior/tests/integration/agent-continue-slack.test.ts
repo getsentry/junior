@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
@@ -52,6 +52,7 @@ type TurnSessionStoreModule =
 type TurnWakeModule = typeof import("@/chat/task-execution/turn-wake");
 type TaskExecutionStoreModule = typeof import("@/chat/task-execution/store");
 
+let app: AppContext;
 let stateAdapterModule: StateAdapterModule;
 let threadStateModule: ThreadStateModule;
 let pausedTurnModule: PausedTurnModule;
@@ -79,9 +80,9 @@ function continueAgentRun(args: {
         turnId: args.sessionId,
       },
       {
-        app: getAppContext(),
+        app,
         agentRunner,
-        pausedTurns: turnWakeModule.createPausedTurns(getAppContext(), {
+        pausedTurns: turnWakeModule.createPausedTurns(app, {
           queue,
         }),
         sendPluginTask: sendVercelPluginTask,
@@ -113,7 +114,7 @@ describe("paused turn Slack integration", () => {
     });
 
     vi.resetModules();
-    await installFreshAppContext();
+    app = await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
@@ -143,29 +144,26 @@ describe("paused turn Slack integration", () => {
       threadTs: "1712345.0001",
       visibility: "private",
     });
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: storedSource,
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "hello" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: storedSource,
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -194,7 +192,7 @@ describe("paused turn Slack integration", () => {
       },
     });
     await threadStateModule
-      .getLocationConfigurationService(SLACK_DESTINATION)
+      .getLocationConfigurationService(app, SLACK_DESTINATION)
       .set({
         key: "demo.org",
         value: "acme",
@@ -292,8 +290,10 @@ describe("paused turn Slack integration", () => {
       ),
     ).toBe("acme");
 
-    const persisted =
-      await threadStateModule.getPersistedThreadState(conversationId);
+    const persisted = await threadStateModule.getPersistedThreadState(
+      app,
+      conversationId,
+    );
     const processing = (
       (persisted["conversation"] ?? {}) as {
         processing?: { activeTurnId?: string };
@@ -336,37 +336,34 @@ describe("paused turn Slack integration", () => {
   it("restores the Turn Actor when the saved Message has no profile data", async () => {
     const conversationId = "slack:C123:1712345.0008";
     const sessionId = "turn_msg_8";
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0008"),
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "hello" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-        actor: {
-          email: "alice@example.com",
-          fullName: "Alice Example",
-          platform: "slack",
-          teamId: SLACK_DESTINATION.teamId,
-          userId: "U123",
-          userName: "alice",
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0008"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+          timestamp: 1,
         },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+      actor: {
+        email: "alice@example.com",
+        fullName: "Alice Example",
+        platform: "slack",
+        teamId: SLACK_DESTINATION.teamId,
+        userId: "U123",
+        userName: "alice",
       },
-    );
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -539,28 +536,25 @@ describe("paused turn Slack integration", () => {
     await commitMessages({ conversationId, messages: piMessages.slice(0, 3) });
     const { recordTurnStart } = await import("../fixtures/turn-start");
     await recordTurnStart(conversationId, sessionId);
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0009"),
-        piMessages,
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-        actor: {
-          platform: "slack",
-          teamId: SLACK_DESTINATION.teamId,
-          userId: "U123",
-        },
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0009"),
+      piMessages,
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+      actor: {
+        platform: "slack",
+        teamId: SLACK_DESTINATION.teamId,
+        userId: "U123",
       },
-    );
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -597,29 +591,26 @@ describe("paused turn Slack integration", () => {
   it("terminalizes startup failures before the visible failure path runs", async () => {
     const conversationId = "slack:C123:1712345.0007";
     const sessionId = "turn_msg_7";
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0007"),
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "hello" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0007"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -649,11 +640,7 @@ describe("paused turn Slack integration", () => {
     // Missing author id is fail-closed without throwing out of beforeStart.
     expect(continued).toBe(false);
     await expect(
-      turnSessionStoreModule.getTurnRecord(
-        getAppContext(),
-        conversationId,
-        sessionId,
-      ),
+      turnSessionStoreModule.getTurnRecord(app, conversationId, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Unable to rebuild the Slack actor for the paused turn",
@@ -676,29 +663,26 @@ describe("paused turn Slack integration", () => {
     const conversationId = "slack:C123:1712345.0012";
     const sessionId = "turn_event-msg_12";
     const storedSource = slackSource("1712345.0012");
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: storedSource,
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "subscribed PR checks failed" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: storedSource,
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "subscribed PR checks failed" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -752,29 +736,26 @@ describe("paused turn Slack integration", () => {
     // enough to rebuild a Slack resume actor.
     const conversationId = "slack:C123:1712345.0010";
     const sessionId = "turn_msg_10";
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0010"),
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "hello" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0010"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -817,29 +798,26 @@ describe("paused turn Slack integration", () => {
   it("keeps an app's resumed Turn without a person", async () => {
     const conversationId = "slack:C123:1712345.0013";
     const sessionId = "turn_msg_13";
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0013"),
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "look up the budget" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0013"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "look up the budget" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -880,27 +858,24 @@ describe("paused turn Slack integration", () => {
     // matching identity, so the resume completes instead of failing.
     const conversationId = "slack:C123:1712345.0011";
     const sessionId = "turn_msg_11";
-    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(
-      getAppContext(),
-      {
-        conversationId,
-        turnId: sessionId,
-        sliceId: 2,
-        state: "paused",
-        destination: SLACK_DESTINATION,
-        source: slackSource("1712345.0011"),
-        piMessages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: "hello" }],
-            timestamp: 1,
-          },
-        ],
-        resumeReason: "timeout",
-        resumedFromSliceId: 1,
-        errorMessage: "Agent turn timed out",
-      },
-    );
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0011"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
     await taskExecutionStoreModule.recordConversationActivity({
       conversationId,
       destination: SLACK_DESTINATION,
@@ -914,7 +889,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(conversationId, {
+    await threadStateModule.persistThreadStateById(app, conversationId, {
       conversation: {
         schemaVersion: 1,
         messages: [
