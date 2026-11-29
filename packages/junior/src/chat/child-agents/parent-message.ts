@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type { AgentInstruction, AgentRun } from "@/chat/agent/types";
@@ -272,15 +273,18 @@ export function isParentMessageAuthor(
  * Commit the parent's history for the first Turn of a fork child, before the
  * Turn starts. `inputs` passed the sender check.
  */
-export async function commitParentMessageFork(args: {
-  conversationId: string;
-  inputs: readonly InboundMessage[];
-}): Promise<void> {
+export async function commitParentMessageFork(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    conversationId: string;
+    inputs: readonly InboundMessage[];
+  },
+): Promise<void> {
   const parentMessage = args.inputs
     .map(readParentMessage)
     .find((input) => input !== undefined);
   if (parentMessage?.fork) {
-    await commitForkHistory({
+    await commitForkHistory(app, {
       childConversationId: args.conversationId,
       parentConversationId: parentMessage.parentConversationId,
       parentToolCallId: parentMessage.parentToolCallId,

@@ -48,7 +48,7 @@ export async function runConversation(
 ): Promise<ConversationWorkerResult> {
   const mailboxTurn = await resolveMailboxTurnWork(app, context);
   if (mailboxTurn) {
-    const work = await withSenderActors(mailboxTurn);
+    const work = await withSenderActors(app, mailboxTurn);
     if (!work) {
       // A stop or parent check dropped every input.
       await context.attempt.ack();
@@ -58,7 +58,7 @@ export async function runConversation(
     if (result.status === "completed") {
       // A child Turn that sent no result, such as a `noReply` Turn, ends the
       // child's markers here.
-      await recordChildAgentEnded(context.conversationId, "success", {
+      await recordChildAgentEnded(app, context.conversationId, "success", {
         state: workers.state,
       });
     }

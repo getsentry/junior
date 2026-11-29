@@ -9,9 +9,12 @@ import { listOpenChildAgents } from "./list";
  * Read the name, agent type, fork flag, and title of one child Conversation,
  * for labels, from its binding, title, and agent config.
  */
-export async function getChildAgentLabel(childConversationId: string) {
+export async function getChildAgentLabel(
+  app: Pick<AppContext, "sql" | "stores">,
+  childConversationId: string,
+) {
   const [sender, options] = await Promise.all([
-    readChildConversationSender(childConversationId),
+    readChildConversationSender(app, childConversationId),
     readAgentConfig(childConversationId),
   ]);
   return sender && options

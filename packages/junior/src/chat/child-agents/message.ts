@@ -45,7 +45,7 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildConversationSender(run.conversationId);
+      const sender = await readChildConversationSender(app, run.conversationId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
@@ -69,7 +69,7 @@ export function bindMessageAgent(
       target: input.to,
     });
     if (!childConversationId) {
-      await enqueueTopLevelAgentMessage({
+      await enqueueTopLevelAgentMessage(app, {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,
         senderConversationId: run.conversationId,

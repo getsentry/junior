@@ -101,7 +101,7 @@ export async function createTurnToolReview(
       ...(actor.platform !== "system" || agentWatch
         ? {
             rootConversation: () =>
-              readRootConversation({
+              readRootConversation(app, {
                 actor:
                   actor.platform !== "system"
                     ? actor

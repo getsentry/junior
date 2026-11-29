@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ConversationEvent } from "@/chat/conversations/history";
@@ -6,7 +7,6 @@ import {
   openConversationProjection,
 } from "@/chat/conversations/projection";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorConversationEvents } from "@/db/schema";
 import type { PiMessage } from "@/chat/pi/messages";
 
@@ -60,8 +60,11 @@ async function loadForkHistory(fork: {
   return forkHistoryFrom(parent.messages, fork.parentToolCallId);
 }
 
-async function hasTurnStarted(conversationId: string): Promise<boolean> {
-  const [row] = await getSqlExecutor()
+async function hasTurnStarted(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<boolean> {
+  const [row] = await app.sql
     .db()
     .select({ seq: juniorConversationEvents.seq })
     .from(juniorConversationEvents)
@@ -84,17 +87,20 @@ async function hasTurnStarted(conversationId: string): Promise<boolean> {
  * Only a worker that committed fork history after the Turn start leaves such
  * a child.
  */
-export async function commitForkHistory(args: {
-  childConversationId: string;
-  parentConversationId: string;
-  parentToolCallId: string;
-}): Promise<void> {
+export async function commitForkHistory(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    childConversationId: string;
+    parentConversationId: string;
+    parentToolCallId: string;
+  },
+): Promise<void> {
   const child = await openConversationProjection({
     conversationId: args.childConversationId,
   });
   if (
     child.messages.length > 0 ||
-    (await hasTurnStarted(args.childConversationId))
+    (await hasTurnStarted(app, args.childConversationId))
   ) {
     return;
   }

@@ -152,7 +152,7 @@ function projectConversationDetail(args: {
 }
 
 async function readConversationDetailFromSql(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     after?: string | undefined;
@@ -231,7 +231,7 @@ async function readConversationDetailFromSql(
     page,
   ] = await Promise.all([
     readConversationAgentTree(
-      db,
+      app,
       {
         conversationId,
         ...(record.conversation.parentConversationId
@@ -417,7 +417,7 @@ const DETAIL_LATEST_TURNS = 3;
  * events hold the latest Turns, up to the default limit.
  */
 export async function readConversationDetail(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     /** An `appendCursor`: return only newer events when it still applies. */
