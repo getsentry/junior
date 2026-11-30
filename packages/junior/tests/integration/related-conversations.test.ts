@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
@@ -6,6 +6,9 @@ import { createAgent } from "../fixtures/agent";
 import { webTestActor } from "../fixtures/conversation";
 import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const KAFKA_CONVERSATION_ID = "slack:CKAFKA:1700000000.100000";
 const LUNCH_CONVERSATION_ID = "slack:CLUNCH:1700000000.200000";
@@ -13,13 +16,16 @@ const INBOX_CONVERSATION_ID = "slack:CINBOX:1700000000.300000";
 const LINKS_THREAD_ID = "agent:links-thread";
 
 // Public Conversations that another person started, with a completed Turn.
-async function recordOpenConversation(input: {
-  channelId: string;
-  conversationId: string;
-  summary: string;
-  title: string;
-}): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+async function recordOpenConversation(
+  app: AppContext,
+  input: {
+    channelId: string;
+    conversationId: string;
+    summary: string;
+    title: string;
+  },
+): Promise<void> {
+  await app.stores.conversations.recordActivity({
     conversationId: input.conversationId,
     channelName: input.channelId.toLowerCase(),
     destination: {
@@ -32,7 +38,7 @@ async function recordOpenConversation(input: {
     title: input.title,
     visibility: "public",
   });
-  await storeConversationMetadataFixture(getAppContext().sql.db(), {
+  await storeConversationMetadataFixture(app.sql.db(), {
     conversationId: input.conversationId,
     summary: input.summary,
     throughSeq: 1,
@@ -47,13 +53,13 @@ function modelInputText(agent: { snapshot(): { messages: unknown[] } }) {
 
 describe("related conversations", () => {
   it("shows open work on the same topic on a person's first Turn only", async () => {
-    await recordOpenConversation({
+    await recordOpenConversation(testApp(), {
       channelId: "CKAFKA",
       conversationId: KAFKA_CONVERSATION_ID,
       summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
       title: "Kafka consumer lag",
     });
-    await recordOpenConversation({
+    await recordOpenConversation(testApp(), {
       channelId: "CLUNCH",
       conversationId: LUNCH_CONVERSATION_ID,
       summary: "The team lunch moved to Friday.",
@@ -64,7 +70,7 @@ describe("related conversations", () => {
       rerank: (_query, document) =>
         /consumer lag/i.test(document) ? 0.9 : 0.1,
     });
-    const agent = await createAgent(getAppContext());
+    const agent = await createAgent(testApp());
 
     await agent.run("Can you fix the Kafka consumer lag?");
 
@@ -84,14 +90,14 @@ describe("related conversations", () => {
   });
 
   it("shows a Thread with its root, by title before its first summary", async () => {
-    await recordOpenConversation({
+    await recordOpenConversation(testApp(), {
       channelId: "CINBOX",
       conversationId: INBOX_CONVERSATION_ID,
       summary: "BYK is reviewing bundle baselines and snapshot flakes.",
       title: "New Inbox",
     });
     // A Thread has its spawn title before its first Turn completes.
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: LINKS_THREAD_ID,
       kind: "thread",
       parentConversationId: INBOX_CONVERSATION_ID,
@@ -100,12 +106,9 @@ describe("related conversations", () => {
     });
     // The person who asks and one other person take part in the root. The
     // other person's name is only on their Slack Identity.
-    const requester = await resolveViewerUser(
-      getAppContext(),
-      webTestActor.email,
-    );
-    const other = await resolveViewerUser(getAppContext(), "bob@example.com");
-    await getAppContext().sql.db().insert(juniorIdentities).values({
+    const requester = await resolveViewerUser(testApp(), webTestActor.email);
+    const other = await resolveViewerUser(testApp(), "bob@example.com");
+    await testApp().sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
       displayName: "Bob Example",
       id: "identity-bob-slack",
@@ -115,7 +118,7 @@ describe("related conversations", () => {
       updatedAt: new Date(),
       userId: other!.id,
     });
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values(
@@ -128,7 +131,7 @@ describe("related conversations", () => {
     mockRetrievalModels({
       rerank: (_query, document) => (/new tabs/i.test(document) ? 0.9 : 0.1),
     });
-    const agent = await createAgent(getAppContext());
+    const agent = await createAgent(testApp());
 
     await agent.run("Open external links in new tabs");
 
@@ -141,14 +144,14 @@ describe("related conversations", () => {
   });
 
   it("runs the Turn without related conversations when reranking fails", async () => {
-    await recordOpenConversation({
+    await recordOpenConversation(testApp(), {
       channelId: "CKAFKA",
       conversationId: KAFKA_CONVERSATION_ID,
       summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
       title: "Kafka consumer lag",
     });
     const rerankRequests = mockRetrievalModels({ rerank: () => undefined });
-    const agent = await createAgent(getAppContext());
+    const agent = await createAgent(testApp());
 
     await agent.run("Can you fix the Kafka consumer lag?");
 
