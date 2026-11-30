@@ -39,20 +39,24 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnRequester } from "./requester";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// The wait reason of a plugin sign-in. It names no Turn, so a Turn that
-// waits again on the same provider waits on the same reason.
-function pluginWaitReason(provider: string): string {
-  return `auth:plugin:${provider}`;
+/**
+ * The wait reason of a plugin sign-in by one credential user. It names no
+ * Turn, so that person's newer Turn on the same provider waits on the same
+ * reason, and another person's sign-in waits on its own.
+ */
+export function pluginWaitReason(provider: string, userId: string): string {
+  return `auth:plugin:${provider}:${userId}`;
 }
 
 /** The kind and provider of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
 ): { kind: AuthorizationKind; provider: string } | undefined {
-  const [prefix, kind, ...provider] = reason.split(":");
+  // Provider names have no `:`; the user id after them may.
+  const [prefix, kind, provider, ...userId] = reason.split(":");
   const parsed = authorizationKindSchema.safeParse(kind);
-  return prefix === "auth" && parsed.success && provider.length > 0
-    ? { kind: parsed.data, provider: provider.join(":") }
+  return prefix === "auth" && parsed.success && provider && userId.length > 0
+    ? { kind: parsed.data, provider }
     : undefined;
 }
 
@@ -117,7 +121,7 @@ export function withAuthGate(
         ],
         details: result.details,
         waits: {
-          reason: pluginWaitReason(target.provider),
+          reason: pluginWaitReason(target.provider, userId),
           untilMs: link.expiresAtMs,
         },
       };
@@ -195,6 +199,7 @@ async function sendLink(
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
+      coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
           ? createWebAuthorization({
@@ -234,9 +239,11 @@ async function reusableLinkExpiry(
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const events = await createSqlConversationEventStore(
-    executor,
-  ).loadEventsOfType(turn.conversationId, "authorization_requested");
+  const store = createSqlConversationEventStore(executor);
+  const [events, completions] = await Promise.all([
+    store.loadEventsOfType(turn.conversationId, "authorization_requested"),
+    store.loadEventsOfType(turn.conversationId, "authorization_completed"),
+  ]);
   const sent = events
     .flatMap(({ data, createdAtMs }) =>
       data.type === "authorization_requested" &&
@@ -246,8 +253,17 @@ async function reusableLinkExpiry(
         : [],
     )
     .at(-1);
+  // The link of a completed request was used, and its state is gone.
+  const used = completions.some(
+    ({ data, createdAtMs }) =>
+      data.type === "authorization_completed" &&
+      data.authorizationId === id &&
+      sent !== undefined &&
+      createdAtMs >= sent.createdAtMs,
+  );
   const { scope, ...target } = pending;
   return sent &&
+    !used &&
     canReusePendingAuthLink({
       kind: "plugin",
       ...target,

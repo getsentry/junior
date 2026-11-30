@@ -6,7 +6,7 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { getConversationStore } from "@/chat/db";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { closeConversationFixture } from "../../fixtures/conversation";
 import {
   apiFor,
@@ -89,7 +89,7 @@ describe("Space archive API", () => {
 
     // A raced second archive keeps the first time, so restore still
     // brings back what the archive archived.
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     await setConversationArchive({
       applyToChildren: true,
       archived: true,

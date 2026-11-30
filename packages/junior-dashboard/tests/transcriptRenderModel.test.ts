@@ -259,17 +259,11 @@ describe("canonical event transcript reduction", () => {
           state: "started",
           inputMessageIds: ["event-1"],
         }),
-        event(2, "2026-01-01T00:00:02.000Z", {
-          type: "turn_lifecycle",
-          turnId: "turn-1",
-          state: "no_reply",
-        }),
       ]),
     );
 
     expect(message).toMatchObject({
       eventType: "pull_request.merged",
-      noReply: true,
       trustedSummary: "David merged PR #42.",
       parts: [{ type: "text", text: "line one\nline two" }],
     });

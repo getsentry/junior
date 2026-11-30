@@ -59,22 +59,22 @@ A child agent is done when its result completes the task from its parent. Any ot
 
 A conversation can start child agents. Lists, the Space sidebar, and the Threads panel show the **roll-up** of a tree: the first of `needs_input`, `failed`, `working`, and `idle` that any conversation in the tree has. If none has one, the tree is `done`, or `stopped` when its top conversation is stopped.
 
-- A Space shows the roll-up of its Lead's tree.
+- A Space shows the roll-up of its root conversation's tree.
 - Archived conversations do not count.
 - Roll-ups are the same for every person. What waits on you is in your Inbox.
 
 <Walkthrough label="How one Space's roll-up changes">
   <WalkthroughStep title="A child waits">
     <p>One Task waits for a sign-in, and another failed. `needs_input` comes first, so the Space shows amber.</p>
-    <Tree label="Space tree: a child waits" root={space({ lead: "idle", signIn: "needs_input", backfill: "failed", audit: "working" })} />
+    <Tree label="Space tree: a child waits" root={space({ root: "idle", signIn: "needs_input", backfill: "failed", audit: "working" })} />
   </WalkthroughStep>
   <WalkthroughStep title="Person signs in">
     <p>Nothing waits on a person now. The failed backfill is next, so the Space shows red.</p>
-    <Tree label="Space tree: person signs in" root={space({ lead: "idle", signIn: "done", backfill: "failed", audit: "working" })} />
+    <Tree label="Space tree: person signs in" root={space({ root: "idle", signIn: "done", backfill: "failed", audit: "working" })} />
   </WalkthroughStep>
   <WalkthroughStep title="All done">
     <p>The backfill ran again, and every conversation finished. The Space shows nothing.</p>
-    <Tree label="Space tree: all done" root={space({ lead: "done", signIn: "done", backfill: "done", audit: "done" })} />
+    <Tree label="Space tree: all done" root={space({ root: "done", signIn: "done", backfill: "done", audit: "done" })} />
   </WalkthroughStep>
 </Walkthrough>
 

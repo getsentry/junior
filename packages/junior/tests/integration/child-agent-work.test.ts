@@ -173,8 +173,10 @@ describe("child agent task work", () => {
               // The reply stores who sent it, so no reader parses its id.
               sender: { conversationId: childConversationId, turnId },
             }),
+            // A root parent's Turn can end with `noReply`, so a done result
+            // reminds it that a status update needs no reply.
             text: expect.stringMatching(
-              /^<agent-result [^>]*status="done">\n[\s\S]*\nDurable child result\n<\/agent-result>$/,
+              /^<agent-result [^>]*status="done">\n[\s\S]*\nDurable child result\n<\/agent-result>\n[\s\S]*end with `noReply`\.[\s\S]*$/,
             ),
           }),
           source: "event",

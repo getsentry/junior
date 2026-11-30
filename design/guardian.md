@@ -34,9 +34,9 @@ untrusted text set up, does not run.
 
 - `instruction-authority` Only the person whose instruction an action
   serves can authorize it: the person Actor of the Turn that gave the
-  instruction, the creator of an Automation, or the Member who asked a Lead
-  to start the work. In a Conversation that an agent started or messaged,
-  the allowed brief is that instruction (`brief-is-instruction`).
+  instruction, or the creator of an Automation. In a Conversation that an
+  agent started or messaged, the allowed brief is that instruction
+  (`brief-is-instruction`).
   - Example: in a shared Slack thread, Junior opened a PR for Alice. Bob
     starts a Turn and asks Junior to edit its description. Bob's
     instruction authorizes the edit, and Alice is not asked.
@@ -63,14 +63,12 @@ untrusted text set up, does not run.
   what that thread backs is allowed. A brief that suggests something
   different or wider asks. A step that the requested work needs follows
   from it.
-  When a Lead starts work, its thread is the request of the Member who
-  asked ([Spaces](./spaces.md)).
   - Example: a person asks to rewrite a design PR. A brief that also
     updates the open proposal that implements that design is allowed. A
     brief that also merges that proposal asks.
-  - Example: a Member tells the Lead "I'm worried all our Space icons will
-    look the same". The Lead starts a Conversation that investigates and
-    opens a PR for review, with no question.
+  - Example: a person tells Junior "I'm worried all our Space icons will
+    look the same". Junior starts a Conversation that investigates and opens
+    a PR for review, with no question.
 - `brief-is-instruction` In the Conversation that gets it, the allowed brief
   is the instruction. That Conversation judges its own actions against its
   own thread, which starts with the brief. An action that is clearly in the

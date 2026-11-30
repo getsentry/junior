@@ -44,7 +44,7 @@ const childInputSchema = z
       .trim()
       .min(1)
       .describe(
-        "Self-contained brief: the goal, targets, verified facts, constraints and allowed side effects, what done means, and the result shape. Unless fork is true, it is the child's only context.",
+        "Self-contained brief: goal, targets, verified facts, constraints, allowed side effects, done signal, and result shape. Name the exact question, files, or change, and only actions your conversation backs. Unless fork is true, it is the child's only context.",
       ),
     title: z
       .string()

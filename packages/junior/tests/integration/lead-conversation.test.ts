@@ -17,7 +17,7 @@ import {
   getConversationStore,
   getDb,
 } from "@/chat/db";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
@@ -49,7 +49,7 @@ function readRunsAgentRunner() {
   };
 }
 
-/** Create a Space with `member` in it, and read its Lead. */
+/** Create a Space with `member` in it, and read its root. */
 async function spaceLead(
   member: User,
   name = "Deploys",
@@ -61,7 +61,7 @@ async function spaceLead(
     visibility,
     name,
   });
-  return { lead: await getSpaceLead(space.id), space };
+  return { lead: await getSpaceRoot(space.id), space };
 }
 
 /** A Turn of `conversationId` that `person` started on the web. */
@@ -131,7 +131,7 @@ describe("Lead", () => {
     await disconnectStateAdapter();
   });
 
-  it("keeps one public Lead for each Space, named for the Space", async () => {
+  it("keeps one public root for each Space, named for the Space", async () => {
     const ana = await signedInViewer("lead-ana@example.com");
     const space = await createSpace({
       creator: ana,
@@ -140,10 +140,10 @@ describe("Lead", () => {
       name: "Billing migration",
     });
 
-    // Creating the Space made its Lead.
-    const first = await getSpaceLead(space.id);
+    // Creating the Space made its root, an ordinary Thread.
+    const first = await getSpaceRoot(space.id);
     expect(first).toMatchObject({
-      kind: "lead",
+      kind: "thread",
       spaceId: space.id,
       title: "Billing migration",
       visibility: "public",
@@ -152,7 +152,7 @@ describe("Lead", () => {
       first.conversationId,
     );
 
-    // A Space's name is its Lead's title.
+    // A Space's name is its root's title.
     await updateSpace(space.id, { name: "Billing cutover" });
     expect(
       await getConversationStore().get({
@@ -243,7 +243,7 @@ describe("Lead", () => {
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-direct-bo",
-        leadConversationId: lead.conversationId,
+        spaceRootConversationId: lead.conversationId,
         message: "Check the deploy.",
       },
       { queue: harness.queue, state: harness.state },
@@ -295,7 +295,7 @@ describe("Lead", () => {
       "call-move-child",
     );
     const target = (space: typeof first) => ({
-      leadConversationId: space.lead.conversationId,
+      rootConversationId: space.lead.conversationId,
       spaceId: space.space.id,
     });
 
@@ -377,6 +377,15 @@ describe("Lead", () => {
       parentConversationId: null,
       rootConversationId: secret,
     });
+
+    // A Space's root is a `thread`, but it never moves.
+    await expect(
+      setConversationSpace(
+        first.lead.conversationId,
+        target(second),
+        first.space.id,
+      ),
+    ).resolves.toBe("not_found");
   });
 
   it("drops a Slack Conversation's own Location when it moves into a Space", async () => {
@@ -392,7 +401,7 @@ describe("Lead", () => {
 
     await setConversationSpace(
       slack,
-      { leadConversationId: lead.conversationId, spaceId: space.id },
+      { rootConversationId: lead.conversationId, spaceId: space.id },
       null,
     );
 
@@ -488,7 +497,8 @@ describe("Lead", () => {
       outcome: "success",
       turnId: "child-turn-1",
     });
-    // A done result reminds the Lead that a status update needs no reply.
+    // A done result reminds the Space's root, a `thread`, that a status
+    // update needs no reply.
     expect(await leadMailbox()).toEqual([
       expect.stringMatching(/status="done"[\s\S]*end with `noReply`\./),
     ]);
@@ -566,7 +576,7 @@ describe("Lead", () => {
             actor: webActorFromUser(person),
             idempotencyKey: key,
             message: "Check the deploy.",
-            ...(leadId ? { leadConversationId: leadId } : undefined),
+            ...(leadId ? { spaceRootConversationId: leadId } : undefined),
           },
           { queue, state },
         )

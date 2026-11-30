@@ -198,15 +198,21 @@ function shouldIgnoreMessage(message: Message): boolean {
 /**
  * Resolve the Slack author Identity at ingress and bind its id to the message.
  * Ingress does no profile lookup. The worker adds the profile names later.
- * Bot authors wait for their own bot Identity, so they get no id here.
+ * A bot author gets one only when it is in `allowedBotUserIds`, because only
+ * those bots start Turns.
  */
 async function bindSlackAuthorIdentity(
   message: Message,
   installation: SlackInstallationContext,
+  allowedBotUserIds: readonly string[],
 ): Promise<void> {
   const teamId = installation.teamId;
   const userId = parseActorUserId(message.author.userId);
-  if (!teamId || !userId || message.author.isBot === true) {
+  if (
+    !teamId ||
+    !userId ||
+    (message.author.isBot === true && !allowedBotUserIds.includes(userId))
+  ) {
     return;
   }
   bindMessageAuthorIdentityId(
@@ -360,6 +366,7 @@ async function persistSlackMessage(args: {
 
 async function routeParsedMessage(args: {
   adapter: SlackAdapter;
+  allowedBotUserIds: readonly string[];
   botUserName: string;
   event: SlackInboundEvent;
   installation: SlackInstallationContext;
@@ -421,7 +428,11 @@ async function routeParsedMessage(args: {
     return;
   }
 
-  await bindSlackAuthorIdentity(message, args.installation);
+  await bindSlackAuthorIdentity(
+    message,
+    args.installation,
+    args.allowedBotUserIds,
+  );
   const conversationId = await resolveSlackConversationId({
     canonicalThreadId,
     ...(route === "mention" && !stopDecision
@@ -744,6 +755,8 @@ async function handleSlackEvent(args: {
             () =>
               routeParsedMessage({
                 adapter,
+                allowedBotUserIds:
+                  args.services.app.config.trust.allowedBotUserIds,
                 botUserName: args.services.app.config.bot.userName,
                 event,
                 installation,
@@ -782,7 +795,11 @@ async function persistSlackMentionWithLock(args: {
   state: StateAdapter;
 }): Promise<void> {
   const { message, threadId } = normalizeMessageThreadId(args.message);
-  await bindSlackAuthorIdentity(message, args.installation);
+  await bindSlackAuthorIdentity(
+    message,
+    args.installation,
+    args.services.app.config.trust.allowedBotUserIds,
+  );
   try {
     const routed = await withLock(
       args.state,

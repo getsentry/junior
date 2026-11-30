@@ -1,6 +1,6 @@
 ---
 name: notion
-description: Search, fetch, create, update, and move Notion pages and data sources. Use when users ask to look up docs, specs, notes, meeting notes, project context, roadmaps, trackers, or internal references stored in Notion, or when they explicitly ask to create or edit Notion content.
+description: Search, fetch, and query Notion pages and data sources, read and add comments, and create, update, or move pages. Use when users ask to look up docs, specs, notes, meeting notes, project context, roadmaps, trackers, or internal references stored in Notion, or when they explicitly ask to create, edit, comment on, move, or change who can see Notion content.
 ---
 
 # Notion Operations
@@ -12,7 +12,8 @@ Use this skill for Notion search, fetch, and limited write workflows.
 1. Classify the request:
 
 - Read-only lookup or summarization.
-- Explicit create, update, or move.
+- Explicit create, update, comment, or move.
+- Access change, such as "make this private" or "share it with the company".
 
 2. Keep tool work mostly silent:
 
@@ -23,15 +24,9 @@ Use this skill for Notion search, fetch, and limited write workflows.
 
 3. Use the live Notion tool surface:
 
-- Prefer these allowlisted operations when present:
-  - search
-  - fetch
-  - create pages
-  - update page
-  - move pages
-- Discover the current create, update, or move tool before promising a write, and copy only fields justified by its live schema.
+- Every tool that Notion's MCP server lists is available. Discover the tool you need before you promise a write, and copy only fields justified by its live schema.
 - Do not claim write support if the needed operation is unavailable.
-- Do not use broader administrative or destructive Notion operations even if they appear in discovery.
+- Delete, trash, restore, and schema changes need an explicit request for that exact change.
 
 4. Search Notion:
 
@@ -59,15 +54,22 @@ Use this skill for Notion search, fetch, and limited write workflows.
 - Fetch the current page before updating or moving it.
 - Keep the mutation to the exact title, parent, properties, and content the user requested.
 - Prefer partial updates over full rewrites.
+- If a write returns an async task, wait for it with get async task before you report the result.
 - After a successful write, return the resulting Notion page URL and a short summary of what changed.
 - If the authenticated user lacks access, or the write operation is unavailable, say so clearly and stop.
 
+7. Change who can see a page only by moving it:
+
+- No Notion tool edits share settings. A page gets its access from its parent, so a move is the only way to change it. Access shared on the page itself stays.
+- Private: move the page to the workspace level. It becomes private to the connected account.
+- Everyone at the company: move the page under a page in a teamspace that the whole workspace can open. Find the teamspace with get teams. If the user did not name a destination, ask for one.
+- Tell the user that the page moves, and give its new location. If they want it to stay where it is, tell them to change access with the Share menu in Notion.
+
 ## Guardrails
 
-- Default to read-only behavior unless the user explicitly asked to create, edit, or move Notion content.
+- Default to read-only behavior unless the user explicitly asked to create, edit, comment on, or move Notion content.
 - Do not invent destinations, parents, properties, or large content expansions beyond the request.
 - Search results may be pages or data sources. Do not treat data sources as unsupported.
 - For scoped requests like "US holidays" or "2026 holidays", apply the user's scope when reading the fetched content and state any assumption you made if the source mixes multiple geos or years.
 - If search returns no accessible matches, say that no accessible pages or data sources matched and note that the content may be outside the user's Notion permissions or poorly matched by title.
 - If content retrieval fails for the top result, return the best matching Notion URL and explain that the result could not be fetched for summarization.
-- Leave database deletion, schema redesign, and other broad administrative operations out of scope.
