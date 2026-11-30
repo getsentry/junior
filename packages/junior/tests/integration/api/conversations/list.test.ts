@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -24,14 +23,19 @@ import {
 } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import { installTestAppContext } from "../../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation list API", () => {
   test("serves the route and validates its filters", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const archivedId = "slack:C123:archived";
       const privateId = "slack:D123:private";
       await store.recordActivity({
@@ -69,10 +73,7 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ stoppedAt: new Date() })
         .where(eq(juniorConversations.conversationId, privateId));
-      const viewer = await resolveViewerUser(
-        getAppContext(),
-        "viewer@example.com",
-      );
+      const viewer = await resolveViewerUser(testApp(), "viewer@example.com");
       expect(viewer).toBeDefined();
       await fixture.sql
         .db()
@@ -87,7 +88,7 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ archivedAt: new Date(2_000) })
         .where(eq(juniorConversations.conversationId, archivedId));
-      const app = createJuniorApi({ app: getAppContext() });
+      const app = createJuniorApi({ app: testApp() });
 
       const response = await app.request(
         "http://localhost/api/conversations?actorEmail=viewer%40example.com",
@@ -163,8 +164,8 @@ describe("conversation list API", () => {
   });
 
   test("marks conversations with assigned work and feed priority", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const unfinishedId = "slack:C123:unfinished-work";
     const finishedId = "slack:C123:finished-work";
     const finishedUpdatedId = "slack:C123:finished-updated";
@@ -296,7 +297,7 @@ describe("conversation list API", () => {
         state: "open",
         updatedAt: new Date(nowMs - 300_000),
       });
-      installTestAppContext({
+      const appContext = installTestAppContext({
         plugins: [
           defineJuniorPlugin({
             manifest: {
@@ -338,7 +339,7 @@ describe("conversation list API", () => {
       });
 
       await expect(
-        readConversationFeedFromSql(getAppContext()),
+        readConversationFeedFromSql(appContext),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -370,8 +371,8 @@ describe("conversation list API", () => {
   });
 
   test("treats a root with no stored visibility as private", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const conversationId = "slack:C123:missing-visibility";
     try {
       await migrateSchema(fixture.sql);
@@ -400,8 +401,8 @@ describe("conversation list API", () => {
   });
 
   test("uses canonical and fallback actor names with provider identity fields", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -465,7 +466,7 @@ describe("conversation list API", () => {
           eq(juniorConversations.conversationId, "slack:C1:provider-name"),
         );
 
-      const feed = await readConversationFeedFromSql(getAppContext());
+      const feed = await readConversationFeedFromSql(testApp());
 
       expect(feed.conversations).toContainEqual(
         expect.objectContaining({
@@ -491,7 +492,7 @@ describe("conversation list API", () => {
       );
       await expect(
         readConversationRecordFromSql(
-          getAppContext().sql.db(),
+          testApp().sql.db(),
           "slack:C1:provider-name",
         ),
       ).resolves.toMatchObject({
@@ -509,7 +510,7 @@ describe("conversation list API", () => {
         .set({ displayName: "" })
         .where(eq(juniorUsers.primaryEmailNormalized, "alice@example.com"));
       await expect(
-        readConversationFeedFromSql(getAppContext()),
+        readConversationFeedFromSql(testApp()),
       ).resolves.toMatchObject({
         conversations: expect.arrayContaining([
           expect.objectContaining({
@@ -528,8 +529,8 @@ describe("conversation list API", () => {
   });
 
   test("filters by linked user before applying the feed limit", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -627,7 +628,7 @@ describe("conversation list API", () => {
       const linkedUserId = linkedUser[0]?.id;
       expect(linkedUserId).toBeDefined();
       // A trusted account link gives the Slack Identity its User later.
-      await upsertLinkedIdentity(getAppContext(), fixture.sql, linkedUserId!, {
+      await upsertLinkedIdentity(testApp(), fixture.sql, linkedUserId!, {
         kind: "user",
         provider: "slack",
         providerSubjectId: "U1B",
@@ -638,7 +639,7 @@ describe("conversation list API", () => {
         ...testViewer("morgan@example.com"),
         id: linkedUserId!,
       };
-      const feed = await readConversationFeedFromSql(getAppContext(), {
+      const feed = await readConversationFeedFromSql(testApp(), {
         actorEmail: "other@example.com",
         viewer,
         limit: 2,
@@ -664,7 +665,7 @@ describe("conversation list API", () => {
       // Search keeps the same membership: a newer match from someone else
       // must not use up the limit.
       await expect(
-        readConversationFeedFromSql(getAppContext(), {
+        readConversationFeedFromSql(testApp(), {
           viewer,
           q: "launch",
           limit: 1,
@@ -677,12 +678,12 @@ describe("conversation list API", () => {
         ],
       });
       await expect(
-        readConversationFeedFromSql(getAppContext(), {
+        readConversationFeedFromSql(testApp(), {
           actorEmail: "other@example.com",
         }),
       ).resolves.toMatchObject({ conversations: [] });
       await expect(
-        readConversationFeedFromSql(getAppContext(), {
+        readConversationFeedFromSql(testApp(), {
           actorEmail: "morgan@example.com",
           limit: 2,
         }),
@@ -714,7 +715,7 @@ describe("conversation list API", () => {
         source: "slack",
       });
       await expect(
-        readConversationFeedFromSql(getAppContext(), { viewer, limit: 1 }),
+        readConversationFeedFromSql(testApp(), { viewer, limit: 1 }),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
@@ -726,8 +727,8 @@ describe("conversation list API", () => {
   });
 
   test("includes conversations where the viewer authored a durable user message", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -885,7 +886,7 @@ describe("conversation list API", () => {
         ...testViewer("participant@example.com"),
         id: participantUserId!,
       };
-      const feed = await readConversationFeedFromSql(getAppContext(), {
+      const feed = await readConversationFeedFromSql(testApp(), {
         viewer,
         limit: 10,
       });

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { automationTaskText } from "@/chat/automations/task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -33,7 +32,12 @@ import {
   automationEditApiApp,
   setupAutomationEditApi as setup,
 } from "../../fixtures/automation-edit-api";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Automation edit API", () => {
   afterEach(() => {
@@ -41,10 +45,7 @@ describe("Automation edit API", () => {
   });
 
   test("previews schedules without saving and exposes only durable Event choices", async () => {
-    const { app, fixture, url, read } = await setup(
-      getAppContext(),
-      "scheduled",
-    );
+    const { app, fixture, url, read } = await setup(testApp(), "scheduled");
     try {
       const initial = await read();
       const preview = (timezone: string, viewer = "creator@example.com") =>
@@ -80,10 +81,10 @@ describe("Automation edit API", () => {
       expect((await preview("Not/AZone")).status).toBe(400);
       expect(await read()).toEqual(initial);
       vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-      installTestAppContext({ plugins: [githubPlugin()] });
+      const appContext = installTestAppContext({ plugins: [githubPlugin()] });
       // The API reads plugins from the app context that it is built with.
       const catalog = await automationEditApiApp(
-        getAppContext(),
+        appContext,
         "creator@example.com",
       ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
@@ -111,16 +112,19 @@ describe("Automation edit API", () => {
 
   test("switches an Automation to an installed skill and back", async () => {
     // The API reads the skills of the app that it gets, so install them first.
-    const removeSkills = await installTestSkills(getAppContext(), [
-      {
-        name: "release-check",
-        description: "Check the release.",
-        body: "Check the release.",
-        disableModelInvocation: true,
-      },
-    ]);
+    const { app: appContext, remove: removeSkills } = await installTestSkills(
+      testApp(),
+      [
+        {
+          name: "release-check",
+          description: "Check the release.",
+          body: "Check the release.",
+          disableModelInvocation: true,
+        },
+      ],
+    );
     const { app, fixture, url, read, patch } = await setup(
-      getAppContext(),
+      appContext,
       "scheduled",
     );
     try {
@@ -188,12 +192,12 @@ describe("Automation edit API", () => {
     "edits %s Automations without losing fields, titles, authority, or history",
     async (kind) => {
       const { app, fixture, id, url, read, patch, user } = await setup(
-        getAppContext(),
+        testApp(),
         kind,
       );
       try {
         const initial = await read();
-        await recordAutomationExecution(getAppContext(), id, {
+        await recordAutomationExecution(testApp(), id, {
           executionId: "retained-run",
           nowMs: Date.now(),
           status: "completed",
@@ -222,7 +226,7 @@ describe("Automation edit API", () => {
         const slackToolContext = () =>
           automationToolContext({
             ...eventContext(
-              getAppContext(),
+              testApp(),
               "U123",
               "C123",
               "public",
@@ -241,9 +245,9 @@ describe("Automation edit API", () => {
         ]) {
           await execute(
             createUpdateAutomationTool(
-              getAppContext(),
+              testApp(),
               slackToolContext(),
-              buildEventCatalog(getAppContext()),
+              buildEventCatalog(testApp()),
             ),
             {
               automation_id: id,
@@ -435,8 +439,8 @@ describe("Automation edit API", () => {
         ).toBe(404);
         const stored =
           kind === "scheduled"
-            ? await readScheduledAutomation(getAppContext().sql.db(), id)
-            : await getEventAutomation(getAppContext().sql.db(), id);
+            ? await readScheduledAutomation(testApp().sql.db(), id)
+            : await getEventAutomation(testApp().sql.db(), id);
         expect(stored).toMatchObject(
           initial.kind === "scheduled"
             ? {
@@ -455,10 +459,7 @@ describe("Automation edit API", () => {
   test.each(["scheduled", "event"] as const)(
     "rejects unauthorized and invalid %s edits without partial changes",
     async (kind) => {
-      const { app, fixture, url, read, patch } = await setup(
-        getAppContext(),
-        kind,
-      );
+      const { app, fixture, url, read, patch } = await setup(testApp(), kind);
       try {
         const initial = await read();
         const input = {
@@ -486,7 +487,7 @@ describe("Automation edit API", () => {
         });
         expect(
           (
-            await createJuniorApi({ app: getAppContext() }).request(url, {
+            await createJuniorApi({ app: testApp() }).request(url, {
               method: "PATCH",
               headers: { "content-type": "application/json" },
               body: JSON.stringify(input),
@@ -564,7 +565,7 @@ describe("Automation edit API", () => {
 
   test("compiles schedules without resuming blocked or completed work", async () => {
     const { app, fixture, id, url, read, patch } = await setup(
-      getAppContext(),
+      testApp(),
       "scheduled",
     );
     try {
@@ -605,9 +606,9 @@ describe("Automation edit API", () => {
         schedule: initial.kind === "scheduled" ? initial.schedule : {},
         nextRunAtMs: expect.any(Number),
       });
-      const task = await readScheduledAutomation(getAppContext().sql.db(), id);
+      const task = await readScheduledAutomation(testApp().sql.db(), id);
       if (!task) throw new Error("Missing scheduled Automation");
-      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+      await saveScheduledAutomation(testApp(), testApp().sql.db(), {
         ...task,
         status: "completed",
         nextRunAtMs: undefined,
@@ -638,9 +639,9 @@ describe("Automation edit API", () => {
 
   test("validates replacement event selectors through the registered plugin", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    installTestAppContext({ plugins: [githubPlugin()] });
+    const appContext = installTestAppContext({ plugins: [githubPlugin()] });
     const { app, fixture, id, read, patch, url } = await setup(
-      getAppContext(),
+      appContext,
       "event",
     );
     try {
@@ -740,9 +741,9 @@ describe("Automation edit API", () => {
       expect(await unavailableIds()).toEqual([]);
       // A saved filter that the plugin renamed never matches, so the
       // Automation reports an unavailable trigger and says why.
-      const stored = await getEventAutomation(getAppContext().sql.db(), id);
+      const stored = await getEventAutomation(appContext.sql.db(), id);
       if (!stored) throw new Error("Missing event Automation");
-      await saveEventAutomation(getAppContext(), getAppContext().sql.db(), {
+      await saveEventAutomation(appContext, appContext.sql.db(), {
         ...stored,
         trigger: { ...stored.trigger, match: { authorUsername: "dcramer" } },
       });

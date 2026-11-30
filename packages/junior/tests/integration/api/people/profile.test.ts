@@ -151,7 +151,7 @@ describe("people profile API", () => {
       ] as const) {
         const nowMs = Date.now();
         await store.recordExecution({
-          actorIdentityId: await turnActorIdentityId(fixture, actor),
+          actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
           conversationId,
           createdAtMs: nowMs,
           execution: { runId: `${conversationId}:turn`, status: "idle" },
@@ -271,7 +271,7 @@ describe("people profile API", () => {
         .update(juniorConversations)
         .set({ rootConversationId })
         .where(eq(juniorConversations.conversationId, malformedConversationId));
-      await recordTurn(fixture, {
+      await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
         conversationId: malformedConversationId,
@@ -302,7 +302,7 @@ describe("people profile API", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
 
       const report = await readPeopleProfileFromSql(
         testApp(),
@@ -394,7 +394,7 @@ describe("people profile API", () => {
         },
       });
 
-      await seedDisplayNameBackfill(fixture);
+      await seedDisplayNameBackfill(testApp(), fixture);
       const backfilled = await readPeopleProfileFromSql(
         testApp(),
         testApp().sql.db(),

@@ -162,7 +162,7 @@ describe("model message history", () => {
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
     // The app reads the skill root that it has from the start.
-    onTestFinished(await installTestSkills(getAppContext(), []));
+    onTestFinished((await installTestSkills(getAppContext(), [])).remove);
     const skillRoot = getAppContext().config.skills.dirs[0]!;
     const agent = await createAgent(getAppContext(), {
       responses: ["First.", "Second.", "Third.", "Fourth."],

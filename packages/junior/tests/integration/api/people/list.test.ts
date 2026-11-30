@@ -46,7 +46,7 @@ describe("people list API", () => {
       expect(first.people).toEqual([]);
       expect(second).toEqual(first);
 
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       vi.setSystemTime(new Date("2026-06-15T12:14:00.000Z"));
       const fresh = await measureSql(readPeople);
       expect(fresh.sql.statements).toBe(0);
@@ -79,7 +79,7 @@ describe("people list API", () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       const store = createSqlStore(fixture.sql, testApp().state);
       const aliceActor = {
         email: "alice@example.com",
@@ -142,7 +142,7 @@ describe("people list API", () => {
         ["slack:C3:dormant", danaActor, "2026-01-05T09:00:00.000Z"],
         ["slack:C3:dormant", danaActor, "2026-02-20T09:00:00.000Z"],
       ] as const) {
-        await recordTurn(fixture, {
+        await recordTurn(testApp(), fixture, {
           actor,
           atMs: Date.parse(at),
           conversationId,
@@ -273,7 +273,7 @@ describe("people list API", () => {
         ["ben-turn", ben, 0.3, Date.parse("2026-06-14T11:00:00.000Z")],
       ] as const) {
         await store.recordExecution({
-          actorIdentityId: await turnActorIdentityId(fixture, actor),
+          actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
           conversationId,
           createdAtMs: atMs,
           execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
@@ -301,7 +301,7 @@ describe("people list API", () => {
         ["ana-own-2", "2026-06-14T10:30:00.000Z", "failed"],
       ] as const) {
         await store.recordExecution({
-          actorIdentityId: await turnActorIdentityId(fixture, ana),
+          actorIdentityId: await turnActorIdentityId(testApp(), fixture, ana),
           conversationId: "slack:C1:ana-own",
           createdAtMs: Date.parse(at),
           destination: { channelId: "C1", platform: "slack", teamId: "T1" },
