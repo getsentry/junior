@@ -89,11 +89,36 @@ export function useSpaceActions(space: SpaceReport | undefined) {
         }),
     );
   };
+  // An archive or restore writes every Conversation in the Space, which can
+  // take a while, so a toast shows until it is done. The Space's pane row
+  // unmounts when it archives, so this waits on the promise.
+  const saveArchive = (target: SpaceReport, archived: boolean) => {
+    const id = `space-archive:${target.id}`;
+    toast.add({
+      description: target.name,
+      id,
+      title: archived ? "Archiving Space…" : "Restoring Space…",
+      type: "loading",
+    });
+    void archive.mutateAsync({ archived, spaceId: target.id }).then(
+      () => toast.close(id),
+      (error: Error) =>
+        toast.update(id, {
+          description:
+            error instanceof DashboardApiError ? error.apiError : target.name,
+          priority: "high",
+          title: archived
+            ? "Could not archive the Space"
+            : "Could not restore the Space",
+          type: "error",
+        }),
+    );
+  };
   // Archiving asks first, because it stops every Conversation in the Space.
   const setArchived = (archived: boolean) => {
     if (!space) return notLoaded();
     if (archived) setConfirmArchive(true);
-    else archive.mutate({ archived: false, spaceId: space.id });
+    else saveArchive(space, false);
   };
   const toggleArchive = () => setArchived(!space?.archivedAt);
   return {
@@ -164,7 +189,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
                 <AlertDialogAction
                   onClick={() => {
                     setConfirmArchive(false);
-                    archive.mutate({ archived: true, spaceId: space.id });
+                    saveArchive(space, true);
                   }}
                 >
                   Archive
