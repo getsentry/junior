@@ -481,6 +481,7 @@ describe("memory host wiring", () => {
       await recordWebConversationActivity({
         actor: webActor,
         conversationId: webConversationId,
+        rootSource: "web",
         conversationStore: createSqlStore(fixture.sql),
         nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
         rootVisibility: "private",

@@ -404,6 +404,7 @@ describe("people profile API", () => {
       await recordWebConversationActivity({
         actor: webActor,
         conversationId: webConversationId,
+        rootSource: "web",
         conversationStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });

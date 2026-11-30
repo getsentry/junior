@@ -262,10 +262,10 @@ export async function recordWebConversationActivity(args: {
   /** Applied only when this call creates the Conversation root. */
   rootSpaceId?: string;
   /**
-   * Applied only when this call creates the Conversation root. Default
-   * `web`, a dashboard Conversation. An API client, such as ACP, sets `api`.
+   * Applied only when this call creates the Conversation root: `web` for a
+   * dashboard Conversation, `api` for an API client such as ACP.
    */
-  rootSource?: Extract<ConversationSource, "api" | "web">;
+  rootSource: Extract<ConversationSource, "api" | "web">;
   /**
    * Applied only when this call creates the Conversation: it starts as a
    * child of this Space root, in its Space, with its Location.
@@ -303,9 +303,7 @@ export async function recordWebConversationActivity(args: {
     nowMs: args.nowMs,
     actor: storedActorFromWeb(args.actor),
     // A dashboard continuation does not replace the root Source.
-    // TODO(dcramer): Remove the Conversation source and sessionSource writes
-    // after every Turn stores Source and all resume readers use that Turn fact.
-    ...(isNewRoot ? { source: args.rootSource ?? "web" } : undefined),
+    ...(isNewRoot ? { source: args.rootSource } : undefined),
     ...(source ? { sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
@@ -373,6 +371,7 @@ export async function appendAndEnqueueWebMessage(
   const destination = await recordWebConversationActivity({
     actor: input.actor,
     conversationId: input.conversationId,
+    rootSource: "web",
     conversationStore: options.conversationStore,
     nowMs,
     ...(input.rootTitle && { rootTitle: input.rootTitle }),

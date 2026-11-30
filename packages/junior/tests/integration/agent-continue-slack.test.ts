@@ -691,7 +691,6 @@ describe("paused turn Slack integration", () => {
               userName: "junior-event",
               isBot: true,
             },
-            meta: { eventType: "github.check_run.completed" },
           },
         ],
         processing: {

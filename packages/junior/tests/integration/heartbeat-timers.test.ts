@@ -47,6 +47,7 @@ async function timerConversation() {
   await recordWebConversationActivity({
     actor: fixture.actor,
     conversationId,
+    rootSource: "web",
     conversationStore: fixture.conversationStore,
     nowMs: Date.now(),
   });

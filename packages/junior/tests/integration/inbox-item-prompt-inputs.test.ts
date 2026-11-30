@@ -83,6 +83,7 @@ describe("inbox item prompt inputs", () => {
     await recordWebConversationActivity({
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
+      rootSource: "web",
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
@@ -306,6 +307,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
     await recordWebConversationActivity({
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
+      rootSource: "web",
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });

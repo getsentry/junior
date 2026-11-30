@@ -454,16 +454,6 @@ export function startedOnDashboard(
   return conversation.source === "web";
 }
 
-/**
- * Return whether this Conversation started in a Slack thread. One that only
- * posts to Slack, such as an Automation run, did not.
- */
-export function startedInSlack(
-  conversation: Pick<Conversation, "source">,
-): boolean {
-  return conversation.source === "slack";
-}
-
 /** Return whether a person sent input from this Source. */
 export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";

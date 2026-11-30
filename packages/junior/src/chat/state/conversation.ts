@@ -49,12 +49,6 @@ export interface ConversationMessageMeta {
    */
   events?: ConversationMessageEvent[];
   explicitMention?: boolean | undefined;
-  /**
-   * A parent agent wrote this Message: its task or a message to its child.
-   * Guardian's root context and the dashboard read saved Messages with no
-   * Turn, so they cannot use the Turn's `parent_message` Source.
-   */
-  fromParentAgent?: true;
   /** Short summary supplied by the Event publisher. */
   trustedSummary?: string;
   imageAttachmentCount?: number | undefined;

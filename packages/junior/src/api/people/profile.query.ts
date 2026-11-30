@@ -104,13 +104,9 @@ function surfaceExpression(table: typeof turnRoot) {
   END`;
 }
 
-/** The channel of a root that started in a Slack thread, or ''. */
+/** The channel of a root's stored Slack Location, or ''. */
 function channelExpression(table: typeof turnRoot) {
-  return sql<string>`CASE
-    WHEN ${table.source} = 'slack'
-      THEN coalesce(${table.location}->>'channelId', '')
-    ELSE ''
-  END`;
+  return sql<string>`coalesce(${table.location}->>'channelId', '')`;
 }
 
 function locationLabel(row: {

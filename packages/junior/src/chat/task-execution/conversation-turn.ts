@@ -20,7 +20,7 @@ import { loadConversationProjection } from "@/chat/conversations/projection";
 import {
   childAgentTurnOptions,
   commitParentMessageFork,
-  isSavedParentMessage,
+  isParentMessageAuthor,
 } from "@/chat/child-agents/parent-message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
@@ -210,7 +210,7 @@ export function createConversationTurnWorker(
     let inputMessageIds: string[] = [];
     let watchEventsOnly = false;
     let eventMeta: ReturnType<typeof eventBatchMessageMeta> = {};
-    // A parent agent's task or message. On resume, its saved Message says so.
+    // A parent agent's task or message. On resume, its saved author says so.
     let fromParent =
       resolved.kind === "mailbox" &&
       resolved.batch.every((entry) => readParentMessage(entry.message));
@@ -287,9 +287,7 @@ export function createConversationTurnWorker(
         );
       }
       savedMessageIsEvent = isEventConversationMessage(userMessage);
-      fromParent =
-        isSavedParentMessage(userMessage.meta) ||
-        savedTurn?.source?.kind === "parent_message";
+      fromParent = isParentMessageAuthor(userMessage.author);
       fromChildAgent = isChildAgentEvent(userMessage.meta);
       // Resume has no new input. Restore Source and Actor from the Turn.
       // TODO(dcramer): Remove the saved Message fallback after no deployed Turn
@@ -503,7 +501,6 @@ export function createConversationTurnWorker(
                 explicitMention: true,
                 replied: false,
                 ...(requestText ? { requestText } : undefined),
-                ...(fromParent ? { fromParentAgent: true } : undefined),
                 ...eventMeta,
               },
             });

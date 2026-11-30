@@ -256,13 +256,16 @@ export function parentMessageAuthor(parentConversationId: string) {
 }
 
 /**
- * Return whether a saved transcript Message is a parent message. Only the
- * root Turn code saves one, after its sender check.
+ * Return whether a saved transcript Message is a parent message, by its
+ * author. Only the root Turn code saves one, after its sender check.
  */
-export function isSavedParentMessage(
-  meta: { fromParentAgent?: unknown } | undefined,
+export function isParentMessageAuthor(
+  author: { userId?: unknown } | undefined,
 ): boolean {
-  return meta?.fromParentAgent === true;
+  return (
+    typeof author?.userId === "string" &&
+    author.userId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX)
+  );
 }
 
 /**

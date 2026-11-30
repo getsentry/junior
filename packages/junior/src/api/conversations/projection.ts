@@ -5,7 +5,6 @@ import {
 } from "@/chat/slack/conversation-context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
-import { startedInSlack } from "@/chat/conversations/kind-behavior";
 import { executionIsActive } from "@/chat/conversations/sql/status";
 import type {
   Conversation as StoredConversation,
@@ -74,12 +73,11 @@ function surfaceFromSource(
   return "internal";
 }
 
-/** The channel of a Conversation that started in a Slack thread. */
+/** The Slack channel of a Conversation's stored Location. */
 function slackThreadChannelId(
-  conversation: Pick<ConversationProjectionSource, "location" | "source">,
+  conversation: Pick<ConversationProjectionSource, "location">,
 ): string | undefined {
-  return startedInSlack(conversation) &&
-    conversation.location?.provider === "slack"
+  return conversation.location?.provider === "slack"
     ? conversation.location.channelId
     : undefined;
 }
@@ -148,18 +146,18 @@ function titleFromConversation(args: {
     args.conversation.title ??
     // Read-time fallback while a run's own title is unset. Nothing is stored.
     args.automationTitle ??
+    // Dispatched runs, such as automation runs, are not internal machinery.
+    // A run that posts to Slack is not named after its channel.
+    (args.conversation.source === "plugin" ? "Automation run" : undefined) ??
     slackStatsLocationLabel({
       channel: slackChannelId,
       channelName: effectiveChannelName,
     }) ??
-    // Dispatched runs, such as automation runs, are not internal machinery.
-    (args.conversation.source === "plugin"
-      ? "Automation run"
-      : // Read-time fallback while title generation runs. Nothing is stored.
-        fallbackShortTitle(
-          args.firstHumanMessageText ?? "",
-          surfaceFallbackLabel(args.surface),
-        ))
+    // Read-time fallback while title generation runs. Nothing is stored.
+    fallbackShortTitle(
+      args.firstHumanMessageText ?? "",
+      surfaceFallbackLabel(args.surface),
+    )
   );
 }
 

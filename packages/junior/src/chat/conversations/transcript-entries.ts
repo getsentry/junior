@@ -1,4 +1,5 @@
 import type { ConversationReportEvent } from "@/api/schema/conversation";
+import { isEventAuthorId } from "@/chat/events/actor";
 
 /** One transcript row, as model input for Conversation metadata and catch-up. */
 export type TranscriptEntry = {
@@ -119,7 +120,11 @@ export function transcriptEntriesFromReportEvents(
           : activeTurnId;
       const author = actorName(data.actorIdentity, resolvedActorNames);
       const role =
-        data.role === "user" && Boolean(data.eventType) ? "event" : data.role;
+        data.role === "user" &&
+        (Boolean(data.eventType) ||
+          isEventAuthorId(data.actorIdentity?.slackUserId))
+          ? "event"
+          : data.role;
       entries.push({
         index: event.seq,
         role,

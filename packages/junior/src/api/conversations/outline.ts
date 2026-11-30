@@ -108,9 +108,7 @@ function readMessages(
       authorIdentityId: sql<
         string | null
       >`coalesce(${payload}->>'authorIdentityId', ${juniorConversationEvents.actorIdentityId})`,
-      fromParentAgent: sql<
-        boolean | null
-      >`(${payload}->'meta'->'fromParentAgent')::boolean`,
+      authorUserId: sql<string | null>`${payload}->'meta'->'author'->>'userId'`,
       createdAt: juniorConversationEvents.createdAt,
       messageId: sql<string>`${payload}->>'messageId'`,
       seq: juniorConversationEvents.seq,

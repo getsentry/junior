@@ -73,7 +73,8 @@ const storedAcpStreamItemSchema = z
   .object({
     id: z.string().min(1),
     output: acpStreamOutputSchema,
-    /** Output that a later delivery repeats; its own `id` is new. */
+    /** Output this item delivers. A repeat delivery gets a new `id`. */
+    // Optional only for items stored before every item had it.
     outputId: z.string().min(1).optional(),
   })
   .strict();
@@ -279,7 +280,7 @@ async function prepareStreamAppend(args: {
   const pendingIds = new Set<string>();
   for (const id of args.ids) {
     const matches = (item: StoredAcpStreamItem): boolean =>
-      item.id === id || item.outputId === id;
+      item.outputId === id;
     if (existing.some(matches)) presentIds.add(id);
     if (pending.some(matches)) pendingIds.add(id);
   }
@@ -326,11 +327,11 @@ async function appendStreamOutputWithLock(args: {
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
-  const item: StoredAcpStreamItem = { id, output };
-  if (id !== args.id) item.outputId = args.id;
-  await args.state.appendToList(streamListKey(route), item, {
-    ttlMs: ACP_STATE_TTL_MS,
-  });
+  await args.state.appendToList(
+    streamListKey(route),
+    { id, output, outputId: args.id } satisfies StoredAcpStreamItem,
+    { ttlMs: ACP_STATE_TTL_MS },
+  );
   args.existingIds.add(id);
 }
 

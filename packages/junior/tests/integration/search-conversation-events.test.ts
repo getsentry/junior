@@ -790,12 +790,14 @@ describe("searchConversationEvents", () => {
     await recordWebConversationActivity({
       actor: webActor,
       conversationId: publicWebConversationId,
+      rootSource: "web",
       nowMs: 1,
       rootVisibility: "public",
     });
     await recordWebConversationActivity({
       actor: webActor,
       conversationId: privateWebConversationId,
+      rootSource: "web",
       nowMs: 1,
       rootVisibility: "private",
     });

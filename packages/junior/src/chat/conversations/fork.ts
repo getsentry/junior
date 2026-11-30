@@ -177,6 +177,7 @@ export async function forkConversation(input: {
       await recordWebConversationActivity({
         actor: webActorFromUser(input.viewer),
         conversationId,
+        rootSource: "web",
         nowMs,
         // A Quick question is the asker's own side thread.
         rootVisibility:
