@@ -135,7 +135,6 @@ describe("oauth identity link", () => {
     await recordWebConversationActivity({
       actor,
       conversationId,
-      rootSource: "web",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
     await getConversationEventStore().append(conversationId, [

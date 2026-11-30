@@ -226,7 +226,6 @@ describe("personal spend API", () => {
       await recordWebConversationActivity({
         actor: webAlice,
         conversationId: webConversationId,
-        rootSource: "web",
         conversationStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });

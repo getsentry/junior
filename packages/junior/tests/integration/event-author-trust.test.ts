@@ -353,7 +353,6 @@ describe("Event author Message", () => {
     await recordWebConversationActivity({
       actor,
       conversationId,
-      rootSource: "web",
       conversationStore,
       nowMs: 1,
     });

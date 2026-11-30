@@ -185,7 +185,6 @@ export async function createSpace(args: {
     await recordWebConversationActivity({
       actor: webActorFromUser(args.creator),
       conversationId: `local:web:${randomUUID()}`,
-      rootSource: "web",
       nowMs: now.getTime(),
       rootSpaceId: id,
       rootTitle: args.name,

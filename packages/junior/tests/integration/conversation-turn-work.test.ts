@@ -467,7 +467,6 @@ describe("Conversation mailbox Turn work", () => {
     const destination = await recordWebConversationActivity({
       actor,
       conversationId,
-      rootSource: "web",
       conversationStore,
       nowMs: 1,
     });

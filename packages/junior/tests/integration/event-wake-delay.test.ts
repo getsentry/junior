@@ -60,7 +60,6 @@ describe("event wake delay", () => {
     await recordWebConversationActivity({
       actor,
       conversationId,
-      rootSource: "web",
       conversationStore,
       nowMs: 1,
     });
