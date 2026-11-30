@@ -9858,7 +9858,8 @@
     "area": "automations-runs",
     "behavior": "A run that cannot work (blocked report or missing authorization) blocks the Automation until resumed, DMs only its creator once with the reason, adds an Automation alert to their Inbox, and posts nothing to the Destination.",
     "sources": [
-      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn / missingAuthorizationReason",
+      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
+      "packages/junior/src/chat/services/auth-pause.ts:missingAuthorizationReason",
       "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
       "packages/junior/src/chat/automations/block-run.ts:blockRunAutomation",
       "design/automations.md: \"A block pauses the Automation until someone resumes it.\"",
