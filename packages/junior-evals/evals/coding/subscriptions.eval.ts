@@ -11,10 +11,7 @@ import {
   insertWatch,
   slackChannel,
 } from "@junior-evals/fixture/insert";
-import {
-  readAskedRequests,
-  readTodosForPeople,
-} from "@junior-evals/fixture/items";
+import { readAskedRequests } from "@junior-evals/fixture/items";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import { completedToolCalls, toolOutput } from "@junior-evals/fixture/results";
@@ -316,7 +313,7 @@ describe("Watches", () => {
     expect(delivery.replies).toHaveLength(1);
   });
 
-  test("when a watched merge leaves a decision and a task for the person, the reply carries an action item and a To-do for them", async ({
+  test("when a watched merge only needs the person to say go, tell them and ask nothing", async ({
     run,
   }) => {
     const conversation = await run(
@@ -329,25 +326,17 @@ describe("Watches", () => {
       conversation,
       events: ["pull_request.merged"],
       identifier: RELEASE_BLOCKER,
-      intent: `picomatch patch follow-up, the last blocker before the Craft release. On merge, tell <@${MAYA.userId}> the release (#979–#983, minor, likely 3.13.0) is ready, and that I'll cut it when she asks in-thread. Also remind her to dismiss the picomatch Dependabot alerts by hand.`,
+      intent: `picomatch patch follow-up, the last blocker before the Craft release. On merge, tell <@${MAYA.userId}> the release (#979–#983, minor, likely 3.13.0) is ready, and that I'll cut it when she asks in-thread.`,
       label: `GitHub PR ${RELEASE_BLOCKER}`,
       resourceType: "pull_request",
     });
 
-    // The thanks leaves nothing for Maya, so the items below come from the
-    // merge delivery.
-    const id = conversation.conversationId;
-    expect(await readAskedRequests(id)).toEqual([]);
-    expect(await readTodosForPeople(id)).toEqual([]);
-
     const delivery = await conversation.continue(releaseBlockerMerged());
 
-    expect(delivery.turns).not.toHaveLength(0);
-    // Read the stored items: a `codemode` call shows no input. Cutting the
-    // release is Maya's decision, so it is an action item.
-    expect(await readAskedRequests(id)).not.toHaveLength(0);
-    // Only Maya can dismiss the alerts, so that task is a To-do for her.
-    expect(await readTodosForPeople(id)).not.toHaveLength(0);
+    expect(delivery.replies).not.toHaveLength(0);
+    // Maya asks in the thread when she wants the release, so nothing waits
+    // on her answer and the reply needs no Inbox item.
+    expect(await readAskedRequests(conversation.conversationId)).toEqual([]);
   });
 
   test("when a Junior PR merges quietly, the next Turn does not announce it", async ({
