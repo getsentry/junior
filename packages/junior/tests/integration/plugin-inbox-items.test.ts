@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import {
   defineJuniorPlugin,
@@ -31,11 +31,8 @@ import {
   TEST_PLUGIN_INBOX_OWNER,
 } from "../fixtures/plugin-inbox-owners";
 
-const services = () =>
-  createSlackInboxItemToolServices(
-    getAppContext(),
-    createConversationWorkQueueTestAdapter,
-  );
+const services = (app: AppContext) =>
+  createSlackInboxItemToolServices(app, createConversationWorkQueueTestAdapter);
 
 /** Item ids that plugin changes showed, in order. */
 let shown: string[] = [];
@@ -44,10 +41,11 @@ const show = async (itemId: string) => {
 };
 
 async function conversation(
+  app: AppContext,
   conversationId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -58,17 +56,14 @@ async function conversation(
 
 /** Add a User with one Slack Identity, and return the Identity id. */
 async function person(
+  app: AppContext,
   email: string,
 ): Promise<{ identityId: string; user: User }> {
-  const user = await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    email,
-  );
+  const user = await resolveViewerUserFromSql(app, app.sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const identityId = `identity:${email}`;
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorIdentities)
     .values({
       createdAt: new Date(1),
@@ -85,11 +80,12 @@ async function person(
 
 /** Add a User as a person in a root Conversation. */
 async function participant(
+  app: AppContext,
   rootConversationId: string,
   user: User,
 ): Promise<void> {
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1),
@@ -122,13 +118,14 @@ function readyPlugin(name: string): PluginRegistration {
 }
 
 describe("plugin inbox items", () => {
+  let appContext: AppContext;
   beforeEach(async () => {
-    await createApp({
+    ({ context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         readyPlugin("github"),
         readyPlugin("linear"),
       ]),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -136,10 +133,10 @@ describe("plugin inbox items", () => {
   });
 
   it("waits on the assignee only when the plugin asks", async () => {
-    await conversation("slack:C1:1.000001", "public");
-    const ana = await person("ana@example.com");
-    await participant("slack:C1:1.000001", ana.user);
-    const items = ownedPluginInboxItems(getAppContext(), {
+    await conversation(appContext, "slack:C1:1.000001", "public");
+    const ana = await person(appContext, "ana@example.com");
+    await participant(appContext, "slack:C1:1.000001", ana.user);
+    const items = ownedPluginInboxItems(appContext, {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
@@ -152,7 +149,7 @@ describe("plugin inbox items", () => {
       assigneeIdentityIds: [ana.identityId],
     });
     expect(
-      await listWaitingConversations(getAppContext().sql.db(), ana.user.id),
+      await listWaitingConversations(appContext.sql.db(), ana.user.id),
     ).toEqual([]);
 
     await items.upsert({
@@ -162,14 +159,14 @@ describe("plugin inbox items", () => {
       waitsOnAssignees: true,
     });
     expect(
-      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+      await getOpenInboxItemBySubject(appContext.sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       }),
     ).toMatchObject({ kind: "action", status: "open" });
     // The dashboard shows the plugin's mark next to the title.
     expect(
-      await listWaitingConversations(getAppContext().sql.db(), ana.user.id),
+      await listWaitingConversations(appContext.sql.db(), ana.user.id),
     ).toEqual([
       {
         conversationId: "slack:C1:1.000001",
@@ -179,7 +176,7 @@ describe("plugin inbox items", () => {
     ]);
     expect(
       await countInboxItemsNeedingUserBySubject(
-        getAppContext().sql.db(),
+        appContext.sql.db(),
         ana.user.id,
       ),
     ).toEqual([expect.objectContaining({ decisions: 0, total: 1 })]);
@@ -187,7 +184,7 @@ describe("plugin inbox items", () => {
     // A reply cannot close it: the plugin closes it when the provider state
     // changes. No item can match, so the reply check stops early.
     let checkedReply = false;
-    await closeInboxItemsAnsweredByReply(getAppContext(), {
+    await closeInboxItemsAnsweredByReply(appContext, {
       canAnswer: async () => {
         checkedReply = true;
         return false;
@@ -201,10 +198,10 @@ describe("plugin inbox items", () => {
   });
 
   it("keeps one open notice per plugin key and closes it", async () => {
-    await conversation("slack:C1:1.000001", "public");
-    const ana = await person("ana@example.com");
-    await participant("slack:C1:1.000001", ana.user);
-    const items = ownedPluginInboxItems(getAppContext(), {
+    await conversation(appContext, "slack:C1:1.000001", "public");
+    const ana = await person(appContext, "ana@example.com");
+    await participant(appContext, "slack:C1:1.000001", ana.user);
+    const items = ownedPluginInboxItems(appContext, {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
@@ -215,7 +212,7 @@ describe("plugin inbox items", () => {
       askedIdentityIds: [ana.identityId],
       assigneeIdentityIds: [ana.identityId],
     });
-    const added = await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+    const added = await getOpenInboxItemBySubject(appContext.sql.db(), {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
@@ -238,7 +235,7 @@ describe("plugin inbox items", () => {
       title: "Still ready to merge",
     });
     expect(
-      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+      await getOpenInboxItemBySubject(appContext.sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       }),
@@ -246,9 +243,9 @@ describe("plugin inbox items", () => {
 
     // An agent in another public Conversation of the tenant cannot change
     // the plugin notice. Its own dedupe keys are in another namespace.
-    await conversation("slack:C1:1.000002", "public");
+    await conversation(appContext, "slack:C1:1.000002", "public");
     const agent = {
-      app: getAppContext(),
+      app: appContext,
       conversationId: "slack:C1:1.000002",
       resolveActorIdentity: async () => ({
         identity: { id: ana.identityId } as any,
@@ -257,7 +254,7 @@ describe("plugin inbox items", () => {
       source: { kind: "slack" } as any,
     };
     await expect(
-      createUpdateInboxItemTool(agent, services()).execute!(
+      createUpdateInboxItemTool(agent, services(appContext)).execute!(
         { id: added!.id, reason: "Not needed.", status: "dismissed" } as any,
         {} as any,
       ),
@@ -270,9 +267,7 @@ describe("plugin inbox items", () => {
         status: "done",
       }),
     ).resolves.toBe(true);
-    expect(
-      await getInboxItem(getAppContext().sql.db(), added!.id),
-    ).toMatchObject({
+    expect(await getInboxItem(appContext.sql.db(), added!.id)).toMatchObject({
       closeReason: "The pull request merged.",
       status: "done",
     });
@@ -284,9 +279,7 @@ describe("plugin inbox items", () => {
         status: "dismissed",
       }),
     ).resolves.toBe(false);
-    expect(
-      await getInboxItem(getAppContext().sql.db(), added!.id),
-    ).toMatchObject({
+    expect(await getInboxItem(appContext.sql.db(), added!.id)).toMatchObject({
       closeReason: "The pull request merged.",
     });
     // The add, the update, and the close each show the item. The second
@@ -294,13 +287,13 @@ describe("plugin inbox items", () => {
     expect(shown).toEqual([added!.id, added!.id, added!.id]);
 
     // The key is scoped to the plugin, so another plugin has its own item.
-    await ownedPluginInboxItems(getAppContext(), {
+    await ownedPluginInboxItems(appContext, {
       conversationId: "slack:C1:1.000001",
       plugin: "linear",
       show,
     }).upsert({ ...NOTICE, askedIdentityIds: [], assigneeIdentityIds: [] });
     expect(
-      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+      await getOpenInboxItemBySubject(appContext.sql.db(), {
         id: NOTICE.subject.id,
         kind: "linear:ready",
       }),
@@ -308,21 +301,21 @@ describe("plugin inbox items", () => {
   });
 
   it("keeps one item for the asks of several people, and closes it when nobody is left", async () => {
-    await conversation("slack:C1:1.000001", "public");
-    const ana = await person("ana@example.com");
-    const bo = await person("bo@example.com");
+    await conversation(appContext, "slack:C1:1.000001", "public");
+    const ana = await person(appContext, "ana@example.com");
+    const bo = await person(appContext, "bo@example.com");
     // Cy is not in the Conversation, so Junior cannot assign him.
-    const cy = await person("cy@example.com");
-    await participant("slack:C1:1.000001", ana.user);
-    await participant("slack:C1:1.000001", bo.user);
-    const items = ownedPluginInboxItems(getAppContext(), {
+    const cy = await person(appContext, "cy@example.com");
+    await participant(appContext, "slack:C1:1.000001", ana.user);
+    await participant(appContext, "slack:C1:1.000001", bo.user);
+    const items = ownedPluginInboxItems(appContext, {
       conversationId: "slack:C1:1.000001",
       plugin: "github",
       show,
     });
     const both = [ana.identityId, bo.identityId];
     const open = async () =>
-      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+      await getOpenInboxItemBySubject(appContext.sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       });
@@ -345,7 +338,7 @@ describe("plugin inbox items", () => {
       [ana.user.id, bo.user.id].sort(),
     );
     const item = await open();
-    await getAppContext().sql.db().insert(juniorInboxSnoozes).values({
+    await appContext.sql.db().insert(juniorInboxSnoozes).values({
       createdAt: new Date(),
       id: "snooze-bo",
       inboxItemId: item!.id,
@@ -361,8 +354,8 @@ describe("plugin inbox items", () => {
     });
     expect(await assignees()).toEqual([ana.user.id]);
     expect(
-      await getAppContext()
-        .sql.db()
+      await appContext.sql
+        .db()
         .select({ state: juniorInboxSnoozes.state })
         .from(juniorInboxSnoozes),
     ).toEqual([{ state: "cancelled" }]);
@@ -384,16 +377,14 @@ describe("plugin inbox items", () => {
       assigneeIdentityIds: [cy.identityId],
     });
     expect(await open()).toBeUndefined();
-    expect(
-      await getInboxItem(getAppContext().sql.db(), item!.id),
-    ).toMatchObject({
+    expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       closeReason: "Nobody on the item has an ask now.",
       status: "done",
     });
 
     // Events that add the item at once all keep their asks.
-    const dee = await person("dee@example.com");
-    await participant("slack:C1:1.000001", dee.user);
+    const dee = await person(appContext, "dee@example.com");
+    await participant(appContext, "slack:C1:1.000001", dee.user);
     const all = [ana.identityId, bo.identityId, dee.identityId];
     await Promise.all(
       [ana, bo, dee].map((asked) =>
@@ -411,8 +402,8 @@ describe("plugin inbox items", () => {
 
   it("saves the item closes of a batch together or not at all", async () => {
     const conversationId = "slack:C1:1.000001";
-    await conversation(conversationId, "public");
-    const items = ownedPluginInboxItems(getAppContext(), {
+    await conversation(appContext, conversationId, "public");
+    const items = ownedPluginInboxItems(appContext, {
       conversationId,
       plugin: "github",
       show,
@@ -422,11 +413,11 @@ describe("plugin inbox items", () => {
       askedIdentityIds: [],
       assigneeIdentityIds: [],
     });
-    const item = await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+    const item = await getOpenInboxItemBySubject(appContext.sql.db(), {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
-    const changes = createPluginConversationChanges(getAppContext(), {
+    const changes = createPluginConversationChanges(appContext, {
       plugin: "github",
       show,
     });
@@ -447,9 +438,7 @@ describe("plugin inbox items", () => {
         ],
       }),
     ).rejects.toThrow("belongs to another Conversation than slack:C1:9.000009");
-    expect(
-      await getInboxItem(getAppContext().sql.db(), item!.id),
-    ).toMatchObject({
+    expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       status: "open",
     });
 
@@ -481,9 +470,7 @@ describe("plugin inbox items", () => {
     expect(three.sql.statements).toBe(one.sql.statements);
 
     await changes.apply(merged);
-    expect(
-      await getInboxItem(getAppContext().sql.db(), item!.id),
-    ).toMatchObject({
+    expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       closeReason: "The pull request merged.",
       status: "done",
     });
@@ -494,11 +481,11 @@ describe("plugin inbox items", () => {
   it.each(["public", "private"] as const)(
     "assigns a %s notice only to people in its Conversation",
     async (visibility) => {
-      await conversation("slack:D1:1.000001", visibility);
-      const ana = await person("ana@example.com");
-      const ben = await person("ben@example.com");
-      await participant("slack:D1:1.000001", ana.user);
-      const items = ownedPluginInboxItems(getAppContext(), {
+      await conversation(appContext, "slack:D1:1.000001", visibility);
+      const ana = await person(appContext, "ana@example.com");
+      const ben = await person(appContext, "ben@example.com");
+      await participant(appContext, "slack:D1:1.000001", ana.user);
+      const items = ownedPluginInboxItems(appContext, {
         conversationId: "slack:D1:1.000001",
         plugin: "github",
         show,
@@ -511,7 +498,7 @@ describe("plugin inbox items", () => {
         assigneeIdentityIds: [ben.identityId, ana.identityId],
       });
       expect(
-        await getOpenInboxItemBySubject(getAppContext().sql.db(), {
+        await getOpenInboxItemBySubject(appContext.sql.db(), {
           id: NOTICE.subject.id,
           kind: "github:ready",
         }),

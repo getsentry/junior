@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type HeartbeatHookContext,
@@ -19,14 +19,20 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Read the Conversation and the first Message that an Identity dispatch made. */
-async function readStartedConversation(conversationId: string) {
-  const conversation = await getAppContext().stores.conversations.get({
+async function readStartedConversation(
+  app: AppContext,
+  conversationId: string,
+) {
+  const conversation = await app.stores.conversations.get({
     conversationId,
   });
   const work = await getConversationWorkState({
-    state: getAppContext().state,
+    state: app.state,
     conversationId,
   });
   return {
@@ -44,13 +50,17 @@ describe("plugin Identity dispatch", () => {
     agent: HeartbeatHookContext["agent"],
   ) => Promise<void> = async () => {};
   let app: Awaited<ReturnType<typeof createApp>>["app"];
+  let appContext: AppContext;
   let queue: ConversationWorkQueueTestAdapter;
   const waitUntil = createWaitUntilCollector();
 
-  async function startApp(allowedDomains?: string[]): Promise<void> {
-    await getAppContext().state.close();
+  async function startApp(
+    context: AppContext,
+    allowedDomains?: string[],
+  ): Promise<void> {
+    await context.state.close();
     queue = createConversationWorkQueueTestAdapter();
-    ({ app } = await createApp({
+    ({ app, context: appContext } = await createApp({
       ...(allowedDomains ? { allowedDomains } : undefined),
       conversationWorkQueue: () => queue,
       waitUntil: waitUntil.fn,
@@ -87,11 +97,11 @@ describe("plugin Identity dispatch", () => {
 
   beforeEach(async () => {
     process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
-    await startApp();
+    await startApp(testApp());
   });
 
   it("starts one public Conversation for a linked current Slack member", async () => {
-    const userId = await seedLinkedPerson(getAppContext(), {
+    const userId = await seedLinkedPerson(appContext, {
       email: "requester@example.com",
       linked: { provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
@@ -115,7 +125,7 @@ describe("plugin Identity dispatch", () => {
       expect.objectContaining({ conversationId: result.conversationId }),
     ]);
     await expect(
-      readStartedConversation(result.conversationId),
+      readStartedConversation(appContext, result.conversationId),
     ).resolves.toMatchObject({
       actor: { email: "requester@example.com" },
       destination: { platform: "local" },
@@ -124,7 +134,7 @@ describe("plugin Identity dispatch", () => {
     });
     // The dashboard lists it for the person and shows it to everyone else.
     const access = await readConversationAccessFromSql(
-      getAppContext().sql.db(),
+      appContext.sql.db(),
       [result.conversationId],
       { id: userId, email: "requester@example.com", identities: [] },
     );
@@ -141,34 +151,34 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("drops identities without exactly one current linked Slack member", async () => {
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "requester@example.com",
       linked: { handle: "octocat", provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
     });
     // Another provider's account id does not name a demo Identity.
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "other@example.com",
       linked: { provider: "github", subjectId: "2001" },
       slackUserId: "U222",
     });
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "former@example.com",
       linked: { provider: "demo", subjectId: "1003" },
       slackUserId: "U456",
     });
     // One person with two Slack accounts in the workspace is ambiguous.
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "twice@example.com",
       slackUserId: "U777",
     });
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "twice@example.com",
       linked: { provider: "demo", subjectId: "1004" },
       slackUserId: "U778",
     });
     // Core links native Google sign-in identities, not plugin OAuth.
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "signed-in@example.com",
       linked: { provider: "google", subjectId: "google-sub-1" },
       slackUserId: "U333",
@@ -201,8 +211,8 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("drops a linked member whose Slack email is not on the allowed domains", async () => {
-    await startApp(["example.com"]);
-    await seedLinkedPerson(getAppContext(), {
+    await startApp(testApp(), ["example.com"]);
+    await seedLinkedPerson(appContext, {
       email: "someone@contractor.dev",
       linked: { provider: "demo", subjectId: "1005" },
       slackUserId: "U555",
@@ -222,11 +232,11 @@ describe("plugin Identity dispatch", () => {
   });
 
   it("starts work from a heartbeat for a verified email of a current member", async () => {
-    const mayaUserId = await seedLinkedPerson(getAppContext(), {
+    const mayaUserId = await seedLinkedPerson(appContext, {
       email: "maya@example.com",
       slackUserId: "U900",
     });
-    await seedLinkedPerson(getAppContext(), {
+    await seedLinkedPerson(appContext, {
       email: "stale@example.com",
       slackUserId: "U901",
     });
@@ -269,7 +279,7 @@ describe("plugin Identity dispatch", () => {
     ]);
     const [created] = results as { conversationId: string }[];
     await expect(
-      readStartedConversation(created!.conversationId),
+      readStartedConversation(appContext, created!.conversationId),
     ).resolves.toMatchObject({
       actor: { email: "maya@example.com" },
       message: { authorId: mayaUserId, text: "Find us 30 minutes next week." },
