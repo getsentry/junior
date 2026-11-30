@@ -332,6 +332,7 @@ async function persistSlackMessage(args: {
     // neither a fast worker nor a duplicate delivery can leave a stale reaction.
     receipt = await startProcessingReaction({
       message: args.message,
+      state: args.state,
       thread,
       timeoutMs: 1_000,
     });

@@ -34,6 +34,7 @@ import {
   createTestMessage,
   createTestThread,
 } from "../../fixtures/slack-harness";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
 useAppContext();
@@ -54,6 +55,7 @@ function createDeps(): SlackTurnRuntimeDependencies<unknown> {
     recordSkippedSubscribedTurn: vi.fn().mockResolvedValue(undefined),
     persistPreparedState: vi.fn().mockResolvedValue(undefined),
     prepareTurnState: vi.fn().mockResolvedValue({}),
+    state: getStateAdapter(),
     executeSlackTurn: vi.fn().mockResolvedValue(undefined),
     decideSubscribedReply: vi
       .fn()

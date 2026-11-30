@@ -10,6 +10,7 @@ import {
   createTestDestination,
 } from "../../fixtures/slack-harness";
 import { patchConfig } from "../../fixtures/config";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
 useAppContext();
@@ -42,6 +43,7 @@ function createMockDeps(
     prepareTurnState: vi
       .fn()
       .mockResolvedValue({ prepared: true } satisfies TestState),
+    state: getStateAdapter(),
     executeSlackTurn: vi.fn().mockResolvedValue(undefined),
     decideSubscribedReply: vi.fn().mockResolvedValue({
       shouldReply: true,

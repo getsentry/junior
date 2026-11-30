@@ -6,7 +6,7 @@
  * normalize text/queued context and decide reply vs silence while keeping
  * Pi/MCP internals and durable session storage behind injected services.
  */
-import type { Message, MessageContext, Thread } from "chat";
+import type { Message, MessageContext, StateAdapter, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -37,7 +37,7 @@ import {
 } from "@/chat/slack/message/content";
 import {
   shouldKeepProcessingReactionForToolInvocation,
-  startProcessingReaction,
+  takeOverProcessingReaction,
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import {
@@ -183,6 +183,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
     preparedState: TPreparedState;
   }) => Promise<void>;
   prepareTurnState: (args: PrepareTurnStateInput) => Promise<TPreparedState>;
+  state: StateAdapter;
   executeSlackTurn: (
     thread: Thread,
     message: Message,
@@ -463,9 +464,10 @@ export function createSlackTurnRuntime<
           }
         }
 
-        const started = await startProcessingReaction({
-          thread,
+        const started = await takeOverProcessingReaction({
           message: targetMessage,
+          state: deps.state,
+          thread,
         });
         processingReactions.push(started);
         if (reactionKey) {

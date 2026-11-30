@@ -112,6 +112,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     modelId: bot.modelId,
     now: options.now ?? (() => Date.now()),
     prepareTurnState,
+    state: options.app.state,
     persistPreparedState: async ({ conversationId, preparedState }) => {
       await persistThreadStateById(conversationId, {
         conversation: preparedState.conversation,

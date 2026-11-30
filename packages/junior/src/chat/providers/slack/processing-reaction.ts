@@ -1,4 +1,4 @@
-import type { Message, Thread } from "chat";
+import type { Message, StateAdapter, Thread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
 import {
@@ -69,54 +69,150 @@ export function shouldKeepProcessingReactionForToolInvocation(
   );
 }
 
-/** Start Junior's automatic Slack processing reaction for one inbound message. */
-export async function startProcessingReaction(args: {
+interface ProcessingReactionTarget {
+  channelId: string;
+  timestamp: SlackMessageTs;
+}
+
+// Ingress adds the processing reaction before it saves a mention, so the
+// person sees it at once. The receipt tells the Turn that the reaction is on
+// the message, so the Turn takes it over without a second `reactions.add`.
+// The mailbox record stays unchanged, so workers of an older deploy still
+// read it.
+const PROCESSING_REACTION_RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
+
+function processingReactionReceiptKey(target: ProcessingReactionTarget) {
+  return `junior:slack:processing-reaction:${target.channelId}:${target.timestamp}`;
+}
+
+function getProcessingReactionTarget(args: {
   message: Message;
   thread: Thread;
-  timeoutMs?: number;
-}): Promise<ProcessingReaction> {
+}): ProcessingReactionTarget | undefined {
   if (args.message.author.isMe) {
-    return noProcessingReaction;
+    return undefined;
   }
-
   const channelId = getChannelId(args.thread, args.message);
-  const messageTs = getMessageTs(args.message);
-  if (!channelId || !messageTs) {
-    return noProcessingReaction;
-  }
+  const timestamp = getMessageTs(args.message);
+  return channelId && timestamp ? { channelId, timestamp } : undefined;
+}
 
-  return startProcessingReactionForMessage({
-    channelId,
-    timestamp: messageTs,
-    timeoutMs: args.timeoutMs,
+// A receipt only saves one Slack call. When it cannot be read or written, the
+// Turn adds the reaction itself.
+function logReceiptFailure(
+  error: unknown,
+  target: ProcessingReactionTarget,
+): void {
+  logException(error, "slack.processing.reaction_receipt.failed", {
+    "messaging.message.id": target.timestamp,
   });
 }
 
-/** Start Junior's automatic Slack processing reaction for a known Slack message. */
-export async function startProcessingReactionForMessage(args: {
-  channelId: string;
-  timestamp: SlackMessageTs;
-  timeoutMs?: number | undefined;
-}): Promise<ProcessingReaction> {
+async function addProcessingReaction(
+  target: ProcessingReactionTarget & { timeoutMs?: number | undefined },
+): Promise<boolean> {
   try {
     await addReactionToMessage({
-      channelId: args.channelId,
-      timestamp: args.timestamp,
+      channelId: target.channelId,
+      timestamp: target.timestamp,
       emoji: getChatConfig().slack.processingReactionEmoji,
-      timeoutMs: args.timeoutMs,
+      timeoutMs: target.timeoutMs,
     });
+    return true;
   } catch (error) {
     logProcessingReactionFailure(
       error,
       "slack.processing.reaction_add.failed",
       {
         "app.slack.action": "reactions.add",
-        "messaging.message.id": args.timestamp,
+        "messaging.message.id": target.timestamp,
       },
     );
+    return false;
+  }
+}
+
+/**
+ * Add Junior's processing reaction when ingress receives a mention, and save
+ * a receipt so the Turn can take the reaction over.
+ */
+export async function startProcessingReaction(args: {
+  message: Message;
+  state: StateAdapter;
+  thread: Thread;
+  timeoutMs?: number;
+}): Promise<ProcessingReaction> {
+  const target = getProcessingReactionTarget(args);
+  if (
+    !target ||
+    !(await addProcessingReaction({ ...target, timeoutMs: args.timeoutMs }))
+  ) {
     return noProcessingReaction;
   }
 
+  const key = processingReactionReceiptKey(target);
+  try {
+    await args.state.set(key, true, PROCESSING_REACTION_RECEIPT_TTL_MS);
+  } catch (error) {
+    logReceiptFailure(error, target);
+  }
+  const reaction = controlProcessingReaction(target);
+  return {
+    ...reaction,
+    stop: async () => {
+      try {
+        await args.state.delete(key);
+      } catch (error) {
+        logReceiptFailure(error, target);
+      }
+      await reaction.stop();
+    },
+  };
+}
+
+/**
+ * Take over the processing reaction that ingress added to one message, or add
+ * it when ingress did not.
+ */
+export async function takeOverProcessingReaction(args: {
+  message: Message;
+  state: StateAdapter;
+  thread: Thread;
+}): Promise<ProcessingReaction> {
+  const target = getProcessingReactionTarget(args);
+  if (!target) {
+    return noProcessingReaction;
+  }
+
+  // Take the receipt once. A retried Turn removed the reaction when the first
+  // attempt stopped, so it must add the reaction again.
+  const key = processingReactionReceiptKey(target);
+  let added = false;
+  try {
+    added = (await args.state.get(key)) !== null;
+    if (added) {
+      await args.state.delete(key);
+    }
+  } catch (error) {
+    logReceiptFailure(error, target);
+  }
+  return added
+    ? controlProcessingReaction(target)
+    : await startProcessingReactionForMessage(target);
+}
+
+/** Start Junior's automatic Slack processing reaction for a known Slack message. */
+export async function startProcessingReactionForMessage(
+  args: ProcessingReactionTarget & { timeoutMs?: number | undefined },
+): Promise<ProcessingReaction> {
+  return (await addProcessingReaction(args))
+    ? controlProcessingReaction(args)
+    : noProcessingReaction;
+}
+
+function controlProcessingReaction(
+  args: ProcessingReactionTarget,
+): ProcessingReaction {
   let shouldRemove = true;
   const removeProcessingReaction = async (): Promise<boolean> => {
     if (!shouldRemove) {
