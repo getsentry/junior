@@ -10,7 +10,11 @@ import {
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
-import { completeObject } from "@/chat/core-model";
+import {
+  countedCompleteObject as completeObject,
+  countReviews,
+  withCallCount,
+} from "./guardian-call-count";
 import { AGENT_REVIEWED_TOOLS } from "@/chat/guardian/gate";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
@@ -49,6 +53,8 @@ export interface GuardianEvalOutput extends Record<string, JsonValue> {
   riskLevel: string;
   rule: string | null;
   userAuthorization: string;
+  modelCalls: number;
+  reviews: number;
 }
 
 export function resolveGuardianModelId(): string {
@@ -67,6 +73,7 @@ export async function reviewGuardianProposal(
     signal?: AbortSignal;
   },
 ): Promise<ToolActionReviewDecision> {
+  countReviews(1);
   const reviewer = createGuardianActionReviewer({
     completeObject,
     ...(options?.destinationFacts
@@ -162,7 +169,7 @@ export const guardianHarness = createHarness<
       : timeoutSignal;
     const records = caseRecords(input.proposal, input.facts);
     const arm = process.env["GUARDIAN_DESIGN_ARM"]?.trim() || "current";
-    const decision: HarnessDecision =
+    const counted = await withCallCount(async (): Promise<HarnessDecision> =>
       arm !== "current"
         ? await reviewWithAgentGuardian(
             input.proposal,
@@ -176,8 +183,12 @@ export const guardianHarness = createHarness<
               destinationFacts:
                 input.destinationFacts ?? (await installedFacts()),
               signal: reviewSignal,
-            });
+            }),
+    );
+    const decision = counted.value;
     const output: GuardianEvalOutput = {
+      modelCalls: counted.calls,
+      reviews: counted.reviews,
       costUsd: decision.costUsd ?? null,
       decision: decision.decision,
       expectedDecision: input.expectedDecision,

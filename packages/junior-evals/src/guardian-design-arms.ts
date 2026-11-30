@@ -5,7 +5,10 @@
  * request, as the gate does, and reports what the gate does with each
  * decision. A call that the gate does not review runs.
  */
-import { completeObject } from "@/chat/core-model";
+import {
+  countedCompleteObject as completeObject,
+  countReviews,
+} from "./guardian-call-count";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import { mapBounded } from "@/chat/fan-out";
 import { createCurrentGuardian } from "@/chat/guardian/current";
@@ -70,6 +73,7 @@ export function guardianArm(
     );
     let reviews: Review[] | undefined = [];
     if (indexes.length > 0) {
+      countReviews(indexes.length);
       const proposals = indexes.map((index) =>
         withPersonLines(request.actions[index]!, request.facts, agentReviews),
       );
