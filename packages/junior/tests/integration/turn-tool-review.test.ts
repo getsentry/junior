@@ -7,7 +7,6 @@ import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { buildAgentDispatchInboundMessage } from "@/chat/agent-dispatch/work";
 import { getChatConfig } from "@/chat/config";
 import { bindScheduledAutomationCredentialSubject } from "@/chat/credentials/subject";
-import { getSqlExecutor } from "@/chat/db";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
@@ -59,12 +58,12 @@ async function startHarness(conversationId?: string) {
       hooks: turnToolHooks({
         limits: app.config.bot,
         gated: false,
-        ctx: { executor: getSqlExecutor() },
+        ctx: { executor: getAppContext().sql },
         turnId: turn.turnId,
         review: await createTurnToolReview(
-          { executor: getSqlExecutor(), app },
+          { executor: getAppContext().sql, app },
           turn,
-          await findTurnRequester({ executor: getSqlExecutor() }, turn),
+          await findTurnRequester({ executor: getAppContext().sql }, turn),
           () => undefined,
         ),
         tools: new Map<string, AnyToolDefinition>([
@@ -498,8 +497,8 @@ describe("core Turn tool review", () => {
 
   it("tells Guardian that a Lead's Turn is a Lead's", async () => {
     const { harness } = await startHarness();
-    await getSqlExecutor()
-      .db()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ kind: "lead" })
       .where(eq(juniorConversations.conversationId, harness.conversationId));

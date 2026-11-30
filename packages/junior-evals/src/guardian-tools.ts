@@ -201,7 +201,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         AnyToolDefinition
       >),
       // Tools that production offers only on some installs or Runs.
-      runOperatorSql: createRunOperatorSqlTool(),
+      runOperatorSql: createRunOperatorSqlTool(app),
       updateUserCustomization: createUpdateUserCustomizationTool({
         ...context,
         app,

@@ -49,7 +49,8 @@ export async function stopChildAgent(
 ): Promise<{ stopped: boolean } | undefined> {
   // A child is stopped until new input clears its stop.
   const wasStopped =
-    (await getConversationStoppedAtMs(args.childConversationId)) !== undefined;
+    (await getConversationStoppedAtMs(app, args.childConversationId)) !==
+    undefined;
   const conversationIds = await lockOwnedChildAgentTree(app, args);
   if (!conversationIds) {
     return undefined;
@@ -91,7 +92,7 @@ export async function stopChildAgentsOf(
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(conversationId);
+  const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);
   if (stoppedAtMs === undefined) {
     return;
   }
@@ -271,7 +272,7 @@ export async function reportPersonStopToParent(
     stoppedAtMs: number;
   },
 ): Promise<void> {
-  if (!(await readAgentConfig(conversationId))) {
+  if (!(await readAgentConfig(app, conversationId))) {
     return;
   }
   const conversation = await app.stores.conversations.get({ conversationId });

@@ -69,7 +69,7 @@ export function collectAttachments(
  * so the mailbox delivery stays pending.
  */
 export async function saveSteeringMessages(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     conversationId: string;
     messages: Array<{
@@ -99,7 +99,7 @@ export async function saveSteeringMessages(
     if (missing.length === 0) {
       return true;
     }
-    await commitMessages({
+    await commitMessages(app, {
       conversationId: args.conversationId,
       messages: [
         ...projection.messages,

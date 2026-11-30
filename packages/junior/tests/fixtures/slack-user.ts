@@ -1,5 +1,6 @@
+import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
@@ -50,7 +51,7 @@ export async function seedLinkedPerson(args: {
   slackTeamId?: string;
   slackUserId: string;
 }): Promise<string> {
-  const slack = await upsertIdentity(getSqlExecutor(), {
+  const slack = await upsertIdentity(getAppContext().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: args.slackTeamId ?? "T123",
@@ -59,7 +60,7 @@ export async function seedLinkedPerson(args: {
     emailVerified: true,
   });
   if (args.linked) {
-    await upsertLinkedIdentity(getSqlExecutor(), slack.userId!, {
+    await upsertLinkedIdentity(getAppContext().sql, slack.userId!, {
       kind: "user",
       provider: args.linked.provider,
       providerSubjectId: args.linked.subjectId,

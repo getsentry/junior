@@ -10,7 +10,6 @@ import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import { createApp } from "@/app";
-import { getSqlExecutor } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { juniorConversationEvents } from "@/db/schema";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -336,8 +335,8 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
         .map((call) => String(call.params["text"])),
     /** The stored events of a Conversation, oldest first. */
     events: async (conversationId: string): Promise<ConversationEvent[]> =>
-      await getSqlExecutor()
-        .db()
+      await getAppContext()
+        .sql.db()
         .select({
           type: juniorConversationEvents.type,
           payload: juniorConversationEvents.payload,

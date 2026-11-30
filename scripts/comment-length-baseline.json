@@ -774,7 +774,7 @@
     "packages/junior/src/chat/conversations/message-search.ts": 1,
     "packages/junior/src/chat/conversations/messages.ts": 3,
     "packages/junior/src/chat/conversations/metadata/task.ts": 1,
-    "packages/junior/src/chat/conversations/projection.ts": 10,
+    "packages/junior/src/chat/conversations/projection.ts": 9,
     "packages/junior/src/chat/conversations/provenance.ts": 1,
     "packages/junior/src/chat/conversations/retention.ts": 1,
     "packages/junior/src/chat/conversations/search.ts": 1,

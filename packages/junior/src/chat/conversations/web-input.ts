@@ -20,7 +20,7 @@ import type {
   ConversationStore,
 } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
@@ -387,7 +387,7 @@ export async function appendAndEnqueueWebMessage(
     // The Conversation row exists now, so attachment rows can refer to it.
     attachments = await recordAttachmentUploads({
       conversationId: input.conversationId,
-      db: getSqlExecutor(),
+      db: app.sql,
       nowMs,
       storage: options.attachmentStorage,
       uploads: input.uploads,
@@ -396,10 +396,7 @@ export async function appendAndEnqueueWebMessage(
   const enqueue = options.exclusive
     ? appendAndEnqueueExclusiveInboundMessage
     : appendAndEnqueueInboundMessage;
-  const authorIdentityId = await resolveActorIdentityId(
-    getSqlExecutor(),
-    input.actor,
-  );
+  const authorIdentityId = await resolveActorIdentityId(app.sql, input.actor);
   const enqueueTo = (destination: Destination | undefined) =>
     enqueue(app, {
       message: buildWebInboundMessage({

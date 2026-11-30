@@ -250,6 +250,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
       // The local queue carries only child Conversation work.
       run: async (context) => {
         await resumeForPersonInput(
+          app,
           context.conversationId,
           context.attempt.messages,
         );

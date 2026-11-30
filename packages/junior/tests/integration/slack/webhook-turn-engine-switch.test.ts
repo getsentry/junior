@@ -13,7 +13,7 @@ import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { getChatConfig } from "@/chat/config";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -31,7 +31,7 @@ import {
   juniorTurns,
 } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import {
   SLACK_BOT_USER_ID,
   createConversationWorkHarness,
@@ -133,7 +133,7 @@ describe("Slack webhook Turn engine switch", () => {
     placeInputs(
       createEngineContext(getAppContext()),
       conversationId,
-      turnPlacementRules,
+      createTurnPlacementRules(getAppContext()),
     );
 
   it("sends a mention to main's mailbox by default", async () => {
@@ -396,7 +396,7 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(stateOf(first!.id)).resolves.toBe("cancelled");
     expect(turns["1712345.0030"]).toBeNull();
     await expect(
-      getConversationStoppedAtMs(conversationId),
+      getConversationStoppedAtMs(getAppContext(), conversationId),
     ).resolves.toBeUndefined();
 
     // A later stop drops the waiting mention, which was sent before it.
@@ -419,9 +419,9 @@ describe("Slack webhook Turn engine switch", () => {
         (turn) => turn.state === "queued",
       ),
     ).toEqual([]);
-    await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
-      1_712_345_004,
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), conversationId),
+    ).resolves.toBe(1_712_345_004);
 
     // A mention sent after the stop runs and ends it.
     await sendSlack(
@@ -432,7 +432,7 @@ describe("Slack webhook Turn engine switch", () => {
     turns = await inputTurns();
     await expect(stateOf(turns["1712345.0050"])).resolves.toBe("queued");
     await expect(
-      getConversationStoppedAtMs(conversationId),
+      getConversationStoppedAtMs(getAppContext(), conversationId),
     ).resolves.toBeUndefined();
   });
 
@@ -445,7 +445,7 @@ describe("Slack webhook Turn engine switch", () => {
     // The test holds the Conversation lock and stops the Conversation under
     // it. Intake takes no lock, so it stores the mention meanwhile.
     const stop = withConversationEventLock(
-      getSqlExecutor(),
+      getAppContext().sql,
       conversationId,
       async () => {
         locked.resolve();
@@ -474,9 +474,9 @@ describe("Slack webhook Turn engine switch", () => {
       inputs.find((input) => input.idempotencyKey.endsWith("1712345.0015")),
     ).toMatchObject({ turnId: null, droppedAt: expect.any(Date) });
     expect(turns.map((turn) => turn.state)).toEqual(["cancelled"]);
-    await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
-      1_712_345_002,
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), conversationId),
+    ).resolves.toBe(1_712_345_002);
   });
 
   it("keeps a mention that intake stores before a stop with no cutoff cancels the Turns", async () => {
@@ -488,7 +488,7 @@ describe("Slack webhook Turn engine switch", () => {
     // The test holds the Conversation lock. Intake takes none, so it stores
     // the mention; the stop saves and waits for the lock to cancel the Turns.
     const holder = withConversationEventLock(
-      getSqlExecutor(),
+      getAppContext().sql,
       conversationId,
       async () => {
         locked.resolve();
@@ -509,9 +509,9 @@ describe("Slack webhook Turn engine switch", () => {
       stoppedAtMs: 1_712_345_002,
     });
     await vi.waitFor(async () => {
-      expect(await getConversationStoppedAtMs(conversationId)).toBe(
-        1_712_345_002,
-      );
+      expect(
+        await getConversationStoppedAtMs(getAppContext(), conversationId),
+      ).toBe(1_712_345_002);
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
     release.resolve();
@@ -524,7 +524,7 @@ describe("Slack webhook Turn engine switch", () => {
     // It waits for the placement that the stop's wake runs.
     expect(later).toMatchObject({ turnId: null, droppedAt: null });
     await expect(
-      getConversationStoppedAtMs(conversationId),
+      getConversationStoppedAtMs(getAppContext(), conversationId),
     ).resolves.toBeUndefined();
   });
 });

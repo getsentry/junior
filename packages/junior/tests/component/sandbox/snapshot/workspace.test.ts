@@ -64,6 +64,7 @@ describe("Workspace snapshot completion", () => {
 
     const buildId = randomUUID();
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: buildId,
@@ -145,6 +146,7 @@ describe("Workspace snapshot completion", () => {
 
     const buildId = randomUUID();
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: buildId,
@@ -205,6 +207,7 @@ describe("Workspace snapshot completion", () => {
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: randomUUID(),
@@ -252,6 +255,7 @@ describe("Workspace snapshot completion", () => {
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: randomUUID(),
@@ -300,6 +304,7 @@ describe("Workspace snapshot completion", () => {
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: randomUUID(),
@@ -348,6 +353,7 @@ describe("Workspace snapshot completion", () => {
     if (!value) throw new Error("Workspace snapshot profile is missing");
 
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: randomUUID(),

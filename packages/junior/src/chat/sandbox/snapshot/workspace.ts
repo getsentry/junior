@@ -103,7 +103,7 @@ function builderName(): string {
 }
 
 async function snapshotFromSql(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspaceId: string,
   value: profile.Profile,
   staleSnapshotId?: string,
@@ -118,7 +118,7 @@ async function snapshotFromSql(
     ready.id === staleSnapshotId ||
     profile.isStale(value, ready.generatedAt.getTime())
   ) {
-    const ownerName = await invalidateReadySnapshot({
+    const ownerName = await invalidateReadySnapshot(app, {
       workspaceId,
       profileHash: value.hash,
       snapshotId: ready.id,
@@ -178,7 +178,7 @@ function requireBuildWrite(
 
 /** Save a build failure, then delete its Sandbox. */
 async function markFailed(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   error: unknown,
@@ -186,7 +186,7 @@ async function markFailed(
 ): Promise<void> {
   try {
     await beforeWrite();
-    const written = await setWorkspaceSnapshotBuild(workspace.id, {
+    const written = await setWorkspaceSnapshotBuild(app, workspace.id, {
       ...build,
       status: "failed",
       error: error instanceof Error ? error.message : String(error),
@@ -215,7 +215,7 @@ async function markFailed(
 
 /** Stop a build after one hour. */
 async function requireRemainingBuildTime(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   beforeWrite: () => Promise<void>,
@@ -229,7 +229,7 @@ async function requireRemainingBuildTime(
 
 /** Save the snapshot when its setup command ends. */
 async function finishBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspace: Workspace,
   value: profile.Profile,
   signal: AbortSignal | undefined,
@@ -293,6 +293,7 @@ async function finishBuild(
         : null;
     await beforeWrite();
     const result = await setWorkspaceSnapshot(
+      app,
       workspace.id,
       {
         id: snapshot.snapshotId,
@@ -337,7 +338,7 @@ async function finishBuild(
 
 /** Create the Sandbox and save its name. */
 async function startBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -361,6 +362,7 @@ async function startBuild(
     });
     await params.beforeWrite();
     const written = await setWorkspaceSnapshotBuild(
+      app,
       workspace.id,
       {
         id: buildId,
@@ -392,6 +394,7 @@ async function startBuild(
         try {
           await params.beforeWrite();
           await setWorkspaceSnapshotBuild(
+            app,
             workspace.id,
             {
               id: buildId,
@@ -427,7 +430,7 @@ async function startBuild(
 
 /** Complete one saved setup step in the build Sandbox. */
 async function continueBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -487,10 +490,14 @@ async function continueBuild(
         params.beforeWrite,
       );
       await params.beforeWrite();
-      const written = await setWorkspaceSnapshotBuild(params.workspace.id, {
-        ...build,
-        phase: "dependencies_installed",
-      });
+      const written = await setWorkspaceSnapshotBuild(
+        app,
+        params.workspace.id,
+        {
+          ...build,
+          phase: "dependencies_installed",
+        },
+      );
       requireBuildWrite(written, params.workspace);
       return;
     }
@@ -511,10 +518,14 @@ async function continueBuild(
         params.beforeWrite,
       );
       await params.beforeWrite();
-      const written = await setWorkspaceSnapshotBuild(params.workspace.id, {
-        ...build,
-        phase: "repositories_prepared",
-      });
+      const written = await setWorkspaceSnapshotBuild(
+        app,
+        params.workspace.id,
+        {
+          ...build,
+          phase: "repositories_prepared",
+        },
+      );
       requireBuildWrite(written, params.workspace);
       return;
     }
@@ -526,7 +537,7 @@ async function continueBuild(
       signal: phaseSignal,
     });
     await params.beforeWrite();
-    const written = await setWorkspaceSnapshotBuild(params.workspace.id, {
+    const written = await setWorkspaceSnapshotBuild(app, params.workspace.id, {
       ...build,
       commandId,
       error: null,
@@ -557,7 +568,7 @@ async function continueBuild(
 
 /** Use a ready snapshot or complete one saved build step. */
 async function advanceWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -671,7 +682,7 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
 
 /** Return the ready snapshot or report that the Workspace must build one. */
 export async function requireReadyWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -700,7 +711,7 @@ export async function requireReadyWorkspaceSnapshot(
  * The full build can run for up to one hour.
  */
 export async function resolveWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;

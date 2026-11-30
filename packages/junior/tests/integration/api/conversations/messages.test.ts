@@ -11,7 +11,7 @@ import {
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { getChatConfig } from "@/chat/config";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,
@@ -183,7 +183,7 @@ describe("conversation messages API", () => {
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
     const { actor } = await createConversationFixture();
-    await resolveActorIdentityId(getSqlExecutor(), {
+    await resolveActorIdentityId(getAppContext().sql, {
       email: "cleo@example.com",
       fullName: "Cleo Person",
       platform: "slack",

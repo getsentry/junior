@@ -210,7 +210,7 @@ function addPeriod(job: RefillJob, period: ReplayedToolWait): void {
  * calls it each minute. With no job to run, it makes one state request.
  */
 export async function runSavingsRefillSlice(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     nowMs: number;
     budgetMs?: number;
@@ -286,7 +286,7 @@ export async function runSavingsRefillSlice(
               addHistoryWarmupCost(job.sums, date, costUsd);
             }
           }
-          await replaceHistorySavings(job.sums, range);
+          await replaceHistorySavings(app, job.sums, range);
           Object.assign(next, {
             status: "done",
             finishedAtMs: nowMs,

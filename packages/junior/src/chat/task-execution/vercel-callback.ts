@@ -99,7 +99,7 @@ function queueProcessAttributes(
  * Pass the queue metadata to record time in queue and retries on the span.
  */
 export async function processConversationQueueMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   message: unknown,
   options: ProcessConversationQueueMessageOptions,
   metadata?: QueueTelemetryMetadata,
@@ -146,7 +146,7 @@ export async function processConversationQueueMessage(
  * and permanent rejection rules apply; signature checks do not.
  */
 export async function consumeConversationQueueMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
@@ -180,7 +180,7 @@ function logConversationQueueMessageRejected(
 }
 
 function conversationWorkCallback(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ) {
   return queueCallback<ConversationQueueMessage>(app, {
@@ -214,7 +214,7 @@ function conversationWorkCallback(
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelConversationWorkCallback(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
   return conversationWorkCallback(app, options).create();

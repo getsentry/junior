@@ -400,7 +400,7 @@ describe("Slack webhook: Inbox item cards", () => {
       parentConversationId: THREAD,
       source: "internal",
     });
-    await pauseConversationDelivery(THREAD);
+    await pauseConversationDelivery(getAppContext(), THREAD);
     const ana = await linkSlackUser("ana@example.com", "U123");
     const input = {
       assignees: ["ana@example.com"],
@@ -410,7 +410,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await updateItem(ana, { id: item.id, conversation_ids: [child, THREAD] });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
-    await resumeConversationDelivery(THREAD);
+    await resumeConversationDelivery(getAppContext(), THREAD);
     await updateItem(ana, {
       id: item.id,
       questions: [{ ...SHIP_QUESTION, question: "Ship release 1.2.3 now?" }],

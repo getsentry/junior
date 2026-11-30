@@ -58,7 +58,11 @@ export async function ingestEvent(
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
     try {
-      people = await resolveEventMentions(event.people, options.slackTeamId);
+      people = await resolveEventMentions(
+        app,
+        event.people,
+        options.slackTeamId,
+      );
     } catch (error) {
       // People only add mentions. Deliver the Event without them.
       logException(error, "event.people.resolve.failed", {

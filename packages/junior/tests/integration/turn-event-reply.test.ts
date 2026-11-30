@@ -11,7 +11,7 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -159,10 +159,10 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(getAppContext(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(getAppContext(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -185,9 +185,9 @@ describe("a Watch Event's Turn on core", () => {
         createAssistantMessage({ type: "text", text: "Detached digest." }),
         createAssistantMessage({ type: "text", text: "Attached digest." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(getAppContext(), harness.conversationId);
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(getAppContext(), harness.conversationId);
 
       await fireTimer(harness, "Send the next digest.");
 
@@ -201,7 +201,7 @@ describe("a Watch Event's Turn on core", () => {
       onTestFinished(() => harness.close());
       // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(getAppContext(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
 
@@ -212,10 +212,10 @@ describe("a Watch Event's Turn on core", () => {
     it("never posts an Automation run's reply", async () => {
       const harness = await automationRunHarness();
       await setModelReplies([answer("reply", { text: "Detached digest." })]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(getAppContext(), harness.conversationId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeConversationDelivery(harness.conversationId);
+      await resumeConversationDelivery(getAppContext(), harness.conversationId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -237,7 +237,7 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),
       ]);
-      await pauseConversationDelivery(harness.conversationId);
+      await pauseConversationDelivery(getAppContext(), harness.conversationId);
 
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();
@@ -277,7 +277,7 @@ describe("a Watch Event's Turn on core", () => {
       const automationId = `sched_${randomUUID()}`;
       const { teamId, channelId } = harness.location;
       const destination = { platform: "slack" as const, teamId, channelId };
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: teamId,

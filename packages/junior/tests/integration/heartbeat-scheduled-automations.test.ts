@@ -10,7 +10,7 @@ import {
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   getDispatchConversationId,
@@ -161,7 +161,7 @@ describe("scheduled automation heartbeat", () => {
     );
     await disconnectStateAdapter();
     creatorIdentityId = (
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",

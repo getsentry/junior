@@ -3,6 +3,7 @@
 // Destination of a Conversation is a stream whose rows go out in event order
 // under the stream's lock, so a retry on one does not hold the others. Each
 // send commits its own row, so a failure sends no other post again.
+import { getAppContext } from "@/app/context";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
@@ -239,7 +240,7 @@ async function sendNextRow(
   // the person attaches it again. A person's own Turn still replies.
   if (
     (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
-    (await isConversationDeliveryPaused(conversationId))
+    (await isConversationDeliveryPaused(getAppContext(), conversationId))
   ) {
     await db
       .update(juniorTurnOutbox)

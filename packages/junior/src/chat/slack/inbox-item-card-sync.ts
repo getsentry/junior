@@ -158,7 +158,7 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * each card uses the token of its workspace.
  */
 export async function syncInboxItemSlackCards(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   args: {
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     itemId: string;
@@ -212,7 +212,7 @@ export async function syncInboxItemSlackCards(
           // still changes in place, so it does not show a stale state.
           const missing = (
             await mapBounded(uncarded, async (thread) =>
-              (await isConversationDeliveryPaused(thread.conversationId))
+              (await isConversationDeliveryPaused(app, thread.conversationId))
                 ? []
                 : [thread],
             )

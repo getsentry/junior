@@ -839,7 +839,7 @@ describe("local agent runner", () => {
       assistantPiMessage("projected answer", 2),
       userPiMessage("projected follow-up", 3),
     ];
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId: conversationId!,
       messages: projectedMessages,
     });

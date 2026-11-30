@@ -5,7 +5,6 @@ import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { stopConversation } from "@/chat/conversations/stop";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { getSqlExecutor } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
@@ -93,7 +92,7 @@ describe("a person's stop of a child agent", () => {
             })
           )?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
-        await changeTodos(getAppContext(), getSqlExecutor(), {
+        await changeTodos(getAppContext(), getAppContext().sql, {
           change: {
             add: [
               {
@@ -153,7 +152,7 @@ describe("a person's stop of a child agent", () => {
           (
             await listTodos(
               getAppContext(),
-              getSqlExecutor(),
+              getAppContext().sql,
               slackParentConversationId,
             )
           ).map((todo) => todo.status),

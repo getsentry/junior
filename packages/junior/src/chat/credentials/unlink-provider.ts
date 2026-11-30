@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getSqlExecutor } from "@/chat/db";
 import { deleteProviderIdentityForSlackUser } from "@/chat/identities/sql";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import {
@@ -10,7 +9,7 @@ import {
 
 /** Remove one provider connection and its exact stored account identity. */
 export async function unlinkProvider(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,
@@ -19,7 +18,7 @@ export async function unlinkProvider(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account && slackTeamId) {
     await deleteProviderIdentityForSlackUser(
-      getSqlExecutor(),
+      app.sql,
       slackTeamId,
       userId,
       provider,

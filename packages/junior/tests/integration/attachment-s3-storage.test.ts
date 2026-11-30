@@ -25,7 +25,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
@@ -213,7 +213,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:attachment";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     const stored = await storeAttachment({
       conversationId,
       db,
@@ -259,7 +259,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:stream";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     const chunks = () => [Buffer.from("deploy "), Buffer.from("failed")];
     const opens = new Map<number, number>();
     const file = (bytes: number) => ({
@@ -328,7 +328,7 @@ describe("S3 attachment storage", () => {
     let opens = 0;
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         bytes: 13,
         filename: "deploy.log",
@@ -346,7 +346,7 @@ describe("S3 attachment storage", () => {
     const record = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
     });
     expect(record?.bytes).toBe(13);
     const body = await s3.get(record!.storageKey!);
@@ -358,7 +358,7 @@ describe("S3 attachment storage", () => {
     const conversationId = "slack:CS3:deferred";
     await recordPublicConversation(conversationId);
     const storage = s3Storage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     const deferred = await storeAttachment({
       conversationId,
       db,
@@ -422,7 +422,7 @@ describe("S3 attachment storage", () => {
     await expect(
       storeAttachment({
         conversationId,
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         file: {
           data: Buffer.from("evil"),
           filename: "../../../../../artifacts/existing.png",
@@ -443,7 +443,7 @@ describe("S3 attachment storage", () => {
 
     const write = storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("secret"),
         filename: "private-name.txt",

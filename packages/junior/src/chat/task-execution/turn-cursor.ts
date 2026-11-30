@@ -994,7 +994,7 @@ async function upsertTurnRecordLocked(
   // The Turn keeps the starting Actor. New instruction provenance can still
   // record other Actors that steer the same Turn.
   const instructionActor = args.actor;
-  const commit = await commitMessages({
+  const commit = await commitMessages(app, {
     conversationId: args.conversationId,
     messages: args.piMessages,
     ...(instructionActor

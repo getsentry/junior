@@ -23,7 +23,7 @@ import type {
   LocationConfigurationService,
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
@@ -194,7 +194,7 @@ describe("Spaces API", () => {
     expect(read).toMatchObject({ memberCount: 1, viewerIsMember: false });
 
     // A mention in the Space's work adds nobody.
-    await resolveActorIdentityId(getSqlExecutor(), {
+    await resolveActorIdentityId(getAppContext().sql, {
       email: "spaces-api-bo@example.com",
       platform: "slack",
       teamId: "T1",
@@ -267,7 +267,7 @@ describe("Spaces API", () => {
     });
 
     // A rename that fails keeps the old instructions too.
-    const sql = getSqlExecutor();
+    const sql = getAppContext().sql;
     await sql.query(
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
     );

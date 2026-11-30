@@ -681,7 +681,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Pre-agent setup ──────────────────────────────────────────────
     // Sandbox setup and prompt Turn context such as memory recall do not
     // read one another's results, so they run at the same time.
-    const runSandbox = await createRunSandbox({
+    const runSandbox = await createRunSandbox(app, {
       app,
       availableSkills,
       configurationValues,

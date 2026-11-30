@@ -3,7 +3,6 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversation } from "@/chat/conversations/stop";
-import { getSqlExecutor } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
@@ -137,8 +136,8 @@ describe("Slack MCP authorization", () => {
 
     await expectNewLinkThenAnswer(harness, user);
     // The callback's completion event pairs with the Turn's request event.
-    const events = await getSqlExecutor()
-      .db()
+    const events = await getAppContext()
+      .sql.db()
       .select({
         type: juniorConversationEvents.type,
         payload: juniorConversationEvents.payload,

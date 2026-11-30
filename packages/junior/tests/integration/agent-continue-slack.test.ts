@@ -534,7 +534,10 @@ describe("paused turn Slack integration", () => {
     ];
     // The first three messages are an earlier Turn.
     const { commitMessages } = await import("@/chat/conversations/projection");
-    await commitMessages({ conversationId, messages: piMessages.slice(0, 3) });
+    await commitMessages(app, {
+      conversationId,
+      messages: piMessages.slice(0, 3),
+    });
     const { recordTurnStart } = await import("../fixtures/turn-start");
     await recordTurnStart(conversationId, sessionId);
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {

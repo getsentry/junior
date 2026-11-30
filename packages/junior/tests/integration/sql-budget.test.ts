@@ -1,6 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import { measureSql } from "../fixtures/sql-budget";
 
 describe("SQL budget measurement", () => {
@@ -9,7 +10,7 @@ describe("SQL budget measurement", () => {
   });
 
   it("counts statements that start together as one round", async () => {
-    const executor = getSqlExecutor();
+    const executor = getAppContext().sql;
     // More reads than the pool has connections still share one round.
     const { sql: budget } = await measureSql(() =>
       Promise.all(
@@ -26,7 +27,7 @@ describe("SQL budget measurement", () => {
   });
 
   it("counts each statement of a transaction", async () => {
-    const executor = getSqlExecutor();
+    const executor = getAppContext().sql;
     const { sql: budget } = await measureSql(() =>
       executor.transaction(() => executor.query("select 1")),
     );

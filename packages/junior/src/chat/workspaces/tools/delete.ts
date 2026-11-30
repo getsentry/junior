@@ -37,7 +37,7 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
 
 /** Build `deleteWorkspace`. */
 export function createDeleteWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
 ) {
   return zodTool({
     ...deleteWorkspaceToolDefinition,

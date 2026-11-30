@@ -292,7 +292,7 @@ async function runLocalAgentTurnInContext(
     try {
       await persistWithRetry(() =>
         message
-          ? commitAcceptedReply({
+          ? commitAcceptedReply(deps.app, {
               agentMessage: message,
               conversation,
               conversationMessageId: recordedMessageId,

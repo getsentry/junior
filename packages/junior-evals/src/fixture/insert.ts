@@ -12,7 +12,7 @@ import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/chat/event-automations/store";
 import { createWatch } from "@/chat/events/store";
@@ -103,7 +103,7 @@ function resolveAuthor(author: SlackAuthor | undefined) {
 
 /** Store the Slack person as Junior's identity for them. */
 async function insertSlackIdentity(author: Required<SlackAuthor>) {
-  return await upsertIdentity(getSqlExecutor(), {
+  return await upsertIdentity(getAppContext().sql, {
     displayName: author.fullName,
     email: slackAuthorEmail(author),
     emailVerified: true,
@@ -129,7 +129,7 @@ export async function insertLinkedGitHubIdentity(args: {
   if (!slack.userId) {
     throw new Error("Slack identity has no User to link");
   }
-  await upsertLinkedIdentity(getSqlExecutor(), slack.userId, {
+  await upsertLinkedIdentity(getAppContext().sql, slack.userId, {
     handle: args.login,
     kind: "user",
     provider: "github",

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getSqlExecutor,
 } from "@/chat/db";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -153,7 +153,7 @@ function signedStorage() {
     }) =>
       await storeAttachment({
         conversationId: file.conversationId ?? CONVERSATION_ID,
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         file: {
           data: Buffer.from("audio bytes"),
           filename: file.filename,
@@ -164,7 +164,7 @@ function signedStorage() {
     storeLargeSlackFile: async () =>
       await storeAttachment({
         conversationId: CONVERSATION_ID,
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         file: {
           bytes: 30 * MIB,
           deferred: true,
@@ -195,7 +195,7 @@ function createTool(
 ) {
   return createTranscribeAudioTool({
     conversationId: CONVERSATION_ID,
-    db: getSqlExecutor(),
+    db: getAppContext().sql,
     modelCost: { conversationId: CONVERSATION_ID },
     modelId: "elevenlabs/scribe-v2",
     ...(readAttachmentSource ? { readAttachmentSource } : undefined),
@@ -303,8 +303,8 @@ describe("transcribeAudio tool", () => {
       readSlackAttachmentSource,
     ).execute?.({ attachment_id: stored.id }, {});
 
-    const [row] = await getSqlExecutor()
-      .db()
+    const [row] = await getAppContext()
+      .sql.db()
       .select({ storageKey: juniorAttachments.storageKey })
       .from(juniorAttachments)
       .where(eq(juniorAttachments.id, stored.id));

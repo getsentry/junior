@@ -621,7 +621,7 @@ async function resumeSlackTurnInContext(
           ? [runArgs.threadTs]
           : slackMessageTs;
         await persistWithRetry(() =>
-          commitAcceptedReply({
+          commitAcceptedReply(args.app, {
             ...(message ? { agentMessage: message } : undefined),
             conversation: deliveryState.conversation,
             conversationMessageId: recordedMessageId,

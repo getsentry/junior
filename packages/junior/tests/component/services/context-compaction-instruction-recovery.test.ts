@@ -45,7 +45,7 @@ describe("active context compaction instruction recovery", () => {
       1,
     );
     const repeatedContext = user("Make the requested edit.", 2);
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [instruction, repeatedContext],
       provenance: [

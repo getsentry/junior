@@ -14,7 +14,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getSqlExecutor,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -47,7 +46,7 @@ async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
   const viewer = await resolveViewerUser(email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
-  const identityId = await resolveActorIdentityId(getSqlExecutor(), {
+  const identityId = await resolveActorIdentityId(getAppContext().sql, {
     email,
     platform: "slack",
     teamId,

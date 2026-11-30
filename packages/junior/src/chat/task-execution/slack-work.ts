@@ -45,7 +45,6 @@ import type { InboxItemChangeRecord } from "@/chat/inbox-items/change-record";
 import { bindMessageInboxItemChange } from "@/chat/inbox-items/message-change";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
-import { getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   createSlackDestination,
@@ -203,10 +202,13 @@ function restoreMessage(args: {
   return message;
 }
 
-async function bindSlackActorIdentities(args: {
-  messages: Message[];
-  teamId: string;
-}): Promise<void> {
+async function bindSlackActorIdentities(
+  app: Pick<AppContext, "sql">,
+  args: {
+    messages: Message[];
+    teamId: string;
+  },
+): Promise<void> {
   const byAuthorId = new Map<string, Message[]>();
   for (const message of args.messages) {
     const authorId = requireSlackAuthorId(message);
@@ -228,7 +230,7 @@ async function bindSlackActorIdentities(args: {
         // Ingress resolved the Identity without a profile lookup. Save the
         // profile names on it. Message writes never saved the email.
         await resolveActorIdentityId(
-          getSqlExecutor(),
+          app.sql,
           createSlackActor(args.teamId, authorId, {
             fullName: profile.fullName,
             userName: profile.userName,
@@ -383,7 +385,7 @@ export function createSlackConversationWorker(
             record,
           }),
         );
-        await bindSlackActorIdentities({
+        await bindSlackActorIdentities(app, {
           messages,
           teamId: destination.teamId,
         });

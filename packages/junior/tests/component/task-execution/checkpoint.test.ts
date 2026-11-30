@@ -702,12 +702,11 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/turn-cursor");
     const { turnCursorKey } =
       await import("@/chat/task-execution/turn-cursor-keys");
-    const { getSqlExecutor } = await import("@/chat/db");
     const { resolveActorIdentityId } = await import("@/chat/identities/actor");
     const conversationId = "slack:C123:cursor-unknown-fields";
     const turnId = "turn-unknown-fields";
     // The Identity id a newer worker saved. It is not this Actor's own id.
-    const savedIdentityId = await resolveActorIdentityId(getSqlExecutor(), {
+    const savedIdentityId = await resolveActorIdentityId(app.sql, {
       ...SLACK_ACTOR,
       userId: "U-saved",
     });
@@ -1033,7 +1032,7 @@ describe("turn checkpoint", () => {
       timestamp: 2,
     } as PiMessage;
 
-    await commitMessages({
+    await commitMessages(app, {
       conversationId: "conversation-turn-scope",
       messages: [previousQuestion],
     });

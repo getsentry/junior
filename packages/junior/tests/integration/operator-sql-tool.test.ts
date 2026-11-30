@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -38,7 +38,7 @@ function context(
 }
 
 async function runSql(input: Record<string, unknown>): Promise<any> {
-  const tool = createRunOperatorSqlTool();
+  const tool = createRunOperatorSqlTool(getAppContext());
   if (!tool.execute || !tool.prepareArguments) {
     throw new Error("runOperatorSql is missing");
   }
@@ -107,11 +107,11 @@ describe("operator SQL tool", () => {
     await expect(statementList).rejects.toThrow("SQL error 42601");
 
     await runSql({ statement: "SET application_name = 'operator_leak'" });
-    const [session] = await getSqlExecutor().query<{ name: string }>(
+    const [session] = await getAppContext().sql.query<{ name: string }>(
       "SELECT current_setting('application_name') AS name",
     );
     expect(session?.name).not.toBe("operator_leak");
-    const [conversation] = await getSqlExecutor().query<{ title: string }>(
+    const [conversation] = await getAppContext().sql.query<{ title: string }>(
       "SELECT title FROM junior_conversations WHERE conversation_id = $1",
       [CONVERSATION_ID],
     );

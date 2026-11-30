@@ -37,11 +37,7 @@ import {
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getSqlExecutor,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildWebInboundMessage } from "@/chat/conversations/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
@@ -353,7 +349,10 @@ async function historyUserMessage(args: {
     // Web ingress builds the mailbox Message, and the Turn saves it.
     const message = buildWebInboundMessage({
       actor,
-      authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), actor),
+      authorIdentityId: await resolveActorIdentityId(
+        getAppContext().sql,
+        actor,
+      ),
       conversationId: conversation.conversationId,
       createdAtMs: args.createdAtMs,
       message: input.text,
@@ -561,7 +560,7 @@ export async function loadHistory(args: {
     });
     agentHistory.push(message.agentMessage);
     agentProvenance.push({ authority: "instruction", actor: message.actor });
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: agentHistory,
       provenance: agentProvenance,
@@ -580,7 +579,7 @@ export async function loadHistory(args: {
             agentProvenance.push(contextProvenance);
           }
         }
-        await commitMessages({
+        await commitMessages(getAppContext(), {
           conversationId,
           messages: agentHistory,
           provenance: agentProvenance,
@@ -617,7 +616,7 @@ export async function loadHistory(args: {
       );
       agentHistory.push(agentMessage);
       agentProvenance.push(contextProvenance);
-      await commitAcceptedReply({
+      await commitAcceptedReply(getAppContext(), {
         agentMessage,
         conversation: state,
         conversationId,
@@ -642,7 +641,7 @@ export async function loadHistory(args: {
         });
         agentHistory.push(request, output);
         agentProvenance.push(contextProvenance, contextProvenance);
-        await commitMessages({
+        await commitMessages(getAppContext(), {
           conversationId,
           messages: agentHistory,
           provenance: agentProvenance,

@@ -16,7 +16,6 @@ import {
 import {
   closeDb,
   getConversationStore,
-  getSqlExecutor,
   getConversationEventStore,
 } from "@/chat/db";
 import { juniorAttachments } from "@/db/schema";
@@ -74,7 +73,7 @@ async function recordPendingSlackFile(
   const storage = createMemoryAttachmentStorage();
   const stored = await storeAttachment({
     conversationId,
-    db: getSqlExecutor(),
+    db: getAppContext().sql,
     file: {
       bytes: 30_000_000,
       deferred: true,
@@ -109,7 +108,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("hello image"),
         filename: "chart.png",
@@ -147,7 +146,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("0123456789"),
         filename: "demo.mp4",
@@ -197,7 +196,7 @@ describe("conversation attachment API", () => {
 
     const empty = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.alloc(0),
         filename: "empty.mp4",
@@ -243,7 +242,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("secret"),
         filename: "notes.txt",
@@ -414,14 +413,14 @@ describe("conversation attachment API", () => {
     const attachment = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
     });
     await storeDeferredAttachment({
       attachment: {
         ...attachment!,
         source: { provider: "slack", id: "FDEFERRED" },
       },
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: { bytes: 5, open: async () => new Blob(["bytes"]).stream() },
       storage,
     });
@@ -482,8 +481,8 @@ describe("conversation attachment API", () => {
       expect.objectContaining({ url }),
     ]);
     expect(storage.objects.size).toBe(0);
-    const [row] = await getSqlExecutor()
-      .db()
+    const [row] = await getAppContext()
+      .sql.db()
       .select({
         sha256: juniorAttachments.sha256,
         storageKey: juniorAttachments.storageKey,
@@ -588,7 +587,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("gone"),
         filename: "old.txt",
@@ -596,8 +595,8 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await getSqlExecutor()
-      .db()
+    await getAppContext()
+      .sql.db()
       .update(juniorAttachments)
       .set({ deleteRequestedAt: new Date(2) })
       .where(eq(juniorAttachments.id, stored.id));

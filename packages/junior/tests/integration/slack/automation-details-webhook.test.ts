@@ -10,7 +10,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import {
@@ -92,7 +92,7 @@ async function requestDetails(
 }
 
 async function saveReminder(): Promise<ScheduledAutomation> {
-  const identity = await upsertIdentity(getSqlExecutor(), {
+  const identity = await upsertIdentity(getAppContext().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: "T123",
@@ -519,7 +519,7 @@ describe("Slack Work Object details", () => {
       visibility: "public",
       title: "Public automation",
     });
-    const creator = await upsertIdentity(getSqlExecutor(), {
+    const creator = await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -614,7 +614,7 @@ describe("Slack Work Object details", () => {
 
   it("returns no object facts for private, deleted, or missing Automations", async () => {
     const task = await saveReminder();
-    await upsertIdentity(getSqlExecutor(), {
+    await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

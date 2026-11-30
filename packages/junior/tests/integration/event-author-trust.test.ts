@@ -22,7 +22,7 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import {
   EVENT_AUTHOR_ID,
   EVENT_SYSTEM_ACTOR,
@@ -130,7 +130,7 @@ describe("Event author trust", () => {
       email: "author@example.com",
       userId: (await resolveViewerUser("author@example.com"))!.id,
     };
-    await resolveActorIdentityId(getSqlExecutor(), dashboardAuthor);
+    await resolveActorIdentityId(getAppContext().sql, dashboardAuthor);
     getPluginTools({
       app: getAppContext(),
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
@@ -268,7 +268,7 @@ describe("Event author trust", () => {
       return inputs[0]!.text;
     };
     const identityOf = async (userId: string) =>
-      await resolveActorIdentityId(getSqlExecutor(), {
+      await resolveActorIdentityId(getAppContext().sql, {
         platform: "slack",
         teamId: "T123",
         userId,
@@ -387,7 +387,7 @@ describe("Event author Message", () => {
       email: "author@example.com",
       slackUserId: "UAUTHOR",
     });
-    const identityId = await resolveActorIdentityId(getSqlExecutor(), {
+    const identityId = await resolveActorIdentityId(getAppContext().sql, {
       platform: "slack",
       teamId: "T123",
       userId: "UAUTHOR",
@@ -418,8 +418,8 @@ describe("Event author Message", () => {
       },
     ]);
 
-    const [row] = await getSqlExecutor()
-      .db()
+    const [row] = await getAppContext()
+      .sql.db()
       .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
       .from(juniorConversationEvents)
       .where(
@@ -432,7 +432,7 @@ describe("Event author Message", () => {
     // The author did not address this Conversation, so they get no access
     // and no feed entry from it.
     await expect(
-      rootConversationIdsForParticipant(getSqlExecutor(), {
+      rootConversationIdsForParticipant(getAppContext().sql, {
         rootConversationIds: [conversationId],
         userId: authorUserId,
       }),

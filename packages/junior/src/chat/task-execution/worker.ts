@@ -232,13 +232,16 @@ function startLeaseCheckIn(args: {
  * The stored stop time of the Conversation is the source of truth. The stop
  * marker only makes a running model call end sooner.
  */
-function createConversationStopSignal(args: {
-  conversationId: string;
-  initiallyStopped: boolean;
-  options: ProcessConversationWorkOptions;
-  runId: string;
-  startedAtMs: number;
-}) {
+function createConversationStopSignal(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    initiallyStopped: boolean;
+    options: ProcessConversationWorkOptions;
+    runId: string;
+    startedAtMs: number;
+  },
+) {
   const controller = new AbortController();
   let checking = false;
   let failureCaptured = false;
@@ -275,7 +278,10 @@ function createConversationStopSignal(args: {
   return {
     async checkStored(): Promise<void> {
       if (controller.signal.aborted) return;
-      const stoppedAtMs = await getConversationStoppedAtMs(args.conversationId);
+      const stoppedAtMs = await getConversationStoppedAtMs(
+        app,
+        args.conversationId,
+      );
       if (stoppedAtMs !== undefined && stoppedAtMs >= args.startedAtMs) {
         requestStop();
       }
@@ -305,7 +311,7 @@ function createConversationStopSignal(args: {
 
 /** Process one queue wake-up for a conversation. */
 export async function processConversationWork(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -315,7 +321,7 @@ export async function processConversationWork(
 }
 
 async function processConversationWorkInContext(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -607,7 +613,7 @@ async function processConversationWorkInContext(
           );
         }
       };
-      const stop = createConversationStopSignal({
+      const stop = createConversationStopSignal(app, {
         conversationId,
         initiallyStopped: await hasConversationStop({
           conversationId,

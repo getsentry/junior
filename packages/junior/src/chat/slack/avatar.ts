@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackActor } from "@/chat/actor";
-import { getSqlExecutor } from "@/chat/db";
 import { saveActorAvatar } from "@/chat/identities/actor";
 import { lookupSlackUser } from "@/chat/slack/user";
 
@@ -17,7 +16,7 @@ export function slackAvatarSavedKey(teamId: string, userId: string): string {
  * Turns call this, so the saved photo follows profile changes within a day.
  */
 export async function saveSlackActorAvatar(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   actor: SlackActor,
 ): Promise<void> {
   const state = app.state;
@@ -27,6 +26,6 @@ export async function saveSlackActorAvatar(
   // A failed lookup says nothing about the photo, so keep the saved one and
   // try again on the next Turn.
   if (!profile) return;
-  await saveActorAvatar(getSqlExecutor(), actor, profile.avatarUrl ?? null);
+  await saveActorAvatar(app.sql, actor, profile.avatarUrl ?? null);
   await state.set(savedKey, true, AVATAR_SAVE_INTERVAL_MS);
 }

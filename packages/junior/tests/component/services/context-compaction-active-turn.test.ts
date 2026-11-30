@@ -148,16 +148,15 @@ describe("active-turn context compaction", () => {
       await import("@/chat/conversations/projection");
     const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-active-capacity";
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [user("Make the requested edit.", 1)],
     });
-    const { getSqlExecutor } = await import("@/chat/db");
     const { changeTodos } = await import("@/chat/todos/store");
     const self = { conversationId };
     const {
       todos: [edit, test],
-    } = await changeTodos(getAppContext(), getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getAppContext().sql, {
       conversationId,
       nowMs: 1,
       change: {
@@ -280,7 +279,7 @@ describe("active-turn context compaction", () => {
       "<current-instruction>",
     );
     await expect(
-      commitMessages({
+      commitMessages(getAppContext(), {
         conversationId,
         messages: result.piMessages!,
       }),

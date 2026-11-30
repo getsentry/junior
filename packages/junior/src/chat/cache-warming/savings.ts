@@ -12,6 +12,7 @@
  * warmups of periods with no return count too. A tool wait counts as an idle
  * period (`tool-wait.ts`).
  */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -290,6 +291,7 @@ export async function firstLiveSavingsDate(): Promise<string | undefined> {
  * `firstLiveSavingsDate` skips it.
  */
 export async function replaceHistorySavings(
+  app: Pick<AppContext, "sql">,
   sums: HistorySavings,
   range: { start: string; end: string },
 ): Promise<void> {
@@ -297,6 +299,7 @@ export async function replaceHistorySavings(
     ([date]) => date >= range.start && date < range.end,
   );
   await replaceStats(
+    app,
     SAVINGS_NAMESPACE,
     range,
     days.flatMap(([date, byModel]) => [

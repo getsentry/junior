@@ -11,7 +11,6 @@ import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { getAppContext, installAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
-import { getSqlExecutor } from "@/chat/db";
 import {
   destinationSchema,
   exactDestinationKey,
@@ -41,7 +40,7 @@ import {
 } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
-import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
 import { LEASE_MS, staticTools, userText } from "./turn-engine";
@@ -74,7 +73,10 @@ export const ONE_STEP_LEASE_MS =
 /** The host's step tools, as the app builds them, with the app's limits. */
 export function hostTurnTools(): AdvanceTurnOptions["tools"] {
   const app = getAppContext();
-  return createTurnTools({ executor: getSqlExecutor(), app }, app.config.bot);
+  return createTurnTools(
+    { executor: getAppContext().sql, app },
+    app.config.bot,
+  );
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */
@@ -374,7 +376,11 @@ export async function createTurnHarness({
 
   async function send(input: HarnessInput): Promise<SentInput> {
     const appended = await append(input);
-    await placeInputs(engineCtx, conversationId, turnPlacementRules);
+    await placeInputs(
+      engineCtx,
+      conversationId,
+      createTurnPlacementRules(getAppContext()),
+    );
     const turnId = await inputTurn(appended);
     if (!turnId) {
       throw new Error(`Input ${appended.inputId} still waits for a Turn`);

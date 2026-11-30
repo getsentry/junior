@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { getSqlExecutor } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { changeTodos, listTodos } from "@/chat/todos/store";
 import { juniorConversations } from "@/db/schema";
@@ -41,8 +40,8 @@ describe("To-dos of child agents", () => {
   }
 
   async function archiveChild(childId: string) {
-    const [child] = await getSqlExecutor()
-      .db()
+    const [child] = await getAppContext()
+      .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childId));
@@ -63,7 +62,7 @@ describe("To-dos of child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       const assignTodo = async (title: string) => {
         vi.setSystemTime(Date.now() + 1_000);
-        await changeTodos(getAppContext(), getSqlExecutor(), {
+        await changeTodos(getAppContext(), getAppContext().sql, {
           change: {
             add: [
               { assignee: { conversationId: childId }, status: "open", title },
@@ -79,7 +78,7 @@ describe("To-dos of child agents", () => {
         (
           await listTodos(
             getAppContext(),
-            getSqlExecutor(),
+            getAppContext().sql,
             slackParentConversationId,
           )
         ).map((todo) => [
@@ -133,7 +132,7 @@ describe("To-dos of child agents", () => {
       harness.onRun(finishRun);
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
-      await changeTodos(getAppContext(), getSqlExecutor(), {
+      await changeTodos(getAppContext(), getAppContext().sql, {
         change: {
           add: [
             {
@@ -164,7 +163,11 @@ describe("To-dos of child agents", () => {
       await harness.drain(childId);
 
       await expect(
-        listTodos(getAppContext(), getSqlExecutor(), slackParentConversationId),
+        listTodos(
+          getAppContext(),
+          getAppContext().sql,
+          slackParentConversationId,
+        ),
       ).resolves.toEqual([
         expect.objectContaining({ title: "Check the deploy", status: "open" }),
       ]);

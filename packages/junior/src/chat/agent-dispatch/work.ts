@@ -12,7 +12,7 @@ import { linkAutomationRunConversation } from "@/chat/automations/execution-stat
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import {
@@ -216,7 +216,7 @@ export async function enqueueAgentDispatch(
     message: buildAgentDispatchInboundMessage(
       claimedDispatch,
       nowMs,
-      await resolveActorIdentityId(getSqlExecutor(), claimedDispatch.actor),
+      await resolveActorIdentityId(app.sql, claimedDispatch.actor),
     ),
     conversationStore: options.conversationStore,
     nowMs,

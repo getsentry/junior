@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { getAppContext } from "@/app/context";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
@@ -162,7 +161,7 @@ describe("main's answer tools on core Turns", () => {
     const app = getAppContext();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: getAppContext().sql, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );
@@ -196,7 +195,7 @@ describe("main's answer tools on core Turns", () => {
     const app = getAppContext();
     await automationHarness(
       createTurnTools(
-        { executor: getSqlExecutor(), app },
+        { executor: getAppContext().sql, app },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
     );

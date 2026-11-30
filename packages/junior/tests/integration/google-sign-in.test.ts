@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
@@ -10,7 +11,7 @@ const BASE_URL = "https://junior.example.com";
 const RETRY_URL = `${BASE_URL}/auth/login?next=%2Fconversations`;
 
 function createAuth(allowedDomains: string[]) {
-  return createSignInAuth({
+  return createSignInAuth(getAppContext(), {
     agentName: "junior",
     allowedDomains,
     authPath: "/api/auth",

@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
@@ -217,7 +216,7 @@ export async function getWorkspace(
 
 /** Create one install-wide Workspace recipe. */
 export async function createWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: {
     name: string;
     setupScript?: string | undefined;
@@ -229,7 +228,7 @@ export async function createWorkspace(
   },
 ): Promise<Workspace> {
   const recipe = normalizeWorkspaceRecipe(input);
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const now = new Date();
   const id = randomUUID();
 
@@ -260,7 +259,7 @@ export async function createWorkspace(
 
 /** Replace one install-wide Workspace recipe. */
 export async function updateWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   id: string,
   input: {
     name: string;
@@ -273,7 +272,7 @@ export async function updateWorkspace(
   },
 ): Promise<Workspace | undefined> {
   const recipe = normalizeWorkspaceRecipe(input);
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const now = new Date();
 
   try {
@@ -323,10 +322,10 @@ export async function updateWorkspace(
 
 /** Delete one install-wide Workspace recipe. */
 export async function deleteWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   id: string,
 ): Promise<boolean> {
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const result = await executor.transaction(async () => {
     const db = executor.db();
     const builderNames = await clearWorkspaceSnapshots(db, id);

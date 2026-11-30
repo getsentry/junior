@@ -696,9 +696,9 @@ describe("durable queue contract", () => {
       await expect(q.send(stop)).resolves.toMatchObject({ status: 200 });
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       expect(q.replies()).toEqual([SLACK_STOP_ACK, "Deploy checked."]);
-      await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-        1_712_345_010,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
+      ).resolves.toBe(1_712_345_010);
 
       // A later mention ends the stop.
       await expect(
@@ -712,7 +712,7 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       await expect(
-        getConversationStoppedAtMs(CONVERSATION_ID),
+        getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
       ).resolves.toBeUndefined();
     }, 30_000);
   });
@@ -759,7 +759,7 @@ describe("durable queue contract", () => {
       // Seeded residue only: a live process cannot leave this state in-process.
       // Recovery must complete without a failure fallback or a second Slack post.
       const turnId = await seedDeadWorkerResidue("running");
-      await commitAcceptedReply({
+      await commitAcceptedReply(getAppContext(), {
         agentMessage: fauxAssistantMessage("Deploy checked."),
         conversationId: CONVERSATION_ID,
         conversationMessageId: `${turnId}:assistant:1`,

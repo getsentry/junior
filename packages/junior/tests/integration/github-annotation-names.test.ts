@@ -8,7 +8,7 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { patchConfig } from "../fixtures/config";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -45,7 +45,7 @@ async function createGitHubApp() {
     waitUntil: waitUntil.fn,
   }));
   await prepareSlackParentConversation();
-  await migratePluginSchemas(getSqlExecutor(), [
+  await migratePluginSchemas(getAppContext().sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",

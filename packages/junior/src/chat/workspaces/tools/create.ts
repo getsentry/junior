@@ -46,7 +46,7 @@ export function createWorkspaceToolDefinition(
 
 /** Build `createWorkspace` for these repository providers. */
 export function createWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   providers: [string, ...string[]],
 ) {
   return zodTool({

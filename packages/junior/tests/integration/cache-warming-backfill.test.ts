@@ -638,7 +638,7 @@ describe("cache warming savings re-fill", () => {
       oracleUsd: 1,
       savedUsd: 1,
     });
-    await replaceHistorySavings(old, {
+    await replaceHistorySavings(getAppContext(), old, {
       start: "2031-06-30",
       end: "2031-07-01",
     });

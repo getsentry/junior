@@ -9,7 +9,7 @@ import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { getAppContext } from "@/app/context";
@@ -214,7 +214,7 @@ describe("Quiet Events from GitHub", () => {
     }));
     // A merge webhook records the pull request outcome in GitHub's tables.
     await migratePluginSchemas(
-      getSqlExecutor(),
+      getAppContext().sql,
       getAppContext().catalog.getMigrationRoots(),
     );
   });

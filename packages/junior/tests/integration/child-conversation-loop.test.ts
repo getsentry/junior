@@ -908,7 +908,7 @@ describe("child Turns on the Conversation loop", () => {
         }),
       ).resolves.toEqual({ childAgent: true, maxTurns });
       await expect(
-        getConversationStoppedAtMs(childId),
+        getConversationStoppedAtMs(getAppContext(), childId),
       ).resolves.toBeUndefined();
 
       const mergeConflict = async (headSha: string) =>

@@ -99,7 +99,7 @@ describe("automated-turn limit", () => {
       const detail = await readDetail(conversationId);
       expect(detail.status).toBe("needs_input");
       await expect(
-        getConversationStoppedAtMs(conversationId),
+        getConversationStoppedAtMs(getAppContext(), conversationId),
       ).resolves.toBeUndefined();
       // The dashboard shows the notice. A web root has no Slack thread.
       expect(detail.events.map((event) => event.data)).toContainEqual(
@@ -128,7 +128,7 @@ describe("automated-turn limit", () => {
         runs.slice(runsBefore + 1).map((run) => run.conversationId),
       ).toEqual([childConversationId]);
       await expect(
-        getConversationStoppedAtMs(childConversationId),
+        getConversationStoppedAtMs(getAppContext(), childConversationId),
       ).resolves.toBeUndefined();
       expect((await readDetail(childConversationId)).status).not.toBe(
         "stopped",
@@ -180,7 +180,7 @@ describe("automated-turn limit", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseConversationDelivery(conversationId);
+    await pauseConversationDelivery(getAppContext(), conversationId);
 
     const reached = { consecutiveAutomatedTurns: 3, reached: true };
     const notice = await holdAtAutomatedTurnLimit({
@@ -212,11 +212,11 @@ describe("automated-turn limit", () => {
       notice: notice!,
     });
     await expect(
-      getConversationStoppedAtMs(conversationId),
+      getConversationStoppedAtMs(getAppContext(), conversationId),
     ).resolves.toBeUndefined();
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeConversationDelivery(conversationId);
+    await resumeConversationDelivery(getAppContext(), conversationId);
     await postAutomatedTurnLimitNotice(getAppContext(), {
       conversationId,
       notice: notice!,

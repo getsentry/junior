@@ -42,7 +42,7 @@ export async function setConversationDeliveryForViewer(
     throwApiError(409, "Only a conversation with a Slack thread can detach.");
   }
   if (body.paused) {
-    const detached = await pauseConversationDelivery(conversationId);
+    const detached = await pauseConversationDelivery(app, conversationId);
     const location = conversation.location;
     if (detached && location?.provider === "slack") {
       // Best-effort: the detach is saved, and a retry would not post again.
@@ -63,7 +63,7 @@ export async function setConversationDeliveryForViewer(
       );
     }
     if (detached) await pushConversationInboxItemsNow(app, conversationId);
-  } else if (await resumeConversationDelivery(conversationId)) {
+  } else if (await resumeConversationDelivery(app, conversationId)) {
     await pushConversationInboxItemsNow(app, conversationId);
   }
   return { paused: body.paused };
