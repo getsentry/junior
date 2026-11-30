@@ -6,6 +6,9 @@ import {
   UnreadableSecretError,
 } from "@/chat/encryption/secret";
 import { loadConfig } from "@/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const OLD_KEY = "old:yzdMjBLutb3SqjtwO1Lm3Cr2wN7FSGG8tzlRjvJc8Xg";
 const NEW_KEY = "new:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";

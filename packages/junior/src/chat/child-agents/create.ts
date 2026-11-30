@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
-import { capsActiveChildren } from "@/chat/conversations/kind-behavior";
 import { addConversationNote } from "@/chat/conversations/notes";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
@@ -46,28 +45,22 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
 /**
  * Throw when giving work to one child agent would put its parent over
- * `MAX_ACTIVE_CHILD_AGENTS`, unless the parent is a Lead. A child agent is active while
- * its listing shows open work, so a busy child already counts and messages
- * queued for it do not count again. A new or idle child becomes active. This
- * is the only place the rule for which child agents count lives. `active` is
- * the parent's active children from `listOpenChildAgents`.
+ * `MAX_ACTIVE_CHILD_AGENTS`. A child agent is active while its listing shows
+ * open work, so a busy child already counts and messages queued for it do not
+ * count again. A new or idle child becomes active. This is the only place the
+ * rule for which child agents count lives. `active` is the parent's active
+ * children from `listOpenChildAgents`.
  */
-async function assertChildAgentCapacity(
-  parentConversationId: string,
+function assertChildAgentCapacity(
   active: readonly string[],
   childConversationId: string,
-): Promise<void> {
+): void {
   if (
     active.includes(childConversationId) ||
     active.length < MAX_ACTIVE_CHILD_AGENTS
   ) {
     return;
   }
-  // A Lead's children are its Space's Conversations, so a Lead has no cap.
-  const parent = await getConversationStore().get({
-    conversationId: parentConversationId,
-  });
-  if (parent && !capsActiveChildren(parent.kind)) return;
   throw new ChildAgentLimitError(MAX_ACTIVE_CHILD_AGENTS);
 }
 
@@ -91,8 +84,7 @@ async function createChildAgentConversation(
   ) {
     throw new AgentNameInUseError(input.agentName);
   }
-  await assertChildAgentCapacity(
-    input.parentConversationId,
+  assertChildAgentCapacity(
     await listOpenChildAgents(input.parentConversationId),
     childConversationId,
   );
@@ -196,16 +188,9 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
 
 /**
  * Return whether a Conversation's current Turn is stopped: its run has a stop
- * request, or the stop came after the Turn started. This is the only check
- * that keeps a stopped parent, a root or a child agent, from giving work.
- * `stopChildAgentsOf` stops a child that a spawn created after the stop but
- * before this check saw it.
- *
- * A stop's time is when its message was sent, so a Turn that started before
- * the stop arrived still has the stop request. Any other stop from before
- * the Turn does not count: a later Turn runs past it, such as one for the
- * reply of a Thread that a person resumed. With no record of the Turn's
- * start, any stop counts.
+ * request, or the stop, timed when its message was sent, came after the Turn
+ * started. An older stop does not count, such as one that a person resumed
+ * past. With no record of the Turn's start, any stop counts.
  */
 async function isStoppedInTurn(
   conversationId: string,
@@ -364,11 +349,7 @@ export async function messageChildAgent(
         return { delivery: "noted", value: "noted" as const };
       }
       const active = await listOpenChildAgents(input.parentConversationId);
-      await assertChildAgentCapacity(
-        input.parentConversationId,
-        active,
-        input.childConversationId,
-      );
+      assertChildAgentCapacity(active, input.childConversationId);
       const queued = active.includes(input.childConversationId);
       return {
         delivery: "message",

@@ -1,41 +1,24 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CredentialUnavailableError } from "@/chat/credentials/broker";
 import {
   SandboxEgressCredentialError,
   sandboxEgressCredentialLease,
 } from "@/chat/sandbox/egress/credentials";
+import type { PluginOAuthConfig } from "@/chat/plugins/types";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const {
-  getOAuthConfigMock,
-  getProvidersMock,
   hasEgressCredentialHooks,
   issuePluginCredential,
   issueProviderCredentialLease,
   getStateAdapter,
 } = vi.hoisted(() => ({
-  getOAuthConfigMock: vi.fn(),
-  getProvidersMock: vi.fn(() => [
-    {
-      manifest: {
-        name: "sentry",
-        credentials: { domains: ["sentry.io"] },
-      },
-    },
-  ]),
   hasEgressCredentialHooks: vi.fn(),
   issuePluginCredential: vi.fn(),
   issueProviderCredentialLease: vi.fn(),
   getStateAdapter: vi.fn(),
 }));
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    // No plugin in these cases uses workload identity credentials.
-    getDefinition: () => undefined,
-    getOAuthConfig: getOAuthConfigMock,
-    getProviders: getProvidersMock,
-  },
-}));
 vi.mock("@/chat/plugins/credential-hooks", () => ({
   hasEgressCredentialHooks,
   selectPluginGrant: vi.fn(),
@@ -45,9 +28,50 @@ vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: vi.fn(() => ({})),
   issueProviderCredentialLease,
 }));
-vi.mock("@/chat/state/adapter", () => ({ getStateAdapter }));
+vi.mock("@/chat/state/adapter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
+  getStateAdapter,
+}));
 
 const PROVIDER = "sentry";
+
+// Install an app whose sentry plugin owns sentry.io, with this OAuth config.
+function installSentryPlugin(oauth?: Partial<PluginOAuthConfig>): void {
+  installTestAppContext({
+    pluginConfig: {
+      inlineManifests: [
+        {
+          manifest: {
+            name: PROVIDER,
+            displayName: "Sentry",
+            description: "Sentry",
+            configKeys: [],
+            credentials: {
+              type: "oauth-bearer",
+              domains: ["sentry.io"],
+              authTokenEnv: "SENTRY_AUTH_TOKEN",
+            },
+            ...(oauth
+              ? {
+                  oauth: {
+                    clientIdEnv: "SENTRY_CLIENT_ID",
+                    clientSecretEnv: "SENTRY_CLIENT_SECRET",
+                    authorizeEndpoint: "https://sentry.io/oauth/authorize/",
+                    tokenEndpoint: "https://sentry.io/oauth/token/",
+                    ...oauth,
+                  },
+                }
+              : undefined),
+          },
+        },
+      ],
+    },
+  });
+}
+
+beforeEach(() => {
+  installSentryPlugin();
+});
 const EGRESS_ID = "test-egress-id";
 
 function brokerGrant() {
@@ -69,14 +93,7 @@ function credentialContext() {
 describe("sandboxEgressCredentialLease — credential error normalization", () => {
   it("converts broker CredentialUnavailableError to auth_required with OAuth authorization", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    getOAuthConfigMock.mockReturnValue({
-      clientIdEnv: "SENTRY_CLIENT_ID",
-      clientSecretEnv: "SENTRY_CLIENT_SECRET",
-      authorizeEndpoint: "https://sentry.io/oauth/authorize/",
-      tokenEndpoint: "https://sentry.io/oauth/token/",
-      scope: "event:read org:read",
-      callbackPath: "/api/oauth/callback/sentry",
-    });
+    installSentryPlugin({ scope: "event:read org:read" });
     issueProviderCredentialLease.mockRejectedValue(
       new CredentialUnavailableError(
         PROVIDER,
@@ -108,7 +125,6 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("converts broker CredentialUnavailableError to auth_required without authorization when provider has no OAuth config", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    getOAuthConfigMock.mockReturnValue(undefined); // no OAuth configured
     issueProviderCredentialLease.mockRejectedValue(
       new CredentialUnavailableError(
         PROVIDER,
@@ -140,7 +156,6 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("propagates non-credential broker errors unchanged", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    getOAuthConfigMock.mockReturnValue(undefined);
     const tokenStoreError = new Error("token store unavailable");
     issueProviderCredentialLease.mockRejectedValue(tokenStoreError);
     const stateStub = {
@@ -162,7 +177,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("converts plugin unavailable results to unavailable credential errors", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
-    getOAuthConfigMock.mockReturnValue({ scope: "read" });
+    installSentryPlugin({ scope: "read" });
     issuePluginCredential.mockResolvedValue({
       type: "unavailable",
       message: "plugin cannot issue credential for this actor",

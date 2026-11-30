@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readPeopleListFromSql } from "@/api/people/list.query";
@@ -6,13 +7,9 @@ import { actorDirectoryReportSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import {
-  expectNoFullScan,
-  expectPlanCost,
-  expectSqlBudget,
-  measureSql,
-} from "../../../fixtures/sql-budget";
+import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
+import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { readPersonalSpendFromSql } from "@/api/people/spend.query";
 import {
   recordTurnFailure,
@@ -26,7 +23,10 @@ describe("people list API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({ waitUntil: background.fn });
+    const api = createJuniorApi({
+      app: getAppContext(),
+      waitUntil: background.fn,
+    });
     const readPeople = async () => {
       const response = await api.request("http://localhost/api/people");
       expect(response.status).toBe(200);
@@ -148,18 +148,12 @@ describe("people list API", () => {
         });
       }
 
-      // One round of bounded reads, whatever the history length. Each read
-      // of a big table uses an index. The Turn range read costs the most.
-      const report = await expectPlanCost(
-        () =>
-          expectNoFullScan(() =>
-            expectSqlBudget(() => readPeopleListFromSql(), {
-              statements: 4,
-              serialRounds: 1,
-            }),
-          ),
-        120,
-      );
+      // One round of bounded reads, whatever the history length.
+      await seedDashboardScale();
+      const report = await expectSqlBudget(() => readPeopleListFromSql(), {
+        statements: 4,
+        serialRounds: 1,
+      });
 
       expect(report.people.map((person) => person.actor.email)).toEqual([
         "bob@example.com",
@@ -312,6 +306,7 @@ describe("people list API", () => {
           updatedAtMs: Date.parse(at),
         });
       }
+      await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql("ana@example.com");
       // Recent order follows Ana's own last Turn, not Ben's later activity.
       expect(

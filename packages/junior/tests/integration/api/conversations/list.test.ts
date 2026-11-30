@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { describe, expect, test } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -13,7 +14,6 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationEvents,
@@ -24,6 +24,7 @@ import {
 } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { installTestAppContext } from "../../../fixtures/app-context";
 
 describe("conversation list API", () => {
   test("serves the route and validates its filters", async () => {
@@ -83,7 +84,7 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ archivedAt: new Date(2_000) })
         .where(eq(juniorConversations.conversationId, archivedId));
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
 
       const response = await app.request(
         "http://localhost/api/conversations?actorEmail=viewer%40example.com",
@@ -125,7 +126,7 @@ describe("conversation list API", () => {
       ).toEqual([
         expect.objectContaining({
           conversationId: privateId,
-          status: "done",
+          status: "idle",
         }),
       ]);
       const archivedResponse = await app.request(
@@ -197,27 +198,33 @@ describe("conversation list API", () => {
       });
       await fixture.sql
         .db()
+        .insert(juniorIdentities)
+        .values({
+          id: "identity-follow-up",
+          createdAt: new Date(nowMs - 60_000),
+          kind: "user",
+          provider: "slack",
+          providerSubjectId: "U123456",
+          providerTenantId: "T123",
+          updatedAt: new Date(nowMs - 60_000),
+        });
+      await fixture.sql
+        .db()
         .insert(juniorConversationEvents)
         .values([
           {
+            actorIdentityId: "identity-follow-up",
             conversationId: finishedUpdatedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
-              content: "Please follow up.",
-              provenance: {
-                authority: "instruction",
-                actor: {
-                  platform: "slack",
-                  teamId: "T123",
-                  userId: "U123456",
-                },
-              },
-              timestamp: nowMs - 30_000,
+              messageId: "follow-up-message",
+              role: "user",
+              text: "Please follow up.",
             },
             schemaVersion: 1,
             seq: 0,
-            type: "user_message",
+            type: "message",
           },
           {
             conversationId: finishedId,
@@ -286,44 +293,46 @@ describe("conversation list API", () => {
         state: "open",
         updatedAt: new Date(nowMs - 300_000),
       });
-      setPlugins([
-        defineJuniorPlugin({
-          manifest: {
-            name: "work",
-            displayName: "Work",
-            description: "Unfinished work test plugin",
-          },
-          hooks: {
-            // The plugin reads its code changes from Junior's code index.
-            async unfinishedWork(ctx) {
-              seenConversationIds.push([...ctx.conversationIds]);
-              const changes = await ctx.codeChanges.list({
-                conversationIds: ctx.conversationIds,
-              });
-              const finishedAt = (change: (typeof changes)[number]) =>
-                (change.mergedAt ?? change.closedAt)!.toISOString();
-              return {
-                assignedConversationIds: changes.flatMap(
-                  (change) => change.conversationIds,
-                ),
-                conversationIds: changes
-                  .filter((change) => change.state === "open")
-                  .flatMap((change) => change.conversationIds),
-                finishedWorkAtByConversationId: Object.fromEntries(
-                  changes
-                    .filter((change) => change.state !== "open")
-                    .flatMap((change) =>
-                      change.conversationIds.map((id) => [
-                        id,
-                        finishedAt(change),
-                      ]),
-                    ),
-                ),
-              };
+      installTestAppContext({
+        plugins: [
+          defineJuniorPlugin({
+            manifest: {
+              name: "work",
+              displayName: "Work",
+              description: "Unfinished work test plugin",
             },
-          },
-        }),
-      ]);
+            hooks: {
+              // The plugin reads its code changes from Junior's code index.
+              async unfinishedWork(ctx) {
+                seenConversationIds.push([...ctx.conversationIds]);
+                const changes = await ctx.codeChanges.list({
+                  conversationIds: ctx.conversationIds,
+                });
+                const finishedAt = (change: (typeof changes)[number]) =>
+                  (change.mergedAt ?? change.closedAt)!.toISOString();
+                return {
+                  assignedConversationIds: changes.flatMap(
+                    (change) => change.conversationIds,
+                  ),
+                  conversationIds: changes
+                    .filter((change) => change.state === "open")
+                    .flatMap((change) => change.conversationIds),
+                  finishedWorkAtByConversationId: Object.fromEntries(
+                    changes
+                      .filter((change) => change.state !== "open")
+                      .flatMap((change) =>
+                        change.conversationIds.map((id) => [
+                          id,
+                          finishedAt(change),
+                        ]),
+                      ),
+                  ),
+                };
+              },
+            },
+          }),
+        ],
+      });
 
       await expect(readConversationFeedFromSql()).resolves.toMatchObject({
         conversations: [
@@ -351,7 +360,6 @@ describe("conversation list API", () => {
         [finishedUpdatedId, unfinishedId, finishedId],
       ]);
     } finally {
-      setPlugins([]);
       await fixture.close();
     }
   });
@@ -670,6 +678,30 @@ describe("conversation list API", () => {
           expect.objectContaining({
             conversationId: "slack:D1:morgan-linked",
           }),
+        ],
+      });
+      // New activity on an older root moves it to the top of the feed.
+      await store.recordActivity({
+        actor: {
+          email: "morgan@example.com",
+          platform: "slack",
+          slackUserId: "U1",
+          teamId: "T1",
+        },
+        conversationId: "slack:C1:morgan-older",
+        destination: {
+          platform: "slack" as const,
+          teamId: "T1",
+          channelId: "C1",
+        },
+        nowMs: 5_000,
+        source: "slack",
+      });
+      await expect(
+        readConversationFeedFromSql({ viewer, limit: 1 }),
+      ).resolves.toMatchObject({
+        conversations: [
+          expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
         ],
       });
     } finally {

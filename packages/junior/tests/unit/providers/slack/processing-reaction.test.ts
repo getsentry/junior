@@ -18,19 +18,14 @@ vi.mock("@/chat/logging", async (importOriginal) => ({
   logWarn: vi.fn(),
 }));
 
-vi.mock("@/chat/config", () => ({
-  getChatConfig: () => ({
-    slack: {
-      processingReactionEmoji: "eyes",
-      completedReactionEmoji: "white_check_mark",
-    },
-  }),
-}));
-
 import { logException, logWarn } from "@/chat/logging";
 import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
 import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { useConfig } from "../../../fixtures/config";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 function slackTs(value: string) {
   const ts = parseSlackMessageTs(value);
@@ -42,6 +37,12 @@ function slackTs(value: string) {
 
 describe("Slack processing reaction", () => {
   beforeEach(() => {
+    useConfig({
+      slack: {
+        processingReactionEmoji: "eyes",
+        completedReactionEmoji: "white_check_mark",
+      },
+    });
     addReactionToMessage.mockReset();
     removeReactionFromMessage.mockReset();
     addReactionToMessage.mockResolvedValue({ ok: true });

@@ -13,14 +13,10 @@ import { getQueueProvider } from "@/chat/queue/provider";
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findUnreadInputs } from "@/core/turn/inbox";
+import { stopTurns } from "@/core/turn/schedule";
+import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
-  claimTurn,
-  commitStep,
-  failTurn,
-  holdsLease,
-  stopTurns,
-} from "@/core/turn/state";
-import {
+  juniorConversationEvents,
   juniorConversations,
   juniorIdentities,
   juniorTurnInbox,
@@ -31,6 +27,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
@@ -113,6 +112,7 @@ describe("Turn state", () => {
         id: inputId,
         conversationId: CONVERSATION_ID,
         turnId,
+        delivery: "defer",
         actorIdentityId: "identity:actor",
         groupKey: "group:actor",
         source: {
@@ -140,6 +140,7 @@ describe("Turn state", () => {
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
+        resumedFrom: [],
       },
     ]);
     const turn = await readTurn();
@@ -164,6 +165,7 @@ describe("Turn state", () => {
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
+      resumedFrom: [],
     });
     const running = await readTurn();
     expect(running).toMatchObject({
@@ -235,9 +237,9 @@ describe("Turn state", () => {
   it("cancels a running Turn and fences out its lease holder", async () => {
     const claimed = (await claim())!;
 
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([
-      turnId,
-    ]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+      turnIds: [turnId],
+    });
     const cancelled = await readTurn();
     expect(cancelled).toMatchObject({
       state: "cancelled",
@@ -252,9 +254,9 @@ describe("Turn state", () => {
   });
 
   it("cancels a queued Turn so no worker can claim it", async () => {
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([
-      turnId,
-    ]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toMatchObject({
+      turnIds: [turnId],
+    });
     const cancelled = await readTurn();
     expect(cancelled).toMatchObject({
       state: "cancelled",
@@ -292,10 +294,19 @@ describe("Turn state", () => {
       types: ["assistant_message", "tool_result"],
       messages,
     });
+    // Each row names the Turn that wrote it.
+    await expect(
+      fixture.sql
+        .db()
+        .select({ turnId: juniorConversationEvents.turnId })
+        .from(juniorConversationEvents)
+        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID)),
+    ).resolves.toEqual([{ turnId }, { turnId }]);
   });
 
   it("lets a new claim take the next step at once, and fences out the old lease", async () => {
     const first = (await claim("worker-a"))!;
+    const { startedAt } = await readTurn();
     await commitStep(
       engineCtx,
       first,
@@ -309,9 +320,13 @@ describe("Turn state", () => {
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,
+      resumedFrom: [],
     });
     const running = await readTurn();
     expect(running).toMatchObject({ state: "running", leaseOwner: "worker-b" });
+    // The first claim started the Turn; the next claim keeps that time.
+    expect(startedAt).toBeInstanceOf(Date);
+    expect(running.startedAt).toEqual(startedAt);
 
     await expect(
       commitStep(engineCtx, first, finishedStep(), []),
@@ -348,7 +363,11 @@ describe("Turn state", () => {
         failureCode: "model_execution_failed",
       }),
     ).resolves.toBe(false);
-    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual([]);
+    await expect(stopTurns(engineCtx, CONVERSATION_ID)).resolves.toEqual({
+      turnIds: [],
+      dropped: [],
+      returned: [],
+    });
     await expect(readTurn()).resolves.toEqual(completed);
   });
 

@@ -4,7 +4,7 @@ import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
 import * as z from "zod";
 import { conversationReadPositionSchema } from "./conversation-read-position";
 import { conversationKindSchema } from "./conversation-kind";
-import { conversationTreeStateSchema } from "./conversation-tree-state";
+import { conversationReportStatusSchema } from "./conversation-status";
 import { spaceRefSchema } from "./space";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import {
@@ -15,8 +15,8 @@ import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
 import {
-  conversationAnnotationInputSchema,
   conversationSidebarAnnotationSchema,
+  liveAnnotationSchema,
   conversationEventPresentationSchema,
 } from "@sentry/junior-plugin-api";
 import { objectPreviewImageSchema } from "./object-preview-image";
@@ -26,16 +26,6 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
 };
-
-/**
- * The status of one Conversation's own work. See `TERMINOLOGY.md` and
- * `conversationStatusSql`, the only place that derives it.
- */
-export const conversationReportStatusSchema = z.enum([
-  "needs_input",
-  "working",
-  "done",
-]);
 
 export const conversationSurfaceSchema = z.enum([
   "api",
@@ -194,15 +184,13 @@ export const conversationSourceTaskSchema = z
     }
   });
 
-const conversationAnnotationReportSchema =
-  conversationAnnotationInputSchema.and(
-    z.object({
-      plugin: z.string().min(1),
-      createdAt: z.string().datetime(),
-      updatedAt: z.string().datetime(),
-      previewImages: z.array(objectPreviewImageSchema).optional(),
-    }),
-  );
+// An Annotation as the viewer sees it: the live card of its object, else
+// only its label and its link.
+const conversationAnnotationReportSchema = liveAnnotationSchema.and(
+  z.object({
+    previewImages: z.array(objectPreviewImageSchema).optional(),
+  }),
+);
 
 export const conversationActivityPreviewSchema = z
   .object({
@@ -238,8 +226,8 @@ export const conversationSummaryReportSchema = z
      */
     space: spaceRefSchema.nullable().optional(),
     status: conversationReportStatusSchema,
-    /** Feed rows and the detail only. */
-    treeState: conversationTreeStateSchema.optional(),
+    /** The roll-up of its tree. Feed rows and the detail only. */
+    treeState: conversationReportStatusSchema.optional(),
     /**
      * A Conversation in the tree has an active Watch or a pending Timer.
      * Feed rows and the detail only.
@@ -292,17 +280,6 @@ export const conversationSummaryReportSchema = z
      */
     isPriority: z.boolean().optional(),
     unfinishedWork: z.boolean().optional(),
-    /**
-     * True on the conversation feed when a Turn in the conversation or a
-     * child waits on a person to finish an authorization that has not
-     * expired.
-     */
-    awaitingAuthorization: z.boolean().optional(),
-    /**
-     * True on the conversation feed when the conversation's latest Turn
-     * failed and no newer Turn started.
-     */
-    latestTurnFailed: z.boolean().optional(),
   })
   .strict();
 
@@ -530,8 +507,10 @@ const conversationReportGuardianActionReviewedEventDataSchema = z
     toolCallId: z.string().min(1),
     toolName: z.string().min(1),
     decision: z.enum(["allow", "ask", "deny"]),
-    riskLevel: z.enum(["low", "medium", "high", "critical"]),
-    userAuthorization: z.enum(["high", "medium", "low", "unknown"]),
+    rule: z.string().min(1).optional(),
+    reason: z.string().min(1).optional(),
+    riskLevel: z.enum(["low", "medium", "high", "critical"]).optional(),
+    userAuthorization: z.enum(["high", "medium", "low", "unknown"]).optional(),
   })
   .strict();
 
@@ -907,9 +886,6 @@ export const conversationDetailReportSchema = conversationSummaryReportSchema
   .strict()
   .superRefine(validateConversationEvents);
 
-export type ConversationReportStatus = z.infer<
-  typeof conversationReportStatusSchema
->;
 export type ConversationTurnFailureCode = z.infer<
   typeof conversationTurnFailureCodeSchema
 >;

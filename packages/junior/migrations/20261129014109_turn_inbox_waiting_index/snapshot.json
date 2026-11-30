@@ -1,0 +1,121 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dcba1056-1bee-43b6-ac0f-dc81a27de199",
+  "prevIds": ["9c3995d5-b1b9-425b-9ff1-b8c413c4f35d"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turn_inbox",
+        "junior_turn_inbox_waiting_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turn_inbox_waiting_idx",
+        "n|idx|public.junior_turn_inbox_waiting_idx",
+        "e|idx|public.junior_turn_inbox_waiting_idx",
+        "n|rel|public.junior_turn_inbox_waiting_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.conversation_id",
+        "n|col|public.junior_turn_inbox.sent_at",
+        "n|col|public.junior_turn_inbox.created_at",
+        "n|col|public.junior_turn_inbox.idempotency_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turn_inbox",
+        "junior_turn_inbox_waiting_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turn_inbox_waiting_created_idx",
+        "n|idx|public.junior_turn_inbox_waiting_created_idx",
+        "e|idx|public.junior_turn_inbox_waiting_created_idx",
+        "n|rel|public.junior_turn_inbox_waiting_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.created_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_waiting_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sent_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "idempotency_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"turn_id\" is null and \"dropped_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_waiting_created_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"turn_id\" is null and \"dropped_at\" is null and \"held_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -15,12 +15,13 @@ export {
 } from "../chat/child-agents/result-event-type";
 export { webMessageId } from "../chat/conversations/web-message-id";
 export {
-  answeredChoices,
   buttonUserInputField,
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
+  userInputQuestionText,
 } from "../chat/inbox-items/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
 export type {
   UserInputAnswer,
   UserInputField,
@@ -141,7 +142,6 @@ export {
 export type {
   ConversationFeed,
   ConversationFeedItem,
-  ConversationFeedViewerAnswer,
 } from "./schema/conversation-feed";
 export {
   archiveConversationBodySchema,
@@ -211,6 +211,7 @@ export {
   conversationSubscriptionResponseSchema,
 } from "./schema/conversation-subscription";
 export type {
+  ConversationInviteBody,
   ConversationInviteResponse,
   ConversationLeaveResponse,
   ConversationSubscriptionBody,
@@ -242,7 +243,6 @@ export type {
   ConversationReportEvent,
   ConversationReportEventData,
   ConversationReportMessageEvent,
-  ConversationReportStatus,
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
   ConversationModelUsage,
@@ -252,6 +252,7 @@ export type {
   ConversationSurface,
   ConversationUsage,
 } from "./schema/conversation";
+export type { ConversationReportStatus } from "./schema/conversation-status";
 export type {
   CancelConversationPendingMessagesBody,
   CancelConversationPendingMessagesResponse,
@@ -383,7 +384,6 @@ export {
   revokePersonalTokenResponseSchema,
 } from "./schema/personal-token";
 export type { PersonalTokenMetadata } from "./schema/personal-token";
-export { leadSchema } from "./schema/lead";
 export {
   archiveSpaceBodySchema,
   createSpaceBodySchema,
@@ -403,12 +403,6 @@ export type {
   SpaceReport,
   SpaceVisibilityReport,
 } from "./schema/space";
-export {
-  addSpaceMemberBodySchema,
-  spaceMemberListSchema,
-  spaceMemberSchema,
-} from "./schema/space-member";
-export type { SpaceMemberListReport } from "./schema/space-member";
 export {
   USER_SEARCH_DEFAULT_LIMIT,
   USER_SEARCH_MAX_LIMIT,
@@ -551,6 +545,7 @@ export type {
   InboxSnoozeSubjectBody,
   InboxSnoozeTrigger,
   InboxSnoozeWake,
+  InboxViewerSnooze,
 } from "./schema/inbox-snooze";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {

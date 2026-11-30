@@ -1,0 +1,131 @@
+---
+/**
+ * A hierarchy: a root and its descendants, joined by elbow lines and
+ * indented by depth, such as a Conversation and its child agents.
+ */
+import StatusBadge from "./StatusBadge.astro";
+import type { TreeNode } from "./types.ts";
+
+interface Props {
+  /** Names the tree for screen readers. Only the outer call sets it. */
+  label?: string;
+  root: TreeNode;
+  /** Set by the recursion; renders one branch without the outer frame. */
+  branch?: boolean;
+}
+
+const { label, root, branch = false } = Astro.props;
+const children = root.children ?? [];
+---
+
+{
+  branch ? (
+    <li class="jr-tree__item">
+      <div class="jr-tree__node">
+        <span class="jr-tree__head">
+          <span class="jr-tree__title">{root.title}</span>
+          {root.status && <StatusBadge status={root.status} />}
+        </span>
+        {root.detail && <span class="jr-tree__detail">{root.detail}</span>}
+      </div>
+      {children.length > 0 && (
+        <ul class="jr-tree__level jr-tree__children">
+          {children.map((child) => (
+            <Astro.self root={child} branch />
+          ))}
+        </ul>
+      )}
+    </li>
+  ) : (
+    <div class="jr-tree not-content">
+      <ul class="jr-tree__level" aria-label={label}>
+        <Astro.self root={root} branch />
+      </ul>
+    </div>
+  )
+}
+
+<style>
+  /* The elbow meets a child's box at the middle of its title line. */
+  .jr-tree {
+    --jr-tree-indent: 1.75rem;
+    --jr-tree-gap: 0.75rem;
+    --jr-tree-elbow: calc(0.75rem + 0.75rem + 1px);
+    min-width: 0;
+    overflow-x: auto;
+    margin-block: 1rem;
+  }
+
+  .jr-tree__level {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .jr-tree__children {
+    padding-inline-start: var(--jr-tree-indent);
+  }
+
+  .jr-tree__item {
+    position: relative;
+    margin: 0;
+  }
+
+  .jr-tree__children > .jr-tree__item {
+    padding-top: var(--jr-tree-gap);
+  }
+
+  .jr-tree__children > .jr-tree__item::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--jr-tree-indent) / -2);
+    border-inline-start: 1px solid var(--ve-line-strong);
+  }
+
+  .jr-tree__children > .jr-tree__item:last-child::before {
+    bottom: auto;
+    height: calc(var(--jr-tree-gap) + var(--jr-tree-elbow));
+  }
+
+  .jr-tree__children > .jr-tree__item::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--jr-tree-gap) + var(--jr-tree-elbow));
+    left: calc(var(--jr-tree-indent) / -2);
+    width: calc(var(--jr-tree-indent) / 2);
+    border-top: 1px solid var(--ve-line-strong);
+  }
+
+  .jr-tree__node {
+    display: inline-grid;
+    gap: 2px;
+    min-width: min(14rem, 100%);
+    max-width: 28rem;
+    padding: 0.75rem 1rem;
+    background: var(--ve-surface);
+    border: 1px solid var(--ve-line);
+    border-radius: 8px;
+  }
+
+  .jr-tree__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .jr-tree__title {
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--ve-text);
+  }
+
+  .jr-tree__detail {
+    font-size: var(--sl-text-sm);
+    line-height: 1.4;
+    color: var(--ve-text-secondary);
+  }
+</style>

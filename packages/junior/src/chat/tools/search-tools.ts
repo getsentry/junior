@@ -1,6 +1,5 @@
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import * as z from "zod";
-import type { ConversationModelCost } from "@/chat/core-model";
 import { setSpanAttributes } from "@/chat/logging";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
 import {
@@ -8,7 +7,10 @@ import {
   searchCatalogTools,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
-import { rerankSearchCandidates } from "@/chat/tool-support/catalog-search-rerank";
+import {
+  rerankSearchCandidates,
+  type SearchToolsRerank,
+} from "@/chat/tool-support/catalog-search-rerank";
 import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -161,8 +163,7 @@ function toolMetadata(
  */
 export function createSearchToolsTool(
   allCatalogTools: Record<string, AnyToolDefinition>,
-  /** The Conversation that pays for a rerank model call. */
-  rerankCost: ConversationModelCost,
+  rerank: SearchToolsRerank,
 ) {
   const catalogTools = Object.fromEntries(
     Object.entries(allCatalogTools).filter(
@@ -235,8 +236,8 @@ export function createSearchToolsTool(
       if (search.unclearCandidates.length > 0) {
         allMatches =
           (await rerankSearchCandidates({
+            ...rerank,
             query: query!,
-            cost: rerankCost,
             candidates: search.unclearCandidates.map((name) => ({
               name,
               source: catalogTools[name]!.source?.id,

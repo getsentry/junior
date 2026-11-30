@@ -1,5 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, not } from "drizzle-orm";
-import { topLevelConversation } from "@/chat/conversations/sql/listed";
+import { and, asc, desc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { isThread } from "@/chat/conversations/kind-behavior";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -51,14 +50,13 @@ type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
 
 /**
  * Read the stored Threads under the listed rows for the feed, with their
- * read-time titles and each Thread's tree state for the viewer. It needs
+ * read-time titles and each Thread's roll-up. It needs
  * no access, so it can start with the other feed reads. The caller passes only unarchived roots, so a root archive
  * hides its tree with no writes to the children.
  */
 export async function readFeedThreadRecords(
   db: JuniorDatabase,
   rootIds: string[],
-  viewerUserId: string | undefined,
 ) {
   if (rootIds.length === 0) return undefined;
   const rows = await selectConversationRecords(db)
@@ -71,11 +69,11 @@ export async function readFeedThreadRecords(
     )
     .where(
       and(
-        // A child Thread: a `thread` with a parent, other than a Lead's
-        // child, which is top-level Space work.
+        // A child Thread below a listed row. A Space's feed lists the
+        // Lead's children, which have a parent too.
         eq(juniorConversations.kind, "thread"),
         isNotNull(juniorConversations.parentConversationId),
-        not(topLevelConversation()),
+        notInArray(juniorConversations.conversationId, rootIds),
         isNull(juniorConversations.archivedAt),
       ),
     )
@@ -96,7 +94,6 @@ export async function readFeedThreadRecords(
     readConversationTreeStates(
       db,
       threads.map(({ conversation }) => conversation.conversationId),
-      viewerUserId,
     ),
   ]);
   return {

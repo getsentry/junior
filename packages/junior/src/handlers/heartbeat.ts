@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
@@ -9,12 +10,13 @@ import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
 import type { WaitUntilFn } from "@/handlers/types";
 
 export interface HeartbeatHandlerOptions {
+  app: AppContext;
   conversationWorkQueue?: ConversationWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
   showInboxItem?: ShowInboxItem;
-  /** Sends the queue message again for core Turns that no message reaches. */
+  /** Sends the queue message again for Turns and replies that none reaches. */
   sweepTurns?: () => Promise<void>;
 }
 
@@ -31,6 +33,7 @@ export async function GET(
   const nowMs = Date.now();
   waitUntil(() =>
     runHeartbeat({
+      app: options.app,
       conversationWorkQueue: options.conversationWorkQueue,
       dispatchForIdentity: options.dispatchForIdentity,
       events: options.events,

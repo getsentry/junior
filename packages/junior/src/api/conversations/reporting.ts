@@ -1,5 +1,5 @@
 import type { StoredSlackActor } from "@/chat/actor";
-import type { ConversationReportStatus } from "../schema/conversation";
+import type { ConversationReportStatus } from "../schema/conversation-status";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { juniorConversations } from "@/db/schema";
 import type { ConversationAccess } from "./access";

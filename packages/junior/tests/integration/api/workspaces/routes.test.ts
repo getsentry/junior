@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -23,6 +24,7 @@ import {
 } from "@/chat/workspaces/store";
 import type { WorkspaceSnapshot } from "@/chat/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
+import { useConfig } from "../../../fixtures/config";
 
 async function insertReadySnapshot(
   workspaceId: string,
@@ -53,18 +55,17 @@ function authenticatedApi(email = "person@example.com") {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
 describe("workspace admin API", () => {
   afterEach(async () => {
-    delete process.env["SANDBOX_VCPUS"];
     await closeDb();
   });
 
   it("creates, lists, updates, and deletes Workspace recipes", async () => {
-    process.env["SANDBOX_VCPUS"] = "4";
+    useConfig({ sandbox: { vcpus: 4 } });
     const app = authenticatedApi();
 
     const createResponse = await app.request(

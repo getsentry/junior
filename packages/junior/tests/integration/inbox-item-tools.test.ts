@@ -17,11 +17,14 @@ import {
   juniorInboxItems,
 } from "@/db/schema";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { listOpenAutomationQuestions } from "@/chat/inbox-items/automation-questions";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { ask } from "../fixtures/questions";
 
 type Context = Pick<
   ToolRuntimeContext,
@@ -29,8 +32,15 @@ type Context = Pick<
 >;
 
 // Parse the input first, as the agent runtime does.
-async function execute(tool: any, input: unknown): Promise<any> {
-  return await tool.execute(tool.prepareArguments(input), {} as any);
+async function execute(
+  tool: any,
+  input: unknown,
+  toolCallId?: string,
+): Promise<any> {
+  return await tool.execute(
+    tool.prepareArguments(input),
+    (toolCallId ? { toolCallId } : {}) as any,
+  );
 }
 
 const queue = createConversationWorkQueueTestAdapter();
@@ -39,7 +49,7 @@ const services = createSlackInboxItemToolServices(() => queue);
 
 function tools(context: Context) {
   return {
-    add: createAddInboxItemTool(context, services),
+    add: createAskUserQuestionTool(context, services),
     search: createSearchInboxItemsTool(context, services),
     update: createUpdateInboxItemTool(context, services),
   };
@@ -73,16 +83,12 @@ async function conversation(
   });
 }
 
-const REQUEST = {
-  question: "Approve or reject this entry?",
-  fields: [
-    {
-      id: "decision",
-      kind: "choice",
-      label: "Decision",
-      options: [{ label: "Approve" }, { label: "Reject" }],
-    },
-    { id: "reason", kind: "text", label: "Reason" },
+const QUESTION = {
+  question: "Approve or reject the acme entry?",
+  header: "Decision",
+  options: [
+    { label: "Approve (Recommended)", description: "Its license is fine." },
+    { label: "Reject", description: "Its license is not Fair Source." },
   ],
 };
 
@@ -95,12 +101,22 @@ function automationRun(conversationId: string, turnId?: string): Context {
   };
 }
 
+// The copy of a question item's content that the release before this one
+// reads on the item.
+async function legacyCopy(id: string) {
+  const [row] = await getDb()
+    .select({ title: juniorInboxItems.title })
+    .from(juniorInboxItems)
+    .where(eq(juniorInboxItems.id, id));
+  return row;
+}
+
 describe("inbox item tools", () => {
   afterEach(async () => {
     await closeDb();
   });
 
-  it("updates one open item per dedupe key across Automation runs", async () => {
+  it("changes a question of an earlier run by its id", async () => {
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     await conversation("slack:CPUB:1.000002", "CPUB", "public");
     const ana = await user("ana@example.com");
@@ -108,66 +124,113 @@ describe("inbox item tools", () => {
     const first = tools(automationRun("slack:CPUB:1.000001", "turn-1"));
     const second = tools(automationRun("slack:CPUB:1.000002", "turn-2"));
     const add = {
-      kind: "action",
-      title: "Review acme entry",
-      body: "The acme entry changed its license.",
       assignees: ["ana@example.com", "ben@example.com"],
-      dedupe_key: "fair-source:entry:acme",
-      request: REQUEST,
-      subject: { id: "https://github.com/example/list/pull/7" },
+      questions: [QUESTION],
     };
 
+    await expect(execute(first.add, { ...add, questions: [] })).rejects.toThrow(
+      "questions",
+    );
     await expect(
-      execute(first.add, { ...add, request: undefined }),
-    ).rejects.toThrow("An action item needs a `request`.");
-    const recommendBoth = {
-      ...REQUEST,
+      execute(first.add, {
+        ...add,
+        questions: [
+          {
+            ...QUESTION,
+            options: QUESTION.options.map((option) => ({
+              ...option,
+              label: `${option.label.replace(" (Recommended)", "")} (Recommended)`,
+            })),
+          },
+        ],
+      }),
+    ).rejects.toThrow("can recommend only one option");
+    const added = await execute(first.add, add, "call-1");
+    // A Turn replays a call that committed before its result was saved, and
+    // the replay returns the item that the call added.
+    const replayed = await execute(first.add, add, "call-1");
+    expect(replayed.item.id).toBe(added.item.id);
+    // Another Conversation's call with the same id asks its own question.
+    const elsewhere = await execute(second.add, add, "call-1");
+    expect(elsewhere.item.id).not.toBe(added.item.id);
+    expect(elsewhere.item.subject).toEqual({
+      id: "askUserQuestion:slack:CPUB:1.000002:call-1",
+      kind: "question",
+    });
+    expect((await execute(second.add, add, "call-1")).item.id).toBe(
+      elsewhere.item.id,
+    );
+    await closeInboxItem(getDb(), {
+      id: elsewhere.item.id,
+      nowMs: Date.now(),
+      status: "dismissed",
+    });
+    // Each add asks a new question, with its own id.
+    expect(added.item.subject).toEqual({
+      id: "askUserQuestion:slack:CPUB:1.000001:call-1",
+      kind: "question",
+    });
+    // Each question is its own field, and nothing is asked above them.
+    expect(added.item).toMatchObject({
+      kind: "action",
+      title: "Approve or reject the acme entry?",
+    });
+    expect(added.item.request).toEqual({
       fields: [
         {
-          ...REQUEST.fields[0],
+          id: "q1",
+          kind: "choice",
+          label: "Decision",
+          description: "Approve or reject the acme entry?",
           options: [
-            { label: "Approve", recommended: true },
-            { label: "Reject", recommended: true },
+            {
+              label: "Approve",
+              description: "Its license is fine.",
+              recommended: true,
+            },
+            { label: "Reject", description: "Its license is not Fair Source." },
           ],
         },
       ],
-    };
-    await expect(
-      execute(first.add, { ...add, request: recommendBoth }),
-    ).rejects.toThrow("can recommend only one option");
-    const added = await execute(first.add, add);
-    const again = await execute(second.add, {
-      ...add,
-      title: "Review acme entry again",
+    });
+    const again = await execute(second.update, {
+      id: added.item.id,
+      questions: [{ ...QUESTION, question: "Approve the acme entry again?" }],
       assignees: ["ana@example.com"],
     });
-
-    expect(added.created).toBe(true);
-    expect(again).toMatchObject({
-      created: false,
-      item: {
-        id: added.item.id,
-        title: "Review acme entry again",
-        assignees: ["ana@example.com"],
-        conversation_ids: ["slack:CPUB:1.000001", "slack:CPUB:1.000002"],
-        visibility: "public",
-      },
+    expect(again.item).toMatchObject({
+      id: added.item.id,
+      title: "Approve the acme entry again?",
+      assignees: ["ana@example.com"],
+      visibility: "public",
     });
-    // The item points to the Turn that added it. An add from another
-    // Conversation keeps that Turn; a later add in the same Conversation
-    // moves it to the newer Turn.
+    expect(await legacyCopy(added.item.id)).toMatchObject({
+      title: "Approve the acme entry again?",
+    });
+    // A later run changes the choices of the question by its id.
+    const changed = await execute(second.update, {
+      id: added.item.id,
+      questions: [
+        {
+          ...QUESTION,
+          options: [
+            { label: "Approve", description: "Its license is fine." },
+            { label: "Hold", description: "Wait for legal." },
+          ],
+        },
+      ],
+    });
+    expect(
+      changed.item.request.fields[0].options.map(
+        (option: { label: string }) => option.label,
+      ),
+    ).toEqual(["Approve", "Hold"]);
+    // The item points to the Turn that asked it, not the one that changed it.
     expect((await getInboxItem(getDb(), added.item.id))?.addedByTurnId).toBe(
       "turn-1",
     );
-    await execute(
-      tools(automationRun("slack:CPUB:1.000001", "turn-3")).add,
-      add,
-    );
-    expect((await getInboxItem(getDb(), added.item.id))?.addedByTurnId).toBe(
-      "turn-3",
-    );
 
-    // A person in another public Conversation finds it by subject.
+    // A person in another public Conversation finds it by its question id.
     await conversation("slack:COTHER:1.000003", "COTHER", "public");
     const reader = tools({
       conversationId: "slack:COTHER:1.000003",
@@ -175,7 +238,7 @@ describe("inbox item tools", () => {
       source: { kind: "web", conversationId: "web:1" } as any,
     });
     const found = await execute(reader.search, {
-      subject_id: "https://github.com/example/list/pull/7",
+      subject_id: added.item.subject.id,
     });
     expect(found.items.map((item: any) => item.id)).toEqual([added.item.id]);
     expect(
@@ -209,9 +272,7 @@ describe("inbox item tools", () => {
       source: { kind: "slack" } as any,
     });
     expect((await execute(outsider.search, {})).count).toBe(0);
-    // Dedupe keys are per workspace, so the same key is a new item there.
     const theirs = await execute(outsider.add, add);
-    expect(theirs.created).toBe(true);
     expect(theirs.item.id).not.toBe(added.item.id);
     await expect(
       execute(outsider.update, {
@@ -239,10 +300,7 @@ describe("inbox item tools", () => {
       source: { kind: "slack" } as any,
     });
     const notice = {
-      kind: "notice",
-      title: "Rotate the key",
-      body: "The deploy key expires on Friday.",
-      dedupe_key: "deploy-key",
+      questions: ask("Rotate the key"),
     };
 
     await expect(
@@ -252,13 +310,6 @@ describe("inbox item tools", () => {
     await expect(
       execute(owner.add, { ...notice, assignees: ["ben@example.com"] }),
     ).rejects.toThrow("only to people in its Conversation");
-    await expect(
-      execute(owner.add, {
-        ...notice,
-        assignees: ["ana@example.com"],
-        conversation_ids: ["slack:CPUB:1.000002"],
-      }),
-    ).rejects.toThrow("links only to the Conversation that added it");
     const added = await execute(owner.add, {
       ...notice,
       assignees: ["ana@example.com"],
@@ -286,7 +337,10 @@ describe("inbox item tools", () => {
     });
     expect((await execute(anaInPublic.search, {})).count).toBe(0);
     await expect(
-      execute(anaInPublic.update, { id: added.item.id, title: "Seen" }),
+      execute(anaInPublic.update, {
+        id: added.item.id,
+        questions: ask("Seen"),
+      }),
     ).rejects.toThrow("is not found");
 
     // Ben is not assigned and his Conversation is not linked.
@@ -297,34 +351,24 @@ describe("inbox item tools", () => {
     });
     expect((await execute(other.search, {})).count).toBe(0);
     await expect(
-      execute(other.update, { id: added.item.id, title: "Mine now" }),
+      execute(other.update, { id: added.item.id, questions: ask("Mine now") }),
     ).rejects.toThrow("is not found");
-    await expect(
-      execute(other.add, { ...notice, assignees: ["ben@example.com"] }),
-    ).rejects.toThrow("Another open item uses this `dedupe_key`");
-    // A private Conversation cannot write into a public item, by its key
-    // or by an update, because other Conversations read that item.
+    // A private Conversation cannot write into a public item, because other
+    // Conversations read that item.
     const shared = await execute(other.add, {
       ...notice,
-      dedupe_key: "shared-key",
       assignees: ["everyone"],
     });
     await expect(
-      execute(owner.add, {
-        ...notice,
-        dedupe_key: "shared-key",
-        assignees: ["ana@example.com"],
+      execute(owner.update, {
+        id: shared.item.id,
+        questions: ask("Private detail."),
       }),
-    ).rejects.toThrow("Use a different key.");
-    await expect(
-      execute(owner.update, { id: shared.item.id, body: "Private detail." }),
     ).rejects.toThrow("A public item changes only from a public Conversation");
     // Nor can he link a private Conversation that he cannot see.
     await expect(
-      execute(other.add, {
-        ...notice,
-        dedupe_key: "other-key",
-        assignees: ["ben@example.com"],
+      execute(other.update, {
+        id: shared.item.id,
         conversation_ids: ["slack:CPRIV:1.000001"],
       }),
     ).rejects.toThrow("Conversation slack:CPRIV:1.000001 is not found.");
@@ -376,12 +420,16 @@ describe("inbox item tools", () => {
           kind: "scheduled_automation",
         } as any,
       });
+    // Each run's row links its Conversation before the run acts, so later
+    // runs know the items that it added.
+    const started = (conversationId: string) =>
+      recordAutomationExecution("auto-digest", {
+        conversationId,
+        executionId: `run-${conversationId}`,
+      });
     const notice = {
-      kind: "notice",
-      title: "Digest needs a look",
-      body: "Two entries changed.",
+      questions: ask("Digest needs a look"),
       assignees: ["ana@example.com"],
-      dedupe_key: "digest",
     };
 
     // A new run has no Actor and no people yet. It assigns the creator of
@@ -391,44 +439,44 @@ describe("inbox item tools", () => {
     const fresh = await execute(run("slack:DRUN:1.000003").add, {
       ...notice,
       assignees: undefined,
-      dedupe_key: "digest-fresh",
     });
     expect(fresh.item.assignees).toEqual(["ana@example.com"]);
     await expect(
       execute(run("slack:DRUN:1.000003").add, {
         ...notice,
         assignees: ["ben@example.com"],
-        dedupe_key: "digest-other",
       }),
     ).rejects.toThrow("only to people in its Conversation");
 
+    await started("slack:DRUN:1.000001");
     const added = await execute(run("slack:DRUN:1.000001").add, notice);
+    // A later run gets the open questions of earlier runs in its task.
+    expect(await listOpenAutomationQuestions(getDb(), "auto-digest")).toEqual([
+      { id: added.item.id, title: "Digest needs a look" },
+    ]);
     // Ana took part only in the first run, which added the item.
-    const again = await execute(run("slack:DRUN:1.000002").add, notice);
-    expect(again).toMatchObject({
-      created: false,
-      item: { id: added.item.id, assignees: ["ana@example.com"] },
+    const again = await execute(run("slack:DRUN:1.000002").update, {
+      id: added.item.id,
+      questions: ask("Three entries changed."),
+    });
+    expect(again.item).toMatchObject({
+      body: "Three entries changed.",
+      assignees: ["ana@example.com"],
     });
 
     // A run in a private Conversation cannot write into the public item of
-    // an earlier run, by its key or by an update.
+    // an earlier run.
     await conversation("slack:CPUB:1.000009", "CPUB", "public");
+    await started("slack:CPUB:1.000009");
     const shared = await execute(run("slack:CPUB:1.000009").add, {
       ...notice,
       assignees: ["everyone"],
-      dedupe_key: "digest-public",
     });
     expect(shared.item.visibility).toBe("public");
     await expect(
-      execute(run("slack:DRUN:1.000002").add, {
-        ...notice,
-        dedupe_key: "digest-public",
-      }),
-    ).rejects.toThrow("Use a different key.");
-    await expect(
       execute(run("slack:DRUN:1.000002").update, {
         id: shared.item.id,
-        body: "Private detail.",
+        questions: ask("Private detail."),
       }),
     ).rejects.toThrow("A public item changes only from a public Conversation");
   });
@@ -459,17 +507,9 @@ describe("inbox item tools", () => {
         resolveActorIdentity: asActor(undefined),
         source: { kind: "event" } as any,
       });
-    const ask = {
-      kind: "action",
-      title: "Close the tracking issue?",
-      body: "The pull request merged.",
-      request: REQUEST,
-    };
+    const question = { questions: ask("Close the tracking issue?") };
 
-    const added = await execute(eventTurn("local:web:shared").add, {
-      ...ask,
-      dedupe_key: "both",
-    });
+    const added = await execute(eventTurn("local:web:shared").add, question);
     expect(added.item).toMatchObject({ visibility: "private" });
     expect([...added.item.assignees].sort()).toEqual([ana.email, ben.email]);
 
@@ -479,19 +519,16 @@ describe("inbox item tools", () => {
       .update(juniorConversationParticipants)
       .set({ unsubscribedAt: new Date("2026-10-01T12:10:00.000Z") })
       .where(eq(juniorConversationParticipants.userId, ana.id));
-    const left = await execute(eventTurn("local:web:shared").add, {
-      ...ask,
-      dedupe_key: "ben",
-    });
+    const left = await execute(eventTurn("local:web:shared").add, question);
     expect(left.item.assignees).toEqual([ben.email]);
 
     // With no Participant, no person would see the item.
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     await expect(
-      execute(eventTurn("slack:CPUB:1.000001").add, ask),
-    ).rejects.toThrow("Only people act on items");
+      execute(eventTurn("slack:CPUB:1.000001").add, question),
+    ).rejects.toThrow("Only people answer questions");
     const everyone = await execute(eventTurn("slack:CPUB:1.000001").add, {
-      ...ask,
+      ...question,
       assignees: ["everyone"],
     });
     expect(everyone.item.assignees).toEqual(["everyone"]);
@@ -513,15 +550,15 @@ describe("inbox item tools", () => {
       resolveActorIdentity: asActor(app),
       source: { kind: "slack" } as any,
     });
-    await expect(
-      execute(appTurn.add, { ...ask, dedupe_key: "app" }),
-    ).rejects.toThrow("Only people act on items");
+    const before = await getDb()
+      .select({ id: juniorInboxItems.id })
+      .from(juniorInboxItems);
+    await expect(execute(appTurn.add, question)).rejects.toThrow(
+      "Only people answer questions",
+    );
     expect(
-      await getDb()
-        .select({ id: juniorInboxItems.id })
-        .from(juniorInboxItems)
-        .where(eq(juniorInboxItems.dedupeKey, "app")),
-    ).toEqual([]);
+      await getDb().select({ id: juniorInboxItems.id }).from(juniorInboxItems),
+    ).toEqual(before);
   });
 
   it("lets an agent close an item once, with a reason", async () => {
@@ -530,12 +567,12 @@ describe("inbox item tools", () => {
     await user("ana@example.com");
     const agent = tools(automationRun("slack:CPUB:1.000001"));
     const added = await execute(agent.add, {
-      kind: "notice",
-      title: "Pull request needs review",
-      body: "It waits on a reviewer.",
+      questions: ask("Pull request needs review"),
       assignees: ["everyone"],
+    });
+    await execute(agent.update, {
+      id: added.item.id,
       conversation_ids: ["slack:CPUB:1.000002"],
-      dedupe_key: "pr:7",
     });
 
     await expect(
@@ -583,16 +620,6 @@ describe("inbox item tools", () => {
     expect(again).toEqual({ already_closed: true, item: closed.item });
     expect((await execute(agent.search, {})).count).toBe(0);
     expect((await execute(agent.search, { status: "any" })).count).toBe(1);
-
-    // A closed key can start a new item.
-    const next = await execute(agent.add, {
-      kind: "notice",
-      title: "Pull request needs review",
-      body: "It reopened.",
-      assignees: ["everyone"],
-      dedupe_key: "pr:7",
-    });
-    expect(next.created).toBe(true);
   });
 
   it("keeps a person's close when the agent closes the item after them", async () => {
@@ -611,16 +638,18 @@ describe("inbox item tools", () => {
       }),
     };
     const added = await execute(agent.add, {
-      kind: "action",
-      title: "Approve the entry?",
-      body: "It waits on a decision.",
+      questions: ask("Approve the entry?"),
       assignees: [ana.email],
-      conversation_ids: ["slack:CPUB:1.000002"],
-      request: REQUEST,
     });
+    await execute(agent.update, {
+      id: added.item.id,
+      conversation_ids: ["slack:CPUB:1.000002"],
+    });
+    // Only the shows after the person's answer count.
+    shown.length = 0;
     await actOnInboxItem({
       action: "submit",
-      answer: { requestId: added.item.id, values: { decision: ["Approve"] } },
+      answer: { requestId: added.item.id, values: { q1: ["Yes"] } },
       delivery: { queue, show: async () => {} },
       id: added.item.id,
       user: ana,
@@ -646,7 +675,7 @@ describe("inbox item tools", () => {
     expect(done.item).toMatchObject({
       status: "done",
       closed_by: ana.email,
-      answer: { values: { decision: ["Approve"] } },
+      answer: { values: { q1: ["Yes"] } },
     });
     expect(done.item).not.toHaveProperty("close_reason");
     const dismissed = await execute(agent.update, {
@@ -661,7 +690,7 @@ describe("inbox item tools", () => {
 
     // An edit of a closed item still fails.
     await expect(
-      execute(agent.update, { id: added.item.id, body: "New body." }),
+      execute(agent.update, { id: added.item.id, questions: ask("New body.") }),
     ).rejects.toThrow("is already closed");
     // A Conversation that cannot change the item still gets that error.
     await conversation("slack:CPRIV:1.000001", "CPRIV", "private");
@@ -684,37 +713,50 @@ describe("inbox item tools", () => {
     const ana = await user("ana@example.com");
     const agent = tools(automationRun("slack:CPUB:1.000001"));
     const notice = {
-      kind: "notice",
-      title: "Digest failed",
-      body: "The last run failed.",
+      questions: ask("Digest failed"),
       assignees: ["everyone"],
     };
-    // The input schema rejects a key with a prefix that core or a plugin
-    // owns, so the tool never runs.
-    for (const [key, owner] of [
-      ["automation:sched_1", "an Automation alert"],
-      ["plugin:github:pr", "a plugin"],
-      ["reply:local:web:1", "a reply notice"],
-      ["todo:slack:CPUB:1.000001:1", "a To-do"],
-    ]) {
-      expect(() =>
-        agent.add.prepareArguments!({ ...notice, dedupe_key: key }),
-      ).toThrow(`belongs to ${owner}`);
-    }
-    // An alert that core added for a public Automation.
+    // An alert that core added for an Automation of a public channel.
+    await getDb()
+      .insert(juniorIdentities)
+      .values({
+        createdAt: new Date(1),
+        id: "identity:creator",
+        kind: "user",
+        provider: "slack",
+        providerSubjectId: "UCREATOR",
+        providerTenantId: "T123",
+        updatedAt: new Date(1),
+        userId: ana.id,
+      });
+    await getDb()
+      .insert(juniorAutomations)
+      .values({
+        channelId: "CPUB",
+        createdAtMs: 1,
+        creatorIdentityId: "identity:creator",
+        creatorSlackUserId: "UCREATOR",
+        id: "sched_1",
+        instruction: "Post the digest.",
+        kind: "scheduled",
+        record: {} as any,
+        status: "active",
+        teamId: "T123",
+      });
     const alert = await insertInboxItem(getDb(), {
       assignedToEveryone: false,
       assigneeUserIds: [ana.id],
       body: "Last run failed.",
       conversationIds: [],
-      dedupeKey: "automation:sched_1:run",
       kind: "action",
       nowMs: Date.now(),
       owner: { id: "sched_1", kind: "automation" },
-      tenant: { provider: "slack", providerTenantId: "T123" },
+      subject: { id: "sched_1", kind: "automation" },
       title: "Daily digest",
-      visibility: "public",
     });
+    // An agent's question is its own item, not the Automation's alert.
+    const own = await execute(agent.add, notice);
+    expect(own.item.id).not.toBe(alert!.id);
     await expect(
       execute(agent.update, {
         id: alert!.id,

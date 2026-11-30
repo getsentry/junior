@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { statsReportSchema } from "@/api/schema";
@@ -35,7 +36,7 @@ describe("stats API", () => {
         { nowMs: Date.parse("2026-07-27T23:00:00.000Z") },
       );
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/stats",
       );
       expect(response.status).toBe(200);

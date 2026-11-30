@@ -1,11 +1,12 @@
 import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
 import type { AgentRun } from "@/chat/agent/types";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
 import { appendAndEnqueueWebMessage } from "@/chat/conversations/web-input";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
@@ -91,10 +92,14 @@ describe("a person's stop of a child agent", () => {
       startAgent: createStartAgentTool(
         bindSpawnAgent(run, {
           conversationStore: harness.conversationStore,
+          maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           queue: harness.queue,
           state: harness.state,
         })!,
-        { owner: "none" },
+        {
+          cost: { owner: "none" },
+          modelId: getAppContext().config.bot.fastModelId,
+        },
       ),
       messageAgent: createMessageAgentTool(
         bindMessageAgent(run, { queue: harness.queue, state: harness.state })!,

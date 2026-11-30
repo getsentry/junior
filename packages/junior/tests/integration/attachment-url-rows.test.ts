@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
@@ -87,7 +88,7 @@ describe("url Attachments", () => {
       ).toEqual([]);
       const feed = conversationFeedSchema.parse(
         await (
-          await createJuniorApi().request(
+          await createJuniorApi({ app: getAppContext() }).request(
             "http://localhost/api/conversations?include=links,media",
           )
         ).json(),

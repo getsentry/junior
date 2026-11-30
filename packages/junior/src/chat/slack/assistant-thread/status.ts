@@ -1,5 +1,4 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { botConfig } from "@/chat/config";
 import {
   createAssistantStatusScheduler,
   type AssistantStatusSession,
@@ -26,7 +25,8 @@ export function createSlackAdapterAssistantStatusSession(args: {
   channelId?: string | undefined;
   threadTs?: string | undefined;
   getSlackAdapter: () => Pick<SlackAdapter, "setAssistantStatus">;
-  loadingMessages?: string[];
+  /** Slack's rotating loading texts, from the bot config. */
+  loadingMessages: string[];
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   clearTimer?: (timer: TimerHandle) => void;
@@ -38,7 +38,7 @@ export function createSlackAdapterAssistantStatusSession(args: {
       threadTs: args.threadTs,
       getSlackAdapter: args.getSlackAdapter,
     }),
-    loadingMessages: args.loadingMessages ?? botConfig.loadingMessages,
+    loadingMessages: args.loadingMessages,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,
@@ -53,7 +53,8 @@ export function createSlackAdapterAssistantStatusSession(args: {
 export function createSlackWebApiAssistantStatusSession(args: {
   channelId?: string;
   threadTs?: string | undefined;
-  loadingMessages?: string[];
+  /** Slack's rotating loading texts, from the bot config. */
+  loadingMessages: string[];
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   clearTimer?: (timer: TimerHandle) => void;
@@ -64,7 +65,7 @@ export function createSlackWebApiAssistantStatusSession(args: {
       channelId: args.channelId,
       threadTs: args.threadTs,
     }),
-    loadingMessages: args.loadingMessages ?? botConfig.loadingMessages,
+    loadingMessages: args.loadingMessages,
     now: args.now,
     setTimer: args.setTimer,
     clearTimer: args.clearTimer,

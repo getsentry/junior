@@ -1,12 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createConversationWork } from "@/chat/app/conversation-work";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
-import { botConfig, getChatConfig } from "@/chat/config";
-import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import {
   commitAcceptedReply,
   loadConversationProjection,
@@ -47,12 +46,14 @@ import {
   slackWebhookRequest,
 } from "../fixtures/conversation-work";
 import {
+  almostSpentStartedAtMs,
   expectAnotherPersonsTurn,
   expectAssistantInSql,
   expectNextTurn,
   expectTerminalTurn,
   expireDeadWorkerLease,
   expireLiveWorkerLease,
+  requestBudgetMs,
 } from "../fixtures/durable-queue";
 import {
   chatPostMessageOk,
@@ -78,20 +79,6 @@ import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
  * that a later mention still works.
  */
 
-/** Host request budget the worker and agent share in production. */
-function requestBudgetMs(): number {
-  return (
-    (getChatConfig().functionMaxDurationSeconds -
-      FUNCTION_TIMEOUT_BUFFER_SECONDS) *
-    1000
-  );
-}
-
-/** `requestStartedAtMs` so only `remainingMs` is left on the host deadline. */
-function almostSpentStartedAtMs(remainingMs: number): number {
-  return Date.now() - requestBudgetMs() + remainingMs;
-}
-
 /**
  * Compose the same ingress, runtime, worker, resume, SQL, and delivery path used
  * in production. These tests must not replace Junior-owned runtime behavior.
@@ -108,6 +95,7 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
     createModelStream([{ type: "text", text: "Deploy checked." }]);
   const agentRunner = createModelAgentRunner(modelStream);
   const work = createConversationWork({
+    app: getAppContext(),
     agentRunner,
     conversationStore: getConversationStore(),
     getSlackAdapter: () => adapter,
@@ -153,6 +141,7 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
           }),
         ),
         services: {
+          app: getAppContext(),
           getSlackAdapter: () => adapter,
           queue: wakes,
           runtime: work.runtime,
@@ -215,6 +204,7 @@ async function seedDeadWorkerResidue(
       visibility: "private",
     }),
     surface: "slack" as const,
+    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     ...overrides,
   };
   if (mode === "paused") {
@@ -438,6 +428,7 @@ describe("durable queue contract", () => {
       const lostTurn = await getTurnRecord(watchConversationId, lostTurnId);
       if (lostTurn?.state !== "paused") throw new Error("expected paused turn");
       await saveTurnCheckpoint({
+        maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
         conversationId: watchConversationId,
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
         lostWorkerResumeCount: 1,
@@ -979,7 +970,7 @@ describe("durable queue contract", () => {
 
     it("fails once when the lost turn has no slice left to resume", async () => {
       const turnId = await seedDeadWorkerResidue("running", {
-        sliceId: botConfig.maxSlicesPerTurn,
+        sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       });
       const q = await slack();
       await expireDeadWorkerLease(q);

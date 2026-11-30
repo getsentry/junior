@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { createSlackRuntime } from "@/chat/app/factory";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -50,18 +51,21 @@ export function getProductionSlackAdapter(): SlackAdapter {
 
 /** Create production-backed services for Slack webhook ingress. */
 export function createProductionSlackWebhookServices(options: {
+  app: AppContext;
   queue: ConversationWorkQueue;
   services?: JuniorRuntimeServiceOverrides;
 }): SlackWebhookServices {
   const conversationStore = getConversationStore();
   const runtime = createSlackRuntime({
+    app: options.app,
     getSlackAdapter: getProductionSlackAdapter,
     // Webhook ingress only starts and refreshes assistant threads. Turns run
     // in conversation work, so this runtime never sends a plugin task.
     sendPluginTask: sendVercelPluginTask,
-    services: options?.services,
+    services: options.services,
   });
   return {
+    app: options.app,
     getSlackAdapter: getProductionSlackAdapter,
     getUserTokenStore: createUserTokenStore,
     conversationStore,
@@ -73,6 +77,7 @@ export function createProductionSlackWebhookServices(options: {
 /** Return the production queue callback options for conversation work. */
 export function createProductionConversationWorkOptions(options: {
   agentRunner: AgentRunner;
+  app: AppContext;
   queue: ConversationWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides;
@@ -81,6 +86,7 @@ export function createProductionConversationWorkOptions(options: {
   const conversationStore = getConversationStore();
   return createConversationWork({
     agentRunner: options.agentRunner,
+    app: options.app,
     conversationStore,
     getSlackAdapter: getProductionSlackAdapter,
     queue: options.queue,

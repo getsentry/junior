@@ -9,7 +9,6 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { botConfig } from "@/chat/config";
 import { JUNIOR_VERSION } from "@/version";
 import { conversationOperations } from "../conversations/operations";
 import type { ApiOperation } from "../operation";
@@ -59,7 +58,7 @@ function readInstructions(agentName: string): string {
 }
 
 function writeInstructions(agentName: string): string {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 /** Build the MCP server for one authenticated user and granted scopes. */
@@ -71,8 +70,8 @@ function createMcpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(botConfig.userName)
-        : readInstructions(botConfig.userName),
+        ? writeInstructions(context.app.config.bot.userName)
+        : readInstructions(context.app.config.bot.userName),
     },
   );
   for (const scope of scopes) {

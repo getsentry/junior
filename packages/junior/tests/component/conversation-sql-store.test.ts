@@ -31,7 +31,9 @@ import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
 } from "../fixtures/sql";
-import { setConversationVisibility } from "@/chat/conversations/sql/privacy";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 describe("conversation SQL store", () => {
   it("binds one provider conversation to an existing durable conversation", async () => {
@@ -958,8 +960,7 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: otherThreadId }),
       ).resolves.toMatchObject({ visibility: "public" });
 
-      // A child copies its root's visibility, and an explicit change moves
-      // the whole tree.
+      // A child copies its root's visibility.
       await store.createChild({
         childConversationId: "agent:visibility-task",
         kind: "task",
@@ -969,12 +970,6 @@ describe("conversation SQL store", () => {
       await expect(
         store.get({ conversationId: "agent:visibility-task" }),
       ).resolves.toMatchObject({ visibility: "private" });
-      await setConversationVisibility(fixture.sql, CONVERSATION_ID, "public");
-      for (const conversationId of [CONVERSATION_ID, "agent:visibility-task"]) {
-        await expect(store.get({ conversationId })).resolves.toMatchObject({
-          visibility: "public",
-        });
-      }
     } finally {
       await fixture.close();
     }
@@ -1463,39 +1458,6 @@ ORDER BY metric
     }
   });
 
-  it("uses SQL execution status for plugin conversation summaries", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-
-    try {
-      await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
-      await migrateSchema(fixture.sql);
-      await store.recordExecution({
-        conversationId: CONVERSATION_ID,
-        createdAtMs: 1_000,
-        destination: inboundMessage("summary-target").destination,
-        execution: { status: "failed", updatedAtMs: 1_200 },
-        metrics: null,
-        lastActivityAtMs: 1_200,
-        updatedAtMs: 1_200,
-      });
-
-      await expect(
-        readConversationFeedFromSql({ limit: 1 }),
-      ).resolves.toMatchObject({
-        conversations: [
-          expect.objectContaining({
-            conversationId: CONVERSATION_ID,
-            status: "needs_input",
-          }),
-        ],
-      });
-    } finally {
-      await disconnectStateAdapter();
-      await fixture.close();
-    }
-  });
-
   it("reports stale running SQL execution status as working", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
 
@@ -1531,7 +1493,7 @@ ORDER BY metric
     }
   });
 
-  it("maps idle SQL execution status to done", async () => {
+  it("reads an idle SQL execution with no Turn as idle", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
 
     try {
@@ -1558,7 +1520,7 @@ ORDER BY metric
         conversations: [
           expect.objectContaining({
             conversationId: CONVERSATION_ID,
-            status: "done",
+            status: "idle",
           }),
         ],
       });

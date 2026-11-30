@@ -1,12 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
 } from "@/chat/conversations/messages";
-import {
-  buildTurnThreadContext,
-  loadThreadContextTrimFloor,
-} from "@/chat/conversations/thread-context";
+import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
+import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeDb, getConversationStore } from "@/chat/db";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
@@ -63,6 +62,7 @@ async function startTurn(
     turnId: args.turnId,
   });
   return await buildTurnThreadContext({
+    assistantName: getAppContext().config.bot.userName,
     conversation,
     conversationId: CONVERSATION_ID,
     excludeMessageIds: [args.inputMessageId],
@@ -125,6 +125,7 @@ describe("Turn thread context", () => {
     // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
       buildTurnThreadContext({
+        assistantName: getAppContext().config.bot.userName,
         conversation,
         conversationId: CONVERSATION_ID,
         excludeMessageIds: ["m-second"],
