@@ -25,6 +25,7 @@ const CTX: PromptBuildContext = {
     conversationId: "conversation-1",
     stepSeq: 1,
     attempts: 1,
+    resumedFrom: [],
   },
   history: [],
   inputs: [],

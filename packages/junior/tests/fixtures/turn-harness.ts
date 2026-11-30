@@ -7,7 +7,7 @@
 // its own Conversation, Actor and queue, so the ids keep tests apart in the
 // shared database.
 import { randomInt, randomUUID } from "node:crypto";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { getAppContext } from "@/app/context";
 import { getChatConfig } from "@/chat/config";
@@ -112,6 +112,8 @@ type SentInput = AppendedInput & { turnId: string };
 
 type HarnessInput = {
   text: string;
+  /** Another person's Identity, from `addActor`. */
+  actorIdentityId?: string;
   actor?: TurnInputPayload["actor"];
   runtimeInput?: TurnInputPayload["runtimeInput"];
   source?: Source;
@@ -147,7 +149,8 @@ export type TurnHarness = {
   runUntilIdle: () => Promise<void>;
   /**
    * Moves time forward by `seconds` for the queue's delays and for the
-   * Conversation's retry backoffs (`not_before`), which use the database clock.
+   * Conversation's retry backoffs (`not_before`) and waits (`wait_until`),
+   * which use the database clock.
    */
   advanceTime: (seconds: number) => Promise<void>;
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
@@ -159,6 +162,8 @@ export type TurnHarness = {
   history: () => Promise<
     ReturnType<typeof projectConversationEvents>["messages"]
   >;
+  /** Stores another person's Identity, whose inputs take their own Turns. */
+  addActor: () => Promise<string>;
   /** Where `send` says its inputs' answers go unless a test names another. */
   destination: Destination;
   /** Every try of a reply's send, oldest first. */
@@ -192,16 +197,20 @@ export async function createTurnHarness({
     channelId: "C123",
     threadTs,
   };
-  const actorIdentityId = `identity:${randomUUID()}`;
-  await db.insert(juniorIdentities).values({
-    createdAt: new Date(),
-    id: actorIdentityId,
-    kind: "user",
-    provider: "slack",
-    providerSubjectId: `U${randomUUID()}`,
-    providerTenantId: ACTOR.teamId,
-    updatedAt: new Date(),
-  });
+  async function addActor() {
+    const id = `identity:${randomUUID()}`;
+    await db.insert(juniorIdentities).values({
+      createdAt: new Date(),
+      id,
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: `U${randomUUID()}`,
+      providerTenantId: ACTOR.teamId,
+      updatedAt: new Date(),
+    });
+    return id;
+  }
+  const actorIdentityId = await addActor();
   await db.insert(juniorConversations).values(
     // No legacy destination or actor, as main's Conversation store writes
     // a row, so its reads, such as Guardian's, accept it.
@@ -264,10 +273,11 @@ export async function createTurnHarness({
     };
     const idempotencyKey = `slack-event:${randomUUID()}`;
     const source = input.source ?? slackSource;
+    const actor = input.actorIdentityId ?? actorIdentityId;
     await appendInput(engineCtx, {
       conversationId,
-      actorIdentityId,
-      groupKey: turnGroupKey(actorIdentityId, source),
+      actorIdentityId: actor,
+      groupKey: turnGroupKey(actor, source),
       payload,
       idempotencyKey,
       sentAt: new Date(),
@@ -309,15 +319,20 @@ export async function createTurnHarness({
 
   async function advanceTime(seconds: number) {
     queue.advanceTime(seconds);
+    const back = sql`${seconds}::integer * interval '1 second'`;
     await db
       .update(juniorTurns)
       .set({
-        notBefore: sql`${juniorTurns.notBefore} - ${seconds}::integer * interval '1 second'`,
+        notBefore: sql`${juniorTurns.notBefore} - ${back}`,
+        waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
       })
       .where(
         and(
           eq(juniorTurns.conversationId, conversationId),
-          isNotNull(juniorTurns.notBefore),
+          or(
+            isNotNull(juniorTurns.notBefore),
+            isNotNull(juniorTurns.waitUntil),
+          ),
         ),
       );
   }
@@ -363,6 +378,7 @@ export async function createTurnHarness({
     turn,
     events,
     history: async () => projectConversationEvents(await events()).messages,
+    addActor,
     destination: slackDestination,
     sends: recording.sends,
     failNextSend: recording.failNext,

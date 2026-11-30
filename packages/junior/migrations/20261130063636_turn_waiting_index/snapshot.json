@@ -1,0 +1,97 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ccea2350-d932-4393-b353-c63378d20c7e",
+  "prevIds": ["703ee301-f7d5-4392-8419-562efa0a5a2f"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turns",
+        "junior_turns_waiting_conversation_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turns_waiting_conversation_idx",
+        "n|idx|public.junior_turns_waiting_conversation_idx",
+        "e|idx|public.junior_turns_waiting_conversation_idx",
+        "n|rel|public.junior_turns_waiting_conversation_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.conversation_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_turns",
+        "junior_turns_waiting_until_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_turns_waiting_until_idx",
+        "n|idx|public.junior_turns_waiting_until_idx",
+        "e|idx|public.junior_turns_waiting_until_idx",
+        "n|rel|public.junior_turns_waiting_until_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.wait_until"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "junior_turns_waiting_conversation_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"state\" = 'waiting'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "junior_turns_waiting_until_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "wait_until",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"state\" = 'waiting'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
