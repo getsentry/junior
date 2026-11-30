@@ -3,7 +3,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
@@ -16,7 +15,7 @@ import { juniorConversationEmbeddings, juniorConversations } from "@/db/schema";
 import { slackSpawnInput } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
-import { seedMcpAutomation, seedMcpConversation } from "../fixtures/mcp-tools";
+import { seedMcpConversation } from "../fixtures/mcp-tools";
 import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
@@ -409,110 +408,6 @@ describe("listAgents query", () => {
     expect(result.agents).toEqual([
       expect.objectContaining({ conversation_id: kafka }),
     ]);
-  });
-
-  it("finds the other runs of its own Automation in any channel it may read", async () => {
-    const nowMs = Date.now();
-    const recordRun = async (args: {
-      automationId: string;
-      channelId: string;
-      minutesAgo: number;
-      visibility?: "private" | "public";
-    }) => {
-      const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getConversationStore().recordActivity({
-        conversationId,
-        destination: {
-          platform: "slack",
-          teamId: "T123",
-          channelId: args.channelId,
-        },
-        nowMs: nowMs - args.minutesAgo * 60_000,
-        source: "slack",
-        title: `Digest in ${args.channelId}`,
-        visibility: args.visibility ?? "public",
-      });
-      await recordAutomationExecution(args.automationId, {
-        conversationId,
-        executionId: `${args.automationId}:${args.minutesAgo}`,
-        nowMs: nowMs - args.minutesAgo * 60_000,
-      });
-      return conversationId;
-    };
-    for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation({
-        email: "list-agents-runs@example.com",
-        id,
-        instruction: "Post the digest.",
-        slackUserId: "U123",
-        title: id,
-        visibility: "public",
-      });
-    }
-    // The Automation moved from COLD to CNEW.
-    const oldRun = await recordRun({
-      automationId: "sched_digest",
-      channelId: "COLD",
-      minutesAgo: 60,
-    });
-    const newRun = await recordRun({
-      automationId: "sched_digest",
-      channelId: "CNEW",
-      minutesAgo: 30,
-    });
-    await recordRun({
-      automationId: "sched_digest",
-      channelId: "CPRIVATE",
-      minutesAgo: 20,
-      visibility: "private",
-    });
-    await recordRun({
-      automationId: "sched_other",
-      channelId: "CNEW",
-      minutesAgo: 10,
-    });
-    const currentRun = await recordRun({
-      automationId: "sched_digest",
-      channelId: "CNEW",
-      minutesAgo: 0,
-    });
-    // A child agent of the current run searches as its root's run.
-    const child = "agent:digest-child";
-    await getConversationStore().createChild({
-      childConversationId: child,
-      kind: "task",
-      parentConversationId: currentRun,
-      source: "slack",
-      title: "Check for covering work",
-    });
-
-    const result = await executeTool(
-      createListAgentsTool({
-        conversationId: child,
-        parentConversationId: currentRun,
-      }),
-      { same_automation: true },
-    );
-
-    expect(
-      result.agents.map(
-        (agent: { conversation_id: string }) => agent.conversation_id,
-      ),
-    ).toEqual([newRun, oldRun]);
-    await expect(
-      executeTool(createListAgentsTool({ conversationId: oldRun }), {
-        same_automation: true,
-        query: "digest",
-      }),
-    ).resolves.toMatchObject({
-      agents: [{ conversation_id: currentRun }, { conversation_id: newRun }],
-    });
-    await expect(
-      executeTool(
-        createListAgentsTool({ conversationId: "slack:CNEW:no-run" }),
-        { same_automation: true },
-      ),
-    ).rejects.toThrow("`same_automation` needs an automation run");
   });
 
   it("finds a linked resource by its reference or link, also after its repository is renamed", async () => {

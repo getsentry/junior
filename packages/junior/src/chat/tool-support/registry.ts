@@ -19,6 +19,7 @@ import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
 import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
+import { searchAutomationRunsToolDefinition } from "@/chat/automations/tools/search-runs";
 import {
   promptModeTurnTools,
   type TurnBehavior,
@@ -174,6 +175,7 @@ const CORE_TOOLS = {
   updateAutomation: RUN_BUILT,
   deleteAutomation: always(deleteAutomationToolDefinition),
   runAutomationNow: always(runAutomationNowToolDefinition),
+  searchAutomationRuns: always(searchAutomationRunsToolDefinition),
   createWorkspace: workspaceWriteTool(createWorkspaceToolDefinition),
   updateWorkspace: workspaceWriteTool(updateWorkspaceToolDefinition),
   deleteWorkspace: workspaceWriteTool(() => deleteWorkspaceToolDefinition),
