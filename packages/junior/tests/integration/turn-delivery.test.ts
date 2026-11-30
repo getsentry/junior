@@ -31,6 +31,7 @@ import {
   type TurnEngine,
 } from "../fixtures/turn-engine";
 import {
+  capabilitySections,
   createTurnHarness,
   instructionText,
   personText,
@@ -537,6 +538,7 @@ describe("Turn delivery", () => {
       { text: "Three, and none failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       personText("And how many failed?"),

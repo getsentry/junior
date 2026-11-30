@@ -65,16 +65,11 @@ export async function recoverConversationWork(args: {
         });
       } catch (error) {
         logException(error, "conversation.work.recovery.failed");
-        // An invalid record can never become runnable again; drop it from the
-        // bounded oldest-first scan so it cannot starve recovery for every
-        // other conversation.
-        if (isInvalidConversationRecordError(error)) {
-          await pruneActiveConversation({
-            conversationId,
-            state: args.state,
-          });
+        // An invalid record can never become runnable again. Prune it like a
+        // missing one, so it cannot starve the bounded oldest-first scan.
+        if (!isInvalidConversationRecordError(error)) {
+          return;
         }
-        return;
       }
       try {
         if (!work || !hasRunnableConversationWork(work)) {

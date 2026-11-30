@@ -32,7 +32,7 @@ import {
   type AgentSandbox,
 } from "@/chat/agent/sandbox";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import type { Skill, SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skills";
 import {
   createPluginHookRunner,
   type PluginHookRunner,
@@ -82,14 +82,13 @@ import {
   type AgentRun,
   type AgentRunState,
 } from "@/chat/agent/types";
-import { loadableSkills } from "@/chat/agent/skills";
+import { loadableSkills, recordLoadedSkill } from "@/chat/agent/skills";
 import type { ResumeState } from "@/chat/agent/resume";
 import {
   credentialAuditAttributes,
   credentialAuditSource,
 } from "@/chat/credentials/audit";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
-import { incrementStat } from "@/stats";
 import { completeObject } from "@/chat/core-model";
 import { createGuardianActionReviewer } from "@/chat/guardian/reviewer";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
@@ -101,10 +100,7 @@ import { createToolActionReview } from "@/chat/guardian/gate";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
-import {
-  recordGuardianActionReviewed,
-  recordSkillLoaded,
-} from "@/chat/conversations/projection";
+import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
@@ -272,24 +268,6 @@ function selectedGuardian(
   }
   const reviewer = createGuardianActionReviewer(options);
   return (batch) => createCurrentGuardian(reviewer, batch);
-}
-
-/** Record optional reporting without changing the loadSkill outcome. */
-async function tryRecordSkillLoadStat(skill: Skill) {
-  try {
-    await incrementStat({
-      namespace: skill.pluginProvider ?? "junior",
-      metric: "skill_load",
-      name: skill.name,
-    });
-  } catch (error) {
-    logWarn("skill.load.stat.failed", {
-      "app.skill.name": skill.name,
-      "app.plugin.name": skill.pluginProvider,
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-    });
-  }
 }
 
 type ToolRuntimeRoute =
@@ -643,14 +621,10 @@ export async function wireAgentTools(
         const resolvedSkill = await args.skillSandbox.loadSkill(
           loadedSkill.name,
         );
-        const effective = resolvedSkill ?? loadedSkill;
-        if (effective.disableModelInvocation) {
-          await recordSkillLoaded({
-            conversationId: args.run.conversationId,
-            skillName: effective.name,
-          });
-        }
-        await tryRecordSkillLoadStat(effective);
+        await recordLoadedSkill(
+          args.run.conversationId,
+          resolvedSkill ?? loadedSkill,
+        );
       },
     },
     toolRuntimeContext,

@@ -1,12 +1,13 @@
-// The tools of each step of a core Turn: the current time, and the file and
-// shell tools of the Conversation's sandbox. The sandbox is main's, so it has
-// main's network policy and credential egress. The Turn's requester gives
-// the credentials, and the sandbox starts only on the first sandbox call.
-// Main's Guardian reviews each call that needs review.
+// The tools of each step of a core Turn: the current time, `loadSkill`, the
+// web tools, and the file and shell tools of main's sandbox, with its network
+// policy, credential egress and skill copies. The Turn's requester gives the
+// credentials, and the sandbox starts on the first call that needs it. Main's
+// Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createAgentSandbox } from "@/chat/agent/sandbox";
+import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
   getPersistedSandboxState,
@@ -20,7 +21,10 @@ import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
+import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import { createSystemTimeTool } from "@/chat/tools/system-time";
+import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
+import { createWebSearchTool } from "@/chat/tools/web/search";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type {
   StepTools,
@@ -31,6 +35,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
 import type { TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
+import { findTurnSkills } from "./skills";
 import { turnToolHooks } from "./tool-hooks";
 import { createTurnToolReview } from "./tool-review";
 import type { TurnContextDeps } from "./turn-context";
@@ -142,12 +147,15 @@ async function turnTools(
   turn: ClaimedTurn,
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const [sandboxRef, { requester, review }] = await Promise.all([
+  const [sandboxRef, { requester, review, skills }] = await Promise.all([
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
-    findTurnRequester(deps, turn).then(async (requester) => ({
-      requester,
-      review: await createTurnToolReview(deps, turn, requester),
-    })),
+    findTurnRequester(deps, turn).then(async (requester) => {
+      const [review, skills] = await Promise.all([
+        createTurnToolReview(deps, turn, requester),
+        findTurnSkills(turn, requester),
+      ]);
+      return { requester, review, skills };
+    }),
   ]);
   const sandbox = createAgentSandbox({
     sandboxRef,
@@ -155,7 +163,7 @@ async function turnTools(
     workspace: sandboxRef?.workspaceId
       ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
-    skills: [],
+    skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
     conversationId: turn.conversationId,
     credentialEgress: requester.credentialContext,
@@ -165,15 +173,35 @@ async function turnTools(
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
   });
-  const systemTime = createSystemTimeTool();
+  const hostTools = {
+    systemTime: createSystemTimeTool(),
+    // Main reads the loaded skill's metadata, which has its invocation
+    // policy, not the tool's result.
+    loadSkill: createLoadSkillTool(skills.loadable, {
+      onSkillLoaded: (loaded) =>
+        recordLoadedSkill(
+          turn.conversationId,
+          skills.available.find(({ name }) => name === loaded.name) ?? loaded,
+        ),
+    }),
+    webSearch: createWebSearchTool(deps.app.config.bot.webSearchModelId, {
+      conversationId: turn.conversationId,
+      turnId: turn.turnId,
+    }),
+    // Core Turns have no tool that sends files yet, and the result says so.
+    webFetch: createWebFetchTool(
+      { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
+      { canSendFilesToActiveConversation: false },
+    ),
+  };
   const sandboxTools = Object.entries(SANDBOX_TOOLS).map(
     ([name, create]) => [name, create()] as const,
   );
   return {
     definitions: [
-      coreTool("systemTime", systemTime, (input, { callId, signal }) =>
-        Promise.resolve(
-          systemTime.execute!(input, { signal, toolCallId: callId }),
+      ...Object.entries(hostTools).map(([name, tool]) =>
+        coreTool(name, tool, (input, { callId, signal }) =>
+          Promise.resolve(tool.execute!(input, { signal, toolCallId: callId })),
         ),
       ),
       ...sandboxTools.map(([name, tool]) =>
@@ -197,7 +225,7 @@ async function turnTools(
       turnId: turn.turnId,
       review,
       tools: new Map<string, AnyToolDefinition>([
-        ["systemTime", systemTime],
+        ...Object.entries(hostTools),
         ...sandboxTools,
       ]),
       workspace: sandbox.workspace,

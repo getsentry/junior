@@ -17,6 +17,7 @@ import {
   completedMcpToolCalls,
   completedToolCalls,
 } from "@junior-evals/fixture/results";
+import { SLACK_APP } from "@junior-evals/fixture/slack";
 import {
   test,
   type Conversation,
@@ -214,8 +215,12 @@ describe("MCP Authorization", () => {
   });
 
   test("when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization", async ({
-    run,
+    agent,
   }) => {
+    // Only an app that the deployment lists can start a Turn.
+    const { run } = await agent({
+      slack: { allowedBotUserIds: [SLACK_APP.userId] },
+    });
     const conversation = await run(
       slackMention("/eval-auth Look up the budget.", { fromApp: true }),
     );

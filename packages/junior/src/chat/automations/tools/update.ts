@@ -1,5 +1,4 @@
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
-import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import {
   automationEditor,
@@ -37,6 +36,7 @@ import { resolveDestinationVisibility } from "@/chat/conversations/destination-v
 import { getDb } from "@/chat/db";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/chat/event-automations/edit";
+import type { EventAutomation } from "@/chat/event-automations/types";
 import { changedEventMatch } from "@/chat/event-automations/tool-support";
 import { saveEventAutomation } from "@/chat/event-automations/store";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -51,7 +51,6 @@ import { moveTaskOutcomes, resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 
 type UpdateInput = {
@@ -68,25 +67,6 @@ type UpdateInput = {
 
 type Editor = ReturnType<typeof automationEditor>;
 
-/** Reject a move while an occurrence is pending or running. */
-async function requireNoIncompleteRun(automationId: string): Promise<void> {
-  const incompleteRuns = await getDb()
-    .select({ id: juniorAutomationRuns.id })
-    .from(juniorAutomationRuns)
-    .where(
-      and(
-        eq(juniorAutomationRuns.automationId, automationId),
-        inArray(juniorAutomationRuns.status, ["pending", "running"]),
-      ),
-    )
-    .limit(1);
-  if (incompleteRuns.length > 0) {
-    throw new ToolInputError(
-      "Scheduled automation cannot be moved while an occurrence is already running. Try again after the current run finishes.",
-    );
-  }
-}
-
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
   context: AutomationToolContext,
@@ -97,12 +77,6 @@ async function updateScheduled(
   editor: Editor,
 ): Promise<TaskCandidate> {
   const { task, ownedByViewer: isCreator } = current;
-  // Only a Conversation in Slack can move an Automation.
-  if (input.destination && !context.destination) {
-    throw new ToolInputError(
-      "Move an automation from a Slack channel or DM, not from a web conversation.",
-    );
-  }
   const target = input.destination
     ? await resolveToolDestination(context, caller, input.destination)
     : undefined;
@@ -123,7 +97,6 @@ async function updateScheduled(
   ) {
     return current;
   }
-  if (moving) await requireNoIncompleteRun(task.id);
   const next = await editScheduledAutomation(
     task,
     {
@@ -174,6 +147,8 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
+  context: AutomationToolContext,
+  caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
   input: UpdateInput,
   editedTask: AutomationTask | undefined,
@@ -181,9 +156,34 @@ async function updateEvent(
   catalog: EventCatalog,
 ): Promise<TaskCandidate> {
   const { task } = current;
+  const target = input.destination
+    ? await resolveToolDestination(context, caller, input.destination)
+    : undefined;
+  const moving =
+    target !== undefined &&
+    !sameDestination(task.destination, target.destination);
+  // A move that already landed, with no other change, is a no-op success.
+  if (target && !moving && Object.keys(input).length === 1) return current;
+  // The edit checks new outcomes and a Slack channel-message trigger against
+  // the Destination, so a move sets it first.
+  const base: EventAutomation = moving
+    ? {
+        ...task,
+        destination: target.destination,
+        destinationVisibility:
+          target.visibility === "public" ? "public" : "private",
+        outcomes: moveTaskOutcomes(
+          task.outcomes,
+          task.destination,
+          target.destination,
+        ),
+        // Creator credentials stay with work that the creator approved.
+        ...(current.ownedByViewer ? undefined : { credentialMode: "system" }),
+      }
+    : task;
   const trigger = input.trigger?.type === "event" ? input.trigger : undefined;
   const next = await editEventAutomation(
-    task,
+    base,
     {
       title: input.title,
       task: editedTask,
@@ -297,7 +297,7 @@ export function createUpdateAutomationTool(
       destination: automationDestinationParam
         .nullable()
         .describe(
-          `Where to move a scheduled automation. ${automationDestinationParam.description} Omit to keep its destination.`,
+          `Where to move the automation. ${automationDestinationParam.description} Omit to keep its destination.`,
         )
         .optional(),
     })
@@ -353,9 +353,10 @@ export function createUpdateAutomationTool(
           "Completed scheduled automations cannot be updated. Create a new automation instead.",
         );
       }
-      if (input.destination && current.kind === "event") {
+      // Only a Conversation in Slack can move an Automation.
+      if (input.destination && !context.destination) {
         throw new ToolInputError(
-          "Event automations cannot move. Create a new event automation in this conversation instead.",
+          "Move an automation from a Slack channel or DM, not from a web conversation.",
         );
       }
       // Anyone can move a public Automation. A private one stays where its
@@ -388,7 +389,15 @@ export function createUpdateAutomationTool(
                 editedTask,
                 editor,
               )
-            : await updateEvent(current, input, editedTask, editor, catalog);
+            : await updateEvent(
+                context,
+                caller,
+                current,
+                input,
+                editedTask,
+                editor,
+                catalog,
+              );
       }
       // Setting the current status again changes nothing.
       if (status !== undefined && status !== saved.task.status) {

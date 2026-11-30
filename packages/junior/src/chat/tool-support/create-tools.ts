@@ -85,6 +85,7 @@ import {
 } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
+import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
@@ -171,6 +172,18 @@ function workspaceWriteTool(
   return run.context.workspaces && providers ? build(providers) : undefined;
 }
 
+// Embeds the query of a Conversation search, at the cost of this Turn.
+function conversationSearchEmbedder(run: ToolRun) {
+  return createConversationEmbedder({
+    modelId: run.context.app.config.bot.embeddingModelId,
+    cost: {
+      conversationId: run.context.conversationId,
+      ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
+    },
+    operation: "conversation_search_embedding",
+  });
+}
+
 function withDisabledReason(
   tool: AnyToolDefinition,
   reason: string | undefined,
@@ -245,6 +258,13 @@ const STATIC_TOOL_BINDERS = {
       createRunAutomationNowTool(run.automation, run.catalog),
       run.automationDisabledReason,
     ),
+  // Runs have no person, so this read stays out of the Automation gate.
+  listAutomationRuns: (run) =>
+    createListAutomationRunsTool({
+      conversationId: run.context.conversationId,
+      db: run.context.app.sql.db(),
+      embedder: conversationSearchEmbedder(run),
+    }),
   createWorkspace: (run) => workspaceWriteTool(run, createWorkspaceTool),
   updateWorkspace: (run) => workspaceWriteTool(run, createUpdateWorkspaceTool),
   deleteWorkspace: (run) => workspaceWriteTool(run, createDeleteWorkspaceTool),
@@ -318,14 +338,7 @@ const STATIC_TOOL_BINDERS = {
           }
         : undefined),
       conversationId: run.context.conversationId,
-      embedder: createConversationEmbedder({
-        modelId: run.context.app.config.bot.embeddingModelId,
-        cost: {
-          conversationId: run.context.conversationId,
-          ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
-        },
-        operation: "conversation_search_embedding",
-      }),
+      embedder: conversationSearchEmbedder(run),
       parentConversationId: run.context.parentConversationId,
       resolvePersonUserId: async () =>
         (await run.context.resolveActorIdentity?.())?.user?.id,

@@ -58,10 +58,9 @@ export function createDeleteAutomationTool(
         await requireToolCaller(context),
         automationId,
       );
-      const deleted = await deleteToolAutomation(
-        context.conversationId,
-        current,
-      );
+      const deleted = await deleteToolAutomation(current);
+      // Linked work keeps the Automation. The reply shows no card for it,
+      // because no card shows that the Automation is deleted.
       return {
         automation: compactAutomation(deleted, catalog),
         removedCards: [{ plugin: "junior", key: automationId }],

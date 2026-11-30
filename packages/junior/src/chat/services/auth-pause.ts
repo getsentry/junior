@@ -1,4 +1,7 @@
 export type AuthorizationPauseKind = "mcp" | "plugin";
+
+/** The start of every core Turn's sign-in wait reason. */
+export const AUTH_WAIT_REASON_PREFIX = "auth:";
 export type AuthorizationPauseDisposition = "link_already_sent" | "link_sent";
 
 /**

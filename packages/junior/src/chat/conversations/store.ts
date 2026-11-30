@@ -268,6 +268,8 @@ export interface ConversationStore {
      */
     visibility?: ConversationPrivacy | undefined;
   }): Promise<void>;
+  /** Fail queued or running work whose execution record is lost. */
+  failLostExecution(args: { conversationId: string }): Promise<void>;
   listByActivity(args?: {
     limit?: number;
     offset?: number;

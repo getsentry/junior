@@ -73,6 +73,7 @@ function conversationStore(
     findSlackDestinationByName: vi.fn(async () => undefined),
     recordActivity: vi.fn(),
     recordExecution: vi.fn(),
+    failLostExecution: vi.fn(),
     listByActivity: vi.fn(),
     ...overrides,
   };

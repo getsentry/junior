@@ -17,11 +17,12 @@ import {
   DetailsRow,
   DetailsRowLine,
   DetailsRowMenu,
+  DetailsGroups,
   DetailsSection,
 } from "./DetailsList";
 import { todoStatusIcons } from "./todoStatusIcons";
 
-/** Load the open To-dos of one Conversation, then the latest closed ones. */
+/** Load the open To-dos of one Conversation, then every closed one. */
 export function useConversationTodos(conversationId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
@@ -75,6 +76,10 @@ export function todoOwner(todo: ConversationTodo): string {
  * menu.
  */
 export function ConversationTodoList(props: {
+  /** List every To-do, grouped by status. */
+  all?: boolean;
+  /** Open the full list. Overview links to it with a count. */
+  onShowAll?: () => void;
   canEdit: boolean;
   conversationId: string;
   /** The viewer's To-dos that Needs you shows. */
@@ -94,12 +99,28 @@ export function ConversationTodoList(props: {
   );
   const closed = (todo: ConversationTodo) =>
     todo.status === "done" || todo.status === "dropped";
+  if (props.all) {
+    return (
+      <DetailsGroups
+        groups={(["in_progress", "open", "done", "dropped"] as const).map(
+          (status) => ({
+            label: statusLabels[status],
+            rows: todos.filter((todo) => todo.status === status).map(row),
+          }),
+        )}
+      />
+    );
+  }
+  // Needs you shows the viewer's open To-dos, so only the full list repeats
+  // them.
+  const shown = todos.filter(
+    (todo) => !closed(todo) && !props.needsYouTodoIds.has(todo.id),
+  );
   return (
     <DetailsSection
-      more={todos.filter(closed).map(row)}
-      rows={todos
-        .filter((todo) => !closed(todo) && !props.needsYouTodoIds.has(todo.id))
-        .map(row)}
+      hidden={todos.length - shown.length}
+      onShowAll={props.onShowAll}
+      rows={shown.map(row)}
       title="To-dos"
     />
   );

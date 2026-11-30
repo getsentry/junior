@@ -301,7 +301,6 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
             ),
         }
       : undefined),
-    readTool: link.readTool,
     resolve: (viewer, url, prefetched, read) =>
       link.resolve(
         objectLinkContext(name, link, viewer, prefetched, read),
@@ -390,28 +389,6 @@ async function resolveWithLinkType(
       plugin: linkType.owner,
     }),
   };
-}
-
-/**
- * Resolve one link for one viewer without the card cache, and with each
- * HTTP read asking the provider, so a change of access counts at once.
- * Returns nothing when no link type claims the URL or the viewer cannot see
- * the object.
- */
-export async function resolveObjectLinkNow(
-  viewer: User,
-  url: URL,
-): Promise<ResolvedObjectLink | undefined> {
-  const linkType = findObjectLinkType(readObjectLinkTypes(), url);
-  if (!linkType) return undefined;
-  return (
-    (await withCardReadDeadline((signal) =>
-      resolveWithLinkType(linkType, viewer, url, undefined, {
-        now: true,
-        signal,
-      }),
-    )) ?? undefined
-  );
 }
 
 /**

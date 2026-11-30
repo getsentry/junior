@@ -309,7 +309,8 @@ export default app;
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
 
-When the list is empty, every member of the Slack workspace can use Junior.
+When the list is empty, every person in the Slack workspace can use Junior. A
+bot still needs its Slack user ID in `slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at

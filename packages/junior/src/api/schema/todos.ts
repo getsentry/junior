@@ -48,7 +48,7 @@ export const conversationTodoSchema = z
     }
   });
 
-/** The open To-dos of one Conversation, then the latest closed ones. */
+/** The open To-dos of one Conversation, then every closed one. */
 export const conversationTodosReportSchema = z
   .object({
     conversationId: z.string().min(1),
