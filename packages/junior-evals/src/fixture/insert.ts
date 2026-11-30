@@ -472,7 +472,7 @@ export async function insertCredential(args: {
   scope: string;
 }): Promise<void> {
   const { userId } = resolveAuthor(args.author);
-  const store = createUserTokenStore();
+  const store = createUserTokenStore(getAppContext());
   await store.set(userId, args.provider, {
     accessToken: args.accessToken,
     expiresAt: args.expired ? Date.now() - 1 : Date.now() + 60 * 60 * 1000,

@@ -114,7 +114,7 @@ describe("the sign-in callback of a core Turn", () => {
 
     await expect(page.text()).resolves.toContain("Your request is continuing");
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(getAppContext(), {
         actorId: actor.userId,
         conversationId: harness.conversationId,
       }),
@@ -136,7 +136,7 @@ describe("the sign-in callback of a core Turn", () => {
     await harness.runUntilIdle();
 
     await expect(
-      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+      createUserTokenStore(getAppContext()).get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",
@@ -255,7 +255,7 @@ describe("the sign-in callback of a core Turn", () => {
       }),
     ]);
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(getAppContext(), {
         actorId: other,
         conversationId: harness.conversationId,
       }),
@@ -391,7 +391,7 @@ describe("the sign-in callback of a core Turn", () => {
     );
     await expect(conversationStatus()).resolves.toBe("done");
     await expect(
-      getWebAuthorization({
+      getWebAuthorization(getAppContext(), {
         actorId: ACTOR.userId,
         conversationId: harness.conversationId,
       }),
@@ -449,7 +449,7 @@ describe("the sign-in callback of a core Turn", () => {
       ),
     ).rejects.toThrow("needs an engine context");
     await expect(
-      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+      createUserTokenStore(getAppContext()).get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
   });
 });

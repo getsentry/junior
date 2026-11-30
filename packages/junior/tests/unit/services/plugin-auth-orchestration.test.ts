@@ -141,6 +141,7 @@ describe("createPluginAuthOrchestration", () => {
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
     expect(startOAuthFlow).toHaveBeenCalledWith(
+      expect.anything(),
       "sentry",
       expect.objectContaining({
         actorId: "U123",
@@ -174,7 +175,11 @@ describe("createPluginAuthOrchestration", () => {
       }),
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
-    expect(startOAuthFlow).toHaveBeenCalledWith("sentry", expect.anything());
+    expect(startOAuthFlow).toHaveBeenCalledWith(
+      expect.anything(),
+      "sentry",
+      expect.anything(),
+    );
   });
 
   it("returns AuthorizationFlowDisabledError when flow is disabled", async () => {
@@ -321,6 +326,7 @@ describe("createPluginAuthOrchestration", () => {
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
     expect(startOAuthFlow).toHaveBeenCalledWith(
+      expect.anything(),
       "github",
       expect.objectContaining({
         actorId: "U123",
@@ -357,6 +363,7 @@ describe("createPluginAuthOrchestration", () => {
     ).rejects.toBeInstanceOf(PluginAuthorizationPauseError);
 
     expect(startOAuthFlow).toHaveBeenCalledWith(
+      expect.anything(),
       "sentry",
       expect.objectContaining({
         resumeSessionId: "run_new",

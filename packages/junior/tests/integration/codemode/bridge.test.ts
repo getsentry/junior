@@ -407,7 +407,7 @@ describe("Code Mode bridge", () => {
     mswServer.use(
       http.all(mcpUrl, async ({ request }) => transport.handleRequest(request)),
     );
-    const manager = new McpToolManager([
+    const manager = new McpToolManager(getAppContext(), [
       {
         dir: "/plugins/ci",
         skillsDir: "/plugins/ci/skills",

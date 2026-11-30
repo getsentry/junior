@@ -7,6 +7,7 @@
  * of a refresh. It calls only tools that the plugin lists in `viewerTools`
  * and that the provider marks read-only.
  */
+import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
   type PluginMcpContent,
@@ -26,6 +27,7 @@ import {
 } from "./oauth-provider";
 
 function viewerAuthProvider(
+  app: Pick<AppContext, "state">,
   plugin: PluginDefinition,
   userId: string,
 ): OAuthClientProvider & { mcpLoginOwner(): Promise<McpLoginOwner> } {
@@ -42,7 +44,7 @@ function viewerAuthProvider(
     redirectUrl: callbackUrl,
     clientMetadata: createClientMetadata(callbackUrl),
     clientInformation: async () =>
-      await readMcpClientInformation({
+      await readMcpClientInformation(app, {
         callbackUrl,
         oauthClient: plugin.manifest.mcp?.oauthClient,
         provider,
@@ -52,13 +54,14 @@ function viewerAuthProvider(
       throw new Error(`A ${provider} viewer read cannot register a client`);
     },
     tokens: async () =>
-      (await getMcpStoredOAuthCredentials(userId, provider))?.tokens,
+      (await getMcpStoredOAuthCredentials(app, userId, provider))?.tokens,
     // A viewer read gets tokens only from a refresh, and the refresh lock
     // saved them already. Saving again after the lock opens could put back
     // a refresh token that a later refresh retired.
     saveTokens: () => undefined,
     discoveryState: async () =>
-      (await getMcpStoredOAuthCredentials(userId, provider))?.discoveryState,
+      (await getMcpStoredOAuthCredentials(app, userId, provider))
+        ?.discoveryState,
     // A Turn owns the login: a viewer read keeps what it finds.
     invalidateCredentials: () => undefined,
     // A sign-in needs the viewer in a Turn. The SDK then reports that the
@@ -98,6 +101,7 @@ function providerContent(
  * waiting when `signal` aborts.
  */
 export function createViewerMcp(
+  app: Pick<AppContext, "state">,
   provider: string,
   userId: string,
   signal?: AbortSignal,
@@ -106,11 +110,12 @@ export function createViewerMcp(
     // The call goes on after an abort: cutting off a login refresh could
     // lose the provider's new refresh token.
     callTool: async (input) =>
-      await untilAborted(callViewerTool(provider, userId, input), signal),
+      await untilAborted(callViewerTool(app, provider, userId, input), signal),
   };
 }
 
 async function callViewerTool(
+  app: Pick<AppContext, "state">,
   provider: string,
   userId: string,
   input: Parameters<PluginViewerMcp["callTool"]>[0],
@@ -124,11 +129,11 @@ async function callViewerTool(
       `Plugin ${provider} does not allow MCP tool ${input.name} for viewer reads`,
     );
   }
-  if (!(await getMcpStoredOAuthCredentials(userId, provider))?.tokens) {
+  if (!(await getMcpStoredOAuthCredentials(app, userId, provider))?.tokens) {
     return { status: "not_connected" };
   }
-  const client = new PluginMcpClient(plugin, {
-    authProvider: viewerAuthProvider(plugin, userId),
+  const client = new PluginMcpClient(app, plugin, {
+    authProvider: viewerAuthProvider(app, plugin, userId),
   });
   try {
     const tool = (await client.listTools()).find(

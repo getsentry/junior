@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import fs from "node:fs";
 import path from "node:path";
 import type { WebClient } from "@slack/web-api";
@@ -79,6 +80,7 @@ function connectedAccountText(
 }
 
 async function hasConnectedMcpAccount(
+  app: Pick<AppContext, "state">,
   userId: string,
   plugin: PluginDefinition,
 ): Promise<boolean> {
@@ -89,6 +91,7 @@ async function hasConnectedMcpAccount(
   // Any stored MCP credential state counts, including DCR client/discovery
   // left behind when authorization never finished.
   const credentials = await getMcpStoredOAuthCredentials(
+    app,
     userId,
     plugin.manifest.name,
   );
@@ -116,7 +119,7 @@ export async function buildHomeView(
       userTokenStore,
     );
     const connected =
-      Boolean(tokens) || (await hasConnectedMcpAccount(userId, plugin));
+      Boolean(tokens) || (await hasConnectedMcpAccount(app, userId, plugin));
     return { connected, plugin, tokens };
   });
   const connectedSections: SectionBlock[] = [];

@@ -328,7 +328,7 @@ export async function sandboxEgressCredentialLease(
       grant,
       actor: context.credentials.actor,
       ...(credentialSubject ? { credentialSubject } : undefined),
-      userTokenStore: createUserTokenStore(),
+      userTokenStore: createUserTokenStore(app),
     });
     if (pluginResult.type === "needed") {
       throw new SandboxEgressCredentialError({
@@ -353,7 +353,7 @@ export async function sandboxEgressCredentialLease(
     // All CredentialUnavailableError throws in oauth-bearer-broker are user-actionable
     // (missing token, scope gap, expired connection) and should trigger OAuth re-auth.
     try {
-      lease = await issueProviderCredentialLease({
+      lease = await issueProviderCredentialLease(app, {
         context: context.credentials,
         ...(operation ? { operation } : undefined),
         provider,

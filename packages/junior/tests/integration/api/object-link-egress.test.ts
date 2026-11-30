@@ -196,7 +196,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
         : new HttpResponse(null, { status: 403 });
     }),
   );
-  const tokens = createUserTokenStore();
+  const tokens = createUserTokenStore(getAppContext());
   const alice = testViewer("alice@example.com");
   const bob = testViewer("bob@example.com");
   await tokens.set(alice.id, "tracker", {
@@ -482,7 +482,7 @@ it("shares a cached response only within one credential: viewers share the app's
       );
     }),
   );
-  const tokens = createUserTokenStore();
+  const tokens = createUserTokenStore(getAppContext());
   const alice = testViewer("alice@example.com");
   const bob = testViewer("bob@example.com");
   for (const [viewer, token] of [

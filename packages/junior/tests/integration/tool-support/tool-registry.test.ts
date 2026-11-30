@@ -69,7 +69,7 @@ function fullContext(
     },
     spawnAgent: unavailable,
     messageAgent: unavailable,
-    mcpToolManager: new McpToolManager([
+    mcpToolManager: new McpToolManager(getAppContext(), [
       {
         dir: "/plugins/docs",
         skillsDir: "/plugins/docs/skills",
@@ -489,7 +489,7 @@ describe("static tool registry", () => {
       { writeGeneratedFiles: () => [] },
       {
         ...fullContext("local", "conversation"),
-        mcpToolManager: new McpToolManager([]),
+        mcpToolManager: new McpToolManager(getAppContext(), []),
       },
     );
 

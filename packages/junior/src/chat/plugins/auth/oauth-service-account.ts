@@ -8,6 +8,7 @@
  * that name an operation the account lists. The credential stays on the
  * host. The sandbox and the model never get it.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
@@ -15,7 +16,6 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import type { PluginDefinition, PluginOAuthConfig } from "../types";
 import {
@@ -69,9 +69,10 @@ function parseCredentials(
 
 /** Read the connected OAuth service account for one plugin, if any. */
 export async function getOAuthServiceAccountCredentials(
+  app: Pick<AppContext, "state">,
   provider: string,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
-  const state = getStateAdapter();
+  const state = app.state;
   const stored = await readEncryptedState(state, serviceAccountKey(provider));
   const credentials = parseCredentials(stored?.value);
   if (credentials && stored?.stale) {
@@ -87,7 +88,7 @@ export async function getOAuthServiceAccountCredentials(
         const latest = parseCredentials(current?.value);
         if (!current?.stale || !latest) return;
         await fenceLock(state, lock);
-        await putOAuthServiceAccountCredentials(provider, latest);
+        await putOAuthServiceAccountCredentials(app, provider, latest);
       },
       { ttlMs: MUTATION_LOCK_TTL_MS },
     );
@@ -97,10 +98,11 @@ export async function getOAuthServiceAccountCredentials(
 
 /** Save the OAuth service account for one plugin. */
 export async function putOAuthServiceAccountCredentials(
+  app: Pick<AppContext, "state">,
   provider: string,
   credentials: OAuthServiceAccountCredentials,
 ): Promise<void> {
-  await createEncryptedState(getStateAdapter()).set(
+  await createEncryptedState(app.state).set(
     serviceAccountKey(provider),
     credentials,
   );
@@ -108,9 +110,10 @@ export async function putOAuthServiceAccountCredentials(
 
 /** Remove the OAuth service account. The provider grant stays until someone revokes it. */
 export async function deleteOAuthServiceAccountCredentials(
+  app: Pick<AppContext, "state">,
   provider: string,
 ): Promise<void> {
-  await getStateAdapter().delete(serviceAccountKey(provider));
+  await app.state.delete(serviceAccountKey(provider));
 }
 
 function updateLockKey(provider: string): string {
@@ -122,10 +125,11 @@ function updateLockKey(provider: string): string {
  * cannot write back or delete a refresh token that another turn replaced.
  */
 export async function withOAuthServiceAccountLock<T>(
+  app: Pick<AppContext, "state">,
   provider: string,
   run: (fence: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
-  const state = getStateAdapter();
+  const state = app.state;
   const result = await withLock(
     state,
     updateLockKey(provider),
@@ -177,15 +181,18 @@ function requireEnv(name: string): string {
  *
  * The pending sign-in is single use and expires after a short time.
  */
-export async function startOAuthServiceAccountSignIn(input: {
-  plugin: PluginDefinition;
-  redirectUrl: string;
-  startedBy?: string;
-}): Promise<{ authorizationUrl: URL }> {
+export async function startOAuthServiceAccountSignIn(
+  app: Pick<AppContext, "state">,
+  input: {
+    plugin: PluginDefinition;
+    redirectUrl: string;
+    startedBy?: string;
+  },
+): Promise<{ authorizationUrl: URL }> {
   const oauth = requireServiceAccountOAuth(input.plugin);
   const clientId = requireEnv(oauth.clientIdEnv);
   const state = randomBytes(32).toString("hex");
-  await createEncryptedState(getStateAdapter()).set(
+  await createEncryptedState(app.state).set(
     signInKey(state),
     {
       provider: input.plugin.manifest.name,
@@ -215,17 +222,20 @@ export async function startOAuthServiceAccountSignIn(input: {
  * started, exchanges the code, and saves the tokens. A failure message is
  * safe to show the Admin. Network failures throw.
  */
-export async function finishOAuthServiceAccountSignIn(input: {
-  callback: URLSearchParams;
-  connectedBy?: string;
-  plugin: PluginDefinition;
-}): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function finishOAuthServiceAccountSignIn(
+  app: Pick<AppContext, "state">,
+  input: {
+    callback: URLSearchParams;
+    connectedBy?: string;
+    plugin: PluginDefinition;
+  },
+): Promise<{ ok: true } | { ok: false; message: string }> {
   const oauth = requireServiceAccountOAuth(input.plugin);
   const provider = input.plugin.manifest.name;
   const state = input.callback.get("state");
   const parsedPending = state
     ? signInSchema.safeParse(
-        await createEncryptedState(getStateAdapter()).get(signInKey(state)),
+        await createEncryptedState(app.state).get(signInKey(state)),
       )
     : undefined;
   const pending = parsedPending?.success ? parsedPending.data : undefined;
@@ -240,7 +250,7 @@ export async function finishOAuthServiceAccountSignIn(input: {
       message: "This sign-in expired or did not start here. Start it again.",
     };
   }
-  await getStateAdapter().delete(signInKey(state));
+  await app.state.delete(signInKey(state));
   const error = input.callback.get("error");
   if (error) {
     return {
@@ -290,7 +300,7 @@ export async function finishOAuthServiceAccountSignIn(input: {
       message: `${provider} did not grant the required access (${oauth.scope}).`,
     };
   }
-  await putOAuthServiceAccountCredentials(provider, {
+  await putOAuthServiceAccountCredentials(app, provider, {
     ...tokens,
     connectedAtMs: Date.now(),
     ...(input.connectedBy ? { connectedBy: input.connectedBy } : undefined),

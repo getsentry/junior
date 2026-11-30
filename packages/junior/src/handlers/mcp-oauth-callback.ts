@@ -7,7 +7,6 @@
  * worker. Only that worker can change agent history or resume the Turn.
  */
 import type { AppContext } from "@/app/context-types";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 
@@ -208,6 +207,7 @@ function mcpConversationId(
 
 /** Commit one shared credential mutation only while no newer attempt replaced this one. */
 async function runCurrentMcpCredentialMutation<T>(
+  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
   mutation: () => Promise<T>,
@@ -217,7 +217,7 @@ async function runCurrentMcpCredentialMutation<T>(
     throw new McpOAuthAttemptExpiredError();
   }
 
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const lock = await acquireActiveLock(stateAdapter, conversationId);
   if (!lock) {
@@ -239,7 +239,7 @@ async function runCurrentMcpCredentialMutation<T>(
 
 /** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -261,14 +261,16 @@ export async function GET(
     // Provider denied or failed auth. Clear client/discovery only while this
     // attempt still owns the conversation lock, matching success-path writes.
     try {
-      const pendingSession = await getMcpAuthSession(state);
+      const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
         try {
           await runCurrentMcpCredentialMutation(
+            app,
             pendingSession,
             provider,
             async () => {
               const credentials = await getMcpStoredOAuthCredentials(
+                app,
                 pendingSession.userId,
                 provider,
               );
@@ -282,6 +284,7 @@ export async function GET(
                 ? { tokens: credentials.tokens }
                 : {};
               await putMcpStoredOAuthCredentials(
+                app,
                 pendingSession.userId,
                 provider,
                 nextCredentials,
@@ -297,7 +300,7 @@ export async function GET(
             );
           }
         }
-        await deleteMcpAuthSession(pendingSession.authSessionId);
+        await deleteMcpAuthSession(app, pendingSession.authSessionId);
       }
     } catch (cleanupError) {
       logException(
@@ -315,24 +318,26 @@ export async function GET(
   }
 
   try {
-    const pendingSession = await getMcpAuthSession(state);
+    const pendingSession = await getMcpAuthSession(app, state);
     const attempt =
       pendingSession?.provider === provider
         ? await readMcpAuthorizationAttempt(pendingSession, provider)
         : "expired";
     if (!pendingSession || attempt === "expired") {
       if (pendingSession) {
-        await deleteMcpAuthSession(pendingSession.authSessionId);
+        await deleteMcpAuthSession(app, pendingSession.authSessionId);
       }
       return htmlResponse(options.botName, "expired");
     }
 
     const authSession = await finalizeMcpAuthorization(
+      app,
       provider,
       state,
       code,
       async (mutation) =>
         await runCurrentMcpCredentialMutation(
+          app,
           pendingSession,
           provider,
           mutation,
@@ -363,7 +368,7 @@ export async function GET(
       });
     }
     try {
-      await deleteMcpAuthSession(authSession.authSessionId);
+      await deleteMcpAuthSession(app, authSession.authSessionId);
     } catch (cleanupError) {
       logException(cleanupError, "mcp.oauth_callback.session_cleanup.failed", {
         "app.credential.provider": provider,
@@ -379,7 +384,7 @@ export async function GET(
         );
         // Always clear the dashboard prompt. A superseded/abandoned turn must
         // not leave a stale connect banner after OAuth completes late.
-        await deleteWebAuthorization({
+        await deleteWebAuthorization(app, {
           actorId: authSession.userId,
           conversationId: authSession.conversationId,
         });
@@ -429,7 +434,7 @@ export async function GET(
     });
   } catch (callbackError) {
     if (callbackError instanceof McpOAuthAttemptExpiredError) {
-      await deleteMcpAuthSession(state);
+      await deleteMcpAuthSession(app, state);
       return htmlResponse(options.botName, "expired");
     }
     logException(callbackError, "mcp.oauth_callback.failed", {

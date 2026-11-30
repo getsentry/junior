@@ -1,5 +1,5 @@
 import path from "node:path";
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
@@ -33,6 +33,8 @@ let oauthCallbackModule: OAuthCallbackModule;
 let pluginApp: PluginAppFixture | undefined;
 
 describe("oauth callback integration", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     resetSlackApiMockState();
     resetTestEnv({
@@ -42,7 +44,7 @@ describe("oauth callback integration", () => {
     });
     pluginApp = await createPluginAppFixture([EVAL_OAUTH_PLUGIN_ROOT]);
     vi.resetModules();
-    await installFreshAppContext();
+    app = await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
     oauthCallbackModule = await import("@/handlers/oauth-callback");
@@ -67,15 +69,15 @@ describe("oauth callback integration", () => {
 
     waitUntilCallbacks.length = 0;
     const response = await oauthCallbackModule.GET(
-      getAppContext(),
+      app,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-state&code=eval-oauth-code",
       ),
       "eval-oauth",
       testWaitUntil,
       {
-        botName: getAppContext().config.bot.userName,
-        catalog: getAppContext().catalog,
+        botName: app.config.bot.userName,
+        catalog: app.catalog,
       },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
@@ -85,7 +87,7 @@ describe("oauth callback integration", () => {
     expect(response.status).toBe(200);
     await expect(
       capabilitiesFactoryModule
-        .createUserTokenStore()
+        .createUserTokenStore(app)
         .get("U123", "eval-oauth"),
     ).resolves.toEqual(
       expect.objectContaining({ accessToken: "eval-oauth-access-token" }),
@@ -117,7 +119,7 @@ describe("oauth callback integration", () => {
       await import("@/chat/local/oauth-callback-server");
     const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
     const conversationId = "local:oauth:loopback";
-    const callback = await startLocalOAuthCallbackServer(getAppContext());
+    const callback = await startLocalOAuthCallbackServer(app);
 
     try {
       const state = await createLocalOAuthState(callback.port);
@@ -142,7 +144,7 @@ describe("oauth callback integration", () => {
       expect(getCapturedSlackApiCalls("views.publish")).toEqual([]);
       await expect(
         capabilitiesFactoryModule
-          .createUserTokenStore()
+          .createUserTokenStore(app)
           .get("local-cli", "eval-oauth"),
       ).resolves.toEqual(
         expect.objectContaining({ accessToken: "eval-oauth-access-token" }),

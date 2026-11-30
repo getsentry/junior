@@ -315,7 +315,11 @@ describe("local agent runner", () => {
       });
       expect(delivered).toEqual([{ text: "Eval Auth is connected." }]);
       await expect(
-        getMcpStoredOAuthCredentials("local-cli", EVAL_MCP_AUTH_PROVIDER),
+        getMcpStoredOAuthCredentials(
+          getAppContext(),
+          "local-cli",
+          EVAL_MCP_AUTH_PROVIDER,
+        ),
       ).resolves.toMatchObject({
         tokens: expect.objectContaining({ access_token: expect.any(String) }),
       });

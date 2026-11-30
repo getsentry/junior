@@ -96,7 +96,7 @@ export async function supersedeTurns(
   if (authParked && pendingAuthorizationActorId) {
     // Drop the dashboard connect prompt so a superseded OAuth flow
     // cannot leave a stale banner after the user moves on.
-    await deleteWebAuthorization({
+    await deleteWebAuthorization(app, {
       actorId: pendingAuthorizationActorId,
       conversationId: args.conversationId,
     });

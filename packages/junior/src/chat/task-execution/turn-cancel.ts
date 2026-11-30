@@ -22,6 +22,7 @@ import {
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
 import type { SandboxRef } from "@/chat/sandbox/ref";
+import type { StateAdapter } from "chat";
 
 /** Close a cancelled Turn, save it, and acknowledge its input. */
 export async function completeCancelledConversationTurn(
@@ -31,6 +32,8 @@ export async function completeCancelledConversationTurn(
     conversation: ThreadConversationState;
     conversationId: string;
     sandboxRef?: SandboxRef | undefined;
+    /** The state that holds the web sign-in request, if not the app's. */
+    state?: StateAdapter | undefined;
     turnId: string;
     userMessageId: string | undefined;
   },
@@ -55,10 +58,13 @@ export async function completeCancelledConversationTurn(
     sessionId: args.turnId,
   });
   if (pendingAuthorization) {
-    await deleteWebAuthorization({
-      actorId: pendingAuthorization.actorId,
-      conversationId: args.conversationId,
-    });
+    await deleteWebAuthorization(
+      { state: args.state ?? app.state },
+      {
+        actorId: pendingAuthorization.actorId,
+        conversationId: args.conversationId,
+      },
+    );
   }
   await persistThreadStateById(args.conversationId, {
     conversation: args.conversation,
@@ -78,18 +84,19 @@ export async function completeCancelledConversationTurn(
  * sign-in cannot resume it. A web Turn waits as an auth-paused Turn record. A
  * Slack request waits as the thread's pending sign-in. Every stop path calls
  * this, because no worker holds a waiting Turn and the stop wake can go to
- * queued input first.
+ * queued input first. `state` is the stop's state, when it is not the app's.
  */
 export async function cancelSignInWait(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
+  state?: StateAdapter,
 ): Promise<void> {
   const turnId =
     (await getAuthPausedConversationTurnId(app, conversationId)) ??
     coerceThreadConversationState(await getPersistedThreadState(conversationId))
       .processing.pendingAuth?.sessionId;
   if (turnId) {
-    await cancelSignInPausedTurn(app, { conversationId, turnId });
+    await cancelSignInPausedTurn(app, { conversationId, state, turnId });
   }
 }
 
@@ -101,6 +108,7 @@ export async function cancelSignInPausedTurn(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
+    state?: StateAdapter | undefined;
     turnId: string;
   },
 ): Promise<void> {
@@ -124,6 +132,7 @@ export async function cancelSignInPausedTurn(
     acknowledge: async () => {},
     conversation,
     conversationId: args.conversationId,
+    state: args.state,
     turnId: args.turnId,
     // A stranded Turn can lack its Message; the stop still ends the Turn.
     userMessageId: getTurnUserMessage(conversation, args.turnId)?.id,

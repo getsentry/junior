@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installTestAppContext,
@@ -67,7 +68,7 @@ describe("createMcpOAuthClientProvider", () => {
     const { getMcpAuthSession } = await import("@/chat/mcp/auth-store");
     const { createMcpOAuthClientProvider } = await import("@/chat/mcp/oauth");
 
-    const firstProvider = await createMcpOAuthClientProvider({
+    const firstProvider = await createMcpOAuthClientProvider(getAppContext(), {
       provider: "demo",
       conversationId: "conversation-1",
       destination: SLACK_DESTINATION,
@@ -79,7 +80,7 @@ describe("createMcpOAuthClientProvider", () => {
       configuration: { region: "us" },
     });
 
-    const secondProvider = await createMcpOAuthClientProvider({
+    const secondProvider = await createMcpOAuthClientProvider(getAppContext(), {
       provider: "demo",
       conversationId: "conversation-1",
       destination: SLACK_DESTINATION,
@@ -94,10 +95,10 @@ describe("createMcpOAuthClientProvider", () => {
 
     expect(secondProvider.authSessionId).not.toBe(firstProvider.authSessionId);
     await expect(
-      getMcpAuthSession(firstProvider.authSessionId),
+      getMcpAuthSession(getAppContext(), firstProvider.authSessionId),
     ).resolves.toBeUndefined();
     await expect(
-      getMcpAuthSession(secondProvider.authSessionId),
+      getMcpAuthSession(getAppContext(), secondProvider.authSessionId),
     ).resolves.toBeUndefined();
 
     await firstProvider.saveCodeVerifier("code-verifier");
@@ -106,7 +107,7 @@ describe("createMcpOAuthClientProvider", () => {
     );
 
     await expect(
-      getMcpAuthSession(firstProvider.authSessionId),
+      getMcpAuthSession(getAppContext(), firstProvider.authSessionId),
     ).resolves.toMatchObject({
       schemaVersion: 2,
       authSessionId: firstProvider.authSessionId,
@@ -123,7 +124,7 @@ describe("createMcpOAuthClientProvider", () => {
       codeVerifier: "code-verifier",
     });
     await expect(
-      getMcpAuthSession(secondProvider.authSessionId),
+      getMcpAuthSession(getAppContext(), secondProvider.authSessionId),
     ).resolves.toBeUndefined();
   });
 
@@ -159,7 +160,7 @@ describe("createMcpOAuthClientProvider", () => {
     const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
       await import("@/chat/mcp/oauth");
     const { McpProviderError } = await import("@/chat/mcp/errors");
-    const authProvider = await createMcpOAuthClientProvider({
+    const authProvider = await createMcpOAuthClientProvider(getAppContext(), {
       provider: "demo",
       conversationId: "conversation-1",
       sessionId: "turn-1",
@@ -169,6 +170,7 @@ describe("createMcpOAuthClientProvider", () => {
     await authProvider.saveCodeVerifier("code-verifier");
 
     const error = await finalizeMcpAuthorization(
+      getAppContext(),
       "demo",
       authProvider.authSessionId,
       "authorization-code",

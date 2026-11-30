@@ -130,7 +130,7 @@ function enqueue(waitUntil: WaitUntilFn, task: Promise<void>): void {
 }
 
 function getUserTokenStore(services: SlackWebhookServices): UserTokenStore {
-  return services.getUserTokenStore?.() ?? createUserTokenStore();
+  return services.getUserTokenStore?.() ?? createUserTokenStore(services.app);
 }
 
 function parseJson(body: string): unknown {

@@ -165,7 +165,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createInboxSnoozeRoutes({ app: options.app }),
   );
   app.route("/api/code", createCodeRoutes({ app: options.app }));
-  app.route("/api/connections", createConnectionRoutes());
+  app.route("/api/connections", createConnectionRoutes({ app: options.app }));
   app.route(
     "/api/notifications",
     createNotificationRoutes({
@@ -177,7 +177,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/personal-tokens",
     createPersonalTokenRoutes({ app: options.app }),
   );
-  app.route("/api/service-accounts", createServiceAccountRoutes(bot.userName));
+  app.route(
+    "/api/service-accounts",
+    createServiceAccountRoutes({ app: options.app, botName: bot.userName }),
+  );
   app.route(
     "/api/cache-warming",
     createCacheWarmingRoutes({ app: options.app, models: bot }),

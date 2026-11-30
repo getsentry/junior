@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createHmac, createSecretKey, timingSafeEqual } from "node:crypto";
 import {
   pluginStoredTokensSchema,
@@ -77,6 +78,7 @@ export async function syncLocalOAuthCredential(
 
 /** Verify and store one credential sent by the local CLI over loopback. */
 export async function receiveLocalOAuthCredential(
+  app: Pick<AppContext, "state">,
   request: Request,
 ): Promise<Response> {
   const hostname = new URL(request.url).hostname;
@@ -107,7 +109,7 @@ export async function receiveLocalOAuthCredential(
   ) {
     return Response.json({ error: "Invalid request" }, { status: 400 });
   }
-  await createUserTokenStore().set(
+  await createUserTokenStore(app).set(
     "local-cli",
     payload.data.provider,
     payload.data.tokens,

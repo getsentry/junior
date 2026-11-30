@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { randomBytes } from "node:crypto";
 import type { WebActor } from "@/chat/actor";
@@ -86,13 +87,14 @@ export function isConnectableProvider(provider: string): boolean {
  * The callback stores tokens under the viewer's web actor id.
  */
 export async function startConnection(
+  app: Pick<AppContext, "state">,
   provider: string,
   actor: WebActor,
 ): Promise<
   { ok: true; authorizationUrl: string } | { ok: false; error: string }
 > {
   let request: OAuthAuthorizationRequest | undefined;
-  const result = await startOAuthFlow(provider, {
+  const result = await startOAuthFlow(app, provider, {
     actorId: actor.userId,
     actor,
     authorization: {
@@ -114,6 +116,7 @@ export async function startConnection(
  * identity that the connection linked to the viewer's User.
  */
 export async function disconnectConnection(
+  app: Pick<AppContext, "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,
@@ -127,5 +130,5 @@ export async function disconnectConnection(
       tokens.account.id,
     );
   }
-  await unlinkProvider(userId, provider, userTokenStore);
+  await unlinkProvider(app, userId, provider, userTokenStore);
 }
