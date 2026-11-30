@@ -95,7 +95,7 @@ export interface McpAuthOrchestration {
 
 /** Create MCP authorization orchestration for a single agent run. */
 export function createMcpAuthOrchestration(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   let pendingPause: McpAuthorizationPauseError | undefined;
@@ -220,7 +220,7 @@ export function createMcpAuthOrchestration(
       toolChannelId: input.toolChannelId ?? input.channelId,
     });
 
-    const providerLabel = formatProviderLabel(provider);
+    const providerLabel = formatProviderLabel(app, provider);
 
     const nextPendingAuth: ConversationPendingAuthState = {
       authSessionId: activeAuthSessionId,

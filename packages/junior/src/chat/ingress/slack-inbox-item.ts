@@ -134,6 +134,7 @@ async function refreshCards(
 async function act(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"
@@ -292,6 +293,7 @@ async function openAnswerForm(
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"
@@ -362,6 +364,7 @@ export async function handleSlackInboxItemClick(
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

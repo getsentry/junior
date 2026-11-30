@@ -38,7 +38,14 @@ export type StopConversationResult =
 export async function stopConversation(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     conversationId: string;
@@ -127,7 +134,14 @@ export async function stopConversation(
 export async function stopConversationAndChildAgents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: Omit<Parameters<typeof stopConversationTree>[2], "nowMs"> & {
     conversationId: string;

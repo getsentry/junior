@@ -241,7 +241,10 @@ async function runCurrentMcpCredentialMutation<T>(
 
 /** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "queue" | "sql" | "state" | "stores"
+  >,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -347,7 +350,7 @@ export async function GET(
     );
     let providerLabel: string | undefined;
     try {
-      providerLabel = formatProviderLabel(provider);
+      providerLabel = formatProviderLabel(app, provider);
     } catch {
       providerLabel = undefined;
     }

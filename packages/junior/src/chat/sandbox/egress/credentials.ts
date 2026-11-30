@@ -177,11 +177,14 @@ function credentialSubjectFromContext(
 }
 
 function assertLeaseTransformsOwnedByProvider(
+  app: Pick<AppContext, "catalog">,
   provider: string,
   lease: Pick<SandboxEgressCredentialLease, "headerTransforms">,
 ): void {
   for (const transform of lease.headerTransforms) {
-    if (resolveSandboxEgressProviderForHost(transform.domain) !== provider) {
+    if (
+      resolveSandboxEgressProviderForHost(app, transform.domain) !== provider
+    ) {
       throw new Error(
         `Credential lease for ${provider} included header transform for unowned domain ${transform.domain}`,
       );
@@ -411,7 +414,7 @@ export async function sandboxEgressCredentialLease(
     expiresAt: lease.expiresAt,
     headerTransforms,
   };
-  assertLeaseTransformsOwnedByProvider(provider, issuedLease);
+  assertLeaseTransformsOwnedByProvider(app, provider, issuedLease);
   await setSandboxEgressCredentialLease(app, context, issuedLease);
   return withStaticApiHeaders(app, issuedLease);
 }

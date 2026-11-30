@@ -111,6 +111,7 @@ export function createPluginEgress(
         throw new Error("Plugin egress requires HTTPS provider URLs");
       }
       const resolvedProvider = resolveSandboxEgressProviderForHost(
+        app,
         upstreamUrl.hostname,
       );
       if (resolvedProvider !== input.provider) {

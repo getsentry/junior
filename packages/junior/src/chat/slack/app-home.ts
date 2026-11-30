@@ -46,7 +46,7 @@ function loadDescriptionText(): string {
 }
 
 async function buildSkillsSummaryText(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "catalog" | "config">,
 ): Promise<string> {
   const skills = (await discoverSkills(app)).filter(
     (skill) => !HIDDEN_HOME_SKILLS.has(skill.name),

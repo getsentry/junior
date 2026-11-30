@@ -49,7 +49,14 @@ export interface CacheWarmingRecorder {
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,

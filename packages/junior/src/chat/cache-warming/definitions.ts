@@ -7,7 +7,6 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { getAppContext } from "@/app/context";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import {
   staticToolDefinitions,
@@ -38,9 +37,9 @@ const fingerprintKey = (key: ToolDefinitionsKey) =>
   `${KEY_PREFIX}:defs:fingerprint:${key.platform}:${key.mode}`;
 
 // The configured MCP providers, as their plugin manifests declare them.
-function configuredMcpProviders() {
-  return getAppContext()
-    .catalog.getMcpProviders()
+function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
+  return app.catalog
+    .getMcpProviders()
     .map(({ manifest }) => ({
       provider: manifest.name,
       displayName: manifest.displayName,
@@ -58,7 +57,7 @@ function configuredMcpProviders() {
 export async function definitionsFingerprint(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   key: ToolDefinitionsKey,
 ): Promise<string> {
@@ -81,7 +80,7 @@ export async function definitionsFingerprint(
           app.config.bot.userName,
         ),
         tools,
-        mcpProviders: configuredMcpProviders(),
+        mcpProviders: configuredMcpProviders(app),
       }),
     )
     .digest("hex")
@@ -98,7 +97,7 @@ export async function definitionsFingerprint(
 export async function publishDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   state: ConnectedState,
   key: ToolDefinitionsKey,

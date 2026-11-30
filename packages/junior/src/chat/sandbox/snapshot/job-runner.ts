@@ -66,7 +66,7 @@ function createSnapshotBuildHelpers(
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
   const pluginHooks = createPluginHookRunner(app);
   const applyNetworkPolicy = async (sandbox: SandboxSession) => {
-    const networkPolicy = buildSandboxEgressNetworkPolicy({
+    const networkPolicy = buildSandboxEgressNetworkPolicy(app, {
       credentialToken: createSandboxEgressCredentialToken(app, {
         credentials,
         egressId: sandbox.sessionId,

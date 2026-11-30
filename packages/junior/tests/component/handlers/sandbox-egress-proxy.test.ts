@@ -279,13 +279,15 @@ describe("sandbox egress proxy composition", () => {
       credentialToken: token,
       domains: ["sentry.io", "us.sentry.io"],
     };
-    expect(buildSandboxEgressNetworkPolicy({ credentialToken: token })).toEqual(
-      { credentialEgress },
-    );
+    expect(
+      buildSandboxEgressNetworkPolicy(getAppContext(), {
+        credentialToken: token,
+      }),
+    ).toEqual({ credentialEgress });
 
     // A credentialed domain does not also get trace headers.
     expect(
-      buildSandboxEgressNetworkPolicy({
+      buildSandboxEgressNetworkPolicy(getAppContext(), {
         credentialToken: token,
         traceConfig: { domains: ["sentry.io"] },
         traceHeaders: { "sentry-trace": "trace-span-1" },
@@ -297,7 +299,7 @@ describe("sandbox egress proxy composition", () => {
     installPlugins(sentryPlugin(), githubPlugin());
 
     expect(
-      buildSandboxEgressNetworkPolicy({
+      buildSandboxEgressNetworkPolicy(getAppContext(), {
         traceConfig: { domains: ["*.sentry.io"] },
         traceHeaders: {
           "sentry-trace": "trace-span-1",
@@ -334,7 +336,9 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves command env for registered sandbox providers", async () => {
-    await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
+    await expect(
+      resolveSandboxCommandEnvironment(getAppContext()),
+    ).resolves.toEqual({
       SENTRY_READ_ONLY: "1",
       SENTRY_AUTH_TOKEN: "host_managed_credential",
     });
@@ -343,7 +347,9 @@ describe("sandbox egress proxy composition", () => {
   it("resolves command env for every registered sandbox provider", async () => {
     installPlugins(githubPlugin(), sentryPlugin());
 
-    await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
+    await expect(
+      resolveSandboxCommandEnvironment(getAppContext()),
+    ).resolves.toEqual({
       GITHUB_READ_ONLY: "1",
       GITHUB_TOKEN: "ghp_host_managed_credential",
       SENTRY_READ_ONLY: "1",
@@ -354,7 +360,9 @@ describe("sandbox egress proxy composition", () => {
   it("does not invent token env placeholders for domain-only providers", async () => {
     installPlugins(headerOnlyPlugin());
 
-    await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
+    await expect(
+      resolveSandboxCommandEnvironment(getAppContext()),
+    ).resolves.toEqual({
       HEADER_ONLY_READ_ONLY: "1",
     });
   });
@@ -363,7 +371,9 @@ describe("sandbox egress proxy composition", () => {
     process.env["SENTRY_BOT_EMAIL"] =
       "123+sentry[bot]@users.noreply.github.com";
 
-    await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
+    await expect(
+      resolveSandboxCommandEnvironment(getAppContext()),
+    ).resolves.toEqual({
       SENTRY_AUTHOR_EMAIL: "123+sentry[bot]@users.noreply.github.com",
       SENTRY_READ_ONLY: "1",
       SENTRY_AUTH_TOKEN: "host_managed_credential",

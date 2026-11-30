@@ -159,7 +159,14 @@ export async function setConversationArchive(
 export async function stopArchivedWork(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   queue: ConversationWorkQueue,
@@ -214,7 +221,14 @@ export async function stopArchivedWork(
 export async function archiveConversation(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   viewer: User,
   conversationId: string,

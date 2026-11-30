@@ -240,7 +240,7 @@ export async function GET(
     );
   }
 
-  const providerLabel = formatProviderLabel(provider);
+  const providerLabel = formatProviderLabel(app, provider);
   const url = new URL(request.url);
   const errorParam = url.searchParams.get("error");
   const code = url.searchParams.get("code");

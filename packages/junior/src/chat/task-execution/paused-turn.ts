@@ -122,7 +122,16 @@ export interface PausedTurnRunOptions {
 
 /** Persist a delivered paused-turn reply as the terminal thread state. */
 async function persistCompletedReplyState(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   args: {
     turn: TurnRecord;
     reply: AgentRunResult;
@@ -179,7 +188,16 @@ async function failTurnBestEffort(
 
 /** Persist failed thread and turn state after a paused run cannot finish. */
 async function persistFailedReplyState(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   turn: TurnRecord,
   errorMessage = "Paused agent run failed while continuing",
 ): Promise<void> {
@@ -210,7 +228,16 @@ async function persistFailedReplyState(
 
 /** Close a paused turn that was stopped before it delivered a reply. */
 async function persistStoppedTurnState(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   turn: TurnRecord,
 ): Promise<void> {
   await abandonTurnRecord(app, {
@@ -242,7 +269,16 @@ async function persistStoppedTurnState(
 
 /** Convert startup failures into durable failed state before rethrowing. */
 async function failPausedTurnStart(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   args: {
     errorMessage: string;
     turn: TurnRecord;
@@ -670,7 +706,14 @@ async function runPausedTurnInContext(
 async function failStrandedTurnWithFallback(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     conversationId: string;

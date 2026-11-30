@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context-types";
 
 /** Find an installed skill by name. */
 export async function findAutomationSkill(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "catalog" | "config">,
   name: string,
 ): Promise<SkillMetadata | undefined> {
   return (await discoverSkills(app)).find((skill) => skill.name === name);

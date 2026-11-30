@@ -84,7 +84,7 @@ describe("loadSkill tool", () => {
       }),
     ]);
 
-    const result = await createLoadSkillTool(skills).execute!(
+    const result = await createLoadSkillTool(app, skills).execute!(
       { skill_name: "sentry" },
       {},
     );

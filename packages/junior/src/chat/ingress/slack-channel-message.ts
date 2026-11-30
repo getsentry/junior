@@ -15,6 +15,7 @@ import type { SlackInboundEvent } from "./slack-payload";
 export async function ingestChannelMessage(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

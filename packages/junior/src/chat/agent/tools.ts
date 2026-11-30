@@ -665,6 +665,7 @@ export async function wireAgentTools(
       toolOverrides: args.run.environment?.toolOverrides,
       onSkillLoaded: async (loadedSkill) => {
         const resolvedSkill = await args.skillSandbox.loadSkill(
+          args.app,
           loadedSkill.name,
         );
         await recordLoadedSkill(

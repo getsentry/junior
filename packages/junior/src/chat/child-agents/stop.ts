@@ -34,7 +34,14 @@ import { getChildAgentLockName } from "./ids";
 export async function stopChildAgent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     childConversationId: string;
@@ -88,7 +95,14 @@ export async function stopChildAgent(
 export async function stopChildAgentsOf(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   state?: StateAdapter,
@@ -131,7 +145,14 @@ export async function stopChildAgentsOf(
 export async function stopChildAgentsBelow(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   options: {
@@ -232,7 +253,14 @@ export async function dropOwnUnreadLoopReplies(
 async function finishStoppedTree(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationIdsToStop: string[],
   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,

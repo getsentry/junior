@@ -18,6 +18,7 @@ import { ownerConversationId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

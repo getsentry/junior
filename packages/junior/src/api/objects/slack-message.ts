@@ -136,7 +136,10 @@ async function readMessageCard(
  * account, or without access to the channel, the link gets no card.
  */
 export async function resolveSlackMessageLink(
-  app: Pick<AppContext, "config" | "slackAdapter" | "slackUsers" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "slackAdapter" | "slackTeamDomains" | "slackUsers" | "state"
+  >,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

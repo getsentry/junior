@@ -71,7 +71,7 @@ type Editor = ReturnType<typeof automationEditor>;
 async function updateScheduled(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
+    "catalog" | "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
   >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
@@ -157,7 +157,7 @@ async function updateScheduled(
 async function updateEvent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
+    "catalog" | "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
   >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
@@ -253,7 +253,13 @@ async function updateEvent(
 export function createUpdateAutomationTool(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackBotTeamIds" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,

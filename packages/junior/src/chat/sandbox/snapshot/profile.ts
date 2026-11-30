@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { Workspace } from "@/chat/workspaces/types";
-import { getAppContext } from "@/app/context";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
@@ -103,11 +102,11 @@ export function create(
   const declared = {
     dependencies: mergeDependencies([
       ...GLOBAL_RUNTIME_DEPENDENCIES,
-      ...getAppContext().catalog.getRuntimeDependencies(),
+      ...app.catalog.getRuntimeDependencies(),
     ]),
     postinstall: [
       ...GLOBAL_RUNTIME_POSTINSTALL,
-      ...getAppContext().catalog.getRuntimePostinstall(),
+      ...app.catalog.getRuntimePostinstall(),
     ],
   };
   const { dependencies, postinstall } =

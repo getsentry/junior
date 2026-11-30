@@ -532,7 +532,7 @@ function attachmentStore(run: ToolRun) {
 // MCP, and the capabilities of the Slack channel.
 const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
-    createLoadSkillTool(run.availableSkills, {
+    createLoadSkillTool(run.context.app, run.availableSkills, {
       onSkillLoaded: run.hooks.onSkillLoaded,
     }),
   createAutomation: (run) =>

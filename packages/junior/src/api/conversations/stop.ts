@@ -21,7 +21,15 @@ import { readConversationAccessFromSql } from "./access";
 export async function stopConversationTurnForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   viewer: User,
   conversationId: string,
