@@ -1,17 +1,17 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { signedInViewer } from "../fixtures/user";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { purgeConversation } from "@/chat/conversations/retention";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
   juniorConversationEvents,
   juniorConversations,
-  juniorDestinations,
   juniorIdentities,
 } from "@/db/schema";
 import { deferred } from "../fixtures/conversation-work";
@@ -22,6 +22,7 @@ import {
   requireDetail,
   waitUntilApplicationWaitsOnLock,
 } from "../fixtures/dashboard-reporting";
+import { resetTestEnv } from "../fixtures/stub-env";
 
 const ORIGINAL_ENV = { ...process.env };
 const TEST_DATABASE_URL = ORIGINAL_ENV["DATABASE_URL"];
@@ -34,12 +35,12 @@ if (!TEST_DATABASE_URL) {
 
 describe("dashboard canonical event reporting", () => {
   beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       DATABASE_URL: TEST_DATABASE_URL,
       JUNIOR_STATE_ADAPTER: "memory",
-    };
+    });
     vi.resetModules();
+    await installFreshAppContext();
   });
 
   afterEach(async () => {
@@ -48,7 +49,7 @@ describe("dashboard canonical event reporting", () => {
     await closeDb();
     await disconnectStateAdapter();
     vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   });
 
   it("returns one ordered safe event log without legacy detail projections", async () => {
@@ -344,25 +345,6 @@ describe("dashboard canonical event reporting", () => {
     });
     const { getConversationStore, getDb } = await import("@/chat/db");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
-    const [rootRow] = await getDb()
-      .select({ destinationId: juniorConversations.destinationId })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, publicRoot));
-    if (!rootRow?.destinationId) throw new Error("Missing root destination");
-    await getDb()
-      .update(juniorDestinations)
-      .set({ visibility: "private" })
-      .where(eq(juniorDestinations.id, rootRow.destinationId));
-    expect((await requireDetail(publicChild)).eventHistory.status).toBe(
-      "redacted",
-    );
-    await getDb()
-      .update(juniorDestinations)
-      .set({ visibility: "public" })
-      .where(eq(juniorDestinations.id, rootRow.destinationId));
-    expect((await requireDetail(publicChild)).eventHistory.status).toBe(
-      "available",
-    );
 
     const privateRoot = "slack:C-reporting:private-root";
     const privateChild = "child:reporting-private";
@@ -405,7 +387,12 @@ describe("dashboard canonical event reporting", () => {
     });
     await getDb()
       .update(juniorConversations)
-      .set({ kind: "task", parentConversationId: cyclicChild })
+      // The forged child has no visibility, which reads as private.
+      .set({
+        kind: "task",
+        parentConversationId: cyclicChild,
+        visibility: null,
+      })
       .where(eq(juniorConversations.conversationId, cyclicRoot));
 
     await expect(

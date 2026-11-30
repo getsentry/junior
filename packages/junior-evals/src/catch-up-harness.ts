@@ -5,25 +5,23 @@
  * Calls the real `generateCatchUp` with the configured fast model. It does
  * not run the agent, the API, Postgres, or Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
-import type { BriefEntry } from "@/chat/briefs/schema";
-import { generateCatchUp, type CatchUpBrief } from "@/chat/catch-up/generate";
-import { botConfig } from "@/chat/config";
+import { generateCatchUp } from "@/chat/catch-up/generate";
+import type { TranscriptEntry } from "@/chat/conversations/transcript-entries";
 import { completeText } from "@/chat/core-model";
 
 interface CatchUpEvalInput {
-  /** The Brief from the reader's last visit. */
-  brief?: CatchUpBrief;
   /** True when a row waits on the reader. Leave out when either is fine. */
   expectNeedsYou?: boolean;
   /** Words that the summary must not use, such as an invented outcome. */
   forbidden?: string[];
   reader: { email: string; name: string };
-  rows: Array<Pick<BriefEntry, "author" | "role" | "text">>;
+  rows: Array<Pick<TranscriptEntry, "author" | "role" | "text">>;
 }
 
 interface CatchUpEvalOutput extends Record<string, JsonValue> {
@@ -41,7 +39,6 @@ export const catchUpHarness = createHarness<
   name: "catch-up",
   run: async ({ input }) => {
     const catchUp = await generateCatchUp({
-      ...(input.brief ? { brief: input.brief } : undefined),
       completeText,
       conversationId: "slack:CEVAL:1712345.0001",
       // The eval Conversation is not stored, so it records no cost.
@@ -51,7 +48,7 @@ export const catchUpHarness = createHarness<
         createdAtMs: START_MS + index * 60_000,
         index: index + 10,
       })),
-      modelId: botConfig.fastModelId,
+      modelId: getAppContext().config.bot.fastModelId,
       omittedEarlierRows: false,
       reader: input.reader,
     });
@@ -91,7 +88,10 @@ export const catchUpHarness = createHarness<
         },
         { type: "message", role: "assistant", content: text },
       ],
-      usage: { provider: "vercel-ai-gateway", model: botConfig.fastModelId },
+      usage: {
+        provider: "vercel-ai-gateway",
+        model: getAppContext().config.bot.fastModelId,
+      },
     };
   },
 });

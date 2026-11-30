@@ -7,9 +7,17 @@ function baseContext(
 ): AfterMcpToolHookContext {
   return {
     cache: {
+      async get() {
+        return undefined;
+      },
+      async getMany(keys) {
+        return keys.map(() => undefined);
+      },
       async getOrLoad(_key, load) {
         return (await load()).value;
       },
+      async update() {},
+      async delete() {},
     },
     db: {},
     log: {

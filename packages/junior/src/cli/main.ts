@@ -24,9 +24,13 @@ async function runInit(dir: string): Promise<void> {
   await mod.runInit(dir);
 }
 
-async function runSnapshotCreate(): Promise<void> {
+async function runSnapshotCreate(
+  pluginSet: JuniorPluginSet | null | undefined,
+): Promise<void> {
   const mod = await import("./snapshot-create");
-  await mod.runSnapshotCreate();
+  await mod.runSnapshotCreate(undefined, {
+    pluginSet: pluginSet ?? undefined,
+  });
 }
 
 async function runCheck(dir?: string): Promise<void> {
@@ -52,14 +56,14 @@ async function runAdmin(argv: string[]): Promise<number> {
   return await mod.runAdmin(argv);
 }
 
-async function runServiceAccount(argv: string[]): Promise<number> {
+async function runServiceAccount(
+  argv: string[],
+  pluginSet: JuniorPluginSet | null | undefined,
+): Promise<number> {
   const mod = await import("./service-account");
-  return await mod.runServiceAccount(argv);
-}
-
-async function runBriefs(argv: string[]): Promise<number> {
-  const mod = await import("./briefs");
-  return await mod.runBriefs(argv);
+  return await mod.runServiceAccount(argv, {
+    pluginSet: pluginSet ?? undefined,
+  });
 }
 
 function topLevelCommand(argv: string[]): string | undefined {
@@ -81,10 +85,10 @@ export async function runMain(
     await initSentry();
   }
   const command = topLevelCommand(argv);
-  // `briefs pull` must work with only an API token, and `admin` only needs
-  // core SQL, so both skip app plugin loading like `init` does.
+  // `admin` only needs core SQL, so it skips app plugin loading like `init`
+  // does.
   const cliPluginsModule =
-    command && command !== "init" && command !== "briefs" && command !== "admin"
+    command && command !== "init" && command !== "admin"
       ? await import("./plugins")
       : undefined;
   const pluginSet = cliPluginsModule
@@ -95,11 +99,11 @@ export async function runMain(
     : undefined;
   const exitCode = await runCli(argv, {
     runAdmin,
-    runBriefs,
-    runServiceAccount,
+    runServiceAccount: async (serviceAccountArgv) =>
+      await runServiceAccount(serviceAccountArgv, pluginSet),
     runChat: async (chatArgv) => await runChat(chatArgv, pluginSet),
     runInit,
-    runSnapshotCreate,
+    runSnapshotCreate: async () => await runSnapshotCreate(pluginSet),
     runCheck,
     runUpgrade: async () => await runUpgrade(pluginSet),
     ...(pluginCommands ? { runPluginCommand: pluginCommands.run } : undefined),

@@ -1,0 +1,7 @@
+id: conversation-visibility-one-writer
+valid:
+  - 'await db.update(juniorDestinations).set({ visibility: "private", updatedAt: new Date() });'
+  - "await db.update(juniorConversations).set({ location, detailVersion: nextDetailVersion });"
+invalid:
+  - 'await db.update(juniorConversations).set({ visibility: "public" });'
+  - "await getDb().update(juniorConversations).set({ detailVersion: nextDetailVersion, visibility }).where(where);"

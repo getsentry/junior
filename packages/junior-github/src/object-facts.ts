@@ -13,13 +13,28 @@ const responseSchema = z.object({
   body: z.string().nullable().optional(),
   user: person.nullable().optional(),
   requested_reviewers: z.array(person).optional(),
+  approved_by: z.array(person).optional(),
   assignees: z.array(person).optional(),
   labels: z
     .array(z.union([z.string(), z.object({ name: z.string() })]))
     .optional(),
   head: z.object({ ref: z.string() }).optional(),
   base: z.object({ ref: z.string() }).optional(),
-  mergeable: z.boolean().nullable().optional(),
+  mergeable: z
+    .union([z.boolean(), z.literal("pending")])
+    .nullable()
+    .optional(),
+  checks: z
+    .union([
+      z.object({ passed: z.number(), failed: z.number(), pending: z.number() }),
+      z.literal("pending"),
+    ])
+    .optional(),
+  // Only the GraphQL card read has GitHub's review decision.
+  review: z
+    .enum(["approved", "changes_requested", "required"])
+    .nullable()
+    .optional(),
   state: z.string().optional(),
   changed_files: z.number().int().nonnegative().optional(),
   additions: z.number().int().nonnegative().optional(),
@@ -30,6 +45,12 @@ const short = (value: string | undefined) => {
   const text = value?.trim();
   return text ? (text.length > 64 ? `${text.slice(0, 63)}…` : text) : undefined;
 };
+
+const logins = (people: Array<{ login: string }> | undefined) =>
+  people
+    ?.slice(0, 5)
+    .map((user) => short(user.login)!)
+    .filter(Boolean);
 
 /** Remove Junior's footers and HTML comments from a GitHub body. */
 function visibleBody(body: string | null | undefined): string {
@@ -137,7 +158,8 @@ export function githubPreviewImageUrls(
   ];
 }
 
-type CodeChangeFacts = Extract<ObjectFacts, { type: "code_change" }>;
+/** The facts of a code change card. */
+export type CodeChangeFacts = Extract<ObjectFacts, { type: "code_change" }>;
 
 /**
  * Add preview images in body order while the facts stay in the 4 KiB limit.
@@ -160,7 +182,7 @@ export function withGitHubPreviewImages(
   return previewImageUrls.length > 0 ? { ...facts, previewImageUrls } : facts;
 }
 
-/** Select card facts from GitHub REST responses; never infer reviews or checks. */
+/** Select card facts from cached GitHub fields; never infer reviews or checks. */
 export function githubObjectFacts(
   type: "task" | "code_change",
   response: unknown,
@@ -178,17 +200,19 @@ export function githubObjectFacts(
             {
               type,
               author: short(data.user?.login),
-              reviewers: data.requested_reviewers
-                ?.slice(0, 5)
-                .map((user) => short(user.login)!)
-                .filter(Boolean),
+              reviewers: logins(data.requested_reviewers),
+              approvers: logins(data.approved_by),
+              assignees: logins(data.assignees),
+              review: data.review ?? undefined,
               sourceBranch: short(data.head?.ref),
               targetBranch: short(data.base?.ref),
-              // A merge state matters only while the pull request is open.
+              // Merge state and checks matter only while the pull request
+              // is open.
               mergeable:
                 data.state === "open"
                   ? (data.mergeable ?? undefined)
                   : undefined,
+              checks: data.state === "open" ? data.checks : undefined,
               changedFiles: data.changed_files,
               additions: data.additions,
               deletions: data.deletions,
@@ -197,10 +221,7 @@ export function githubObjectFacts(
           )
         : {
             type,
-            assignees: data.assignees
-              ?.slice(0, 5)
-              .map((user) => short(user.login)!)
-              .filter(Boolean),
+            assignees: logins(data.assignees),
             labels: data.labels
               ?.slice(0, 5)
               .map((label) =>

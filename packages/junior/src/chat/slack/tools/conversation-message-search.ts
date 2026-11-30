@@ -1,6 +1,7 @@
 import * as z from "zod";
 import type { ConversationMessageSearchFilters } from "@/chat/conversations/message-search";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { getConversationMessageSearchStore } from "@/chat/db";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import type { SlackTeamId } from "@/chat/slack/ids";
@@ -11,7 +12,7 @@ import {
 import { getSlackMessagePermalink } from "@/chat/slack/outbound";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
@@ -33,7 +34,7 @@ const conversationMessageSearchOutputSchema = juniorToolOutputSchema.extend({
         message_id: z.string().min(1),
         message_role: z.enum(["assistant", "user"]),
         message_timestamp: z.string().datetime(),
-        permalink: z.string().url().optional(),
+        url: z.string().url().optional().describe("Link to the conversation."),
         thread_ts: z.string().min(1),
       })
       .strict(),
@@ -97,7 +98,7 @@ async function resolveSearchFilters(input: {
 
 export const searchConversationMessagesToolDefinition = zodToolDefinition({
   description:
-    "Search retained user and assistant messages from public Slack conversations. Filter by message text, channel, time range, or linked annotation such as a resource key. Excludes the current conversation. Not live Slack workspace search.",
+    "Search retained user and assistant messages from public Slack conversations. Filter by message text, channel, time range, or linked resource. Excludes the current conversation. Not live Slack workspace search.",
   exposure: "deferred",
   source: CONVERSATIONS_TOOL_SOURCE,
   annotations: {
@@ -121,7 +122,7 @@ export const searchConversationMessagesToolDefinition = zodToolDefinition({
         .max(256)
         .nullable()
         .describe(
-          "Linked resource key. Matches that key, or nested children that continue with #.",
+          "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository.",
         )
         .optional(),
       before: z
@@ -185,10 +186,13 @@ export function createSlackConversationMessageSearchTool(
               "Stored Slack conversation search returned an invalid destination",
             );
           }
-          const permalink = await getSlackMessagePermalink({
-            channelId: reference.channelId,
-            messageTs: reference.threadTs,
-          });
+          // Link the dashboard. The Slack thread is only a fallback.
+          const url =
+            getDashboardConversationLink(match.conversationId) ??
+            (await getSlackMessagePermalink({
+              channelId: reference.channelId,
+              messageTs: reference.threadTs,
+            }));
           return {
             conversation_id: match.conversationId,
             thread_ts: reference.threadTs,
@@ -200,7 +204,7 @@ export function createSlackConversationMessageSearchTool(
             ...(match.channelName
               ? { channel_name: match.channelName }
               : undefined),
-            ...(permalink ? { permalink } : undefined),
+            ...(url ? { url } : undefined),
           };
         }),
       );

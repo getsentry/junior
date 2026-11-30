@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PluginToolDeniedError } from "@/chat/tools/execution/plugin-tool-denied-error";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const logExceptionMock = vi.fn();
 const logInfoMock = vi.fn();
@@ -16,10 +16,14 @@ vi.mock("@/chat/logging", () => ({
 
 vi.mock("@/chat/pi/client", () => ({
   GEN_AI_PROVIDER_NAME: "test-provider",
+}));
+
+vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
   resolveGatewayModel: (modelId: string) => modelId,
 }));
 
-import { handleToolExecutionError } from "@/chat/tools/execution/tool-error-handler";
+import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
 import { McpToolError } from "@/chat/mcp/errors";
 import {
   ToolActionRejectedError,

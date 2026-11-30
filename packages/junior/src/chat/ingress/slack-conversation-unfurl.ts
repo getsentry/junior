@@ -5,7 +5,6 @@ import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
 import { createSlackActor } from "@/chat/actor";
-import { readLatestConversationBrief } from "@/chat/briefs/store";
 import { getConversationIdByProviderConversation } from "@/chat/conversations/sql/bindings";
 import type { Conversation } from "@/chat/conversations/store";
 import { parseDashboardConversationLink } from "@/chat/dashboard-link";
@@ -87,11 +86,7 @@ async function previewBlocks(args: {
   url: string;
 }): Promise<KnownBlock[]> {
   const title = args.conversation.title ?? "Untitled conversation";
-  const brief = await readLatestConversationBrief(
-    getDb(),
-    args.conversation.conversationId,
-  );
-  const summary = brief?.content.summary.trim();
+  const summary = args.conversation.summary?.trim();
   const shortSummary =
     summary && summary.length > MAX_SUMMARY_CHARS
       ? `${summary.slice(0, MAX_SUMMARY_CHARS - 1)}…`
@@ -376,6 +371,8 @@ async function continueHere(
  * the Conversation, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(args: {
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   payload: SlackInteractivePayload;
   state: StateAdapter;
@@ -387,6 +384,7 @@ export async function handleSlackContinueHereClick(args: {
     throw new Error("Slack Continue here payload is incomplete");
   }
   const actor = await resolveSlackActingUser({
+    botName: args.botName,
     isAuthorAllowed: args.isAuthorAllowed,
     payload: args.payload,
     state: args.state,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -181,6 +182,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -258,6 +260,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -300,6 +303,7 @@ describe("background compaction swap", () => {
     });
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
     const args = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
       conversationId,
       mode: "active" as const,
       modelId: MODEL_ID,
@@ -358,6 +362,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -390,6 +395,7 @@ describe("background compaction swap", () => {
     );
     const summarize = vi.fn(async () => ({ summary: "Unused." }));
     const args = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
       conversationId,
       modelId: MODEL_ID,
       piMessages: nearLimitTurn,
@@ -444,6 +450,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -479,6 +486,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -503,6 +511,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -524,6 +533,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -543,6 +553,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -566,6 +577,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -588,6 +600,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -618,7 +631,13 @@ describe("background compaction swap", () => {
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(
-      { conversationId, mode: "active", modelId: MODEL_ID, piMessages: turn },
+      {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+        conversationId,
+        mode: "active",
+        modelId: MODEL_ID,
+        piMessages: turn,
+      },
       summarize,
     );
 
@@ -639,6 +658,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -681,7 +701,12 @@ describe("background compaction swap", () => {
     ];
     await commitMessages({ conversationId, messages: history(370_000) });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
-    const args = { conversationId, mode: "active" as const, modelId: MODEL_ID };
+    const args = {
+      contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
+      conversationId,
+      mode: "active" as const,
+      modelId: MODEL_ID,
+    };
 
     const skipped = await compactWithPreparedSummary(
       { ...args, piMessages: history(370_000) },
@@ -719,6 +744,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: MODEL_ID,
@@ -757,6 +783,7 @@ describe("background compaction swap", () => {
 
     const result = await compactWithPreparedSummary(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "blocking",
         modelId: MODEL_ID,
@@ -777,24 +804,29 @@ describe("background compaction swap", () => {
 describe("compaction on idle", () => {
   afterEach(closeConversationFixture);
 
-  it("swaps the summary in only while no Run holds the Conversation", async () => {
+  it("swaps the summary in only while no Run holds or waits for the Conversation", async () => {
     const conversationId = "local:web:swap-idle";
     const committed = await prepareSummary(conversationId, firstTurn);
     const idle = {
       conversationId,
       modelId: MODEL_ID,
-      prefixTokens: getAgentBackgroundCompactionMarkTokens(MODEL_ID),
+      prefixTokens: getAgentBackgroundCompactionMarkTokens(
+        MODEL_ID,
+        getAppContext().config.bot.contextWindowTokens,
+      ),
       requestOverheadTokens: 0,
       choose: () => ({
         choice: "compact" as const,
         costs: { compact: 0, stop: 0, warm: 0 },
       }),
     };
-    // The person returns: a Run takes the lease before it reads history.
+    // The person returns: their work waits, then a Run takes the lease
+    // before it reads history.
     await requestConversationWork({
       conversationId,
       destination: { platform: "local", conversationId },
     });
+    expect((await compactOnIdle(idle))?.outcome).toBe("busy");
     const lease = await startConversationWork({ conversationId });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
 

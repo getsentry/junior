@@ -1,16 +1,15 @@
-import { X } from "lucide-react";
-import type { RefObject } from "react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
 
 import { SearchInput } from "../components/SearchInput";
 import { Button } from "../components/ui/button";
 import { cn } from "../styles";
-import { useInboxUi } from "../uiShell";
 import type { TranscriptSearchMatch } from "./transcriptSearch";
 
 /**
  * Float transcript search over the transcript, below the positioned header
- * that holds it, so opening search does not move the conversation. Enter
- * and Shift+Enter step through the matches. Escape closes it.
+ * that holds it, so opening search does not move the conversation. The
+ * arrows, Enter, and Shift+Enter step through the matches. Escape closes it.
  */
 export function TranscriptSearchBar(props: {
   /** Horizontal placement and width inside the header. */
@@ -21,8 +20,6 @@ export function TranscriptSearchBar(props: {
   onClose(): void;
   value: string;
 }) {
-  // The current UI closes search from the header button alone.
-  const inbox = useInboxUi();
   return (
     <div
       className={cn(
@@ -30,7 +27,12 @@ export function TranscriptSearchBar(props: {
         props.className,
       )}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+        // Enter steps only from the search box. On an arrow, it clicks it.
+        if (
+          event.key === "Enter" &&
+          event.target === props.inputRef.current &&
+          !event.nativeEvent.isComposing
+        ) {
           event.preventDefault();
           props.match.step(event.shiftKey ? -1 : 1);
           return;
@@ -61,17 +63,52 @@ export function TranscriptSearchBar(props: {
             : `${props.match.index + 1}/${props.match.count}`}
         </span>
       ) : null}
-      {inbox ? (
-        <Button
-          aria-label="Close search"
-          onClick={props.onClose}
-          className="size-7"
-          size="icon"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={14} strokeWidth={2} />
-        </Button>
-      ) : null}
+      <StepButton
+        disabled={props.match.count === 0}
+        label="Previous match"
+        onClick={() => props.match.step(-1)}
+      >
+        <ChevronUp aria-hidden="true" size={14} strokeWidth={2} />
+      </StepButton>
+      <StepButton
+        disabled={props.match.count === 0}
+        label="Next match"
+        onClick={() => props.match.step(1)}
+      >
+        <ChevronDown aria-hidden="true" size={14} strokeWidth={2} />
+      </StepButton>
+      <Button
+        aria-label="Close search"
+        onClick={props.onClose}
+        className="size-7"
+        size="icon"
+        variant="ghost"
+      >
+        <X aria-hidden="true" size={14} strokeWidth={2} />
+      </Button>
     </div>
+  );
+}
+
+function StepButton(props: {
+  children: ReactNode;
+  disabled: boolean;
+  label: string;
+  onClick(): void;
+}) {
+  return (
+    <Button
+      aria-label={props.label}
+      className="size-7"
+      disabled={props.disabled}
+      onClick={props.onClick}
+      // Keep focus in the search box, so typing and Enter still work.
+      onMouseDown={(event) => event.preventDefault()}
+      size="icon"
+      title={props.label}
+      variant="ghost"
+    >
+      {props.children}
+    </Button>
   );
 }

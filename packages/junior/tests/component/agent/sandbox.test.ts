@@ -23,11 +23,12 @@ vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: executeCustomCommandMock,
 }));
 
-vi.mock("@/chat/discovery", () => ({
+vi.mock("@/chat/discovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/discovery")>()),
   listReferenceFiles: () => ["/tmp/reference.md"],
 }));
 
-vi.mock("@/chat/tools/sandbox/generated-files", () => ({
+vi.mock("@/chat/sandbox/generated-files", () => ({
   writeSandboxGeneratedFiles: writeGeneratedFilesMock,
 }));
 
@@ -49,8 +50,6 @@ function options(
   return {
     skills: [],
     traceContext: {},
-    configurationValues: {},
-    getActiveSkill: () => null,
     prepareSandbox: vi.fn(),
     onSandboxRefChanged: vi.fn(),
     ...overrides,

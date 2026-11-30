@@ -192,11 +192,13 @@ export function pluginRuntimeRegistrationsFromPluginSet(
   return (
     pluginSet?.registrations.filter(
       (plugin) =>
+        plugin.codeLinks ||
         plugin.hooks ||
         plugin.images ||
         plugin.tasks ||
         plugin.userPages?.length ||
-        plugin.objectLinks?.length,
+        plugin.objectLinks?.length ||
+        plugin.inboxSubjects?.length,
     ) ?? []
   );
 }

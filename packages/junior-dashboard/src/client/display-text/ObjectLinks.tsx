@@ -13,37 +13,27 @@ import {
 import { HoverPreview } from "../components/ui/hover-preview";
 import { ObjectCard } from "../conversations/ObjectCard";
 import {
-  SavedObjectsContext,
-  savedObjectsFromAnnotations,
-} from "../conversations/savedObjects";
+  ObjectPreviewsContext,
+  objectPreviewsFromAnnotations,
+} from "../conversations/objectPreviews";
 import {
   knownObjectsFromAnnotations,
   objectUrlKey,
-  textHasStandaloneUrl,
   type KnownObjects,
 } from "./knownObjects";
 import { useAnchorClass } from "./links";
-import { SameTabLink } from "../components/SameTabLink";
+import { MessageLink } from "../components/MessageLink";
 import { PersonInline, PersonReference } from "../components/PersonReference";
 
 // Fits most live cards, such as a pull request or a task. A taller card
 // scrolls in its body.
 const RESERVED_PREVIEW_HEIGHT_CLASS = "h-[min(22rem,var(--available-height))]";
 
-type KnownObjectsValue = {
-  objects: KnownObjects;
-  /** URL keys of Annotations that save only a link, with no facts. */
-  links: ReadonlySet<string>;
-};
-
-const KnownObjectsContext = createContext<KnownObjectsValue>({
-  links: new Set(),
-  objects: new Map(),
-});
+const KnownObjectsContext = createContext<KnownObjects>(new Map());
 
 /**
  * Let display text show the saved object of each link that points to an
- * Annotation of this Conversation. Only saved facts show; nothing is fetched.
+ * Annotation of this Conversation, until the link's live card resolves.
  */
 export function KnownObjectsProvider(props: {
   annotations: ConversationDetailReport["annotations"];
@@ -55,68 +45,35 @@ export function KnownObjectsProvider(props: {
   children: ReactNode;
 }) {
   const value = useMemo(() => {
-    // The first Annotation for a URL wins, as in `knownObjectsFromAnnotations`.
-    const kinds = new Map<string, string>();
-    for (const annotation of props.annotations ?? []) {
-      const key = annotation.url ? objectUrlKey(annotation.url) : undefined;
-      if (key && !kinds.has(key)) kinds.set(key, annotation.kind);
-    }
     const objects = new Map(knownObjectsFromAnnotations(props.annotations));
     for (const card of props.cards ?? []) {
       const key = card.url ? objectUrlKey(card.url) : undefined;
       if (key && !objects.has(key)) objects.set(key, card);
     }
-    return {
-      links: new Set(
-        [...kinds].flatMap(([key, kind]) =>
-          kind === "resource_link" ? [key] : [],
-        ),
-      ),
-      objects,
-    };
+    return objects;
   }, [props.annotations, props.cards]);
-  const saved = useMemo(
-    () => savedObjectsFromAnnotations(props.annotations),
+  const previews = useMemo(
+    () => objectPreviewsFromAnnotations(props.annotations),
     [props.annotations],
   );
   return (
     <KnownObjectsContext.Provider value={value}>
-      <SavedObjectsContext.Provider value={saved}>
+      <ObjectPreviewsContext.Provider value={previews}>
         {props.children}
-      </SavedObjectsContext.Provider>
+      </ObjectPreviewsContext.Provider>
     </KnownObjectsContext.Provider>
   );
 }
 
 /**
  * Return the saved object that a link points to, when one is known.
- * `linkOnly` is true when the Annotation saves only the link, so a live card
- * shows more.
  */
 export function useKnownObject(href: string | undefined): {
   card: OwnedObjectAnnotation | undefined;
-  linkOnly: boolean;
 } {
-  const { links, objects } = useContext(KnownObjectsContext);
+  const objects = useContext(KnownObjectsContext);
   const key = href ? objectUrlKey(href) : undefined;
-  return {
-    card: key ? objects.get(key) : undefined,
-    linkOnly: key ? links.has(key) : false,
-  };
-}
-
-/**
- * Return whether display text shows the full card of the object at `url`, so
- * a surface can hide its own card for that object.
- */
-export function useTextShowsObjectCard(
-  text: string,
-  url: string | undefined,
-): boolean {
-  const { card } = useKnownObject(url);
-  return Boolean(
-    card && url && !mediaThumbnail(card) && textHasStandaloneUrl(text, url),
-  );
+  return { card: key ? objects.get(key) : undefined };
 }
 
 // A long title would fill a sentence. The card shows all of it.
@@ -168,7 +125,6 @@ export function ObjectLinkPreview(props: {
   children: ReactNode;
   className: string;
   href: string;
-  live?: boolean | undefined;
   reserveHeight?: boolean | undefined;
 }) {
   return (
@@ -182,12 +138,11 @@ export function ObjectLinkPreview(props: {
           card={props.card}
           className="my-0 rounded-none border-0"
           fill={props.reserveHeight}
-          live={props.live}
         />
       }
       // Running text links carry no outbound icon, so a paragraph of links
       // reads as text.
-      trigger={<SameTabLink className={props.className} href={props.href} />}
+      trigger={<MessageLink className={props.className} href={props.href} />}
     >
       {props.children}
     </HoverPreview>
@@ -201,7 +156,6 @@ export function ObjectLinkPreview(props: {
 export function ObjectTitleLink(props: {
   card: OwnedObjectAnnotation;
   href: string;
-  live?: boolean;
   reserveHeight?: boolean;
 }) {
   const className = useAnchorClass();
@@ -210,7 +164,6 @@ export function ObjectTitleLink(props: {
       card={props.card}
       className={className}
       href={props.href}
-      live={props.live}
       reserveHeight={props.reserveHeight}
     >
       {objectLinkText(props.card)}
@@ -226,7 +179,6 @@ export function ObjectTitleLink(props: {
 export function ObjectThumbnailLink(props: {
   card: OwnedObjectAnnotation;
   href: string;
-  live?: boolean;
   src: string;
 }) {
   const [failed, setFailed] = useState(false);
@@ -236,7 +188,6 @@ export function ObjectThumbnailLink(props: {
       card={props.card}
       className="block w-fit max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-dashboard-focus"
       href={props.href}
-      live={props.live}
     >
       <img
         alt={props.card.title}
@@ -257,7 +208,6 @@ export function ObjectThumbnailLink(props: {
 export function PersonLink(props: {
   card: OwnedObjectAnnotation;
   href: string;
-  live?: boolean;
   reserveHeight?: boolean;
 }) {
   const { card } = props;
@@ -284,7 +234,6 @@ export function PersonLink(props: {
         card={card}
         className={className}
         href={props.href}
-        live={props.live}
         reserveHeight={props.reserveHeight}
       >
         @{card.label}

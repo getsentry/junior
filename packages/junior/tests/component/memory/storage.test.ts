@@ -24,6 +24,7 @@ import { Command, CommanderError } from "commander";
 import * as z from "zod";
 import { eq, isNotNull } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
+import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import * as memorySqlSchema from "@/db/schema/memory";
 import {
   conversationMemoryListResponseSchema,
@@ -37,17 +38,18 @@ import {
   type CreateMemoryRequest,
 } from "@/chat/memory/agent";
 import { createMemoryCliCommand } from "@/chat/memory/cli";
-import { createMemoryRegistration } from "@/chat/memory/registration";
+import {
+  createMemoryRegistration,
+  memoryRegistration,
+} from "@/chat/memory/registration";
 import { processMemorySession } from "@/chat/memory/process-session";
 import { reembedMemories } from "@/chat/memory/reembed";
-import {
-  memoryArchiveTool,
-  memoryRestoreTool,
-  memoryCreateTool,
-  memoryListTool,
-  memorySearchTool,
-  type MemoryReviewer,
-} from "@/chat/memory/tools";
+import { memoryArchiveTool } from "@/chat/memory/tools/archive";
+import { memoryCreateTool } from "@/chat/memory/tools/create";
+import { memoryListTool } from "@/chat/memory/tools/list";
+import { memoryRestoreTool } from "@/chat/memory/tools/restore";
+import { memorySearchTool } from "@/chat/memory/tools/search";
+import type { MemoryReviewer } from "@/chat/memory/tool-support";
 import { hashEmbeddedContent } from "@/chat/memory/embedding";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import type {
@@ -55,6 +57,11 @@ import type {
   MemorySupersessionInput,
 } from "@/chat/memory/store";
 import { createMemoryFixture, type MemoryFixture } from "./fixture";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 const TEST_NOW_MS = Date.parse("2026-06-19T12:00:00.000Z");
 const TEST_EMBEDDING_DIMENSIONS = 1536;
 
@@ -79,9 +86,17 @@ const memoryState: PluginState = {
 };
 
 const memoryCache: PluginCache = {
+  async get() {
+    return undefined;
+  },
+  async getMany(keys) {
+    return keys.map(() => undefined);
+  },
   async getOrLoad(_key, load) {
     return (await load()).value;
   },
+  async update() {},
+  async delete() {},
 };
 
 function memoryHeartbeatContext(args: {
@@ -95,21 +110,33 @@ function memoryHeartbeatContext(args: {
       dispatchForIdentity: vi.fn(),
       get: vi.fn(),
     },
-    annotations: { forConversation: vi.fn() },
+    annotations: {
+      forConversation: vi.fn(),
+      listObjects: vi.fn(),
+      nameObject: vi.fn(),
+      objectChanged: vi.fn(),
+      objectsMoved: vi.fn(),
+    },
     cache: memoryCache,
     codeChanges: {
       associateConversations: vi.fn(),
+      associateRequesters: vi.fn(),
+      list: vi.fn(),
       record: vi.fn(),
       recordActivity: vi.fn(),
+      recordRepository: vi.fn(),
     },
+    conversationChanges: { apply: vi.fn() },
     db: memoryDb(args.fixture),
     embedder: args.embedder,
     events: { publish: vi.fn() },
     log: noopLogger,
     nowMs: args.nowMs,
     plugin: { name: "memory" },
-    reviewItems: { forConversation: vi.fn() },
+    inboxItems: { forConversation: vi.fn() },
     state: memoryState,
+    tasks: { start: vi.fn() },
+    users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
 }
 
@@ -683,21 +710,11 @@ describe("memory plugin storage", () => {
   });
 
   it("defaults memory extraction to the host default model", () => {
-    const previousMemoryModel = process.env["AI_MEMORY_MODEL"];
-    delete process.env["AI_MEMORY_MODEL"];
+    useConfig({}, { AI_MEMORY_MODEL: undefined });
 
-    try {
-      const plugin = createMemoryRegistration();
-      expect(plugin.model).toEqual({
-        structuredModel: "default",
-      });
-    } finally {
-      if (previousMemoryModel === undefined) {
-        delete process.env["AI_MEMORY_MODEL"];
-      } else {
-        process.env["AI_MEMORY_MODEL"] = previousMemoryModel;
-      }
-    }
+    expect(memoryRegistration().model).toEqual({
+      structuredModel: "default",
+    });
   });
 
   it("configures automatic recall and passive extraction independently", () => {
@@ -745,7 +762,7 @@ describe("memory plugin storage", () => {
       restoreMemory: disabled,
       searchMemories: "enabled",
     };
-    expect(toolStates({ kind: "agent_invocation" })).toEqual(readOnly);
+    expect(toolStates({ kind: "parent_message" })).toEqual(readOnly);
     expect(
       toolStates(
         createSlackSource({
@@ -932,21 +949,11 @@ describe("memory plugin storage", () => {
   });
 
   it("uses AI_MEMORY_MODEL as the memory plugin model default", async () => {
-    const previousModel = process.env["AI_MEMORY_MODEL"];
-    process.env["AI_MEMORY_MODEL"] = "anthropic/claude-sonnet-4.6";
+    useConfig({}, { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" });
 
-    try {
-      const plugin = createMemoryRegistration();
-      expect(plugin.model).toEqual({
-        structuredModelId: "anthropic/claude-sonnet-4.6",
-      });
-    } finally {
-      if (previousModel === undefined) {
-        delete process.env["AI_MEMORY_MODEL"];
-      } else {
-        process.env["AI_MEMORY_MODEL"] = previousModel;
-      }
-    }
+    expect(memoryRegistration().model).toEqual({
+      structuredModelId: "anthropic/claude-sonnet-4.6",
+    });
   });
 
   it("normalizes structured rejection responses", async () => {
@@ -2622,6 +2629,19 @@ describe("memory plugin storage", () => {
           },
         ]),
       });
+      // A read again with the token of an unchanged list comes back empty.
+      const conversationReadAgain = await api.fetch(
+        new Request("http://localhost/conversations/conversation-1/memories", {
+          headers: {
+            [CONTENT_VERSION_HEADER]: conversationResponse.headers.get(
+              CONTENT_VERSION_HEADER,
+            )!,
+          },
+        }),
+        requestContext,
+      );
+      expect(conversationReadAgain.status).toBe(304);
+      expect(await conversationReadAgain.text()).toBe("");
       const missingConversationResponse = await api.fetch(
         new Request("http://localhost/conversations/missing/memories"),
         requestContext,

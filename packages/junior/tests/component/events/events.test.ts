@@ -12,21 +12,9 @@ import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
-import {
-  getConfigDefaults,
-  setConfigDefaults,
-} from "@/chat/configuration/defaults";
-import { getPlugins, setPlugins } from "@/chat/plugins/agent-hooks";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import {
-  countAutomatedTurn,
-  getAutomatedTurnLimitState,
-} from "@/chat/services/automated-turn-limit";
-import { botConfig } from "@/chat/config";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   cancelWatch,
@@ -41,7 +29,13 @@ import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
 } from "../../fixtures/conversation-work";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+
+useAppContext();
 
 function createRecordingStateAdapter() {
   const values = new Map<string, unknown>();
@@ -165,51 +159,6 @@ describe("event delivery", () => {
     expect(work?.messages[0]?.input.metadata).not.toHaveProperty("route");
   });
 
-  it("stops event wakes after the consecutive automated-turn limit", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
-    const subscription = await createGithubPrSubscription({
-      events: ["pull_request.checks.failed"],
-    });
-    const maxTurns = botConfig.maxConsecutiveAutomatedTurns;
-    for (let i = 0; i < maxTurns; i += 1) {
-      await countAutomatedTurn({
-        conversationId: CONVERSATION_ID,
-        maxTurns,
-        nowMs: 1_000 + i,
-      });
-    }
-
-    await expect(
-      ingestEvent(
-        {
-          eventKey: "delivery-paused:check-suite-1",
-          eventType: "pull_request.checks.failed",
-          occurredAtMs: 2_000,
-          namespace: "github",
-          identifier: "getsentry/junior#691",
-          trustedSummary: "CI failed on workflow test.",
-        },
-        { nowMs: 2_000, queue },
-      ),
-    ).resolves.toEqual({ enqueued: 0 });
-
-    expect(queue.sentRecords()).toEqual([]);
-    const work = await getConversationWorkState({
-      conversationId: CONVERSATION_ID,
-    });
-    expect(work?.messages ?? []).toHaveLength(0);
-    await expect(
-      getAutomatedTurnLimitState({
-        conversationId: CONVERSATION_ID,
-      }),
-    ).resolves.toMatchObject({
-      consecutiveAutomatedTurns: maxTurns,
-      paused: true,
-      noticePostedAtMs: 1_000 + maxTurns - 1,
-    });
-    expect(subscription.id).toBeTruthy();
-  });
-
   it("enqueues matching watches for every conversation id", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const threadWatch = await createGithubPrSubscription({
@@ -264,14 +213,7 @@ describe("event delivery", () => {
     const previousInstallationId = process.env["GITHUB_INSTALLATION_ID"];
     const previousSecret = process.env["GITHUB_WEBHOOK_SECRET"];
     const previousSlackBotToken = process.env["SLACK_BOT_TOKEN"];
-    const previousPlugins = getPlugins();
-    const previousConfigDefaults = getConfigDefaults();
-    const previousPluginCatalogConfig =
-      pluginCatalogRuntime.setConfig(undefined);
-    pluginCatalogRuntime.setConfig(previousPluginCatalogConfig);
-    const previousDashboardOptions =
-      setDashboardConversationLinkOptions(undefined);
-    setDashboardConversationLinkOptions(previousDashboardOptions);
+    installTestAppContext();
     let eventAutomationId: string | undefined;
 
     try {
@@ -336,7 +278,7 @@ describe("event delivery", () => {
         .update(body)
         .digest("hex")}`;
 
-      const app = await createApp({
+      const { app } = await createApp({
         conversationWork: {
           queue,
           run: async () => ({ status: "completed" }),
@@ -433,10 +375,6 @@ describe("event delivery", () => {
       if (eventAutomationId) {
         await deleteEventAutomation(getDb(), eventAutomationId);
       }
-      setPlugins(previousPlugins);
-      pluginCatalogRuntime.setConfig(previousPluginCatalogConfig);
-      setConfigDefaults(previousConfigDefaults);
-      setDashboardConversationLinkOptions(previousDashboardOptions);
       if (previousSecret === undefined) {
         delete process.env["GITHUB_WEBHOOK_SECRET"];
       } else {

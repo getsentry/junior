@@ -3,13 +3,16 @@ import {
   assertCanReadConversationEvents,
   stripReplacementHistory,
 } from "@/chat/conversations/event-access";
-import type { ConversationEvent } from "@/chat/conversations/history";
+import {
+  MAX_CONVERSATION_EVENT_SEQ,
+  type ConversationEvent,
+} from "@/chat/conversations/history";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
 import { getConversationEventStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 const readConversationEventOutputSchema = juniorToolOutputSchema.extend({
   conversation_id: z.string().min(1),
@@ -47,7 +50,12 @@ export const readConversationEventToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      seq: z.number().int().nonnegative().describe("Event sequence number."),
+      seq: z
+        .number()
+        .int()
+        .nonnegative()
+        .max(MAX_CONVERSATION_EVENT_SEQ)
+        .describe("Event sequence number."),
       conversation_id: z
         .string()
         .trim()
@@ -91,23 +99,23 @@ export function createReadConversationEventTool(context: ToolRuntimeContext) {
 
       await assertCanReadConversationEvents(context, conversationId);
       // The log query has no history-version filter, so this finds events
-      // that a compaction replaced.
+      // that a compaction replaced. No upper bound: `seq + 1` can pass the
+      // column's range.
       const page = await getConversationEventStore().query(conversationId, {
         afterSeq: input.seq - 1,
-        beforeSeq: input.seq + 1,
         limit: 1,
       });
       const event = page.events[0];
-      if (!event) {
+      if (event?.seq !== input.seq) {
         throw new ToolInputError(
-          `Conversation event not found: seq ${input.seq} in ${conversationId}`,
+          `Conversation event not found: seq ${input.seq} in ${conversationId}. Use searchConversationEvents to find a seq.`,
         );
       }
 
       const text = eventText(event.data);
       if (offset > 0 && offset >= text.length) {
         throw new ToolInputError(
-          `offset ${offset} is past the end of the event text (${text.length} chars)`,
+          `offset ${offset} is past the end of the event text (${text.length} chars). Set offset below ${text.length}.`,
         );
       }
       const slice = text.slice(

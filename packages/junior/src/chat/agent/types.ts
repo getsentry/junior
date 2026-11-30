@@ -25,14 +25,14 @@ import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentType } from "@/chat/agent-invocations/agent-types";
-import type { ChildAgentKind } from "@/chat/agent-invocations/types";
+import type { AgentType } from "@/chat/child-agents/agent-types";
+import type { ChildAgentKind } from "@/chat/child-agents/types";
 import type {
   ImageGenerateToolDeps,
   ViewImageToolDeps,
   WebFetchToolDeps,
   WebSearchToolDeps,
-} from "@/chat/tools/types";
+} from "@/chat/tool-support/types";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -116,9 +116,11 @@ export type MessageAgentResult = {
   conversationId: string;
   /**
    * `started`: the target child agent starts work on the message now.
-   * `queued`: the target reads it after its current work.
+   * `queued`: the target reads it after its current work. `noted`: the
+   * sender is stopped, so the child got it as a Conversation note and
+   * started no work.
    */
-  delivery: "queued" | "started";
+  delivery: "noted" | "queued" | "started";
 };
 
 /**
@@ -135,9 +137,9 @@ export type MessageAgent = (
  * A `person` input is words that a person typed; the prompt shows it in
  * `<current-instruction>` with the Actor of the instruction. A `runtime`
  * input is already rendered as its own tag by the runtime, such as `<task>`,
- * `<agent-result>`, or `<review-item-answer>`. `requestText` holds the
+ * `<agent-result>`, or `<question-answer>`. `requestText` holds the
  * request words inside a runtime input, without its tags and generic
- * instructions, such as the text answer of a Review item or the task that a
+ * instructions, such as the text answer of an Inbox item or the task that a
  * parent agent wrote.
  */
 export type AgentInstructionInput =
@@ -275,8 +277,9 @@ export type AgentEnvironment = {
   /** Queue of the app, for tools that wake other Conversations. */
   conversationWorkQueue?: ConversationWorkQueue | undefined;
   /**
-   * Bind spawnAgent to a Run, with the authority of that Run. Tool wiring
-   * binds it only when the Turn's behavior gives it agent tools.
+   * Bind the child-agent start of `startAgent` to a Run, with the
+   * authority of that Run. Tool wiring binds it only when the Turn's
+   * behavior gives it agent tools.
    */
   bindSpawnAgent?: (run: AgentRun) => SpawnAgent | undefined;
   /** Bind messageAgent to a Run, for the agent tools that its Turn gets. */
@@ -299,6 +302,15 @@ export type AgentEnvironment = {
 };
 
 /**
+ * Committed agent messages with the event seq of each, from one projection.
+ * A Turn owns the messages above its `turn_started` seq.
+ */
+export interface AgentHistory {
+  messages: readonly PiMessage[];
+  seqs: readonly number[];
+}
+
+/**
  * One bounded attempt to advance a Turn.
  *
  * Build identity, instruction, history, delivery, and durability here. Bind
@@ -307,12 +319,6 @@ export type AgentEnvironment = {
 export type AgentRun = {
   /** Durable conversation advanced by this run. */
   conversationId: string;
-  /**
-   * Agent invocation that this Run advances. Only the Agent invocation worker
-   * sets it. It names the invocation and selects no behavior: `turnBehavior`
-   * does that from the Conversation kind and the Source.
-   */
-  agentInvocationId?: string;
   /** Parent Conversation. Unset for a root. Use it only as the tree edge. */
   parentConversationId?: string;
   /** Stable turn advanced across this run and any continuation runs. */
@@ -322,7 +328,7 @@ export type AgentRun = {
 
   instruction: AgentInstruction;
   /** Durable Pi transcript for this conversation, excluding ephemeral turn context. */
-  history?: readonly PiMessage[] | undefined;
+  history?: AgentHistory | undefined;
 
   /**
    * Who this run executes as. Prefer always setting this. Derive
@@ -330,6 +336,11 @@ export type AgentRun = {
    * unless a caller already bound credentials.
    */
   actor?: Actor;
+  /**
+   * The Actor is an app or bot that wrote the request, not a person. Tools
+   * that need a person, such as Inbox items, see no person in this Run.
+   */
+  actorIsApp?: boolean | undefined;
   /** Credential authority projected from actor (plus optional subject). */
   credentialContext?: CredentialContext | undefined;
   source: Source;
@@ -356,7 +367,7 @@ export type AgentRun = {
    * Optional agent capabilities disabled for this run slice.
    * `interactive-auth` blocks pausing to send an OAuth link; missing credentials
    * hard-fail instead. Default is enabled when omitted.
-   * TODO(dcramer): Issues #881 and #883 track a path for child invocations to
+   * TODO(dcramer): Issues #881 and #883 track a path for child agents to
    * force interactive auth when a delegated tool requires credentials the
    * parent can already request. Children currently disable it.
    */
@@ -402,7 +413,7 @@ export function actorFromRun(
 
 /**
  * Reject contradictory provider coordinates before the run touches state.
- * `conversationKind` comes from the stored Conversation, never from the Run.
+ * `conversation` comes from the stored Conversation, never from the Run.
  */
 export function assertRunConsistency(
   run: Pick<
@@ -415,7 +426,7 @@ export function assertRunConsistency(
     | "actor"
     | "dispatch"
   >,
-  conversationKind?: ConversationKind,
+  conversation?: { kind: ConversationKind; hasParent: boolean },
 ): void {
   const { destination, source } = run;
   switch (source.kind) {
@@ -462,7 +473,7 @@ export function assertRunConsistency(
         case "local": {
           // A person's Turn in a Thread replies in the Thread. Its
           // Destination is the Thread's own copy of its root's.
-          if (conversationKind === "thread") {
+          if (conversation?.kind === "thread" && conversation.hasParent) {
             break;
           }
           if (source.conversationId !== destination.conversationId) {
@@ -489,7 +500,7 @@ export function assertRunConsistency(
     case "scheduled_automation":
     case "event_automation":
     case "plugin_dispatch":
-    case "agent_invocation":
+    case "parent_message":
       // These Sources do not identify the Actor's platform.
       return;
   }

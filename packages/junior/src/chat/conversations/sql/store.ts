@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { topLevelConversation } from "./listed";
+import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { parseDestination, sameDestination } from "@/chat/destination";
+import { sameDestination } from "@/chat/destination";
 import { recordConversationParticipant } from "./participants";
 import {
   readConversationRunMetrics,
@@ -21,8 +22,8 @@ import type {
   ConversationRunMetrics,
   ChildConversationKind,
   ConversationSource,
-  ConversationStatus,
   ConversationStore,
+  TopLevelConversationKind,
 } from "../store";
 import {
   juniorConversations,
@@ -30,8 +31,10 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import type { JuniorDestinationKind } from "@/db/schema/destination-kind";
-import type { JuniorDestinationVisibility } from "@/db/schema/destinations";
+import {
+  destinationUpsertFromDestination,
+  upsertDestination,
+} from "./destination-upsert";
 import {
   bindProviderConversation,
   claimProviderConversationOwner,
@@ -44,17 +47,32 @@ import {
   resolveConversationActorIdentityId,
   mergeActor,
 } from "./actor-identity";
-import {
-  locationForWrite,
-  locationFromRow,
-  visibilityFromLocationRow,
-} from "./location";
+import { locationForWrite, locationFromRow } from "./location";
 import {
   conversationKindFromRow,
   ensureConversationRow,
 } from "./conversation-row";
 import { nextDetailVersion } from "./detail-version";
-import { isTopLevelKind } from "@/chat/conversations/kind-behavior";
+import { conversationIsActiveSql } from "./status";
+import { setConversationStatus } from "./stored-status";
+import {
+  destinationFromRow,
+  executionStatusFromValue,
+  msFromDate,
+  requiredMsFromDate,
+  sourceFromValue,
+} from "./row-decode";
+import {
+  copiesRootVisibility,
+  isTopLevel,
+  keepsStoredParent,
+  kindAllowsParent,
+  storesSpace,
+} from "@/chat/conversations/kind-behavior";
+import {
+  fillMissingTreeVisibility,
+  resolveRootVisibility,
+} from "@/chat/conversations/sql/privacy";
 type ConversationRow = typeof juniorConversations.$inferSelect;
 type DestinationRow = typeof juniorDestinations.$inferSelect;
 type IdentityRow = typeof juniorIdentities.$inferSelect;
@@ -63,18 +81,12 @@ interface ConversationReadRow {
   destination: DestinationRow | null;
   actorIdentity: IdentityRow | null;
   actorUserDisplayName: string | null;
+  /** The Space of the tree root. Only a Lead stores one. */
+  treeSpaceId: string | null;
 }
 
-interface DestinationUpsert {
-  displayName?: string;
-  kind: JuniorDestinationKind;
-  metadata?: Record<string, unknown>;
-  provider: string;
-  providerDestinationId: string;
-  providerTenantId?: string | undefined;
-  refreshVisibility: boolean;
-  visibility: JuniorDestinationVisibility;
-}
+/** The Space of the row's tree, for `conversationFromRow`. */
+const treeSpaceIdColumn = rootSpaceIdSql(juniorConversations);
 
 const CONVERSATION_MUTATION_LOCK_PREFIX = "junior_conversation";
 
@@ -96,130 +108,14 @@ function now(): number {
 function dateFromMs(ms: number): Date {
   return new Date(ms);
 }
-function msFromDate(
-  value: Date | string | null | undefined,
-): number | undefined {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-  const date = value instanceof Date ? value : new Date(value);
-  return date.getTime();
-}
-
-function requiredMsFromDate(value: Date | string): number {
-  const ms = msFromDate(value);
-  if (typeof ms !== "number" || Number.isNaN(ms)) {
-    throw new Error("Conversation record timestamp is invalid");
-  }
-  return ms;
-}
-
 function tenantId(value: string | undefined): string {
   return value ?? "";
-}
-
-function sourceFromValue(value: unknown): ConversationSource | undefined {
-  if (
-    value === "api" ||
-    value === "internal" ||
-    value === "local" ||
-    value === "plugin" ||
-    value === "event" ||
-    value === "scheduler" ||
-    value === "slack" ||
-    value === "web"
-  ) {
-    return value;
-  }
-  return undefined;
-}
-
-function localWorkspaceFromConversationId(
-  conversationId: string,
-): string | undefined {
-  const match = /^local:([^:]+):/.exec(conversationId);
-  return match?.[1];
-}
-
-function destinationUpsertFromDestination(args: {
-  channelName?: string | undefined;
-  conversationId?: string;
-  destination: Destination | undefined;
-  /** Confirmed destination visibility; omit when unavailable. */
-  visibility?: ConversationPrivacy;
-}): DestinationUpsert | undefined {
-  const { destination } = args;
-  if (!destination) {
-    return undefined;
-  }
-  if (destination.platform === "slack") {
-    const channelId = destination.channelId;
-    const channelKind = channelId.startsWith("D")
-      ? "dm"
-      : channelId.startsWith("G")
-        ? "group"
-        : "channel";
-    return {
-      kind: channelKind,
-      provider: "slack",
-      providerTenantId: destination.teamId,
-      providerDestinationId: channelId,
-      refreshVisibility: args.visibility !== undefined,
-      visibility: args.visibility ?? "unknown",
-      ...(args.channelName ? { displayName: args.channelName } : undefined),
-      metadata: { platform: "slack" },
-    };
-  }
-  return {
-    kind: "local_conversation",
-    provider: "local",
-    providerTenantId:
-      localWorkspaceFromConversationId(destination.conversationId) ??
-      localWorkspaceFromConversationId(args.conversationId ?? ""),
-    providerDestinationId: destination.conversationId,
-    // Match Slack: only refresh when a live visibility signal is present so
-    // execution-metadata writes cannot clobber public dashboard roots.
-    refreshVisibility: args.visibility !== undefined,
-    visibility: args.visibility ?? "direct",
-    metadata: { platform: "local" },
-  };
-}
-function executionStatusFromValue(value: unknown): ConversationStatus {
-  if (
-    value === "failed" ||
-    value === "idle" ||
-    value === "paused" ||
-    value === "pending" ||
-    value === "running"
-  ) {
-    return value;
-  }
-  throw new Error("Conversation record execution status is invalid");
-}
-
-function destinationFromRow(
-  destination: DestinationRow | null,
-): Destination | undefined {
-  const value =
-    destination?.provider === "slack"
-      ? {
-          platform: "slack",
-          teamId: destination.providerTenantId,
-          channelId: destination.providerDestinationId,
-        }
-      : destination?.provider === "local"
-        ? {
-            platform: "local",
-            conversationId: destination.providerDestinationId,
-          }
-        : undefined;
-  return parseDestination(value);
 }
 
 /** Decode one SQL row and reject invalid durable conversation records. */
 function conversationFromRow(readRow: ConversationReadRow): Conversation {
   const row = readRow.conversation;
-  const visibility = visibilityFromLocationRow(readRow.destination);
+  const visibility = row.visibility ?? undefined;
   if (row.schemaVersion !== 1) {
     throw new Error("Conversation record schema version is invalid");
   }
@@ -268,6 +164,8 @@ function conversationFromRow(readRow: ConversationReadRow): Conversation {
     readRow.destination,
     sessionSource,
   );
+  // A Conversation is in the Space of its tree. Only a Lead stores it.
+  const spaceId = row.spaceId ?? readRow.treeSpaceId;
 
   return {
     schemaVersion: 1,
@@ -288,6 +186,7 @@ function conversationFromRow(readRow: ConversationReadRow): Conversation {
     ...(row.rootConversationId
       ? { rootConversationId: row.rootConversationId }
       : undefined),
+    ...(spaceId ? { spaceId } : undefined),
     ...(row.archivedAt
       ? { archivedAtMs: row.archivedAt.getTime() }
       : undefined),
@@ -298,6 +197,7 @@ function conversationFromRow(readRow: ConversationReadRow): Conversation {
     ...(source ? { source } : undefined),
     ...(sessionSource ? { sessionSource } : undefined),
     ...(row.title ? { title: row.title } : undefined),
+    ...(row.summary ? { summary: row.summary } : undefined),
     ...(msFromDate(row.transcriptPurgedAt) !== undefined
       ? { transcriptPurgedAtMs: msFromDate(row.transcriptPurgedAt) }
       : undefined),
@@ -314,7 +214,7 @@ function conversationFromRow(readRow: ConversationReadRow): Conversation {
 function emptyConversation(args: {
   conversationId: string;
   destination?: Destination | undefined;
-  kind?: "root" | "automation" | undefined;
+  kind?: TopLevelConversationKind | undefined;
   nowMs: number;
   source?: ConversationSource | undefined;
   sessionSource?: SessionSource;
@@ -323,7 +223,7 @@ function emptyConversation(args: {
     schemaVersion: 1,
     conversationId: args.conversationId,
     createdAtMs: args.nowMs,
-    kind: args.kind ?? "root",
+    kind: args.kind ?? "thread",
     lastActivityAtMs: args.nowMs,
     updatedAtMs: args.nowMs,
     ...(args.destination ? { destination: args.destination } : undefined),
@@ -346,6 +246,18 @@ function assertSameConversationDestination(args: {
   }
   throw new Error(
     `Conversation destination changed for ${args.conversationId}`,
+  );
+}
+
+/**
+ * Return whether a write keeps the stored Destination, whatever Destination
+ * it names. A child stores its parent's. A local one is final: Slack input
+ * in a thread that moved into a Space, or left one, does not reconnect it.
+ */
+function keepsStoredDestination(existing: Conversation | undefined): boolean {
+  return (
+    existing !== undefined &&
+    (!isTopLevel(existing) || existing.destination?.platform === "local")
   );
 }
 
@@ -418,7 +330,7 @@ export class SqlStore implements ConversationStore {
             );
           }
           // A child stores its parent's Destination row and Location, so it
-          // reads visibility and Location from its own row, the same as a root.
+          // reads its Location from its own row, the same as a root.
           const { location } = conversationFromRow(parentRow);
           const child: Conversation = {
             ...emptyConversation({
@@ -468,7 +380,8 @@ export class SqlStore implements ConversationStore {
     sessionSource?: Source;
     title?: string;
     visibility?: ConversationPrivacy;
-    kind?: "root" | "automation";
+    kind?: TopLevelConversationKind;
+    spaceId?: string | undefined;
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
     const activityAtMs = args.activityAtMs ?? nowMs;
@@ -477,7 +390,7 @@ export class SqlStore implements ConversationStore {
       const existing = await this.get({
         conversationId: args.conversationId,
       });
-      if (existing && args.destination) {
+      if (existing && args.destination && !keepsStoredDestination(existing)) {
         assertSameConversationDestination({
           conversationId: args.conversationId,
           current: existing.destination,
@@ -496,8 +409,11 @@ export class SqlStore implements ConversationStore {
         });
       // Persist visibility only from the current event's live signal; the
       // previously stored confirmation must not be replayed as a new signal.
+      // The stored Space is not resent, so a move that commits between the
+      // read above and this write is kept.
       const {
         sessionSource: _persistedSessionSource,
+        spaceId: _persistedSpaceId,
         visibility: _persistedVisibility,
         ...currentWithoutPersistedSignals
       } = current;
@@ -517,6 +433,9 @@ export class SqlStore implements ConversationStore {
             updatedAtMs: current.execution.updatedAtMs ?? nowMs,
           },
           ...(args.visibility ? { visibility: args.visibility } : undefined),
+          ...(!existing && args.spaceId
+            ? { spaceId: args.spaceId }
+            : undefined),
         },
       });
     });
@@ -583,7 +502,7 @@ export class SqlStore implements ConversationStore {
           schemaVersion: 1,
           conversationId: args.conversationId,
           createdAtMs: args.createdAtMs,
-          kind: existing?.kind ?? "root",
+          kind: existing?.kind ?? "thread",
           lastActivityAtMs: args.lastActivityAtMs,
           updatedAtMs: args.updatedAtMs,
           ...(existing?.parentConversationId
@@ -591,7 +510,9 @@ export class SqlStore implements ConversationStore {
             : undefined),
           ...(existing?.location ? { location: existing.location } : undefined),
           ...(args.channelName ? { channelName: args.channelName } : undefined),
-          ...(args.destination ? { destination: args.destination } : undefined),
+          ...(args.destination && !keepsStoredDestination(existing)
+            ? { destination: args.destination }
+            : undefined),
           ...(actor ? { actor } : undefined),
           ...(source ? { source } : undefined),
           ...(args.title ? { title: args.title } : undefined),
@@ -636,6 +557,7 @@ export class SqlStore implements ConversationStore {
         destination: juniorDestinations,
         actorIdentity: juniorIdentities,
         actorUserDisplayName: juniorUsers.displayName,
+        treeSpaceId: treeSpaceIdColumn,
       })
       .from(juniorConversations)
       .leftJoin(
@@ -647,9 +569,9 @@ export class SqlStore implements ConversationStore {
         eq(juniorIdentities.id, juniorConversations.actorIdentityId),
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-      // Conversations with a parent are excluded from top-level listings and
-      // purge with their root on the root's visibility window.
-      .where(isNull(juniorConversations.parentConversationId))
+      // Only tree roots. Other children are left out of top-level listings
+      // and purge with their root on the root's visibility window.
+      .where(topLevelConversation())
       .orderBy(
         desc(juniorConversations.lastActivityAt),
         asc(juniorConversations.conversationId),
@@ -703,7 +625,8 @@ export class SqlStore implements ConversationStore {
     nowMs?: number;
     visibility: ConversationPrivacy;
   }): Promise<void> {
-    await this.upsertDestination(
+    await upsertDestination(
+      this.executor,
       destinationUpsertFromDestination(args),
       args.nowMs ?? Date.now(),
     );
@@ -771,6 +694,7 @@ export class SqlStore implements ConversationStore {
         destination: juniorDestinations,
         actorIdentity: juniorIdentities,
         actorUserDisplayName: juniorUsers.displayName,
+        treeSpaceId: treeSpaceIdColumn,
       })
       .from(juniorConversations)
       .leftJoin(
@@ -794,7 +718,7 @@ export class SqlStore implements ConversationStore {
   }): Promise<void> {
     const { conversation } = args;
     if (
-      isTopLevelKind(conversation.kind) !== !conversation.parentConversationId
+      !kindAllowsParent(conversation.kind, !!conversation.parentConversationId)
     ) {
       throw new Error(
         `Conversation ${conversation.conversationId} kind does not match its parent`,
@@ -816,7 +740,8 @@ export class SqlStore implements ConversationStore {
     const incomingExecutionVersion = sql`coalesce(excluded.execution_updated_at, excluded.updated_at)`;
     const currentExecutionVersion = sql`coalesce(${juniorConversations.executionUpdatedAt}, ${juniorConversations.updatedAt})`;
     const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
-    const upsertedDestinationId = await this.upsertDestination(
+    const upsertedDestination = await upsertDestination(
+      this.executor,
       destinationUpsertFromDestination({
         channelName: conversation.channelName,
         conversationId: conversation.conversationId,
@@ -827,7 +752,18 @@ export class SqlStore implements ConversationStore {
       }),
       conversation.updatedAtMs,
     );
-    const destinationId = upsertedDestinationId ?? args.destinationId;
+    const destinationId = upsertedDestination?.id ?? args.destinationId;
+    // A root takes the visibility of its Destination. A child copies its
+    // root's, under the root Destination lock that
+    // `fillMissingTreeVisibility` takes.
+    const visibility = copiesRootVisibility(conversation)
+      ? (
+          await resolveRootVisibility(
+            this.executor,
+            conversation.parentConversationId ?? conversation.conversationId,
+          )
+        ).visibility
+      : (upsertedDestination?.visibility ?? null);
     const location = locationForWrite({
       destination: conversation.destination,
       destinationId,
@@ -845,8 +781,34 @@ export class SqlStore implements ConversationStore {
           where parent.conversation_id = ${conversation.parentConversationId}
         )`
       : conversation.conversationId;
-    const rows = await this.executor
-      .db()
+    // A Lead's children are its child agents, so each stores an agent
+    // config. A spawn writes its own config after this.
+    const agentConfig = sql`(
+      select case when parent.kind = 'lead' then '{}'::jsonb end
+      from junior_conversations parent
+      where parent.conversation_id = ${conversation.parentConversationId ?? null}
+    )`;
+    // Only a Lead stores its Space. A Lead's child reads it from the Lead.
+    const spaceId = storesSpace(conversation.kind)
+      ? (conversation.spaceId ?? null)
+      : null;
+    const db = this.executor.db();
+    // Reads the row as it was before this statement, so a root that first
+    // gets a visibility or an Actor here knows it.
+    const prior = db.$with("prior_conversation").as(
+      db
+        .select({
+          actorIdentityId: juniorConversations.actorIdentityId,
+          executionStatus: juniorConversations.executionStatus,
+          visibility: juniorConversations.visibility,
+        })
+        .from(juniorConversations)
+        .where(
+          eq(juniorConversations.conversationId, conversation.conversationId),
+        ),
+    );
+    const rows = await db
+      .with(prior)
       .insert(juniorConversations)
       .values({
         conversationId: conversation.conversationId,
@@ -881,7 +843,10 @@ export class SqlStore implements ConversationStore {
             : dateFromMs(conversation.execution.lastEnqueuedAtMs),
         parentConversationId: conversation.parentConversationId ?? null,
         kind: conversation.kind,
+        agentConfig,
         rootConversationId,
+        spaceId,
+        visibility,
       })
       .onConflictDoUpdate({
         target: juniorConversations.conversationId,
@@ -908,82 +873,82 @@ export class SqlStore implements ConversationStore {
           rootConversationId: sql`coalesce(${juniorConversations.rootConversationId}, excluded.root_conversation_id)`,
           // Set once. This also fills a null kind left by an older deploy.
           kind: sql`coalesce(${juniorConversations.kind}, excluded.kind)`,
+          // Only a new Lead sends a Space.
+          spaceId: sql`coalesce(${juniorConversations.spaceId}, excluded.space_id)`,
+          // A write fills a missing visibility and never changes a known
+          // one.
+          visibility: sql`coalesce(${juniorConversations.visibility}, excluded.visibility)`,
           detailVersion: nextDetailVersion,
         },
       })
       .returning({
         actorIdentityId: juniorConversations.actorIdentityId,
+        executionStatus: juniorConversations.executionStatus,
         parentConversationId: juniorConversations.parentConversationId,
         rootConversationId: juniorConversations.rootConversationId,
+        visibility: juniorConversations.visibility,
+        filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
+        setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
+        queuedWork: sql<boolean>`${conversationIsActiveSql(juniorConversations)} and not exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
+        endedWork: sql<boolean>`not ${conversationIsActiveSql(juniorConversations)} and exists (select 1 from ${prior} where ${conversationIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootConversationId) {
       throw new Error("Conversation parent is missing its persisted root");
     }
+    if (
+      !copiesRootVisibility(conversation) &&
+      row.visibility &&
+      row.filledVisibility
+    ) {
+      await fillMissingTreeVisibility(
+        this.executor,
+        row.rootConversationId,
+        row.visibility,
+      );
+    }
     // A conflict keeps the stored parent. A history append can create the row
     // first under the event lock, so a new child can find a root row here.
     if (
-      row.parentConversationId !== (conversation.parentConversationId ?? null)
+      !keepsStoredParent(
+        row.parentConversationId,
+        conversation.parentConversationId,
+      )
     ) {
       throw new Error(
         `Conversation parent changed for ${conversation.conversationId}`,
       );
     }
-    // The root Actor is a Participant before they author a message.
-    if (row.actorIdentityId && row.parentConversationId === null) {
+    // Work that was not queued or running before is queued now.
+    if (row.queuedWork) {
+      await setConversationStatus(db, [conversation.conversationId], {
+        status: "working",
+      });
+    }
+    // Work that ended with no Turn end leaves `working`: `failed` when its
+    // retries ran out, such as for a worker that was lost each time, else
+    // `idle`, such as for queued input that a stop dropped. A Turn's end
+    // sets its own status.
+    if (row.endedWork) {
+      await setConversationStatus(db, [conversation.conversationId], {
+        status: row.executionStatus === "failed" ? "failed" : "idle",
+        replaces: "working",
+      });
+    }
+    // The root Actor is a Participant before they author a message. Only the
+    // write that sets the Actor adds them, so a later Turn does not undo
+    // their Leave.
+    if (
+      row.actorIdentityId &&
+      row.setActor &&
+      row.parentConversationId === null
+    ) {
       await recordConversationParticipant(this.executor, {
         actorIdentityId: row.actorIdentityId,
         conversationId: conversation.conversationId,
         atMs: conversation.lastActivityAtMs,
       });
     }
-  }
-
-  private async upsertDestination(
-    destination: DestinationUpsert | undefined,
-    nowMs: number,
-  ): Promise<string | undefined> {
-    if (!destination) {
-      return undefined;
-    }
-    const visibilityUpdate = destination.refreshVisibility
-      ? sql`excluded.visibility`
-      : juniorDestinations.visibility;
-    const rows = await this.executor
-      .db()
-      .insert(juniorDestinations)
-      .values({
-        id: randomUUID(),
-        provider: destination.provider,
-        providerTenantId: tenantId(destination.providerTenantId),
-        providerDestinationId: destination.providerDestinationId,
-        kind: destination.kind,
-        parentDestinationId: null,
-        displayName: destination.displayName ?? null,
-        visibility: destination.visibility,
-        metadata: destination.metadata ?? null,
-        createdAt: dateFromMs(nowMs),
-        updatedAt: dateFromMs(nowMs),
-      })
-      .onConflictDoUpdate({
-        target: [
-          juniorDestinations.provider,
-          juniorDestinations.providerTenantId,
-          juniorDestinations.providerDestinationId,
-        ],
-        set: {
-          kind: sql`excluded.kind`,
-          displayName: sql`coalesce(excluded.display_name, ${juniorDestinations.displayName})`,
-          // Signal-less writes remain unknown and must not clobber an existing
-          // public/private value. Live source signals refresh this field so
-          // converted channels converge on the next message.
-          visibility: visibilityUpdate,
-          metadata: sql`coalesce(excluded.metadata_json, ${juniorDestinations.metadata})`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-      })
-      .returning({ id: juniorDestinations.id });
-    return rows[0]?.id;
   }
 }
 

@@ -1,9 +1,13 @@
 // Ingress rules for Slack messages that reach a thread. Steering behavior
 // that needs the agent lives in the agent test fixture evals:
 // packages/junior-evals/evals/integration/conversation/steering.eval.ts
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import {
+  getConversationStoppedAtMs,
+  resumeConversationTree,
+} from "@/chat/conversations/stop-state";
 import {
   SLACK_BOT_USER_ID,
   createConversationWorkQueueTestAdapter,
@@ -16,7 +20,7 @@ import {
 import {
   expectChildAgentStopped,
   startRunningChildAgent,
-} from "../../fixtures/agent-invocations";
+} from "../../fixtures/child-agents";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import { createSlackRuntime } from "@/chat/app/factory";
@@ -135,10 +139,12 @@ function ingress(
   const adapter = createSlackAdapterFixture();
   const queue = createConversationWorkQueueTestAdapter();
   const services = {
+    app: getAppContext(),
     conversationStore,
     getSlackAdapter: () => adapter,
     queue,
     runtime: createSlackRuntime({
+      app: getAppContext(),
       getSlackAdapter: () => adapter,
       sendPluginTask: sendVercelPluginTask,
     }),
@@ -295,6 +301,9 @@ describe("Slack ingress: thread messages", () => {
     ).resolves.toMatchObject({ status: 200 });
     expect(statusClears()).toHaveLength(1);
     expect(stopAcks()).toHaveLength(0);
+    // A person's later message ends the idle stop, so the next Turn can give
+    // work to a child agent.
+    await resumeConversationTree(CONVERSATION_ID, 1_712_345_001);
 
     const child = await startThreadWork(harness);
     await expect(

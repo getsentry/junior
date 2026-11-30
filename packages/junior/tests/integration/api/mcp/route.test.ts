@@ -1,10 +1,10 @@
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
+import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
 import {
   approveMcpClient,
-  approveMcpConsent,
   connectMcpClient,
   createPkce,
   exchangeMcpCode,
@@ -18,7 +18,9 @@ import {
   type McpTokenBody,
   mockMcpDashboardConfig,
   openMcpConsentPage,
+  readMcpCallback,
   requestMcpTokens,
+  submitMcpConsent,
   withMcpClient,
 } from "../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../fixtures/mcp-tools";
@@ -29,7 +31,7 @@ import {
 } from "../../../msw/handlers/mcp-client-metadata";
 
 const ALL_SCOPES =
-  "conversations:read conversations:manage conversations:write review_items:read automations:read";
+  "conversations:read conversations:manage conversations:write inbox_items:read automations:read";
 
 mockMcpDashboardConfig();
 
@@ -61,7 +63,9 @@ describe("remote MCP HTTP", () => {
   });
 
   it("connects a CIMD client and lists only the signed-in user's Conversations", async () => {
-    const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
     const pkce = createPkce();
     await seedMcpConversation({
       conversationId: "slack:C123:1700000000.000100",
@@ -106,13 +110,14 @@ describe("remote MCP HTTP", () => {
       consentUrl,
       MCP_TEST_OTHER_VIEWER,
     );
-    const approved = await approveMcpConsent(app, {
+    const approved = await submitMcpConsent(app, {
       consentUrl,
       csrf: page.csrf ?? "",
       email: MCP_TEST_VIEWER,
       referrerPolicy: page.referrerPolicy,
     });
-    const callback = new URL(approved.headers.get("location") ?? "");
+    const callback = await readMcpCallback(approved);
+    const redirectPage = await approved.text();
     const issued = await exchangeMcpCode(app, {
       code: callback.searchParams.get("code") ?? "",
       verifier: pkce.verifier,
@@ -155,7 +160,20 @@ describe("remote MCP HTTP", () => {
     expect(page.status).toBe(200);
     expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME}`);
     expect(page.html).toContain("mcp-client.example.test");
+    // The form posts only to Junior. The redirect page navigates onward, so
+    // later hops from the client callback are not form redirects.
+    expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
+    expect(approved.status).toBe(200);
+    expect(approved.headers.get("location")).toBeNull();
+    expect(approved.headers.get("cache-control")).toBe("no-store");
+    expect(approved.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(approved.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+    );
+    expect(redirectPage).toContain(
+      `<a href="${callback.toString().replaceAll("&", "&amp;")}">`,
+    );
     expect(`${callback.origin}${callback.pathname}`).toBe(
       MCP_TEST_REDIRECT_URI,
     );
@@ -184,8 +202,94 @@ describe("remote MCP HTTP", () => {
     });
   });
 
+  it("signs in Junior's iOS app with no client document and its URL scheme redirect", async () => {
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    const pkce = createPkce();
+    const [redirectUri] = JUNIOR_IOS_CLIENT.redirectUris;
+
+    const authorize = await app.request(
+      mcpAuthorizeUrl({
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        code_challenge: pkce.challenge,
+        redirect_uri: redirectUri ?? "",
+        state: "app-state",
+      }),
+    );
+    const consentUrl = authorize.headers.get("location") ?? "";
+    const page = await openMcpConsentPage(app, consentUrl, MCP_TEST_VIEWER);
+    const approved = await submitMcpConsent(app, {
+      consentUrl,
+      csrf: page.csrf ?? "",
+      email: MCP_TEST_VIEWER,
+      referrerPolicy: page.referrerPolicy,
+    });
+    const callback = new URL(approved.headers.get("location") ?? "");
+    const issued = await requestMcpTokens(app, {
+      client_id: JUNIOR_IOS_CLIENT.clientId,
+      code: callback.searchParams.get("code") ?? "",
+      code_verifier: pkce.verifier,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri ?? "",
+      resource: MCP_TEST_URL,
+    });
+
+    expect(page.html).toContain("Connect iOS app");
+    expect(page.html).toContain("junior.sentry.dev");
+    // Safari can ignore a meta refresh to a custom scheme, so the app keeps
+    // the 303, and the browser checks it against `form-action`.
+    expect(approved.status).toBe(303);
+    expect(page.contentSecurityPolicy).toMatch(
+      /form-action 'self' junior-ios:$/,
+    );
+    expect(`${callback.protocol}//${callback.host}${callback.pathname}`).toBe(
+      redirectUri,
+    );
+    expect(callback.searchParams.get("state")).toBe("app-state");
+    expect(issued.status).toBe(200);
+  });
+
+  it("sends a denial to the client callback through the redirect page", async () => {
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    const authorize = await app.request(
+      mcpAuthorizeUrl({
+        client_id: MCP_CLIENT_ID,
+        code_challenge: createPkce().challenge,
+        redirect_uri: MCP_TEST_REDIRECT_URI,
+        state: "client-state",
+      }),
+    );
+    const consentUrl = authorize.headers.get("location") ?? "";
+    const page = await openMcpConsentPage(app, consentUrl, MCP_TEST_VIEWER);
+    const denied = await submitMcpConsent(app, {
+      action: "deny",
+      consentUrl,
+      csrf: page.csrf ?? "",
+      email: MCP_TEST_VIEWER,
+      referrerPolicy: page.referrerPolicy,
+    });
+    const callback = await readMcpCallback(denied);
+
+    expect(denied.status).toBe(200);
+    expect(denied.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(`${callback.origin}${callback.pathname}`).toBe(
+      MCP_TEST_REDIRECT_URI,
+    );
+    expect(Object.fromEntries(callback.searchParams)).toEqual({
+      error: "access_denied",
+      error_description: "The user denied access.",
+      iss: MCP_TEST_ORIGIN,
+      state: "client-state",
+    });
+  });
+
   it("rejects a personal token and a token for a domain that is no longer allowed", async () => {
-    const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
     const personal = await createPersonalToken({
       email: MCP_TEST_VIEWER,
       name: "MCP rejected token",
@@ -196,7 +300,7 @@ describe("remote MCP HTTP", () => {
 
     const response = await listTools(app, personal.token);
     const removedDomain = await listTools(
-      await createApp({ allowedDomains: ["other.example"] }),
+      (await createApp({ allowedDomains: ["other.example"] })).app,
       tokens.access_token,
     );
 
@@ -208,7 +312,9 @@ describe("remote MCP HTTP", () => {
   });
 
   it("ends a grant 30 days after consent even when it is refreshed", async () => {
-    const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
     const day = 24 * 60 * 60 * 1000;
     const startMs = Date.now();
     const tokens = (await (
@@ -230,7 +336,9 @@ describe("remote MCP HTTP", () => {
   });
 
   it("revokes the grant when a code or a rotated refresh token is reused", async () => {
-    const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
     const approval = await approveMcpClient(app, MCP_TEST_VIEWER);
     const first = (await (
       await exchangeMcpCode(app, approval)
@@ -284,7 +392,9 @@ describe("remote MCP HTTP", () => {
   ])(
     "shows an error without redirecting for %s",
     async (_, clientId, redirectUri) => {
-      const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+      const { app } = await createApp({
+        allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+      });
 
       const response = await app.request(
         mcpAuthorizeUrl({
@@ -303,7 +413,9 @@ describe("remote MCP HTTP", () => {
   );
 
   it("shows the requested scopes and lists only their tools", async () => {
-    const app = await createApp({ allowedDomains: MCP_TEST_ALLOWED_DOMAINS });
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
     // An empty scope asks for every scope.
     const everyScope = await approveMcpClient(app, MCP_TEST_VIEWER, "");
     const everyTokens = (await (
@@ -345,15 +457,18 @@ describe("remote MCP HTTP", () => {
       "createConversation",
       "getAutomation",
       "getConversation",
-      "getReviewItem",
+      "getInboxItem",
+      "leaveConversation",
       "listConversationMessages",
       "markConversationRead",
       "pinConversation",
+      "renameConversation",
       "searchAutomations",
       "searchConversations",
-      "searchReviewItems",
+      "searchInboxItems",
       "sendMessage",
       "setConversationAutoArchive",
+      "setConversationSpace",
       "setConversationSubscription",
       "stopConversation",
     ]);
@@ -372,8 +487,39 @@ describe("remote MCP HTTP", () => {
     });
   });
 
+  it("reads the old review_items:read scope as inbox_items:read", async () => {
+    const { app } = await createApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    const tokens = (await (
+      await exchangeMcpCode(
+        app,
+        await approveMcpClient(app, MCP_TEST_VIEWER, "review_items:read"),
+      )
+    ).json()) as McpTokenBody;
+    const refreshed = await requestMcpTokens(app, {
+      client_id: MCP_CLIENT_ID,
+      grant_type: "refresh_token",
+      refresh_token: tokens.refresh_token,
+      resource: MCP_TEST_URL,
+      scope: "review_items:read",
+    });
+
+    expect(tokens.scope).toBe("inbox_items:read");
+    expect(
+      (
+        await withMcpClient(app, tokens.access_token, (client) =>
+          client.listTools(),
+        )
+      ).tools
+        .map((tool) => tool.name)
+        .sort(),
+    ).toEqual(["getInboxItem", "searchInboxItems"]);
+    expect(refreshed.status).toBe(200);
+  });
+
   it("does not mount when dashboard sign-in is not required", async () => {
-    const app = await createApp({
+    const { app } = await createApp({
       dashboard: { authRequired: false, baseURL: MCP_TEST_ORIGIN },
     });
 

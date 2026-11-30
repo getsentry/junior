@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { patchConfig } from "../../fixtures/config";
 const {
   continueTraceMock,
-  getDefinitionMock,
-  getOAuthConfigMock,
-  getProvidersMock,
   issueProviderCredentialLeaseMock,
   loggerMock,
   startSpanMock,
@@ -12,9 +10,6 @@ const {
     async (_context: unknown, callback: () => Promise<unknown>) =>
       await callback(),
   ),
-  getDefinitionMock: vi.fn(),
-  getOAuthConfigMock: vi.fn(),
-  getProvidersMock: vi.fn(),
   issueProviderCredentialLeaseMock: vi.fn(),
   loggerMock: {
     debug: vi.fn(),
@@ -30,26 +25,7 @@ const {
   ),
 }));
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-  };
-});
-
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getDefinition: getDefinitionMock,
-    getOAuthConfig: getOAuthConfigMock,
-    getProviders: getProvidersMock,
-  },
-}));
+useAppContext({ env: { JUNIOR_STATE_ADAPTER: "memory" } });
 
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: () => ({ kind: "user-token-store" }),
@@ -78,11 +54,17 @@ import {
   consumeSandboxEgressPermissionDeniedSignal,
   createSandboxEgressCredentialToken,
 } from "@/chat/sandbox/egress/session";
+import { getChatConfig } from "@/chat/config";
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
+import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 
 const EGRESS_ID = "junior-sbx";
 const ACTOR_ID = "U123";
@@ -97,17 +79,24 @@ function sentryPlugin() {
       description: "Sentry",
       configKeys: [],
       envVars: {
-        SENTRY_BOT_EMAIL: {},
+        SENTRY_BOT_EMAIL: { exposeToCommandEnv: true },
       },
       commandEnv: {
         SENTRY_AUTHOR_EMAIL: "${SENTRY_BOT_EMAIL}",
         SENTRY_READ_ONLY: "1",
       },
       credentials: {
-        type: "oauth-bearer",
+        type: "oauth-bearer" as const,
         domains: ["sentry.io", "us.sentry.io"],
         authTokenEnv: "SENTRY_AUTH_TOKEN",
         authTokenPlaceholder: "host_managed_credential",
+      },
+      oauth: {
+        clientIdEnv: "SENTRY_CLIENT_ID",
+        clientSecretEnv: "SENTRY_CLIENT_SECRET",
+        authorizeEndpoint: "https://sentry.io/oauth/authorize/",
+        tokenEndpoint: "https://sentry.io/oauth/token/",
+        scope: "project:read",
       },
     },
   };
@@ -144,6 +133,11 @@ function headerOnlyPlugin() {
       domains: ["api.example.com"],
     },
   };
+}
+
+// Install an app whose plugins are the given manifests.
+function installPlugins(...plugins: InlinePluginManifestDefinition[]): void {
+  installTestAppContext({ pluginConfig: { inlineManifests: plugins } });
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {
@@ -249,17 +243,7 @@ describe("sandbox egress proxy composition", () => {
     process.env["JUNIOR_BASE_URL"] = "https://junior.example.com";
     process.env["JUNIOR_SECRET"] = "test-secret";
     activeCredentialToken = undefined;
-    getProvidersMock.mockReturnValue([sentryPlugin()]);
-    getDefinitionMock.mockReset();
-    getDefinitionMock.mockImplementation((provider: string) =>
-      [sentryPlugin(), githubPlugin()].find(
-        (plugin) => plugin.manifest.name === provider,
-      ),
-    );
-    getOAuthConfigMock.mockReset();
-    getOAuthConfigMock.mockImplementation((provider: string) =>
-      provider === "sentry" ? { provider, scope: "project:read" } : undefined,
-    );
+    installPlugins(sentryPlugin());
     issueProviderCredentialLeaseMock.mockReset();
     continueTraceMock.mockClear();
     continueTraceMock.mockImplementation(
@@ -310,7 +294,7 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("adds trace headers only for configured trace domains", () => {
-    getProvidersMock.mockReturnValue([sentryPlugin(), githubPlugin()]);
+    installPlugins(sentryPlugin(), githubPlugin());
 
     expect(
       buildSandboxEgressNetworkPolicy({
@@ -334,8 +318,11 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("does not reuse Slack signing secret for sandbox egress tokens", () => {
-    delete process.env["JUNIOR_SECRET"];
-    process.env["SLACK_SIGNING_SECRET"] = "test-slack-signing-secret";
+    const config = getChatConfig();
+    patchConfig({
+      secrets: { ...config.secrets, juniorSecret: undefined },
+      slack: { ...config.slack, signingSecret: "test-slack-signing-secret" },
+    });
 
     expect(() =>
       createSandboxEgressCredentialToken({
@@ -354,7 +341,7 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("resolves command env for every registered sandbox provider", async () => {
-    getProvidersMock.mockReturnValue([githubPlugin(), sentryPlugin()]);
+    installPlugins(githubPlugin(), sentryPlugin());
 
     await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
       GITHUB_READ_ONLY: "1",
@@ -365,7 +352,7 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("does not invent token env placeholders for domain-only providers", async () => {
-    getProvidersMock.mockReturnValue([headerOnlyPlugin()]);
+    installPlugins(headerOnlyPlugin());
 
     await expect(resolveSandboxCommandEnvironment()).resolves.toEqual({
       HEADER_ONLY_READ_ONLY: "1",

@@ -26,9 +26,8 @@ function names are part of the interface.
 
 ### Lifecycle state
 
-- Store each lifecycle, such as a Turn, an agent invocation, or an
-  Automation run, as one status value. Use a discriminated union when a field
-  is valid only in some states.
+- Store each lifecycle, such as a Turn or an Automation run, as one status
+  value. Use a discriminated union when a field is valid only in some states.
 - One function owns the transitions of each lifecycle and rejects an illegal
   one. Other code calls it. It does not write the status directly.
 - A terminal state stays terminal. A late writer must not move it back.
@@ -43,14 +42,48 @@ function names are part of the interface.
 
 - Passing services as parameters or in an options object is dependency
   injection.
-- Keep work data separate from services. Import stable app services from their
-  owner. Pass a service only when the caller must choose it (model execution,
-  transport, time). Do not thread an app store through callers that do not
-  own it.
+- Keep work data separate from services.
+- The app context owns app services, such as config, the database, state, the
+  plugin catalog, and the clock. `createAppContext` builds it once at the
+  composition root: `createApp`, a CLI command, or a test. That is the owner.
+  Do not read an app service from a module getter or a global.
+- Pass the context whole or as a `Pick` of the fields that a function uses.
+  Carry it on a context that callers already pass, such as `EngineContext` or
+  the tool context. Do not add a new parameter to every function on a chain.
+- The context is required. Do not add an optional per-service override, such
+  as `deps.x ?? realX`, or a one-off deps object for Junior's own services.
+  Tests build a real context.
+- A seam exists only for a real external edge: model execution, transport, or
+  time. Do not add a seam, an override, or a mock to work around a design
+  problem so that a test passes. Fix the design.
 - Do not use a one-field service options object. Pass the service.
+- When the host chooses all the edges of an engine, the engine takes them as
+  one context object, such as core's `EngineContext`. Each function
+  destructures only the fields that it uses in its parameters, typed with
+  `Pick`.
 - Do not add a factory, wrapper, alias, or helper that only forwards
-  arguments or hides parameter threading. Call the owner directly, unless the
-  layer enforces a rule, translates an edge, or owns a lifecycle change.
+  arguments or hides parameter threading. Pass the context or the service,
+  unless the layer enforces a rule, translates an edge, or owns a lifecycle
+  change.
+
+### Layout
+
+- People and models read a path before the code. A path names the feature,
+  then the role of the code in it: `chat/inbox-items/tools/search.ts`.
+- Group files by feature. Put code in the feature that owns the concern, not
+  next to the first caller.
+- A role directory or file holds only that role. `tools/` holds only tools,
+  and `tool-support/` holds code that only tools use.
+  The `tools-dir-*` ast-grep rules enforce the tool layout.
+- Do not add catch-all modules such as `utils`, `helpers`, `common`, `misc`,
+  or `shared`. They name no feature and no role, so code collects there with
+  no owner. The `no-catch-all-module-paths` ast-grep rule enforces this.
+- Do not add a barrel `index.ts` to a feature directory. Import from the file
+  that owns the export. A package `exports` entry is the public API, not a
+  barrel.
+- When a file's role changes, move or rename it in the same change.
+- Enforce a layout rule with a path-scoped ast-grep rule, such as the
+  `tools-dir-*` rules.
 
 ### Names
 
@@ -79,6 +112,7 @@ function names are part of the interface.
 - Low-level infrastructure may expose mechanism APIs inside its own edge.
 - A Lease or lock may end when its TTL expires. The recovery path then makes
   the resulting transition through the owning function.
-- Generic names are fine in a tight module when the import path gives context.
+- Generic identifier names are fine in a tight module when the import path
+  gives context. Module paths still follow Layout.
 - Compatibility names may stay at external edges or legacy storage keys. New
   internal names use the current domain term.

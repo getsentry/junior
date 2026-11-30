@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
+import { waitForOutlineRead, waitForRequestsToEnd } from "../harness";
 import { expect, test } from "../test";
+import { mockFeedPage } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   // Link, file, and linked-work cards in comfortable Inbox rows.
 
   const checkout = "Investigate checkout latency";
@@ -17,19 +18,16 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.route(
       (url) => url.pathname === "/api/conversations",
       async (route) => {
-        const response = await route.fetch();
-        const feed = (await response.json()) as {
-          conversations: Array<{ displayTitle: string; links?: string[] }>;
-        };
+        const feed = await mockFeedPage(route);
         for (const row of feed.conversations) {
           if (row.displayTitle === "Investigate checkout latency") {
             row.links = [person, unknown];
           }
         }
-        await route.fulfill({ json: feed, response });
+        await route.fulfill({ json: feed });
       },
     );
-    await page.goto(`${dashboard.baseURL}/?view=conversations`);
+    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await page.evaluate(() => {
       localStorage.setItem("junior:density", "comfortable");
     });
@@ -62,7 +60,7 @@ test.describe("new UI", { tag: "@new" }, () => {
       }, value);
       await page.reload();
     };
-    await page.goto(`${dashboard.baseURL}/?view=conversations`);
+    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await density("comfortable");
     const release = page
       .locator("[data-inbox-row]")
@@ -159,7 +157,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.addInitScript(() =>
       localStorage.setItem("junior:density", "comfortable"),
     );
-    await page.goto(`${dashboard.baseURL}/?view=conversations`);
+    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const card = page
       .locator("[data-inbox-row]")
       .filter({ hasText: checkout })
@@ -178,7 +176,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.addInitScript(() =>
       localStorage.setItem("junior:density", "comfortable"),
     );
-    await page.goto(`${baseURL}/?view=conversations`);
+    await page.goto(`${baseURL}/inbox?view=conversations`);
     const row = page
       .locator("li[data-inbox-row]")
       .filter({ hasText: "Dashboard QA edge cases" })
@@ -240,9 +238,18 @@ test.describe("new UI", { tag: "@new" }, () => {
       targetPosition: { x: empty.x - 48, y: empty.y },
     });
     expect(page.url()).toBe(inbox);
+    const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");
+    // The link names the row's ask. The Conversation drops that param once
+    // it shows the ask, sometimes before a poll of the URL sees it, so
+    // watch for the navigation from the start.
+    const link = new URL(path, dashboard.baseURL);
+    const opened = page.waitForURL(link.href);
     await strip.click({ position: empty });
-    await expect(page).toHaveURL(new URL(path, dashboard.baseURL).href);
+    await opened;
+    link.searchParams.delete("ask");
+    await expect(page).toHaveURL(link.href);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await outlineRead;
   });
 
   // The mock's busy row: 90 pull requests and 12 images, 3 in the feed.
@@ -253,7 +260,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.addInitScript(() =>
       localStorage.setItem("junior:density", "comfortable"),
     );
-    await page.goto(`${baseURL}/?view=conversations`);
+    await page.goto(`${baseURL}/inbox?view=conversations`);
     const row = page
       .locator("li[data-inbox-row]")
       .filter({ hasText: BUSY })
@@ -338,7 +345,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect
       .poll(() => [...requested].sort((a, b) => a - b))
       .toEqual([7, 8, 9]);
-    await page.waitForLoadState("networkidle");
+    await waitForRequestsToEnd(page);
     expect(details).toEqual([]);
     // It is one row that scrolls sideways.
     expect(
@@ -358,7 +365,7 @@ test.describe("new UI", { tag: "@new" }, () => {
       element.scrollLeft = element.scrollWidth;
     });
     await expect(strip.locator("a[data-image-tile]")).toHaveCount(12);
-    await page.waitForLoadState("networkidle");
+    await waitForRequestsToEnd(page);
     // The detail, then one events page per older batch, each cursor once.
     expect(details).toHaveLength(1);
     expect(eventPages).toHaveLength(2);
@@ -369,7 +376,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await strip.evaluate((element) => {
       element.scrollLeft = 0;
     });
-    await page.waitForLoadState("networkidle");
+    await waitForRequestsToEnd(page);
     expect(requested.has(6)).toBe(false);
     await strip.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;

@@ -1,4 +1,7 @@
 /** Shared setup for the Conversation status and tree state tests. */
+import { getAppContext } from "@/app/context";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { ask } from "./questions";
 import { eq, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect } from "vitest";
@@ -21,17 +24,10 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { createSlackReviewItemToolServices } from "@/chat/slack/review-item-tools";
-import { createAddReviewItemTool } from "@/chat/tools/review-items";
+import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createWatch } from "@/chat/events/store";
-import {
-  juniorConversationBriefs,
-  juniorConversationEvents,
-  juniorConversations,
-} from "@/db/schema";
+import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { neverRunAgentRunner } from "./agent-runner";
-import { conversationBriefFixture } from "./conversation-brief";
-import type { BriefOutcomeStatus } from "@/chat/briefs/schema";
 import { webTestActor } from "./conversation";
 import {
   createConversationWorkHarness,
@@ -63,11 +59,8 @@ export const REQUEST = {
 };
 
 export const ACTION_ITEM = {
-  kind: "action",
-  title: "Ship the release?",
-  body: "The release is ready.",
   assignees: [webTestActor.email],
-  request: REQUEST,
+  questions: ask("Ship the release?"),
 };
 
 // Injected fault: the agent runner throws on each delivery, so the final
@@ -85,25 +78,6 @@ export async function lastSeq(conversationId: string): Promise<number> {
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
   return row?.seq ?? -1;
-}
-
-/** Store a Brief that covers every Event so far. */
-export async function recordBrief(
-  conversationId: string,
-  version: number,
-  status: BriefOutcomeStatus,
-): Promise<void> {
-  await getDb()
-    .insert(juniorConversationBriefs)
-    .values({
-      conversationId,
-      version,
-      turnId: `brief-turn-${version}`,
-      throughSeq: await lastSeq(conversationId),
-      content: conversationBriefFixture({ status }),
-      searchText: "stored brief",
-      modelId: "test-model",
-    });
 }
 
 /** Store a Message by the root's actor that starts no Turn. */
@@ -149,7 +123,13 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: work.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: work.queue,
+    }),
+  );
   const conversationStore = getConversationStore();
   const services = { conversationStore, queue: work.queue, state: work.state };
   const request = async (path: string, init?: RequestInit) =>
@@ -184,14 +164,6 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     detail,
     status: async (conversationId: string) =>
       (await detail(conversationId)).status,
-    feedTurnActive: async (conversationId: string) => {
-      const response = await request("/api/conversations");
-      return conversationFeedSchema
-        .parse(await response.json())
-        .conversations.find(
-          (conversation) => conversation.conversationId === conversationId,
-        )?.turnActive;
-    },
     tree: async (conversationId: string) => {
       const response = await request(detailPath(conversationId));
       expect(response.status).toBe(200);
@@ -209,13 +181,13 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
         );
       return row && { treeState: row.treeState, watching: row.watching };
     },
-    feedStatus: async (conversationId: string) => {
+    feedRow: async (conversationId: string) => {
       const response = await request("/api/conversations");
       return conversationFeedSchema
         .parse(await response.json())
         .conversations.find(
           (conversation) => conversation.conversationId === conversationId,
-        )?.status;
+        );
     },
   };
 }
@@ -285,18 +257,18 @@ export async function recordAnswer(
   ]);
 }
 
-/** Add one Review item as the agent of `conversationId` does. */
+/** Ask one question as the agent of `conversationId` does. */
 export async function addItem(
   conversationId: string,
   input: Record<string, unknown>,
 ): Promise<string> {
-  const tool = createAddReviewItemTool(
+  const tool = createAskUserQuestionTool(
     {
       conversationId,
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
     },
-    createSlackReviewItemToolServices(createConversationWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
   );
   const result = await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -319,5 +291,5 @@ export async function watchDeployment(conversationId: string) {
   });
 }
 
-/** The tree state of a tree that waits on nothing. */
-export const DONE = { treeState: "done", watching: false };
+/** The roll-up of a tree where nothing has happened yet. */
+export const IDLE = { treeState: "idle", watching: false };

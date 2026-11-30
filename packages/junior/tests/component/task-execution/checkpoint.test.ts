@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSlackSource,
@@ -6,12 +7,13 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { PiMessage } from "@/chat/pi/messages";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { buildAgentsInstructionsMessage } from "@/chat/repository-instructions";
+import { loadConfig } from "@/config";
+import { installFreshAppContext } from "../../fixtures/app-context";
 // Warm the module cache so the first test's timeout doesn't include the cold load.
 import "@/chat/task-execution/checkpoint";
 
-const ORIGINAL_ENV = { ...process.env };
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -83,21 +85,22 @@ function failingConversationStore(): ConversationStore {
 }
 
 describe("turn checkpoint", () => {
+  let app: AppContext;
+
+  // Tests mock modules with `vi.doMock`, so each starts with fresh modules.
   beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_STATE_ADAPTER: "memory",
-    };
     vi.resetModules();
+    app = await installFreshAppContext({
+      config: loadConfig({
+        env: process.env,
+        options: { state: { adapter: "memory" } },
+      }),
+    });
   });
 
-  afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
+  afterEach(() => {
     vi.doUnmock("@/chat/logging");
     vi.doUnmock("@/chat/task-execution/turn-cursor");
-    vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
   });
 
   it("keeps unfinished turn sessions for one day and terminal sessions for one hour", async () => {
@@ -274,6 +277,7 @@ describe("turn checkpoint", () => {
     });
 
     const authSessionRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-1",
@@ -359,7 +363,6 @@ describe("turn checkpoint", () => {
       turnId: "turn-tool-call-total",
       sliceId: 1,
       state: "running",
-      turnStartMessageIndex: 0,
     });
 
     const redisRecord = set.mock.calls.at(-1)?.[1];
@@ -370,7 +373,6 @@ describe("turn checkpoint", () => {
       getTurnRecord("local:tool-call-total", "turn-tool-call-total"),
     ).resolves.toMatchObject({
       cumulativeToolCallCount: 42,
-      turnStartMessageIndex: 0,
     });
   });
 
@@ -984,10 +986,15 @@ describe("turn checkpoint", () => {
   });
 
   it("persists turn transcript scope and actor in the event log", async () => {
-    const { getTurnRecord, listTurnSummaries, upsertTurnRecord } =
+    const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { loadConversationProjection } =
+    const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
+    const { loadTurnStart } =
+      await import("@/chat/conversations/turn-lifecycle");
+    const { savedTurnMessages } =
+      await import("@/chat/task-execution/turn-membership");
+    const { recordTurnStart } = await import("../../fixtures/turn-start");
 
     const previousQuestion: PiMessage = {
       role: "user",
@@ -1000,6 +1007,11 @@ describe("turn checkpoint", () => {
       timestamp: 2,
     } as PiMessage;
 
+    await commitMessages({
+      conversationId: "conversation-turn-scope",
+      messages: [previousQuestion],
+    });
+    await recordTurnStart("conversation-turn-scope", "turn-scope");
     await upsertTurnRecord({
       conversationId: "conversation-turn-scope",
       turnId: "turn-scope",
@@ -1012,7 +1024,6 @@ describe("turn checkpoint", () => {
         userId: "U123",
         userName: "alice",
       },
-      turnStartMessageIndex: 1,
     });
     await upsertTurnRecord({
       conversationId: "conversation-turn-scope",
@@ -1024,9 +1035,14 @@ describe("turn checkpoint", () => {
 
     const scoped = await getTurnRecord("conversation-turn-scope", "turn-scope");
     expect(scoped).toMatchObject({
-      turnStartMessageIndex: 1,
       piMessages: [previousQuestion, currentQuestion],
     });
+    expect(
+      savedTurnMessages(
+        scoped!,
+        await loadTurnStart("conversation-turn-scope", "turn-scope"),
+      ).map(({ message }) => message),
+    ).toEqual([currentQuestion]);
     expect(scoped).toMatchObject({ actor: SLACK_ACTOR });
     const projection = await loadConversationProjection({
       conversationId: "conversation-turn-scope",
@@ -1041,8 +1057,6 @@ describe("turn checkpoint", () => {
       userId: "U123",
       userName: "alice",
     });
-    const summaries = await listTurnSummaries("conversation-turn-scope");
-    expect(summaries[0]).not.toHaveProperty("turnStartMessageIndex");
   });
 
   it("persists and materializes per-message provenance aligned to piMessages", async () => {
@@ -1222,6 +1236,7 @@ describe("turn checkpoint", () => {
     });
 
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "timeout",
       conversationId: "conversation-1",
@@ -1264,7 +1279,6 @@ describe("turn checkpoint", () => {
   it("fails timeout sessions instead of scheduling beyond the execution limit", async () => {
     const { saveTurnCheckpoint } =
       await import("@/chat/task-execution/checkpoint");
-    const { botConfig } = await import("@/chat/config");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
 
@@ -1279,7 +1293,7 @@ describe("turn checkpoint", () => {
     await upsertTurnRecord({
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: app.config.bot.maxSlicesPerTurn,
       state: "paused",
       piMessages,
       resumeReason: "timeout",
@@ -1288,11 +1302,12 @@ describe("turn checkpoint", () => {
 
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-timeout-cap",
         turnId: "turn-timeout-cap",
-        sliceId: botConfig.maxSlicesPerTurn,
+        sliceId: app.config.bot.maxSlicesPerTurn,
         durationMs: 3_000,
         messages: piMessages,
         errorMessage: "timed out again",
@@ -1303,7 +1318,7 @@ describe("turn checkpoint", () => {
       getTurnRecord("conversation-timeout-cap", "turn-timeout-cap"),
     ).resolves.toMatchObject({
       state: "failed",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: app.config.bot.maxSlicesPerTurn,
       cumulativeDurationMs: 15_000,
       errorMessage: expect.stringContaining("execution limit"),
       piMessages,
@@ -1333,6 +1348,7 @@ describe("turn checkpoint", () => {
     });
 
     const authSessionRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-auth-tail",
@@ -1364,6 +1380,7 @@ describe("turn checkpoint", () => {
         },
       ],
       errorMessage: "plugin auth pause",
+      promptSaved: true,
     });
 
     expect(authSessionRecord).toMatchObject({
@@ -1372,6 +1389,8 @@ describe("turn checkpoint", () => {
       resumeReason: "auth",
       piMessages: safeBoundary,
     });
+    // The stored boundary does not hold the prompt that the tail claimed.
+    expect(authSessionRecord?.promptSaved).toBeUndefined();
 
     await expect(
       getTurnRecord("conversation-auth-tail", "turn-auth-tail"),
@@ -1388,6 +1407,7 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/turn-cursor");
 
     const authRecord = await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId: "conversation-auth-empty",
@@ -1429,6 +1449,7 @@ describe("turn checkpoint", () => {
     });
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "auth",
         conversationId: "conversation-auth-history",
@@ -1446,6 +1467,7 @@ describe("turn checkpoint", () => {
 
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-timeout-empty",
@@ -1753,7 +1775,7 @@ describe("turn checkpoint", () => {
   it("checks a checkpoint against history written after its turn record was read", async () => {
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { loadProjection, recordAuthorizationCompleted } =
+    const { loadConversationProjection, recordAuthorizationCompleted } =
       await import("@/chat/conversations/projection");
     const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-stale-read";
@@ -1785,7 +1807,9 @@ describe("turn checkpoint", () => {
       actorId: "U123",
       authorizationId: "authorization-stale-read",
     });
-    const [, authObservation] = await loadProjection({ conversationId });
+    const [, authObservation] = (
+      await loadConversationProjection({ conversationId })
+    ).messages;
 
     await expect(save([request], read)).rejects.toThrow(
       "changed before its committed boundary",
@@ -1844,6 +1868,7 @@ describe("turn checkpoint", () => {
     ).resolves.toBeUndefined();
     await expect(
       saveTurnCheckpoint({
+        maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
         mode: "paused",
         reason: "timeout",
         conversationId: "conversation-late-worker",
@@ -1949,6 +1974,7 @@ describe("turn checkpoint", () => {
     });
 
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: app.config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "timeout",
       conversationId: "conversation-1",
@@ -1998,7 +2024,8 @@ describe("turn checkpoint", () => {
   it("keeps older turn records pinned to their committed projection after reset", async () => {
     const { failTurnRecord, getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { loadProjection } = await import("@/chat/conversations/projection");
+    const { loadConversationProjection } =
+      await import("@/chat/conversations/projection");
     const { getConversationEventStore } = await import("@/chat/db");
     const oldRequest: PiMessage = {
       role: "user",
@@ -2058,11 +2085,13 @@ describe("turn checkpoint", () => {
       errorMessage: "stale timeout callback",
     });
 
-    await expect(
-      loadProjection({
-        conversationId: "conversation-projection-pin",
-      }),
-    ).resolves.toEqual([newRequest, newFollowup]);
+    expect(
+      (
+        await loadConversationProjection({
+          conversationId: "conversation-projection-pin",
+        })
+      ).messages,
+    ).toEqual([newRequest, newFollowup]);
   });
 
   it("resumes an unfinished turn from a committed history replacement", async () => {
@@ -2118,7 +2147,6 @@ describe("turn checkpoint", () => {
       resumed: true,
       record: {
         piMessages: [replacementSummary],
-        turnStartMessageIndex: 0,
       },
     });
   });

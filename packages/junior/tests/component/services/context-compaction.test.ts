@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
+import { loadConfig } from "@/config";
+import { installTestAppContext } from "../../fixtures/app-context";
 import {
   AGENTS_REPLACEMENT_NOTICE,
   buildAgentsInstructionsMessage,
 } from "@/chat/repository-instructions";
-
-const ORIGINAL_ENV = { ...process.env };
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -37,25 +38,17 @@ function textOf(message: PiMessage): string {
 }
 
 describe("context compaction projection reset", () => {
-  beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_STATE_ADAPTER: "memory",
-    };
-    vi.resetModules();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+  beforeEach(() => {
+    installTestAppContext({
+      config: loadConfig({
+        env: process.env,
+        options: { state: { adapter: "memory" } },
+      }),
+    });
   });
 
   it("compares repeated commits in their durable JSON form", async () => {
-    const { commitMessages, loadProjection } =
+    const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-json-normalization";
     const priorMessages = [
@@ -85,7 +78,9 @@ describe("context compaction projection reset", () => {
       ...assistant("Lookup complete.", 2),
       usage: { input: 5 },
     });
-    await expect(loadProjection({ conversationId })).resolves.toHaveLength(3);
+    expect(
+      (await loadConversationProjection({ conversationId })).messages,
+    ).toHaveLength(3);
   });
 
   it("keeps earlier user asks before the summary at Turn start", async () => {
@@ -149,6 +144,7 @@ describe("context compaction projection reset", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         modelId: "openai/gpt-5.4",
         pendingMessages: [
@@ -193,7 +189,7 @@ describe("context compaction projection reset", () => {
   it("counts retained runtime context in the replacement hard limit", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadProjection } =
+    const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
@@ -202,6 +198,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",
@@ -241,7 +238,9 @@ describe("context compaction projection reset", () => {
         async () => ({ summary: "s".repeat(200_000) }),
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
-    await expect(loadProjection({ conversationId })).resolves.toEqual(original);
+    expect(
+      (await loadConversationProjection({ conversationId })).messages,
+    ).toEqual(original);
   });
 
   it("retains split host context during active compaction", async () => {
@@ -342,6 +341,7 @@ describe("context compaction projection reset", () => {
     const compact = (currentContext: PiMessage) =>
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",
@@ -366,7 +366,7 @@ describe("context compaction projection reset", () => {
             instruction,
             agents,
           ],
-          turnStartMessageIndex: earlierTurns.length,
+          isTurnMessage: (_messages, index) => index >= earlierTurns.length,
         },
         async () => ({ summary: "Short summary." }),
       );
@@ -408,7 +408,7 @@ describe("context compaction projection reset", () => {
   it("blocks the next provider request when hard-limit compaction fails", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadProjection } =
+    const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
@@ -417,6 +417,7 @@ describe("context compaction projection reset", () => {
     await expect(
       compactActiveContextIfNeeded(
         {
+          contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
           conversationId,
           mode: "active",
           modelId: "openai/gpt-5.4",
@@ -437,6 +438,8 @@ describe("context compaction projection reset", () => {
         },
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
-    await expect(loadProjection({ conversationId })).resolves.toEqual(original);
+    expect(
+      (await loadConversationProjection({ conversationId })).messages,
+    ).toEqual(original);
   });
 });

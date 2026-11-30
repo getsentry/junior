@@ -1,3 +1,4 @@
+import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import * as z from "zod";
 import type { AutomationDestination } from "@/chat/automations/creator";
@@ -37,7 +38,7 @@ export const compactTaskResultSchema = z
         visibility: z.enum(["private", "public"]),
       })
       .strict(),
-    dashboard_url: z.string().url().nullable(),
+    url: z.string().url().nullable(),
     last_run_at: z.string().nullable(),
     run_now_at: z.string().nullable(),
   })
@@ -93,7 +94,7 @@ export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
       : null,
     ...automationResultFields(task, isCreator),
     conversation_access: task.conversationAccess,
-    dashboard_url: getDashboardTaskLink(task.id) ?? null,
+    url: getDashboardTaskLink(task.id) ?? null,
     last_run_at: task.lastRunAtMs
       ? new Date(task.lastRunAtMs).toISOString()
       : null,
@@ -108,21 +109,12 @@ export async function scheduleAutomationToolResult(
   conversationId: string,
   task: ScheduledAutomation,
   isCreator: boolean,
+  action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
     conversationId,
     compactTask(task, isCreator),
-    {
-      task: task.task,
-      fallbackTitle: "Scheduled automation",
-      trigger:
-        task.schedule.kind === "one_off" && task.nextRunAtMs !== undefined
-          ? `${new Intl.DateTimeFormat("en-US", {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: task.schedule.timezone,
-            }).format(task.nextRunAtMs)} · ${task.schedule.timezone}`
-          : task.schedule.description,
-    },
+    { task: task.task, fallbackTitle: "Scheduled automation" },
+    action,
   );
 }

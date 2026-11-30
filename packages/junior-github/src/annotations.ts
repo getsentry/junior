@@ -1,17 +1,13 @@
-import pLimit from "p-limit";
-import {
-  objectFactsMatchType,
-  type ConversationAnnotation,
-  type ConversationSidebarAnnotation,
-  type ObjectAnnotation,
-  type PluginAnnotations,
-  type PluginConversationAnnotations,
-  type PluginLogger,
+import type {
+  AnnotationPrefix,
+  ConversationSidebarAnnotation,
+  LiveAnnotation,
+  ObjectAnnotation,
+  SavedObjectAnnotation,
 } from "@sentry/junior-plugin-api";
+import { GITHUB_INBOX_SUBJECTS } from "./inbox-subjects.js";
 
-function githubObjectType(
-  annotation: ConversationAnnotation,
-): "task" | "code_change" {
+function githubObjectType(annotation: LiveAnnotation): "task" | "code_change" {
   if (
     annotation.objectType === "task" ||
     annotation.objectType === "code_change"
@@ -25,9 +21,7 @@ function githubObjectType(
     : "task";
 }
 
-function repositoryName(
-  annotation: ConversationAnnotation,
-): string | undefined {
+function repositoryName(annotation: LiveAnnotation): string | undefined {
   try {
     const [, , repo] = new URL(annotation.url ?? "").pathname.split("/");
     return repo || undefined;
@@ -38,7 +32,7 @@ function repositoryName(
 
 /** Return GitHub annotations for a conversation row, newest first. */
 export function githubSidebarAnnotations(
-  annotations: ConversationAnnotation[],
+  annotations: LiveAnnotation[],
 ): ConversationSidebarAnnotation[] {
   return annotations
     .flatMap((annotation) => {
@@ -46,24 +40,15 @@ export function githubSidebarAnnotations(
       if (!label) return [];
       const sidebar: ConversationSidebarAnnotation = {
         objectType: githubObjectType(annotation),
-        status: annotation.status,
         key: annotation.key,
         label,
       };
       if (annotation.kind === "object") {
+        if (annotation.status) sidebar.status = annotation.status;
         sidebar.title = annotation.title;
         if (annotation.facts?.type === "code_change") {
-          const { additions, changedFiles, deletions, previewImageUrls } =
-            annotation.facts;
-          const image = previewImageUrls?.[0];
+          const image = annotation.facts.previewImageUrls?.[0];
           if (image) sidebar.imageUrl = image;
-          if (
-            additions !== undefined ||
-            deletions !== undefined ||
-            changedFiles !== undefined
-          ) {
-            sidebar.size = { additions, changedFiles, deletions };
-          }
         }
       }
       if (annotation.url) sidebar.url = annotation.url;
@@ -73,15 +58,101 @@ export function githubSidebarAnnotations(
     .map(({ annotation }) => annotation);
 }
 
-/** Return the Annotation key of a GitHub issue or pull request. */
-export function githubObjectKey(repo: string, number: number): string {
-  return `${repo.toLowerCase()}#${number}`;
+// The start of the Annotation key and the link of each issue and pull
+// request of one repository.
+function repositoryPrefix(repo: string): AnnotationPrefix {
+  return { key: `${repo.toLowerCase()}#`, url: `https://github.com/${repo}/` };
 }
 
-/** Build the annotation returned by GitHub create and update tools. */
-export function githubObjectAnnotation(input: {
+/** Return the Annotation key of a GitHub issue or pull request. */
+export function githubObjectKey(repo: string, number: number): string {
+  return `${repositoryPrefix(repo).key}${number}`;
+}
+
+/**
+ * Return the move of the Annotations of each issue and pull request of a
+ * repository that GitHub renamed or transferred, by its full names.
+ */
+export function githubRepositoryMove(from: string, to: string) {
+  return { from: repositoryPrefix(from), to: repositoryPrefix(to) };
+}
+
+type RepositoryRename = readonly [from: string, to: string];
+
+/**
+ * Order repository renames so that each runs before the rename into its old
+ * name: `a→b` after `b→c`, or the keys of `a` would end on `c`. Renames in
+ * a cycle, such as two repositories that swapped names, have no safe order
+ * and are returned apart.
+ */
+export function orderRepositoryRenames(renames: Iterable<RepositoryRename>): {
+  cyclic: RepositoryRename[];
+  ordered: RepositoryRename[];
+} {
+  const pending = [...renames];
+  const ordered: RepositoryRename[] = [];
+  for (;;) {
+    const sources = new Set(pending.map(([from]) => from.toLowerCase()));
+    const next = pending.findIndex(([, to]) => !sources.has(to.toLowerCase()));
+    if (next < 0) return { cyclic: pending, ordered };
+    ordered.push(...pending.splice(next, 1));
+  }
+}
+
+// GitHub answers a renamed repository's old name, and its link names the
+// repository now. So the key follows the link, and a tool call by the old
+// name keeps the Annotation on the new key.
+function currentRepository(url: string, repo: string): string {
+  const parsed = URL.parse(url);
+  const [owner, name] =
+    parsed?.hostname === "github.com"
+      ? parsed.pathname.split("/").filter(Boolean)
+      : [];
+  return owner && name ? `${owner}/${name}` : repo;
+}
+
+/** Build the Annotation that GitHub create and update tools return. */
+export function githubAnnotatedObject(input: {
   repo: string;
   number: number;
+  /**
+   * GitHub's id of the issue or pull request (`databaseId`), which a
+   * rename keeps. It names the object with the kind of its Inbox items.
+   */
+  id?: string | undefined;
+  title: string;
+  url: string;
+  objectType: "task" | "code_change";
+}): SavedObjectAnnotation {
+  return {
+    kind: "object",
+    key: githubObjectKey(
+      currentRepository(input.url, input.repo),
+      input.number,
+    ),
+    ...(input.id
+      ? {
+          subject: {
+            id: input.id,
+            kind:
+              input.objectType === "code_change"
+                ? GITHUB_INBOX_SUBJECTS.pullRequest
+                : GITHUB_INBOX_SUBJECTS.issue,
+          },
+        }
+      : undefined),
+    title: input.title.slice(0, 512),
+    url: input.url,
+    objectType: input.objectType,
+  };
+}
+
+/** Build the live card of a GitHub issue or pull request. */
+export function githubObjectCard(input: {
+  repo: string;
+  number: number;
+  /** GitHub's `databaseId` of the object, as in `githubAnnotatedObject`. */
+  id?: number | undefined;
   title: string;
   url: string;
   objectType: "task" | "code_change";
@@ -93,6 +164,17 @@ export function githubObjectAnnotation(input: {
   return {
     kind: "object",
     key: githubObjectKey(input.repo, input.number),
+    ...(input.id
+      ? {
+          subject: {
+            id: String(input.id),
+            kind:
+              input.objectType === "code_change"
+                ? GITHUB_INBOX_SUBJECTS.pullRequest
+                : GITHUB_INBOX_SUBJECTS.issue,
+          },
+        }
+      : undefined),
     label: `${input.repo}#${input.number}`,
     title: input.title.slice(0, 512),
     url: input.url,
@@ -103,83 +185,4 @@ export function githubObjectAnnotation(input: {
     description: input.description,
     sourceUpdatedAt: input.sourceUpdatedAt,
   };
-}
-
-/** Refresh an existing object's status without selecting a card for delivery. */
-async function updateGitHubAnnotation(
-  store: PluginAnnotations,
-  input: {
-    repo: string;
-    number: number;
-    objectType: "task" | "code_change";
-    status: "merged" | "closed";
-  },
-): Promise<void> {
-  const key = `${input.repo.toLowerCase()}#${input.number}`;
-  const current = (await store.list()).find(
-    (annotation) => annotation.key === key,
-  );
-  if (current?.kind === "object") {
-    const {
-      plugin: _plugin,
-      createdAt: _createdAt,
-      updatedAt: _updatedAt,
-      facts,
-      ...annotation
-    } = current;
-    await store.upsert({
-      ...annotation,
-      // Facts saved for another object type are not valid for this one.
-      ...(facts && objectFactsMatchType(facts, input.objectType)
-        ? { facts }
-        : undefined),
-      objectType: input.objectType,
-      status: input.status,
-    });
-    return;
-  }
-  await store.upsert({
-    kind: "resource_link",
-    objectType: input.objectType,
-    key,
-    label: `${input.repo}#${input.number}`,
-    url: `https://github.com/${input.repo}/${input.objectType === "code_change" ? "pull" : "issues"}/${input.number}`,
-    status: input.status,
-  });
-}
-
-/** Conversations whose annotation one update changes at once. */
-export const ANNOTATION_UPDATE_CONCURRENCY = 8;
-
-/**
- * Refresh the status of one object in each linked conversation. One failed
- * conversation does not stop the others. Each failure is logged.
- */
-export async function updateGitHubAnnotations(args: {
-  annotations: PluginConversationAnnotations;
-  conversationIds: string[];
-  log?: Pick<PluginLogger, "error"> | undefined;
-  update: Parameters<typeof updateGitHubAnnotation>[1];
-}): Promise<void> {
-  const limit = pLimit(ANNOTATION_UPDATE_CONCURRENCY);
-  const results = await Promise.allSettled(
-    args.conversationIds.map((conversationId) =>
-      limit(() =>
-        updateGitHubAnnotation(
-          args.annotations.forConversation(conversationId),
-          args.update,
-        ),
-      ),
-    ),
-  );
-  for (const result of results) {
-    if (result.status === "fulfilled") continue;
-    args.log?.error("GitHub conversation annotation update failed", {
-      errorType:
-        result.reason instanceof Error ? result.reason.name : "UnknownError",
-      number: args.update.number,
-      objectType: args.update.objectType,
-      repository: args.update.repo,
-    });
-  }
 }

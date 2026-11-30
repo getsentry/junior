@@ -9,10 +9,9 @@ import { Sheet, SheetClose, SheetContent } from "../../../components/ui/sheet";
 import { useSheet } from "../../../components/ui/useSheet";
 import {
   MobileHeaderActionsSlot,
-  MobileHeaderTagsSlot,
+  MobileHeaderTitleSlot,
   MobileSecondaryNavigationSlot,
   useMobileHeaderBack,
-  useRegisterOpenMobileNavigation,
 } from "../../../components/layout/DashboardChrome";
 import { PaneDestinations } from "../../../inbox/PaneDestinations";
 import { cn, dashboardInteractiveTextClass } from "../../../styles";
@@ -66,10 +65,6 @@ export function DashboardHeader(props: {
   const title = props.mobileTitle ?? mobileBack?.title;
   const mobileTitle = title === undefined ? "Conversation" : title.trim();
 
-  useRegisterOpenMobileNavigation(() => {
-    onOpenChangeRef.current(true);
-  });
-
   const sheetLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
       "rounded-lg px-3 py-3 font-sans text-sm font-medium no-underline transition-colors",
@@ -93,7 +88,7 @@ export function DashboardHeader(props: {
 
   return (
     <header className="relative bg-dashboard-bg md:hidden">
-      <div className="grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-x-2 px-3 py-2 md:hidden">
+      <div className="grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_minmax(2.5rem,auto)] items-center gap-x-2 px-3 py-2 md:hidden">
         {conversationMode && mobileBack ? (
           <button
             aria-label={mobileBack.label}
@@ -131,11 +126,12 @@ export function DashboardHeader(props: {
         )}
         {conversationMode ? (
           <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
+            <MobileHeaderTitleSlot />
             {mobileTitle ? (
               <h1
                 className={cn(
                   fadeOverflowClass,
-                  "m-0 text-left font-display text-sm font-medium text-dashboard-text",
+                  "m-0 hidden text-left font-display text-sm font-medium text-dashboard-text peer-empty/title:block",
                 )}
                 ref={fadeWhenOverflowing}
               >
@@ -160,7 +156,6 @@ export function DashboardHeader(props: {
           </span>
         </Link>
         {conversationMode ? <MobileHeaderActionsSlot /> : null}
-        {conversationMode ? <MobileHeaderTagsSlot /> : null}
       </div>
       {props.mobileNavigationOpen ? (
         <MobileNavigationSheet

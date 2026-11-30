@@ -18,7 +18,7 @@ import {
 } from "../conversations/transcriptSearch";
 import { cn } from "../styles";
 import { safeHref, slackLinksToMarkdown, useAnchorClass } from "./links";
-import { SameTabLink } from "../components/SameTabLink";
+import { MessageLink } from "../components/MessageLink";
 import { objectUrlKey } from "./knownObjects";
 import { renderTextTokens } from "./mentions";
 import { ObjectRow } from "../conversations/ObjectRow";
@@ -32,30 +32,17 @@ import {
 } from "./ObjectLinks";
 import {
   resolvableUrl,
+  sameTypeCard,
   useResolvedObject,
   useWhenVisible,
 } from "./resolvedObjects";
 
 /**
- * Render display text Markdown as readable prose.
- *
- * The text is CommonMark plus GFM, with a hard break for each newline. Agent
- * replies also use Slack-style `•` bullets, `<url|label>` links, and
- * bold-only section labels, so those render as lists, links, and headings
- * too. Inline mode keeps only inline formatting, so the text fits in one
- * line or in a button. Document mode reads a Markdown file: plain CommonMark
- * plus GFM, where a newline in a paragraph does not break the line.
- *
- * A link to a known object (`KnownObjectsProvider`) previews its card on
- * hover. Other links ask the API for a card when they scroll into view or
- * the reader hovers them, and stay plain links until a card arrives.
- * Outside document mode, a bare URL in running text shows as a plain link
- * with the object title, or a chip for a person. The first bare URL alone in
- * a top-level paragraph shows the full card, or only the thumbnail of a
- * video or image page. `shownCardUrls` lists the `objectUrlKey` of cards that
- * earlier text of the same message already shows. Inline mode shows links
- * only with `chips`, outside a link or a button. With `paragraphs` too, it
- * keeps the text's paragraphs, line breaks, and lists.
+ * Render display text Markdown: CommonMark plus GFM with a hard break per
+ * newline, plus the Slack-style bullets, links, and bold section labels that
+ * agent replies use. Inline mode keeps only inline formatting. Document mode
+ * reads a Markdown file, where a newline does not break the line.
+ * `shownCardUrls` lists the `objectUrlKey` of cards that the message shows.
  */
 export function MarkdownText(props: {
   chat?: boolean | undefined;
@@ -147,8 +134,7 @@ type MarkdownNode = {
 };
 
 /**
- * End a bare URL at `*`, as Slack output does (`readBareUrl` in
- * `packages/junior/src/chat/slack/mrkdwn.ts`). GFM keeps `*` in the URL, so
+ * End a bare URL at `*`, as Slack output does. GFM keeps `*` in the URL, so
  * `https://example.com**bold**` would link to `https://example.com**bold`.
  */
 function remarkBareUrlStops() {
@@ -457,9 +443,6 @@ function Paragraph(props: { children: ReactNode; objectUrl?: unknown }) {
   const objectUrl =
     typeof props.objectUrl === "string" ? props.objectUrl : undefined;
   const known = useKnownObject(objectUrl);
-  if (objectUrl && known.card && !known.linkOnly) {
-    return <StandaloneObject card={known.card} href={objectUrl} />;
-  }
   if (objectUrl && resolvableUrl(objectUrl)) {
     return (
       <ResolvedParagraph objectUrl={objectUrl} saved={known.card}>
@@ -477,10 +460,11 @@ function ResolvedParagraph(props: {
   objectUrl: string;
   saved?: OwnedObjectAnnotation | undefined;
 }) {
-  const { card, request } = useResolvedObject(props.objectUrl);
-  useRequestWhenSaved(props.saved, request);
+  const resolved = useResolvedObject(props.objectUrl);
+  useRequestWhenSaved(props.saved, resolved.request);
+  const card = sameTypeCard(resolved.card, props.saved?.objectType);
   if (card) {
-    return <StandaloneObject card={card} href={props.objectUrl} live />;
+    return <StandaloneObject card={card} href={props.objectUrl} />;
   }
   if (props.saved) {
     return <StandaloneObject card={props.saved} href={props.objectUrl} />;
@@ -493,13 +477,12 @@ function ResolvedParagraph(props: {
 function StandaloneObject(props: {
   card: OwnedObjectAnnotation;
   href: string;
-  live?: boolean;
 }) {
   const thumbnail = mediaThumbnail(props.card);
   if (thumbnail) {
     return <ObjectThumbnailLink {...props} src={thumbnail} />;
   }
-  return <ObjectRow card={props.card} live={props.live} />;
+  return <ObjectRow card={props.card} />;
 }
 
 // The saved card replaces the link, so no visible link asks for the card.
@@ -520,7 +503,11 @@ function PlainParagraph(props: { children: ReactNode }) {
   );
 }
 
-function TranscriptAnchor(props: {
+/**
+ * Show a link as message text does: a link that names an object, such as a
+ * pull request or a Conversation, opens its hover card.
+ */
+export function TranscriptAnchor(props: {
   bare?: boolean;
   children: ReactNode;
   href?: string | undefined;
@@ -534,13 +521,6 @@ function TranscriptAnchor(props: {
     ) : (
       props.children
     );
-  if (known.card && !known.linkOnly) {
-    return (
-      <ObjectAnchor bare={props.bare} card={known.card} href={props.href}>
-        {label}
-      </ObjectAnchor>
-    );
-  }
   if (resolvableUrl(props.href)) {
     return (
       <ResolvedAnchor bare={props.bare} href={props.href} saved={known.card}>
@@ -551,16 +531,19 @@ function TranscriptAnchor(props: {
   return <PlainAnchor href={props.href}>{label}</PlainAnchor>;
 }
 
-// A link without a saved object asks the API for a card when it scrolls
-// into view or the reader hovers it. A saved link shows until then. Its hover
-// card keeps one height while the live card can still replace it.
+// A link asks the API for a card when it scrolls into view or the reader
+// hovers it, or at once when a saved card shows meanwhile. The live card
+// replaces the saved one, whose state can be old. Its hover card keeps one
+// height while the live card can still replace it.
 function ResolvedAnchor(props: {
   bare?: boolean | undefined;
   children: ReactNode;
   href: string;
   saved?: OwnedObjectAnnotation | undefined;
 }) {
-  const { card, request, settled } = useResolvedObject(props.href);
+  const resolved = useResolvedObject(props.href);
+  const { request, settled } = resolved;
+  const card = sameTypeCard(resolved.card, props.saved?.objectType);
   const observe = useWhenVisible(request);
   useRequestWhenSaved(props.saved, request);
   const reserveHeight =
@@ -571,7 +554,6 @@ function ResolvedAnchor(props: {
         bare={props.bare}
         card={card}
         href={props.href}
-        live
         reserveHeight={reserveHeight}
       >
         {props.children}
@@ -602,7 +584,6 @@ function ObjectAnchor(props: {
   card: OwnedObjectAnnotation;
   children: ReactNode;
   href: string;
-  live?: boolean;
   reserveHeight?: boolean;
 }) {
   const { bare, children, ...link } = props;
@@ -628,14 +609,15 @@ function PlainAnchor(props: {
 }) {
   const className = useAnchorClass();
   return (
-    <SameTabLink
+    <MessageLink
       className={className}
       href={props.href}
+      icon
       onPointerEnter={props.onPointerEnter}
       ref={props.observe}
     >
       {props.children}
-    </SameTabLink>
+    </MessageLink>
   );
 }
 

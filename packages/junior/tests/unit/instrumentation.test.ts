@@ -45,6 +45,16 @@ async function loadInstrumentationModule() {
     getClient: () => undefined,
     init,
     getGlobalScope: () => globalScope,
+    nativeNodeFetchIntegration: (options: unknown) => ({
+      name: "NodeFetch",
+      options,
+      setupOnce: () => {},
+    }),
+    redisIntegration: (options: unknown) => ({
+      name: "Redis",
+      options,
+      setupOnce: () => {},
+    }),
   }));
   const instrumentation = await import("@/instrumentation");
   return { init, globalScope, instrumentation };
@@ -106,9 +116,35 @@ describe("initSentry", () => {
       options?.integrations?.([
         http,
         { name: "Anthropic_AI", setupOnce: () => {} },
+        { name: "PiAi", setupOnce: () => {} },
         { name: "VercelAI", setupOnce: () => {} },
+        { name: "Dedupe", setupOnce: () => {} },
+        { name: "NodeFetch", setupOnce: () => {} },
+        { name: "Redis", setupOnce: () => {} },
       ]),
-    ).toEqual([http]);
+    ).toEqual([
+      http,
+      {
+        name: "Redis",
+        options: { cachePrefixes: ["chat-sdk:cache:"] },
+        setupOnce: expect.any(Function),
+      },
+      {
+        name: "NodeFetch",
+        options: {
+          headersToSpanAttributes: {
+            responseHeaders: [
+              "x-ratelimit-limit",
+              "x-ratelimit-remaining",
+              "x-ratelimit-reset",
+              "x-ratelimit-resource",
+              "x-ratelimit-used",
+            ],
+          },
+        },
+        setupOnce: expect.any(Function),
+      },
+    ]);
     const span: {
       attributes: Record<string, unknown>;
       end_timestamp: number;

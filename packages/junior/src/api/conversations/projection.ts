@@ -12,15 +12,19 @@ import type {
   ConversationSource,
 } from "@/chat/conversations/store";
 import { fallbackShortTitle } from "@/chat/services/short-title";
-import { slackStatsLocationLabel, surfaceFallbackLabel } from "./shared";
+import {
+  slackStatsLocationLabel,
+  surfaceFallbackLabel,
+} from "./location-labels";
 import type {
   ActorIdentity,
   ConversationEventHistory,
-  ConversationReportStatus,
   ConversationSummaryReport,
   ConversationSurface,
   ConversationUsage,
 } from "../schema/conversation";
+import type { ConversationReportStatus } from "../schema/conversation-status";
+import type { SpaceRef } from "@/chat/spaces/conversations";
 import type { ConversationAccess } from "./access";
 const PRIVATE_CONVERSATION_LABEL = "Private Conversation";
 
@@ -36,6 +40,7 @@ type ConversationProjectionSource = Pick<
   | "location"
   | "parentConversationId"
   | "source"
+  | "summary"
   | "title"
   | "updatedAtMs"
 > & {
@@ -227,7 +232,9 @@ export function conversationSummaryFromStoredConversation(args: {
   locationId?: string;
   pinnedAtMs?: number | undefined;
   pinPosition?: number;
-  /** The status that `conversationStatusSql` read with the row. */
+  /** The Space of the root, or null for a one-off. Feed rows and the detail. */
+  space?: SpaceRef | null;
+  /** The stored status, read with the row. */
   status: ConversationReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
   usage?: ConversationUsage | undefined;
@@ -275,11 +282,16 @@ export function conversationSummaryFromStoredConversation(args: {
       visibility,
     }),
     kind: conversation.kind,
+    // The summary holds private content, like the title.
+    ...(canViewPrivateContent && conversation.summary
+      ? { summary: conversation.summary }
+      : undefined),
     ...(conversation.parentConversationId
       ? { parentConversationId: conversation.parentConversationId }
       : undefined),
     isParticipant: args.access?.isParticipant ?? false,
     ...(visibility ? { visibility } : undefined),
+    ...(args.space !== undefined ? { space: args.space } : undefined),
     lastProgressAt: new Date(
       conversation.execution.updatedAtMs ?? conversation.updatedAtMs,
     ).toISOString(),

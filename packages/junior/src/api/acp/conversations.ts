@@ -1,7 +1,11 @@
 /** Bind ACP sessions to Junior's existing Conversation runtime. */
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
-import { readConversationAccessFromSql } from "@/api/conversations/access";
+import {
+  canAddConversationMessages,
+  readConversationAccessFromSql,
+  type ConversationAccess,
+} from "@/api/conversations/access";
 import {
   conversationTurnIdForMessage,
   appendAndEnqueueWebMessage,
@@ -17,6 +21,8 @@ import { projectConversationMessages } from "@/chat/conversations/message-projec
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { EngineContext } from "@/core/engine-context";
+import { compat__promptTurn } from "./compat__prompt-turn";
 import { getConversation } from "@/chat/task-execution/store";
 import { hasRunnableConversationWork } from "@/chat/task-execution/state";
 
@@ -73,19 +79,27 @@ export type AcpConversations = {
 
 interface ConversationOptions {
   conversationStore?: ConversationStore | undefined;
+  /** Set when core Turns run the Conversations. */
+  coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ConversationEventStore;
   queue: ConversationWorkQueue;
   state: StateAdapter;
+}
+
+async function readAccess(
+  conversationId: string,
+  user: User,
+): Promise<ConversationAccess | undefined> {
+  return (
+    await readConversationAccessFromSql(getDb(), [conversationId], user)
+  ).get(conversationId);
 }
 
 async function hasConversationAccess(
   conversationId: string,
   user: User,
 ): Promise<boolean> {
-  const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId], user)
-  ).get(conversationId);
-  return Boolean(access?.isParticipant);
+  return Boolean((await readAccess(conversationId, user))?.isParticipant);
 }
 
 /** Return whether one Turn can return its terminal result without racing cleanup. */
@@ -171,7 +185,9 @@ export function createAcpConversations(
     },
 
     async prompt({ conversationId, idempotencyKey, text, user }) {
-      if (!(await hasConversationAccess(conversationId, user))) {
+      // ACP acts only in the person's own Conversations.
+      const access = await readAccess(conversationId, user);
+      if (!canAddConversationMessages(access)) {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
@@ -219,7 +235,29 @@ export function createAcpConversations(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, conversationId, messageId, turnId }) {
+    async readTurn({
+      afterCursor,
+      conversationId,
+      messageId,
+      turnId: mainTurnId,
+    }) {
+      const promptTurn = await compat__promptTurn(options.coreTurns, {
+        conversationId,
+        messageId,
+        mainTurnId,
+      });
+      if (promptTurn.kind === "cancelled") {
+        // A stop ended the prompt before it ran, as a cancelled Turn does.
+        return {
+          cursor: afterCursor,
+          messages: [],
+          terminal: { outcome: "cancelled", status: "completed" },
+        };
+      }
+      if (promptTurn.kind === "waiting") {
+        return { cursor: afterCursor, messages: [] };
+      }
+      const { turnId } = promptTurn;
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,

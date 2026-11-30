@@ -3,12 +3,13 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { PluginRouteMethod, User } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
+import { getChatConfig } from "@/chat/config";
 import type { SignInAuth } from "@/chat/sign-in/auth";
 import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
-} from "@/chat/plugins/agent-hooks";
+} from "@/chat/plugins/hooks/routes";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 export interface JuniorDashboardOptions {
@@ -31,8 +32,10 @@ export interface JuniorDashboardOptions {
 }
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
-  /** The configured bot name (`botConfig.userName`). */
+  /** The configured bot name (`config.bot.userName`). */
   agentName: string;
+  /** The app context that the dashboard's API routes read config from. */
+  app: AppContext;
   /** The app's `allowedDomains`. Dashboard auth requires at least one. */
   allowedDomains: string[];
   /** Google sign-in session of the dashboard. */
@@ -73,13 +76,13 @@ export function dashboardRequiresSignIn(
   dashboard: JuniorDashboardOptions | undefined,
 ): boolean {
   if (!dashboard || dashboard.disabled) return false;
-  if (dashboard.authRequired !== undefined) return dashboard.authRequired;
-  return process.env["JUNIOR_DASHBOARD_AUTH_REQUIRED"]?.trim() !== "false";
+  return dashboard.authRequired ?? getChatConfig().signIn.dashboardAuthRequired;
 }
 
 /** Mount the dashboard app on the dashboard-owned host paths. */
 export async function createDashboardRouteRegistrations(args: {
   allowedDomains: string[];
+  app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
   conversationWorkQueue: ConversationWorkQueue;
@@ -95,6 +98,7 @@ export async function createDashboardRouteRegistrations(args: {
     args.createDashboardApp ?? (await loadDashboardAppFactory());
   return dashboardRouteRegistrations({
     allowedDomains: args.allowedDomains,
+    app: args.app,
     auth: args.auth,
     authenticatedRoutes: args.authenticatedRoutes,
     conversationWorkQueue: args.conversationWorkQueue,
@@ -200,6 +204,7 @@ function dashboardHostRoutePaths(
     `${pagePath("plugins")}/*`,
     pagePath("settings"),
     `${pagePath("settings")}/*`,
+    `${pagePath("spaces")}/*`,
   ];
   const loginPath = basePath === "/" ? "/auth/login" : `${basePath}/auth/login`;
 
@@ -245,8 +250,11 @@ function dashboardHostRoutePaths(
     "/api/people",
     "/api/people/*",
     "/api/inbox/*",
-    "/api/review-items",
-    "/api/review-items/*",
+    "/api/inbox-items",
+    "/api/inbox-items/*",
+    "/api/search",
+    "/api/spaces",
+    "/api/spaces/*",
     "/api/personal-tokens",
     "/api/personal-tokens/*",
     "/api/service-accounts",
@@ -340,6 +348,7 @@ function dashboardOwnedRoutePath(
 
 function dashboardRouteRegistrations(args: {
   allowedDomains: string[];
+  app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
   conversationWorkQueue: ConversationWorkQueue;
@@ -351,8 +360,9 @@ function dashboardRouteRegistrations(args: {
   const fetch = (request: Request) => {
     const dashboardOptions: JuniorDashboardRuntimeOptions = {
       ...args.dashboard,
-      agentName: botConfig.userName,
+      agentName: args.app.config.bot.userName,
       allowedDomains: args.allowedDomains,
+      app: args.app,
       authRequired: dashboardRequiresSignIn(args.dashboard),
       ...(args.auth ? { auth: args.auth } : undefined),
       authenticatedRoutes: args.authenticatedRoutes,

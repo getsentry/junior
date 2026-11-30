@@ -1,15 +1,19 @@
+import { type HistoryReplacement } from "@/core/history/items";
+import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { describe, expect, it } from "vitest";
 import type {
   ConversationEvent,
   ConversationEventPage,
   ConversationEventQuery,
   ConversationEventStore,
-  HistoryReplacement,
   HistoryReplacementResult,
   MessageHistory,
   NewConversationEvent,
 } from "@/chat/conversations/history";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 class MemoryConversationEventStore implements ConversationEventStore {
   readonly history: ConversationEvent[] = [];
@@ -104,6 +108,15 @@ class MemoryConversationEventStore implements ConversationEventStore {
     return this.history.filter((event) => event.data.type === type);
   }
 
+  async loadLatestEventOfTypes(
+    _conversationId: string,
+    types: readonly string[],
+  ): Promise<ConversationEvent | undefined> {
+    return [...this.history]
+      .reverse()
+      .find((event) => types.includes(event.data.type));
+  }
+
   async loadCurrentEventsOfType(
     conversationId: string,
     type: string,
@@ -155,7 +168,9 @@ class MemoryConversationEventStore implements ConversationEventStore {
 describe("conversation turn lifecycle", () => {
   it("records start retries once with stable correlation", async () => {
     const store = new MemoryConversationEventStore();
-    const lifecycle = new ConversationTurnLifecycleService(store);
+    const lifecycle = new ConversationTurnLifecycleService(store, {
+      watchQueue: createConversationWorkQueueTestAdapter,
+    });
     const input = {
       conversationId: "local:test:turn",
       createdAtMs: 100,
@@ -182,7 +197,9 @@ describe("conversation turn lifecycle", () => {
 
   it("keeps the first terminal fact across retries and conflicts", async () => {
     const store = new MemoryConversationEventStore();
-    const lifecycle = new ConversationTurnLifecycleService(store);
+    const lifecycle = new ConversationTurnLifecycleService(store, {
+      watchQueue: createConversationWorkQueueTestAdapter,
+    });
 
     await lifecycle.complete({
       conversationId: "local:test:turn",
@@ -222,7 +239,9 @@ describe("conversation turn lifecycle", () => {
       attempts += 1;
       throw appendError;
     };
-    const lifecycle = new ConversationTurnLifecycleService(store);
+    const lifecycle = new ConversationTurnLifecycleService(store, {
+      watchQueue: createConversationWorkQueueTestAdapter,
+    });
 
     await expect(
       lifecycle.start({

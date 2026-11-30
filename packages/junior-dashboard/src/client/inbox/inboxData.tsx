@@ -7,30 +7,36 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ReviewItemPayload } from "@sentry/junior/api/schema";
+import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { conversationDisplayState } from "../conversations/ConversationStateIcon";
-import { pinnedFirst } from "../conversations/conversationSections";
+import {
+  needsViewer,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
+import {
+  attentionOrder,
+  newestFirst,
+  pinnedFirst,
+} from "../conversations/conversationSections";
 import { useInboxConversations } from "../conversations/useInboxConversations";
 import type { Conversation } from "../types";
-import { foldNotices, fyiRows, viewRows, type InboxView } from "./inboxModel";
+import { foldNotices, fyiRows, type InboxView } from "./inboxModel";
 import { inboxCounts } from "./inboxCounts";
-import { waitingPullRequestCount } from "./InboxPullRequests";
 import { useLinkedInboxItems } from "./inboxListState";
 import { useInboxSnoozes } from "./inboxSnoozes";
 import {
-  useClosingReviewItemIds,
+  useClosingInboxItemIds,
   useLinkedConversationTitles,
-  useReviewItemData,
-  useReviewItemStates,
-  useReviewItemsData,
+  useInboxItemData,
+  useInboxItemStates,
+  useInboxItemsData,
 } from "./queries";
 import { useInboxCountData, scrollPages } from "./inboxQueries";
 import {
   inboxBundles,
   itemUpForGrabs,
   type InboxBundle,
-} from "./reviewItemFormat";
+} from "./inboxItemFormat";
 import { useInboxSweep } from "./useInboxSweep";
 
 /** A Conversation row, with what it asks of the viewer when it asks. */
@@ -47,8 +53,8 @@ const activityAt = (conversation: Conversation) =>
 const IN_FLIGHT_LIMIT = 5;
 
 // Asks from Conversations outside the loaded feed, such as an Automation
-// run, take their place by time among the unpinned rows. Appended, they
-// would sit below every loaded Conversation, however new they are.
+// run, take their place by time among the feed rows. Appended, they would
+// sit below every loaded Conversation, however new they are.
 function withRowsByTime(
   feedRows: ConversationRow[],
   rows: ConversationRow[],
@@ -58,10 +64,8 @@ function withRowsByTime(
   );
   const merged: ConversationRow[] = [];
   for (const row of feedRows) {
-    if (!row.conversation?.pinnedAt) {
-      while (pending[0] && Date.parse(pending[0].time) > Date.parse(row.time))
-        merged.push(pending.shift()!);
-    }
+    while (pending[0] && Date.parse(pending[0].time) > Date.parse(row.time))
+      merged.push(pending.shift()!);
     merged.push(row);
   }
   return [...merged, ...pending];
@@ -84,14 +88,16 @@ export type InboxFeedPages = {
 
 function useBuildInboxData(input: {
   conversations: Conversation[];
+  /** The first feed page has not loaded yet. */
+  conversationsPending: boolean;
   feed: InboxFeedPages;
   /** The asks need a signed-in viewer. Without one, only Conversations show. */
   signedIn: boolean;
 }) {
-  const { conversations, feed, signedIn } = input;
+  const { conversations, conversationsPending, feed, signedIn } = input;
   // To do shows the first page even while collapsed, and the waiting sort
   // puts what needs the viewer on it.
-  const { items: loaded, query: itemsQuery } = useReviewItemsData({
+  const { items: loaded, query: itemsQuery } = useInboxItemsData({
     enabled: signedIn,
     forViewer: true,
     sort: "waiting",
@@ -101,7 +107,7 @@ function useBuildInboxData(input: {
   // the read waits until a list mounts; the counts read on their own.
   const [snoozedWanted, setSnoozedWanted] = useState(false);
   const readSnoozed = useCallback(() => setSnoozedWanted(true), []);
-  const { items: snoozedItems, query: snoozedQuery } = useReviewItemsData({
+  const { items: snoozedItems, query: snoozedQuery } = useInboxItemsData({
     enabled: signedIn && snoozedWanted,
     forViewer: true,
     snoozed: true,
@@ -134,7 +140,7 @@ function useBuildInboxData(input: {
   // for the session, so a tab switch or a remount keeps its row.
   const [linkedItems, setLinkedItems] = useLinkedInboxItems();
   const linkedId = linkedItems.open;
-  const linked = useReviewItemData(linkedId).data;
+  const linked = useInboxItemData(linkedId).data;
   const includeItem = useCallback(
     (id: string) => setLinkedItems((current) => ({ ...current, open: id })),
     [setLinkedItems],
@@ -143,9 +149,9 @@ function useBuildInboxData(input: {
   // read shows one closed, as when an agent or a Watch closes it, it stays
   // until its card leaves as it does on Dismiss: the list then stops
   // holding it.
-  const [openRow, setOpenRow] = useState<readonly ReviewItemPayload[]>([]);
+  const [openRow, setOpenRow] = useState<readonly InboxItemPayload[]>([]);
   const holdOpenRow = useCallback(
-    (items: readonly ReviewItemPayload[]) =>
+    (items: readonly InboxItemPayload[]) =>
       setOpenRow((current) =>
         current.length === items.length &&
         current.every((item, index) => item === items[index])
@@ -161,11 +167,11 @@ function useBuildInboxData(input: {
     [],
   );
   // The items of rows that leave, held until their motion ends, by id.
-  const [leaving, setLeaving] = useState<
-    ReadonlyMap<string, ReviewItemPayload>
-  >(() => new Map());
+  const [leaving, setLeaving] = useState<ReadonlyMap<string, InboxItemPayload>>(
+    () => new Map(),
+  );
   const holdLeaving = useCallback(
-    (items: readonly ReviewItemPayload[], held: boolean) =>
+    (items: readonly InboxItemPayload[], held: boolean) =>
       setLeaving((current) => {
         const next = new Map(current);
         for (const item of items) {
@@ -178,7 +184,7 @@ function useBuildInboxData(input: {
   );
   // The viewer's actions in flight already took their items out. A read
   // that the server answered before an action lands has them still open.
-  const closing = useClosingReviewItemIds();
+  const closing = useClosingInboxItemIds();
   // The server leaves snoozed items out of `loaded`, so a linked item joins
   // only once the snoozes show that none hides it.
   const linkedAwake =
@@ -212,7 +218,7 @@ function useBuildInboxData(input: {
   );
   // An item can leave the loaded pages and still be open, so each one's
   // own read says whether it closed. Until then, it stays.
-  const states = useReviewItemStates(missing.map((item) => item.id));
+  const states = useInboxItemStates(missing.map((item) => item.id));
   const closedElsewhere = useMemo(
     () => missing.filter((_item, index) => states[index] === "closed"),
     [missing, states],
@@ -240,19 +246,23 @@ function useBuildInboxData(input: {
     [conversations],
   );
   // Items can come from Conversations outside the loaded feed, such as an
-  // Automation run. Those titles load on their own.
+  // Automation run. Those titles load on their own, after the first feed
+  // page, so that a feed still in flight does not read every title.
   const missingIds = useMemo(
-    () => [
-      ...new Set(
-        list.flatMap((item) =>
-          item.rootConversationId &&
-          !conversationById.has(item.rootConversationId)
-            ? [item.rootConversationId]
-            : [],
-        ),
-      ),
-    ],
-    [conversationById, list],
+    () =>
+      conversationsPending
+        ? []
+        : [
+            ...new Set(
+              list.flatMap((item) =>
+                item.rootConversationId &&
+                !conversationById.has(item.rootConversationId)
+                  ? [item.rootConversationId]
+                  : [],
+              ),
+            ),
+          ],
+    [conversationById, conversationsPending, list],
   );
   const missingTitles = useLinkedConversationTitles(missingIds);
   // An item that no Conversation owns has no Conversation title.
@@ -277,26 +287,35 @@ function useBuildInboxData(input: {
   const awake = shown.filter(
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
-  // One pin: the Conversation's own. A sweep leaves a pinned Conversation.
+  // One pin: the Conversation's own.
   const isPinned = (conversationId: string | undefined) =>
     Boolean(conversationId && conversationById.get(conversationId)?.pinnedAt);
 
   // To do holds the asks that name the viewer. Asks for Everyone are up for
   // grabs, and notices are FYI.
-  const todoRowsOf = (items: readonly ReviewItemPayload[]) =>
+  const todoRowsOf = (items: readonly InboxItemPayload[]) =>
     inboxBundles(
       items.filter((item) => item.kind === "action" && !itemUpForGrabs(item)),
     ).filter((bundle) => bundle.needsYou);
-  const asks = awake.filter((item) => item.kind === "action");
-  const todoRows = todoRowsOf(awake);
-  const grabRows = inboxBundles(asks.filter(itemUpForGrabs));
+  // The Inbox sections of the asks and notices that a filter keeps.
+  const rowsOf = (keep: (item: InboxItemPayload) => boolean) => {
+    const kept = awake.filter(keep);
+    return {
+      fyi: fyiRows(kept),
+      grabs: inboxBundles(
+        kept.filter((item) => item.kind === "action" && itemUpForGrabs(item)),
+      ),
+      todo: todoRowsOf(kept),
+    };
+  };
+  const { fyi, grabs: grabRows, todo: todoRows } = rowsOf(() => true);
   // An item woken a moment ago leaves Snoozed before the list refreshes.
   const snoozedRows = inboxBundles(
     shown.filter((item) => snoozedIds.has(item.id) && !snoozes.waking(item.id)),
   );
 
-  // Every Conversation, pinned first in the viewer's order, then newest
-  // activity, with its items. A Conversation outside the loaded feed joins
+  // Every Conversation, a pin in its place, newest activity first, with
+  // its items. A Conversation outside the loaded feed joins
   // when it has open items. Items that no Conversation owns are in no
   // Conversation row.
   const rowsByTime = (all: InboxBundle[]) => {
@@ -309,7 +328,7 @@ function useBuildInboxData(input: {
       bundles.map((bundle) => [bundle.conversationId, bundle]),
     );
     return withRowsByTime(
-      pinnedFirst(conversations).map((conversation): ConversationRow => ({
+      newestFirst(conversations).map((conversation): ConversationRow => ({
         bundle: bundleByConversation.get(conversation.id),
         conversation,
         conversationId: conversation.id,
@@ -326,25 +345,38 @@ function useBuildInboxData(input: {
   };
   const conversationRows = rowsByTime(inboxBundles(awake));
 
-  // In flight: every pin and every busy Conversation, whose tree waits on
-  // the viewer, works, or watches for an Event or Timer. Busy rows come
-  // first, a busy pin with them, then the other pins in the viewer's order.
-  // Collapsed, every pin shows, each one click away, and busy Conversations
-  // fill the rows left, up to IN_FLIGHT_LIMIT.
+  // In flight: every pinned or busy root that is not a Lead. A busy tree
+  // waits on the viewer, works, or watches for an Event or Timer. A child,
+  // such as a Space's Thread, shows in its Space, not here. Pins come
+  // first, busy or not, in the viewer's order, then the busy roots in
+  // `attentionOrder`, as a Space's Threads show them. Collapsed, every pin
+  // shows, each one click away, and busy roots fill the rows left, up to
+  // IN_FLIGHT_LIMIT.
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
   );
+  const inFlightRoot = (conversation: Conversation) =>
+    !conversation.parentConversationId && conversation.kind !== "lead";
+  const inFlightPinned = pinned.filter(inFlightRoot);
   const busy = (conversation: Conversation) => {
-    const state = conversationDisplayState(conversation);
-    return state !== undefined && state !== "pinned";
+    const state = statusIndicatorState(conversation);
+    return (
+      needsViewer(state) ||
+      state === "working" ||
+      Boolean(conversation.watching)
+    );
   };
-  const busyRows = conversations.filter(
-    (conversation) => busy(conversation) && !conversation.pinnedAt,
+  const busyRows = attentionOrder(
+    conversations.filter(
+      (conversation) =>
+        inFlightRoot(conversation) &&
+        busy(conversation) &&
+        !conversation.pinnedAt,
+    ),
   );
   const inFlightFor = (unpinnedBusy: Conversation[]) => [
+    ...inFlightPinned,
     ...unpinnedBusy,
-    ...pinned.filter(busy),
-    ...pinned.filter((conversation) => !busy(conversation)),
   ];
 
   // Each badge counts its page's rows (`inboxCounts`). A row that leaves
@@ -355,28 +387,19 @@ function useBuildInboxData(input: {
   const known = closedElsewhere.length
     ? list.filter((item) => !closedElsewhere.includes(item))
     : list;
-  const pageCounts = inboxCounts({
+  const todoCounts = inboxCounts({
     hasMore: itemsQuery.hasNextPage,
     known,
     loaded: itemsQuery.data ? loaded : undefined,
-    rows: {
-      decisions: viewRows(onPage, "decisions").length,
-      prs: waitingPullRequestCount(viewRows(onPage, "prs")),
-      // A stack shows a row for each of its items.
-      todo: todoRowsOf(onPage).reduce(
-        (rows, row) => rows + row.items.length,
-        0,
-      ),
-    },
     server: serverCounts,
+    // A stack shows a row for each of its items.
+    todo: todoRowsOf(onPage).flatMap((row) => row.items),
   });
   // Snoozed and Automations count on the server. Done has no count: it
   // would need every closed item.
   const counts: Partial<Record<InboxView | "automations", number>> = {
     automations: serverCounts?.automations,
-    decisions: pageCounts.decisions,
-    inbox: pageCounts.todo,
-    prs: pageCounts.prs,
+    inbox: todoCounts.all,
     snoozed: serverCounts?.snoozed,
   };
 
@@ -390,7 +413,7 @@ function useBuildInboxData(input: {
     feed,
     /** The notices that fold into each ask's row, by the ask's id. */
     foldedNotices,
-    fyiRows: fyiRows(awake),
+    fyiRows: fyi,
     /** Keep a row's items while it leaves, after a read drops them. */
     holdLeaving,
     holdOpenRow,
@@ -401,8 +424,10 @@ function useBuildInboxData(input: {
     inFlight: inFlightFor(busyRows),
     /** Collapsed In flight: every pin, and busy rows up to the limit. */
     inFlightCollapsed: inFlightFor(
-      busyRows.slice(0, Math.max(0, IN_FLIGHT_LIMIT - pinned.length)),
+      busyRows.slice(0, Math.max(0, IN_FLIGHT_LIMIT - inFlightPinned.length)),
     ),
+    /** The pins that In flight shows, in the viewer's stored order. */
+    inFlightPinned,
     isPinned,
     // The open asks load a page at a time too, as the list scrolls.
     itemPages: scrollPages(itemsQuery),
@@ -413,6 +438,8 @@ function useBuildInboxData(input: {
     /** Every pin, in the viewer's stored order. */
     pinned,
     releaseHeld,
+    /** The To do, Up for grabs, and FYI rows of the items that `keep` keeps. */
+    rowsOf,
     signedIn,
     snoozedRows,
     /** Start reading Snoozed; the Inbox list calls it when it mounts. */
@@ -433,7 +460,9 @@ function useBuildInboxData(input: {
     sweeper,
     titleOf,
     /** To do's count, the same as its badge, or undefined until known. */
-    todoCount: pageCounts.todo,
+    todoCount: todoCounts.all,
+    /** To do's count and each ask type's, which add up to it. */
+    todoCounts,
     todoRows,
     grabRows,
   };
@@ -453,6 +482,7 @@ export function InboxDataProvider(props: {
   const { conversations, feed } = useInboxConversations();
   const value = useBuildInboxData({
     conversations,
+    conversationsPending: feed.isPending,
     // A failed feed page waits for Try again, as the other lists do. A list
     // end can still ask for more after the failure renders.
     feed: scrollPages({

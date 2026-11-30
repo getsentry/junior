@@ -1,3 +1,5 @@
+import { getAppContext } from "@/app/context";
+import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -9,7 +11,7 @@ import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { getDb } from "@/chat/db";
-import { juniorReviewItems } from "@/db/schema";
+import { juniorInboxItems } from "@/db/schema";
 import {
   createEventAutomation,
   deleteEventAutomation,
@@ -19,10 +21,12 @@ import {
 import { automationRevision } from "@/chat/automations/revision";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import {
+  blockScheduledAutomation,
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+import { measureSql } from "../../fixtures/sql-budget";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -100,13 +104,19 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return {
     ...api(fixture, viewer),
     /** The open alerts of an Automation. */
     alerts: async (automationId: string) => {
       const response = await app.request(
-        "http://localhost/api/review-items?owner=automation",
+        "http://localhost/api/inbox-items?owner=automation",
       );
       const { items } = (await response.json()) as { items: Alert[] };
       return items.filter(
@@ -116,27 +126,27 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
     /** The Automations badge count. */
     badge: async () => {
       const response = await app.request(
-        "http://localhost/api/review-items/count?include=automations",
+        "http://localhost/api/inbox-items/count?include=automations",
       );
       return ((await response.json()) as { automations: number }).automations;
     },
     /** The alerts in the viewer's To do, as the Automations page lists them. */
     todoAlerts: async () => {
       const response = await app.request(
-        "http://localhost/api/review-items?for=viewer&owner=automation&sort=waiting",
+        "http://localhost/api/inbox-items?for=viewer&owner=automation&sort=waiting",
       );
       const { items } = (await response.json()) as { items: Alert[] };
       return items.map((item) => item.title);
     },
     item: async (id: string) => {
       const response = await app.request(
-        `http://localhost/api/review-items/${id}`,
+        `http://localhost/api/inbox-items/${id}`,
       );
       return { body: await response.json(), status: response.status };
     },
     /** Pick one step of an alert, such as Run again. */
     step: (id: string, label: string) =>
-      app.request(`http://localhost/api/review-items/${id}/actions`, {
+      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
         body: JSON.stringify({
           action: "submit",
           answer: { values: { step: [label] } },
@@ -145,7 +155,7 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
         method: "POST",
       }),
     dismiss: (id: string) =>
-      app.request(`http://localhost/api/review-items/${id}/actions`, {
+      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
         body: JSON.stringify({ action: "dismiss" }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -157,6 +167,8 @@ describe("Automation alerts", () => {
   let fixture: ConversationFixture;
   const heartbeat = () =>
     runHeartbeat({
+      app: getAppContext(),
+      sendPluginTask: sendVercelPluginTask,
       conversationWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher({
         conversationWorkQueue: () => fixture.queue,
@@ -210,7 +222,7 @@ describe("Automation alerts", () => {
 
     // The creator snoozes it like any other item.
     const snooze = await asCreator.snooze(
-      { reviewItemId: blocked!.id },
+      { inboxItemId: blocked!.id },
       NOW_MS + HOUR_MS,
     );
     expect(snooze.status).toBe(201);
@@ -331,6 +343,21 @@ describe("Automation alerts", () => {
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
 
+    // A block opens a Blocked alert. When the Automation is active again
+    // with the same failed run, the closed alert stays closed, and the
+    // Blocked alert closes too.
+    expect(
+      await blockScheduledAutomation(getDb(), task.id, "The token expired."),
+    ).toBe(true);
+    expect(
+      (await asCreator.alerts(task.id)).map((alert) => alert.body),
+    ).toEqual(["Blocked: The token expired. Fix the problem, then resume it."]);
+    await saveScheduledAutomation(getDb(), {
+      ...(await readScheduledAutomation(getDb(), task.id))!,
+      status: "active",
+    });
+    expect(await asCreator.alerts(task.id)).toEqual([]);
+
     // Pause pauses it, so no alert opens.
     await recordAutomationExecution(task.id, {
       executionId: "run-2",
@@ -414,10 +441,10 @@ describe("Automation alerts", () => {
       statusReason: "GitHub access expired.",
     });
     await saveScheduledAutomation(getDb(), task);
-    // Before the cutover, a blocked Automation had no Review item.
+    // Before the cutover, a blocked Automation had no Inbox item.
     await getDb()
-      .delete(juniorReviewItems)
-      .where(eq(juniorReviewItems.ownerId, task.id));
+      .delete(juniorInboxItems)
+      .where(eq(juniorInboxItems.subjectId, task.id));
     expect(await asCreator.alerts(task.id)).toEqual([]);
 
     await heartbeat();
@@ -430,6 +457,51 @@ describe("Automation alerts", () => {
     expect((await asCreator.dismiss(alert!.id)).status).toBe(200);
     await heartbeat();
     expect(await asCreator.alerts(task.id)).toEqual([]);
+  });
+
+  it("reads the alerts of every Automation at a heartbeat in the same statements", async () => {
+    // GitHub events are off without a webhook secret, so each trigger is
+    // unavailable and each heartbeat checks its alert.
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const creator = await user("creator@example.com");
+    const asCreator = alertApi(fixture, creator);
+    const unavailable = (id: string) =>
+      createEventAutomation(getDb(), {
+        id,
+        createdAtMs: NOW_MS,
+        createdBy: { slackUserId: `U-${creator.email}` },
+        creatorIdentityId: creator.identities.find(
+          (identity) => identity.provider === "slack",
+        )!.id,
+        credentialMode: "creator",
+        destination: PUBLIC_CHANNEL,
+        destinationVisibility: "public",
+        outcomes: [],
+        task: { kind: "instruction", instruction: "Post a digest of the PR." },
+        title: `PR digest ${id}`,
+        trigger: {
+          namespace: "github",
+          resourceType: "pull_request",
+          identifier: "GETSENTRY/JUNIOR#42",
+          label: "PR 42",
+          events: ["pull_request.merged"],
+        },
+      });
+    await unavailable("event_one");
+    await heartbeat();
+    const one = await measureSql(heartbeat);
+
+    // Each open alert is already right, so more of them read in the same
+    // statements and write nothing.
+    await unavailable("event_two");
+    await unavailable("event_three");
+    const three = await measureSql(heartbeat);
+    expect(three.sql.statements).toBe(one.sql.statements);
+    for (const id of ["event_one", "event_two", "event_three"]) {
+      const [alert] = await asCreator.alerts(id);
+      expect(alert!.body).toMatch(/^Trigger unavailable: /);
+    }
   });
 
   it("syncs the alert of an event trigger with the plugins at each heartbeat", async () => {

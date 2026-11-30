@@ -6,9 +6,10 @@ import {
 } from "@/chat/db";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { chatGetPermalinkOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { patchConfig } from "../fixtures/config";
 
 const teamId = parseSlackTeamId("T123");
 if (!teamId) {
@@ -89,8 +90,7 @@ describe("searchConversationMessages", () => {
           excerpt: expect.stringContaining("rollback owner"),
           channel_id: "CARCHIVE",
           channel_name: "archive",
-          permalink:
-            "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
+          url: "https://example.slack.com/archives/CARCHIVE/p1700000000100000",
         },
       ],
     });
@@ -112,6 +112,19 @@ describe("searchConversationMessages", () => {
           conversation_id: "slack:CARCHIVE:1700000000.100000",
         }),
       ],
+    });
+
+    // With the dashboard, its link replaces the Slack thread link.
+    patchConfig({
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
+    });
+    const withDashboard = await executeTool(tool, {
+      query: "launch checklist",
+    });
+    expect(withDashboard.matches[0]).toMatchObject({
+      url: `https://junior.example.com/conversations/${encodeURIComponent("slack:CARCHIVE:1700000000.100000")}`,
     });
 
     await expect(

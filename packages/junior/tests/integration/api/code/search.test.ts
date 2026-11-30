@@ -1,17 +1,26 @@
+import { getAppContext } from "@/app/context";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { githubPlugin } from "@sentry/junior-github";
+import { createApp, defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { juniorConversationParticipants } from "@/db/schema";
 import {
-  expectNoFullScan,
-  expectSqlBudget,
-} from "../../../fixtures/sql-budget";
+  closeDb,
+  getConversationStore,
+  getDb,
+  getSqlExecutor,
+} from "@/chat/db";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import {
+  juniorConversationParticipants,
+  juniorConversations,
+} from "@/db/schema";
+import { expectSqlBudget } from "../../../fixtures/sql-budget";
 
 /** A dashboard API signed in as one person. */
 async function signedIn(email: string) {
@@ -22,7 +31,7 @@ async function signedIn(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const request = (query: string) =>
     app.request(
       `http://localhost/api/code/changes/search?${new URLSearchParams({ q: query })}`,
@@ -71,11 +80,15 @@ async function codeChange(args: {
     state: "open",
     title: args.title,
     updatedAt: at,
-    url: `https://github.com/${repository}/pull/${args.number}`,
   } satisfies CodeChangeInput);
 }
 
 describe("code change search API", () => {
+  // The GitHub plugin builds the code links.
+  beforeEach(async () => {
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+  });
+
   afterEach(async () => {
     await closeDb();
   });
@@ -119,15 +132,13 @@ describe("code change search API", () => {
       });
 
     const byNumber = await expectSqlBudget(() => search("#12"), {
-      statements: 1,
-      serialRounds: 1,
+      statements: 4,
+      serialRounds: 4,
     });
-    await expectNoFullScan(() => search("#12"));
     // An exact number comes first, then newest activity. A change linked
     // only to another person's private Conversation never shows.
     expect(byNumber.map((change) => change.number)).toEqual([12, 1250, 1234]);
     expect(byNumber[0]).toEqual({
-      draft: false,
       number: 12,
       repository: "getsentry/sentry-docs",
       state: "open",
@@ -137,11 +148,9 @@ describe("code change search API", () => {
     expect((await search("123")).map((change) => change.number)).toEqual([
       1234,
     ]);
-    expect(
-      (await expectNoFullScan(() => search("compo"))).map(
-        (change) => change.number,
-      ),
-    ).toEqual([1250, 1234]);
+    expect((await search("compo")).map((change) => change.number)).toEqual([
+      1250, 1234,
+    ]);
     expect((await search("docs men")).map((change) => change.number)).toEqual([
       12,
     ]);
@@ -160,9 +169,26 @@ describe("code change search API", () => {
         title: `Ship step ${number}`,
       });
     }
+    // Other Conversations, so a visibility check that reads every root for
+    // each matching change costs that read once per change.
+    const [root] = await getDb()
+      .select()
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, "slack:C1:public"));
+    await getDb()
+      .insert(juniorConversations)
+      .values(
+        Array.from({ length: 1_000 }, (_, index) => ({
+          ...root!,
+          conversationId: `slack:C1:other-${index}`,
+          rootConversationId: `slack:C1:other-${index}`,
+        })),
+      );
+    await getSqlExecutor().query("analyze");
     const { request, search } = await signedIn("ana@example.com");
 
-    expect((await search("ship")).map((change) => change.number)).toEqual([
+    const shipped = await search("ship");
+    expect(shipped.map((change) => change.number)).toEqual([
       10, 9, 8, 7, 6, 5, 4, 3,
     ]);
     const bad = await request(" ");

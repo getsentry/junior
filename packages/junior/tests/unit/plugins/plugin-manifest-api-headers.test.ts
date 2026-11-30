@@ -568,6 +568,67 @@ describe("plugin manifest API headers", () => {
     ).toThrow(message);
   });
 
+  it("parses the MCP tools that viewer reads may call", () => {
+    const manifest = parsePluginManifest(
+      [
+        "name: example",
+        "display-name: Example",
+        "description: Example MCP access",
+        "mcp:",
+        "  url: https://mcp.example.com/mcp",
+        "  viewer-tools:",
+        "    - fetch",
+      ].join("\n"),
+      "/tmp/example",
+    );
+    expect(manifest.mcp?.viewerTools).toEqual(["fetch"]);
+  });
+
+  it("rejects a viewer tool that the allow-list does not load", () => {
+    expect(() =>
+      parsePluginManifest(
+        [
+          "name: example",
+          "display-name: Example",
+          "description: Example MCP access",
+          "mcp:",
+          "  url: https://mcp.example.com/mcp",
+          "  allowed-tools:",
+          "    - search",
+          "  viewer-tools:",
+          "    - fetch",
+        ].join("\n"),
+        "/tmp/example",
+      ),
+    ).toThrow(
+      "Plugin example mcp.viewer-tools must be listed in mcp.allowed-tools or mcp.wrapped-tools: fetch",
+    );
+  });
+
+  it("parses the MCP tools that skip Guardian review", () => {
+    const source = (skipReview: string) =>
+      [
+        "name: example",
+        "display-name: Example",
+        "description: Example MCP access",
+        "mcp:",
+        "  url: https://mcp.example.com/mcp",
+        "  allowed-tools:",
+        "    - search",
+        "    - create",
+        "  guardian:",
+        "    skipReview:",
+        `      - ${skipReview}`,
+      ].join("\n");
+
+    expect(
+      parsePluginManifest(source("search"), "/tmp/example").mcp?.guardian,
+    ).toEqual({ skipReview: ["search"] });
+    expect(() => parsePluginManifest(source("delete"), "/tmp/example")).toThrow(
+      "Plugin example mcp.guardian.skipReview must be listed in mcp.allowed-tools or mcp.wrapped-tools: delete",
+    );
+  });
+
   it("parses accounts with a service account", () => {
     const manifest = parsePluginManifest(
       [
@@ -611,7 +672,7 @@ describe("plugin manifest API headers", () => {
         "    private-key-env: EXAMPLE_KEY",
       ],
       ["accounts:", "  service-account:", "    tools:", "      - search"],
-      "Plugin example accounts.service-account requires mcp without auth or oauth-client",
+      "Plugin example accounts.service-account.tools requires mcp without auth or oauth-client",
     ],
     [
       "a key that no surface enforces",
@@ -625,6 +686,12 @@ describe("plugin manifest API headers", () => {
         "      - default",
       ],
       "Plugin example accounts",
+    ],
+    [
+      "operations on an MCP plugin",
+      ["  allowed-tools:", "    - search"],
+      ["accounts:", "  service-account:", "    operations:", "      - search"],
+      "Plugin example accounts.service-account.operations requires oauth with oauth-bearer credentials and no mcp",
     ],
     [
       "user OAuth off and no service account",
@@ -649,6 +716,85 @@ describe("plugin manifest API headers", () => {
         "/tmp/example",
       ),
     ).toThrow(message);
+  });
+
+  it("parses an OAuth plugin service account that lists egress operations", () => {
+    const manifest = parsePluginManifest(
+      [
+        "name: example",
+        "display-name: Example",
+        "description: Example API access",
+        "env-vars:",
+        "  EXAMPLE_CLIENT_ID:",
+        "  EXAMPLE_CLIENT_SECRET:",
+        "credentials:",
+        "  type: oauth-bearer",
+        "  domains:",
+        "    - api.example.com",
+        "oauth:",
+        "  client-id-env: EXAMPLE_CLIENT_ID",
+        "  client-secret-env: EXAMPLE_CLIENT_SECRET",
+        "  authorize-endpoint: https://example.com/oauth/authorize",
+        "  token-endpoint: https://example.com/oauth/token",
+        "accounts:",
+        "  user-oauth: false",
+        "  service-account:",
+        "    operations:",
+        "      - example.upload",
+      ].join("\n"),
+      "/tmp/example",
+    );
+    expect(manifest.accounts).toEqual({
+      userOAuth: false,
+      serviceAccount: { operations: ["example.upload"] },
+    });
+    expect(manifest.credentials).toMatchObject({ type: "oauth-bearer" });
+    expect(manifest.credentials).not.toHaveProperty("authTokenEnv");
+  });
+
+  it("requires auth-token-env on credentials without OAuth", () => {
+    expect(() =>
+      parsePluginManifest(
+        [
+          "name: example",
+          "display-name: Example",
+          "description: Example API access",
+          "credentials:",
+          "  type: oauth-bearer",
+          "  domains:",
+          "    - api.example.com",
+        ].join("\n"),
+        "/tmp/example",
+      ),
+    ).toThrow(
+      "Plugin example credentials.auth-token-env is required without oauth",
+    );
+  });
+
+  it("rejects service account operations without top-level OAuth", () => {
+    expect(() =>
+      parsePluginManifest(
+        [
+          "name: example",
+          "display-name: Example",
+          "description: Example API access",
+          "env-vars:",
+          "  EXAMPLE_TOKEN:",
+          "credentials:",
+          "  type: oauth-bearer",
+          "  domains:",
+          "    - api.example.com",
+          "  auth-token-env: EXAMPLE_TOKEN",
+          "accounts:",
+          "  service-account:",
+          "    operations:",
+          "      - example.upload",
+        ].join("\n"),
+        "/tmp/example",
+      ),
+    ).toThrow(
+      "Plugin example accounts.service-account.operations requires oauth with oauth-bearer credentials and no mcp",
+    );
   });
 
   it("rejects command env references that reuse MCP header env vars", () => {

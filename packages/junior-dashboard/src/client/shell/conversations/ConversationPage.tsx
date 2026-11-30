@@ -11,9 +11,10 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import type {
-  ConversationFeed,
-  ReviewItemPayload,
+import {
+  SPACE_NAME_MAX_CHARS,
+  type ConversationFeed,
+  type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 
 import type { ConversationData } from "../../conversations/queries";
@@ -26,13 +27,11 @@ import {
 } from "../../conversations/conversationArchive";
 import { usePinConversation } from "../../conversations/usePinConversation";
 import { useConversationSubscription } from "../../conversations/useConversationSubscription";
+import { useLeaveConversation } from "../../conversations/useLeaveConversation";
+import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
-import { RenameConversationDialog } from "../../conversations/RenameConversationDialog";
-import {
-  conversationIsResponding,
-  isChildConversation,
-} from "../../conversations/transcript";
+import { conversationShowsThinking } from "../../conversations/transcript";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -42,22 +41,26 @@ import {
   CONVERSATION_ASK_PARAM,
   CONVERSATION_EVENT_PARAM,
   CONVERSATION_MESSAGE_PARAM,
-  CONVERSATION_REVIEW_OPEN,
-  CONVERSATION_REVIEW_PARAM,
   CONVERSATION_TURN_PARAM,
   parseConversationEventSeq,
+  parseTranscriptRowHash,
   readOpenEventLog,
   readReplyFocus,
   turnStartedEventSeq,
 } from "../../conversations/conversationRoutes";
 import { ConversationHeader } from "./ConversationHeader";
+import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
 import { ContinueInSlackDialog } from "../../conversations/ContinueInSlackDialog";
-import { ConversationPageDock } from "../../conversations/ConversationPageDock";
+import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
+import { leadMenuState } from "../../spaces/leadMenuState";
+import { useSpaceActions } from "../../spaces/SpaceActions";
+import { useSpaceData } from "../../spaces/queries";
+import { SpaceChip } from "../../spaces/SpaceChip";
+import { ConversationIcon } from "../../conversations/ConversationIcon";
+import { conversationIconId } from "../../conversations/conversationIconMark";
 import { ConversationDetailsPanel } from "./ConversationDetailsPanel";
-import {
-  saveDetailsOpen,
-  useDetailsStartOpen,
-} from "../../conversations/conversationSidebarLayout";
+import { ConversationDock } from "./ConversationDock";
+import { useConversationDetailsOpen } from "./useConversationDetailsOpen";
 import { useZenMode } from "../../components/layout/PaneNav";
 import { useReportEventLogShown } from "../../components/paletteEventLog";
 import {
@@ -69,7 +72,6 @@ import { ConversationEventLogLoading } from "../../conversations/ConversationEve
 import {
   adjacentEventLogSeqs,
   eventLogRows,
-  filterEventLogRows,
 } from "../../conversations/eventLog";
 import {
   TranscriptSearchProvider,
@@ -82,23 +84,17 @@ import {
 } from "../../conversations/TranscriptTurnContextView";
 import { DashboardApiError } from "../../http";
 import { ConversationForkLinks } from "../../conversations/ConversationForkLinks";
-import { ChildConversationStatusPill } from "../../conversations/ChildConversationStatus";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../../conversations/ConversationStateIcon";
-import { useReviewItemData } from "../../inbox/queries";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../../conversations/StatusIndicator";
+import { useInboxItemData, useWaitingConversations } from "../../inbox/queries";
 import {
   itemConversationId,
-  reviewItemIdFromToolCall,
-} from "../../inbox/reviewItemFormat";
-import { conversationContextTags } from "../../conversations/ConversationContextTags";
+  inboxItemIdFromToolCall,
+} from "../../inbox/inboxItemFormat";
 import { conversationLinks } from "../../conversations/ConversationLinkedWork";
-import {
-  ConversationAnnotations,
-  conversationCost,
-  ConversationPrivacyChip,
-} from "../../conversations/ConversationMeta";
+import { ConversationPrivacyChip } from "../../conversations/ConversationMeta";
 import {
   buildConversations,
   conversationDetailTitle,
@@ -115,13 +111,17 @@ import {
   transcriptScrollClassName,
 } from "../../conversations/ChatLayout";
 import type { ConversationComposerHandle } from "../../conversations/ConversationComposer";
-import { ConversationOutline } from "../../conversations/ConversationOutline";
+import {
+  ConversationOutline,
+  useConversationOutline,
+} from "../../conversations/ConversationOutline";
 import {
   QuickQuestionPanel,
   QuickQuestionSelectionButton,
   useQuickQuestionThread,
 } from "../../conversations/QuickQuestion";
 import { Transcript } from "../../conversations/TranscriptView";
+import type { ShowTranscriptRow } from "../../conversations/transcriptBottomPinning";
 import type { TranscriptAskReveal } from "../../conversations/ConversationTranscript";
 import {
   readConversationStartPosition,
@@ -164,7 +164,9 @@ export function ConversationPage(props: {
   sidebarToggle?: ReactNode;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
-  const replyRef = useRef<Pick<ConversationComposerHandle, "appendText">>(null);
+  const showRowRef = useRef<ShowTranscriptRow>(null);
+  const replyRef =
+    useRef<Pick<ConversationComposerHandle, "appendText" | "focus">>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const focusDetailsOnOpen = useRef(false);
   const [subagentTarget, setSubagentTarget] =
@@ -181,41 +183,15 @@ export function ConversationPage(props: {
     searchParams.get(CONVERSATION_MESSAGE_PARAM) ?? undefined;
   const eventOpen =
     selectedEventSeq !== undefined || linkedTurnId !== undefined;
-  // Event details and turn context show over Conversation details. Closing
-  // them shows details again when details are open. A linked event starts
-  // with details closed, so closing it does not open a panel nobody chose.
-  const [detailsChoice, setDetailsChoice] = useState<boolean | undefined>(() =>
-    eventOpen ? false : undefined,
-  );
-  // A sidebar review chip links here with the review param. It opens
-  // details at To do, even below the width where details open alone.
-  const reviewOpen =
-    searchParams.get(CONVERSATION_REVIEW_PARAM) === CONVERSATION_REVIEW_OPEN;
-  useEffect(() => {
-    if (reviewOpen) setDetailsChoice(true);
-  }, [reviewOpen]);
-  const detailsDefault = useDetailsStartOpen();
-  const detailsOpen = detailsChoice ?? (reviewOpen || detailsDefault);
-  const closeDetails = useCallback(() => {
-    setDetailsChoice(false);
-    saveDetailsOpen(false);
-    setSearchParams(
-      (current) => {
-        if (!current.has(CONVERSATION_REVIEW_PARAM)) return current;
-        const next = new URLSearchParams(current);
-        next.delete(CONVERSATION_REVIEW_PARAM);
-        return next;
-      },
-      { replace: true },
-    );
-  }, [setSearchParams]);
+  const { closeDetails, closedByReader, detailsOpen, openDetails, reviewOpen } =
+    useConversationDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
   // A memory chosen in details waits here until its transcript row renders.
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   // The transcript mounts only rows near the viewport. The rows of the last
   // memory or outline jump stay mounted, so the jump finds its row.
   const [revealSeq, setRevealSeq] = useState<number>();
-  // The docked question whose transcript row shows, and the Turn that
+  // The question whose transcript card shows, and the Turn that
   // asked it, so a row outside the loaded pages can load.
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string }
@@ -234,6 +210,12 @@ export function ConversationPage(props: {
   // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
+  const lead = props.detail.data?.kind === "lead";
+  const spaceId = props.detail.data?.space?.id;
+  // A Lead's name and archive are its Space's, so its menu acts on the
+  // Space. Its Participants are its own, like any root.
+  const leadSpace = useSpaceData(lead ? spaceId : undefined).data;
+  const spaceActions = useSpaceActions(leadSpace);
   const showDetails =
     detailsOpen && !eventOpen && !turnContext && !quickQuestion.thread;
   // Zen mode hides details without changing the choice, so leaving it
@@ -251,6 +233,8 @@ export function ConversationPage(props: {
   // A sidebar row menu opens the event log with navigation state. The page
   // can be open already, so each new navigation asks once.
   const location = useLocation();
+  // A `#event-<seq>` link shows the transcript row that holds that event.
+  const linkedRowSeq = parseTranscriptRowHash(location.hash);
   const eventLogRequested = readOpenEventLog(location.state);
   const [viewState, setView] = useState<TranscriptViewMode>(() =>
     eventOpen || eventLogRequested ? "raw" : "rich",
@@ -265,6 +249,7 @@ export function ConversationPage(props: {
   const [search, setSearch] = useState("");
   const searchMatch = useTranscriptSearchMatch(search);
   const [continueInSlackOpen, setContinueInSlackOpen] = useState(false);
+  const [movingToSpace, setMovingToSpace] = useState(false);
   const [pinRequestVersion, setPinRequestVersion] = useState(0);
   const conversationId = props.conversationId;
   const summaries = props.data?.conversations.conversations ?? [];
@@ -276,7 +261,7 @@ export function ConversationPage(props: {
   // A link at open shows its row, so the transcript does not open at the
   // latest message or the read position, unless the link fails first.
   const [startAtLink, setStartAtLink] = useState(
-    () => readConversationLink(searchParams) !== undefined,
+    () => readConversationLink(searchParams, location.hash) !== undefined,
   );
   const detail = props.detail;
   // Jump to latest, a send, or the mobile keyboard skips the newer pages for
@@ -290,7 +275,7 @@ export function ConversationPage(props: {
   // the page around it until the reader jumps to the latest. A link at open
   // starts there, so the first render reads no other page.
   const [linkStart, setLinkStart] = useState(() => {
-    const link = readConversationLink(searchParams);
+    const link = readConversationLink(searchParams, location.hash);
     return link && unheldLinkStart(detail.data?.events, link);
   });
   const showLatestPage = useCallback(() => {
@@ -298,6 +283,15 @@ export function ConversationPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useConversationMemories(conversationId).data;
+  // The outline and the transcript's list of waiting Conversations need
+  // only the id. Start them with the page's other reads, not after the
+  // transcript's first render, which can take longer than those reads.
+  useConversationOutline(
+    conversationId,
+    view === "rich" &&
+      (detail.data?.eventHistory.status ?? "available") === "available",
+  );
+  useWaitingConversations();
   const archive = useArchiveConversation(conversationId);
   const [confirmChildArchive, setConfirmChildArchive] = useState(false);
   const navigate = useNavigate();
@@ -318,6 +312,11 @@ export function ConversationPage(props: {
   };
   const pin = usePinConversation(conversationId);
   const subscription = useConversationSubscription(conversationId);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  // Leaving removes access, so go back to the list once it is done.
+  const leave = useLeaveConversation(conversationId, {
+    onSuccess: () => void navigate(props.listPath ?? "/", { replace: true }),
+  });
   const delivery = useConversationDelivery(conversationId);
   const rename = useRenameConversation(conversationId);
   const [renaming, setRenaming] = useState(false);
@@ -403,20 +402,28 @@ export function ConversationPage(props: {
     props.pendingArchiveUpdate,
   );
   const conversationDetail = detail.data;
-  const displayState = conversation
-    ? conversationDisplayState(conversation)
+  const menuState = leadMenuState(
+    { conversation, detail: conversationDetail },
+    lead ? leadSpace : undefined,
+  );
+  const indicatorState = conversation
+    ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
+  // A Lead's title is its Space's name, which a rename sets at once.
   const title =
+    (lead ? spaceActions.name : undefined) ??
     conversationDetailTitle(detail.data) ??
     conversationDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
   // A Task takes input only from its parent agent, and it runs without
-  // interactive auth, so it has no approval to show. Anyone can join a public
-  // Conversation by posting in it (`canAddConversationMessages` in the API).
+  // interactive auth, so it has no approval to show. Only a Participant
+  // posts (`canAddConversationMessages` in the API). A reader of a public
+  // root Joins first.
   const canReply =
     view === "rich" &&
-    (detail.data?.isParticipant || detail.data?.visibility === "public") &&
+    detail.data !== undefined &&
+    detail.data.isParticipant &&
     detail.data.kind !== "task";
   // A navigation can ask for the reply box. Ask the footer once for it, so
   // coming back from the event log does not focus it again.
@@ -493,9 +500,8 @@ export function ConversationPage(props: {
     return Boolean(start);
   });
   const showQuestion = useCallback(
-    (item: ReviewItemPayload, arrived: boolean) =>
+    (item: InboxItemPayload) =>
       setAskReveal((current) => ({
-        arrived,
         itemId: item.id,
         // A child Conversation can add an item to this one. Its Turn is not
         // in this transcript.
@@ -508,29 +514,28 @@ export function ConversationPage(props: {
     [conversationId],
   );
   // A question that the reader moves to can sit outside the loaded rows.
-  // Then the transcript opens at the page around its Turn, like a link. A
-  // question that arrives by itself is at the latest, so it needs no page.
+  // Then the transcript opens at the page around its Turn, like a link.
   const openAskTurn = useEffectEvent((itemId: string, turnId: string) => {
     const held = history.data?.events.some(
       (event) =>
         event.data.type === "tool_calls" &&
         event.data.calls.some(
-          (call) => reviewItemIdFromToolCall(call) === itemId,
+          (call) => inboxItemIdFromToolCall(call) === itemId,
         ),
     );
     if (!held) openLink({ turn: turnId });
   });
   useEffect(() => {
-    if (askReveal?.turnId && !askReveal.arrived) {
+    if (askReveal?.turnId) {
       openAskTurn(askReveal.itemId, askReveal.turnId);
     }
   }, [askReveal]);
   // An Inbox link names the ask it opens for. Its record shows like a
   // question the reader moves to, once, and the link drops the param.
   const askLinkId = searchParams.get(CONVERSATION_ASK_PARAM) ?? undefined;
-  const askLink = useReviewItemData(askLinkId).data;
-  const showAskLink = useEffectEvent((item: ReviewItemPayload) => {
-    showQuestion(item, false);
+  const askLink = useInboxItemData(askLinkId).data;
+  const showAskLink = useEffectEvent((item: InboxItemPayload) => {
+    showQuestion(item);
     setSearchParams(
       (params) => {
         params.delete(CONVERSATION_ASK_PARAM);
@@ -548,8 +553,10 @@ export function ConversationPage(props: {
       openLink({ event: selectedEventSeq });
     } else if (linkedMessageId !== undefined) {
       openLink({ message: linkedMessageId });
+    } else if (linkedRowSeq !== undefined) {
+      openLink({ event: linkedRowSeq });
     }
-  }, [linkedMessageId, linkedTurnId, selectedEventSeq]);
+  }, [linkedMessageId, linkedRowSeq, linkedTurnId, selectedEventSeq]);
   // Replace a found Turn link with a link to its first event.
   const linkedTurnSeq = linkedTurnId
     ? turnStartedEventSeq(transcript?.events, linkedTurnId)
@@ -561,7 +568,8 @@ export function ConversationPage(props: {
   useEffect(() => {
     if (memoryJumpSeq === undefined || !transcript || holdShown) return;
     if (openLink({ event: memoryJumpSeq })) return;
-    showMemoryRow(pageRef.current, memoryJumpSeq);
+    const showRow = showRowRef.current;
+    if (showRow) showMemoryRow(pageRef.current, memoryJumpSeq, showRow);
     setMemoryJumpSeq(undefined);
   }, [holdShown, memoryJumpSeq, transcript, view]);
   // Keep the panel while the transcript or a linked event loads, and for the
@@ -571,15 +579,12 @@ export function ConversationPage(props: {
     !selectedEvent &&
     (transcriptPending || holdShown || linkedTurnId !== undefined);
   const showEvent = Boolean(selectedEvent) || eventLoading;
-  // Step through the same filtered rows that the event log shows.
+  // Step through the rows that the event log shows. The new UI's log has no
+  // search, so the transcript search must not filter them.
   const events = transcript?.events;
-  const normalizedSearch = search.trim().toLowerCase();
   const eventRows = useMemo(
-    () =>
-      eventOpen && events
-        ? filterEventLogRows(eventLogRows(events), normalizedSearch)
-        : [],
-    [eventOpen, events, normalizedSearch],
+    () => (eventOpen && events ? eventLogRows(events) : []),
+    [eventOpen, events],
   );
   const turnContextPanel = useMemo<TurnContextPanel>(
     () => ({
@@ -613,19 +618,12 @@ export function ConversationPage(props: {
   );
 
   const closeEventDetails = () => {
-    const trigger = pageRef.current?.querySelector<HTMLButtonElement>(
-      `[data-event-seq="${selectedEventSeq}"] button`,
-    );
+    const trigger = eventDetailsTrigger(pageRef.current, selectedEventSeq);
     setSelectedEventSeq(undefined);
     trigger?.focus({ preventScroll: true });
   };
   const closeTurnContext = () => {
-    // A message can have one context control per layout. Focus the visible one.
-    const trigger = [
-      ...(pageRef.current?.querySelectorAll<HTMLButtonElement>(
-        `[data-turn-context-id="${CSS.escape(turnContext?.id ?? "")}"]`,
-      ) ?? []),
-    ].find((button) => button.getClientRects().length > 0);
+    const trigger = turnContextTrigger(pageRef.current, turnContext?.id);
     setTurnContext(undefined);
     trigger?.focus({ preventScroll: true });
   };
@@ -703,10 +701,7 @@ export function ConversationPage(props: {
           header={
             <ConversationHeader
               agentTree={conversationDetail?.agentTree}
-              autoArchive={conversationDetail?.autoArchive}
-              brief={conversationDetail?.brief}
-              contextTags={conversationContextTags(conversation)}
-              cost={conversationCost(conversation, conversationDetail, "below")}
+              detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[
                 // A refused restore names the archived ancestor to restore
@@ -719,6 +714,7 @@ export function ConversationPage(props: {
                 pin.error ? "Could not update pin." : "",
                 rename.error ? "Could not rename." : "",
                 subscription.error ? "Could not update subscription." : "",
+                leave.error ? "Could not leave." : "",
                 delivery.error ? "Could not change Slack updates." : "",
               ].filter(Boolean)}
               onDetailsClick={() => {
@@ -729,10 +725,20 @@ export function ConversationPage(props: {
                   closeDetails();
                 } else {
                   focusDetailsOnOpen.current = true;
-                  setDetailsChoice(true);
-                  saveDetailsOpen(true);
+                  openDetails();
                 }
               }}
+              icon={
+                // A Lead shows the icon that its Space shows elsewhere. No
+                // other Conversation shows its icon yet.
+                lead && detail.data ? (
+                  <ConversationIcon
+                    iconId={conversationIconId(detail.data)}
+                    name={title}
+                    size="md"
+                  />
+                ) : null
+              }
               forks={
                 detail.data?.forkedFromConversationId ||
                 detail.data?.forks?.length ? (
@@ -745,13 +751,12 @@ export function ConversationPage(props: {
                   />
                 ) : null
               }
-              linkedWork={
-                links.length ? <ConversationAnnotations links={links} /> : null
-              }
               menu={{
                 actions: {
                   archive: () => {
-                    if (conversation?.archivedAt) {
+                    if (lead) {
+                      spaceActions.archive(!menuState.conversation?.archivedAt);
+                    } else if (conversation?.archivedAt) {
                       setArchived(false);
                     } else if (!conversation!.parentConversationId) {
                       setArchived(true);
@@ -762,13 +767,15 @@ export function ConversationPage(props: {
                   continueInSlack: () => setContinueInSlackOpen(true),
                   delivery: (paused) => delivery.mutate(paused),
                   eventLog: () => onViewChange(view === "raw" ? "rich" : "raw"),
+                  leave: () => setConfirmLeave(true),
+                  moveToSpace: () => setMovingToSpace(true),
                   pin: (pinned) => pin.mutate(pinned),
                   rename: () => setRenaming(true),
                   subscription: (subscribed) => subscription.mutate(subscribed),
                 },
-                conversation,
+                conversation: menuState.conversation,
                 conversationId,
-                detail: conversationDetail,
+                detail: menuState.detail,
                 eventLogOpen: view === "raw",
                 getMarkdown: conversationDetail
                   ? async () =>
@@ -778,7 +785,9 @@ export function ConversationPage(props: {
                       )
                   : undefined,
                 pending: {
-                  archive: archive.isPending,
+                  archive: lead
+                    ? spaceActions.pending.archive
+                    : archive.isPending,
                   delivery: delivery.isPending,
                   pin: pin.isPending,
                   subscription: subscription.isPending,
@@ -786,6 +795,14 @@ export function ConversationPage(props: {
               }}
               onSearchChange={setSearch}
               onViewChange={onViewChange}
+              rename={{
+                editing: renaming,
+                // A Lead's title is its Space's name.
+                maxLength: lead ? SPACE_NAME_MAX_CHARS : undefined,
+                onEditingChange: setRenaming,
+                onSave: (next) =>
+                  lead ? spaceActions.rename(next) : rename.mutate(next),
+              }}
               privacy={
                 <ConversationPrivacyChip
                   visibility={conversation?.visibility}
@@ -794,14 +811,15 @@ export function ConversationPage(props: {
               search={search}
               searchMatch={searchMatch}
               sidebarToggle={props.sidebarToggle}
-              state={
-                displayState ? (
-                  <ConversationStateIcon state={displayState} />
+              space={
+                // A Lead is its Space, so it links to no Space.
+                conversation?.space && !lead ? (
+                  <SpaceChip className="shrink-0" space={conversation.space} />
                 ) : null
               }
-              status={
-                isChildConversation(conversationDetail) && conversation ? (
-                  <ChildConversationStatusPill status={conversation.status} />
+              state={
+                indicatorState ? (
+                  <StatusIndicator state={indicatorState} />
                 ) : null
               }
               title={title}
@@ -866,11 +884,19 @@ export function ConversationPage(props: {
                       onShowQuestion={showQuestion}
                       revealAsk={askReveal}
                       linkedMessageId={linkedMessageId}
+                      linkedRowSeq={
+                        // A link past the last event shows the row that its
+                        // read lands on.
+                        linkStart && "event" in linkStart
+                          ? (aroundHistory?.shownSeq ?? linkedRowSeq)
+                          : linkedRowSeq
+                      }
                       revealSeq={revealSeq}
+                      showRowRef={showRowRef}
                       responding={
                         !detail.error &&
                         !history.newer &&
-                        conversationIsResponding(detail.data)
+                        conversationShowsThinking(detail)
                       }
                       onOpenSubagentTranscript={onOpenSubagentTranscript}
                       search={search}
@@ -890,25 +916,21 @@ export function ConversationPage(props: {
             </TranscriptColumn>
           }
           dock={
-            canReply ? (
-              <div
-                className="contents"
-                onFocusCapture={engageComposer}
-                onPointerDownCapture={engageComposer}
-              >
-                <ConversationPageDock
-                  conversationId={conversationId}
-                  detail={detail}
-                  focusRequest={replyFocusRequest}
-                  hasNewerPage={Boolean(history.newer)}
-                  live={live}
-                  onFocusRequestDone={setReplyFocusDoneKey}
-                  onPinRequest={requestPin}
-                  onShowQuestion={showQuestion}
-                  ref={replyRef}
-                />
-              </div>
-            ) : undefined
+            <ConversationDock
+              canReply={canReply}
+              conversationId={conversationId}
+              joining={subscription.isPending}
+              onJoin={() => subscription.mutate(true)}
+              detail={detail}
+              focusRequest={replyFocusRequest}
+              hasNewerPage={Boolean(history.newer)}
+              live={live}
+              onEngage={engageComposer}
+              onFocusRequestDone={setReplyFocusDoneKey}
+              onPinRequest={requestPin}
+              ref={replyRef}
+              view={view}
+            />
           }
         />
       </ConversationSidePanelLayout>
@@ -919,6 +941,15 @@ export function ConversationPage(props: {
           onConfirm={() => {
             setConfirmChildArchive(false);
             setArchived(true);
+          }}
+        />
+      ) : null}
+      {confirmLeave ? (
+        <LeaveConversationDialog
+          onClose={() => setConfirmLeave(false)}
+          onConfirm={() => {
+            setConfirmLeave(false);
+            leave.mutate();
           }}
         />
       ) : null}
@@ -945,17 +976,18 @@ export function ConversationPage(props: {
         onClose={() => setSubagentTarget(undefined)}
         target={subagentTarget}
       />
-      {renaming ? (
-        <RenameConversationDialog
-          onClose={() => setRenaming(false)}
-          onSave={(next) => rename.mutate(next)}
-          title={title}
-        />
-      ) : null}
       {continueInSlackOpen ? (
         <ContinueInSlackDialog
           conversationId={conversationId}
           onClose={() => setContinueInSlackOpen(false)}
+        />
+      ) : null}
+      {spaceActions.dialogs}
+      {movingToSpace ? (
+        <MoveToSpaceDialog
+          conversationId={conversationId}
+          current={conversation?.space ?? null}
+          onClose={() => setMovingToSpace(false)}
         />
       ) : null}
     </div>

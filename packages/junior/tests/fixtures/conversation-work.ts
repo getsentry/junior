@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { slackEventsApiEnvelope } from "./slack/factories/events";
 import { setTimeout as delay } from "node:timers/promises";
@@ -19,7 +20,11 @@ import { executeAgentRun } from "@/chat/agent";
 import { getConversationStore } from "@/chat/db";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import {
+  getTurnRequestDeadline,
+  runWithNewTurnRequestDeadline,
+  runWithTurnRequestDeadline,
+} from "@/chat/runtime/request-deadline";
 import { getStateAdapter } from "@/chat/state/adapter";
 import type {
   ConversationQueueMessage,
@@ -483,6 +488,7 @@ export async function createConversationWorkHarness(
   const conversationStore = getConversationStore();
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createConversationWork({
+    app: getAppContext(),
     agentRunner: {
       run: async (run) => {
         const kill = killNextRun;
@@ -515,6 +521,27 @@ export async function createConversationWorkHarness(
   return {
     adapter,
     process,
+    /**
+     * Injected fault: run one wake in a host request that has only
+     * `remainingMs` left, as when the worker ran other work first. Returns
+     * the worker result and when the host stops that request.
+     */
+    processNearRequestDeadline: async (
+      message: ConversationQueueMessage,
+      remainingMs: number,
+    ) => {
+      const budgetMs = runWithNewTurnRequestDeadline(() => {
+        const request = getTurnRequestDeadline()!;
+        return request.deadlineAtMs - request.startedAtMs;
+      });
+      return await runWithNewTurnRequestDeadline(
+        async () => ({
+          requestDeadlineAtMs: getTurnRequestDeadline()!.deadlineAtMs,
+          result: await process(message),
+        }),
+        Date.now() - budgetMs + remainingMs,
+      );
+    },
     /**
      * Injected fault: kill the worker process while the agent runs, as a
      * function timeout, OOM, or deploy does. The worker keeps its lease, runs
@@ -584,6 +611,8 @@ export async function runTestHeartbeat(
   nowMs: number,
 ): Promise<void> {
   await runHeartbeat({
+    app: getAppContext(),
+    sendPluginTask: sendVercelPluginTask,
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher({
       conversationWorkQueue: () => queue,
@@ -608,7 +637,8 @@ export async function createConversationWorkSlackHarness(
 ): Promise<ConversationWorkSlackHarness> {
   const modelStream = options.modelStream ?? streamReplies("Deploy checked.");
   const agentRunner: AgentRunner = options.agentRunner ?? {
-    run: async (request) => await executeAgentRun(request, modelStream),
+    run: async (request) =>
+      await executeAgentRun(getAppContext(), request, modelStream),
   };
   const work = await createConversationWorkHarness(agentRunner, {
     services: {
@@ -627,6 +657,7 @@ export async function createConversationWorkSlackHarness(
   const wakes = work.queue;
 
   const services = {
+    app: getAppContext(),
     getSlackAdapter: () => adapter,
     queue: wakes,
     runtime: work.runtime,

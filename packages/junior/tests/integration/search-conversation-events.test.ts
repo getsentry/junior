@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
@@ -22,7 +23,7 @@ import {
 } from "@/chat/conversations/event-search-backfill";
 import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   juniorConversationEventEmbeddings,
   juniorConversationEventLexemes,
@@ -30,7 +31,8 @@ import {
 } from "@/db/schema";
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
@@ -38,6 +40,7 @@ const CURRENT_CONVERSATION_ID = "slack:C123:1700000000.100000";
 
 function context(): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: {
@@ -65,6 +68,7 @@ function context(): ToolRuntimeContext {
 /** Tool context of a Turn in a web Conversation. */
 function webContext(conversationId: string): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId,
     destination: { platform: "local", conversationId },
@@ -80,8 +84,10 @@ async function executeTool(
   options: { embedder?: PluginEmbedder } = {},
 ) {
   const tool = createSearchConversationEventsTool(toolContext, options);
-  if (!tool.execute) throw new Error("tool execute function missing");
-  return await tool.execute(input, {});
+  if (!tool.execute || !tool.prepareArguments) {
+    throw new Error("tool execute or prepareArguments missing");
+  }
+  return await tool.execute(tool.prepareArguments(input), {});
 }
 
 async function recordSlackConversation(args: {
@@ -251,6 +257,15 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: true,
     });
+    // Bounds past the int4 seq column fail as fixable input errors.
+    for (const bound of ["after_seq", "before_seq"]) {
+      await expect(
+        executeTool({
+          conversation_id: CURRENT_CONVERSATION_ID,
+          [bound]: Number.MAX_SAFE_INTEGER,
+        }),
+      ).rejects.toThrow(`Invalid tool arguments: ${bound}`);
+    }
     await expect(
       executeTool({
         conversation_id: CURRENT_CONVERSATION_ID,
@@ -419,10 +434,11 @@ describe("searchConversationEvents", () => {
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
+    // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
-    expect(byMeaning.events[0]).toMatchObject({ seq: 3 });
+    expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
     await getDb()
       .update(juniorConversationEventEmbeddings)
@@ -545,6 +561,24 @@ describe("searchConversationEvents", () => {
     await expect(
       executeTool({ query: "lease.ts" }, { ...context(), turnId: "turn-ask" }),
     ).resolves.toMatchObject({ events: [{ seq: 2 }] });
+
+    // More events without text than one embedding batch do not end the run
+    // before the older events that have text.
+    await events.append(
+      CURRENT_CONVERSATION_ID,
+      Array.from({ length: 40 }, (_, index) => ({
+        createdAtMs: 13 + index,
+        data: {
+          type: "message" as const,
+          messageId: `m-blank-${index}`,
+          role: "assistant" as const,
+          text: "\n",
+        },
+      })),
+    );
+    await expect(
+      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(2);
   });
 
   it("backfills the index of recently active Conversations from the heartbeat", async () => {
@@ -563,6 +597,26 @@ describe("searchConversationEvents", () => {
       nowMs: nowMs - 8 * dayMs,
       visibility: "public",
     });
+    // More events than one run embeds.
+    const busyConversationId = "slack:C123:1700000000.400000";
+    await recordSlackConversation({
+      channelId: "C123",
+      conversationId: busyConversationId,
+      nowMs: nowMs - 2 * dayMs,
+      visibility: "public",
+    });
+    await getConversationEventStore().append(
+      busyConversationId,
+      Array.from({ length: 300 }, (_, index) => ({
+        createdAtMs: index + 1,
+        data: {
+          type: "message" as const,
+          messageId: `m-build-${index}`,
+          role: "assistant" as const,
+          text: `Build step ${index} passed.`,
+        },
+      })),
+    );
     // History from before the index: no Turn completed since, so the task
     // never indexed it.
     for (const conversationId of [
@@ -622,6 +676,16 @@ describe("searchConversationEvents", () => {
       lexemes: 2,
       vectors: 1,
     });
+    // The run stopped at its vector limit, and the next run continues.
+    await expect(storedRows(busyConversationId)).resolves.toEqual({
+      lexemes: 300,
+      vectors: 255,
+    });
+    await runEventSearchBackfill({ embedder, nowMs });
+    await expect(storedRows(busyConversationId)).resolves.toEqual({
+      lexemes: 300,
+      vectors: 300,
+    });
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
@@ -632,7 +696,8 @@ describe("searchConversationEvents", () => {
       lexemes: 0,
       vectors: 0,
     });
-    // Nothing is left, so a retry stores nothing and calls no model.
+    // Nothing is left, so a new pass stores nothing, calls no model, and
+    // completes.
     await expect(
       backfillEventSearchIndex({
         db: getDb(),
@@ -644,11 +709,11 @@ describe("searchConversationEvents", () => {
           },
         },
         nowMs,
+        pass: { after: null, conversations: 0, events: 0, skipped: 0 },
       }),
     ).resolves.toMatchObject({
-      backlog: { conversations: 0 },
-      done: true,
-      stored: { lexemes: 0, vectors: 0 },
+      outcome: "completed",
+      run: { conversations: 2, lexemes: 0, vectors: 0 },
     });
   });
 

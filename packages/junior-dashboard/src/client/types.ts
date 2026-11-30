@@ -14,7 +14,7 @@ import type {
   ConversationSummaryReport,
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
-  ReviewItemChangeRecord,
+  InboxItemChangeRecord,
 } from "@sentry/junior/api/schema";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
 import type { ConversationEventPresentation } from "@sentry/junior-plugin-api";
@@ -114,8 +114,8 @@ export type TranscriptViewTurnContext = {
 export type TranscriptViewMessage = {
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
-  /** Agent invocation whose input this is. An agent wrote it, not a person. */
-  agentInvocationId?: string;
+  /** Set on input that a parent agent wrote, not a person. */
+  fromParentAgent?: true;
   /** Identity id of the author. Conversation `authors` maps it to the person. */
   actorIdentityId?: string;
   contexts?: TranscriptViewTurnContext[];
@@ -124,7 +124,13 @@ export type TranscriptViewMessage = {
   eventType?: string;
   /** Namespace of the first Event, such as `github`. */
   eventNamespace?: string;
+  /** Resource identifier of the first Event, such as a Conversation id. */
+  eventIdentifier?: string;
   eventObjectType?: ObjectType | undefined;
+  /** What the first Event says happened, when it is an agent update. */
+  eventStatus?: string;
+  /** Watch that delivered the first Event. */
+  eventWatchId?: string;
   /** Short summary supplied by the Event publisher. */
   trustedSummary?: string;
   /** Every Event when several arrived together in one message. */
@@ -135,8 +141,8 @@ export type TranscriptViewMessage = {
   quiet?: true;
   /** Event message whose Turn ended without a reply. */
   noReply?: true;
-  /** Person changes to Review items that this message records. */
-  reviewItemChanges?: ReviewItemChangeRecord[];
+  /** Person changes to Inbox items that this message records. */
+  reviewItemChanges?: InboxItemChangeRecord[];
   /** People mentioned in the event text, resolved by the API. */
   mentions?: ActorIdentity[];
   /** Whether a non-mention message was used as input to a turn. */
@@ -165,12 +171,10 @@ export type ConversationTranscript = ConversationDetailReport;
 
 export type Conversation = {
   activityPreview?: ConversationSummaryReport["activityPreview"] | undefined;
-  /** The latest Brief's status, summary, and intent, when visible. */
-  brief?: ConversationFeedItem["brief"] | undefined;
+  summary?: ConversationSummaryReport["summary"] | undefined;
   /** The newest stored files, when private content is visible. */
   media?: ConversationFeedItem["media"] | undefined;
   links?: ConversationFeedItem["links"] | undefined;
-  annotations?: ConversationSummaryReport["annotations"] | undefined;
   sidebarAnnotations?:
     | ConversationSummaryReport["sidebarAnnotations"]
     | undefined;
@@ -199,7 +203,7 @@ export type Conversation = {
   sentryTraceUrl?: string | undefined;
   startedAt: string;
   status: ConversationStatus;
-  /** What the Conversation and its child Conversations wait on. */
+  /** The roll-up status of the Conversation and its child Conversations. */
   treeState?: ConversationSummaryReport["treeState"] | undefined;
   /** A Conversation in the tree watches for an Event or a Timer. */
   watching?: boolean | undefined;
@@ -212,11 +216,11 @@ export type Conversation = {
   parentConversationId?: string | undefined;
   /** Visible Threads under this row, newest first. */
   threads?: Conversation[] | undefined;
-  /** A Turn waits on a person to finish an authorization. Server-owned. */
-  awaitingAuthorization?: boolean | undefined;
+  /** Threads that the feed left out of `threads`. Roots only. */
+  omittedThreadCount?: number | undefined;
   visibility?: ConversationSummaryReport["visibility"] | undefined;
-  /** The viewer's newest answer here. The viewer's own feed rows only. */
-  viewerAnswer?: ConversationFeedItem["viewerAnswer"] | undefined;
+  /** The Space of the root, or null for a one-off. Feed rows and details. */
+  space?: ConversationSummaryReport["space"] | undefined;
 };
 
 export type Identity = DashboardIdentity;

@@ -6,7 +6,7 @@ import { completeAcpAuthorization } from "@/api/acp/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { getConversationEventStore } from "@/chat/db";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
@@ -34,6 +34,7 @@ import {
 } from "../fixtures/plugin-app";
 import { readProxyProperty } from "../fixtures/proxy-property";
 import { signedInViewer } from "../fixtures/user";
+import { resetTestEnv } from "../fixtures/stub-env";
 
 mockAcpDashboardConfig();
 
@@ -53,7 +54,7 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "junior.example.com");
     vi.stubEnv("VERCEL_URL", "preview.example.com");
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: {
         authRequired: false,
@@ -162,7 +163,7 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
     vi.stubEnv("VERCEL_URL", "");
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: { authRequired: false },
     });
@@ -227,7 +228,7 @@ describe("remote ACP recovery", () => {
 
   it("rejects a second authenticate request without replacing the pending sign-in", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const initialized = await app.fetch(initializeRequest());
@@ -328,10 +329,10 @@ describe("remote ACP recovery", () => {
         },
       ]),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const sessionCreated = deferred<string>();
@@ -395,16 +396,15 @@ describe("remote ACP recovery", () => {
   }, 20_000);
 
   it("rejects another prompt and cancels while the Turn is auth-paused", async () => {
-    const originalEnv = { ...process.env };
     let pluginApp: PluginAppFixture | undefined;
     try {
-      process.env = {
-        ...originalEnv,
-        JUNIOR_BASE_URL: "https://junior.example.com",
+      resetTestEnv({
+        // The MCP callback uses the dashboard base URL of the ACP app.
+        JUNIOR_BASE_URL: "http://junior.test",
         JUNIOR_SECRET: "junior-test-secret",
         JUNIOR_STATE_ADAPTER: "memory",
         SLACK_BOT_TOKEN: "xoxb-test-token",
-      };
+      });
       pluginApp = await createPluginAppFixture([EVAL_MCP_PLUGIN_ROOT]);
       // The search connects the MCP provider. Without credentials, the Turn
       // pauses for authorization and never reaches the reply.
@@ -422,10 +422,10 @@ describe("remote ACP recovery", () => {
           { type: "text", text: "Auth-paused Turn must not reply." },
         ]),
       );
-      const app = await createApp({
+      const { app } = await createApp({
         conversationWork: harness.conversationWork,
       });
-      const secondApp = await createApp({
+      const { app: secondApp } = await createApp({
         conversationWork: createIndependentConversationWork(harness),
       });
       const sessionCreated = deferred<string>();
@@ -500,7 +500,7 @@ describe("remote ACP recovery", () => {
       ).resolves.not.toHaveProperty("authorization");
     } finally {
       await pluginApp?.cleanup();
-      process.env = originalEnv;
+      vi.unstubAllEnvs();
     }
   }, 20_000);
 
@@ -511,10 +511,10 @@ describe("remote ACP recovery", () => {
         { type: "text", text: "Cancelled resume must not reply." },
       ]),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const sessionCreated = deferred<string>();
@@ -617,13 +617,13 @@ describe("remote ACP recovery", () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     }) as StateAdapter;
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: {
         ...harness.conversationWork,
         state: observedState,
       },
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const sessionCreated = deferred<string>();
@@ -809,9 +809,7 @@ describe("remote ACP recovery", () => {
     if (second.status !== "accepted") {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
-    await new ConversationTurnLifecycleService(
-      getConversationEventStore(),
-    ).start({
+    await getTurnLifecycle().start({
       conversationId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],
@@ -835,10 +833,10 @@ describe("remote ACP recovery", () => {
     const harness = await createConversationWebHarness(
       streamReplies("Recovered queue reply."),
     );
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const secondApp = await createApp({
+    const { app: secondApp } = await createApp({
       conversationWork: createIndependentConversationWork(harness),
     });
     const sessionId = await withAcpClient({
@@ -899,7 +897,7 @@ describe("remote ACP recovery", () => {
 
   it("rejects a prompt before acceptance when its output stream is full", async () => {
     const harness = await createConversationWebHarness();
-    const app = await createApp({
+    const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const sessionId = await withAcpClient({

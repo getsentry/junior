@@ -2,9 +2,10 @@ import {
   type ConversationTreeNode,
   readConversationTrees,
 } from "@/chat/conversations/sql/conversation-tree";
+import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { getDb } from "@/chat/db";
-import { getPlugins } from "@/chat/plugins/agent-hooks";
+import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/chat/fan-out";
@@ -100,6 +101,7 @@ export async function listConversationWork(
     if (!hook) return;
     try {
       const result = await hook({
+        codeChanges: createPluginCodeChanges(plugin.manifest.name),
         conversationIds: queriedIds,
         db: getDb(),
         log: createPluginLogger(plugin.manifest.name),

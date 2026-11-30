@@ -1,7 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { getDb } from "@/chat/db";
+import { juniorConversations } from "@/db/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
   conversationDetailReportSchema,
@@ -157,10 +161,11 @@ export async function createConversationWebHarness(
   const agentRunner: AgentRunner = {
     run: async (request) => {
       agentRuns.push(request);
-      return await executeAgentRun(request, modelStream);
+      return await executeAgentRun(getAppContext(), request, modelStream);
     },
   };
   const work = createConversationWork({
+    app: getAppContext(),
     agentRunner,
     conversationStore,
     // TODO(dcramer): Remove this Slack adapter when Conversation work no
@@ -179,7 +184,7 @@ export async function createConversationWebHarness(
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
 
   return {
     actor,
@@ -272,6 +277,20 @@ export async function createConversationWebHarness(
         .filter(Boolean);
     },
   };
+}
+
+/**
+ * Store only the stop time of a Conversation, with no stop request and no
+ * hold, as a stop looks to a run that reads it at its next step.
+ */
+export async function storeConversationStop(
+  conversationId: string,
+  stoppedAtMs = Date.now(),
+): Promise<void> {
+  await getDb()
+    .update(juniorConversations)
+    .set({ stoppedAt: new Date(stoppedAtMs) })
+    .where(eq(juniorConversations.conversationId, conversationId));
 }
 
 /** Return the texts of Messages that saved Events for a stopped Conversation. */

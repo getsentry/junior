@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -12,6 +13,7 @@ import { handleSlackForm } from "./slack-form";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
+import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { shouldIgnoreMessageSubtype } from "./slack-message-subtypes";
@@ -51,7 +53,6 @@ import {
   type SlackChannelMessageAuthor,
 } from "@/chat/slack/channel-message-events";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import { botConfig } from "@/chat/config";
 import {
   getThreadStopDecision,
   SubscribedReplyReason,
@@ -72,7 +73,7 @@ import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { closeReviewItemsAnsweredByReply } from "@/chat/review-items/actions";
+import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -80,7 +81,7 @@ import { bindMessageAuthorIdentityId } from "@/chat/services/message-actor-ident
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
-import { createSlackReviewItemShow } from "@/chat/slack/review-item-card-sync";
+import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { presentSlackAutomationDetails } from "@/chat/slack/automation-details";
 import { getSlackClient } from "@/chat/slack/client";
 import {
@@ -109,6 +110,7 @@ function slackEventLogContext(
 }
 
 export interface SlackWebhookServices {
+  app: AppContext;
   getUserTokenStore?: () => UserTokenStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
@@ -358,6 +360,7 @@ async function persistSlackMessage(args: {
 
 async function routeParsedMessage(args: {
   adapter: SlackAdapter;
+  botUserName: string;
   event: SlackInboundEvent;
   installation: SlackInstallationContext;
   message: Message;
@@ -402,7 +405,7 @@ async function routeParsedMessage(args: {
   }
 
   const stopDecision = getThreadStopDecision({
-    botUserName: botConfig.userName,
+    botUserName: args.botUserName,
     rawText: args.event.text ?? "",
     text: args.event.text ?? "",
     isExplicitMention: isMention,
@@ -457,8 +460,11 @@ async function routeParsedMessage(args: {
   }
 
   // A mention in the thread attaches a detached Conversation again.
-  if (route === "mention") {
-    await resumeConversationDelivery(conversationId);
+  if (
+    route === "mention" &&
+    (await resumeConversationDelivery(conversationId))
+  ) {
+    await pushConversationInboxItemsNow(conversationId);
   }
 
   // Keep non-mention thread messages as Conversation history without waking a
@@ -492,12 +498,12 @@ async function routeParsedMessage(args: {
   // when an open item can match, so most replies need no profile lookup.
   const closeAnswered = async () => {
     if (message.author.isBot === true) return;
-    await closeReviewItemsAnsweredByReply({
+    await closeInboxItemsAnsweredByReply({
       ...(route === "subscribed" ? { canAnswer: isAuthorTrusted } : undefined),
       conversationId,
       delivery: {
         queue: args.queue,
-        show: createSlackReviewItemShow(() => args.adapter),
+        show: createInboxItemShow(() => args.adapter),
       },
       resolveUser: async () => {
         const teamId = args.installation.teamId;
@@ -508,6 +514,7 @@ async function routeParsedMessage(args: {
       },
       text: stripLeadingBotMention(parseContent(message).topLevelText, {
         botUserId: args.adapter.botUserId,
+        botUserName: args.botUserName,
         stripLeadingSlackMentionToken: true,
       }),
     });
@@ -737,6 +744,7 @@ async function handleSlackEvent(args: {
             () =>
               routeParsedMessage({
                 adapter,
+                botUserName: args.services.app.config.bot.userName,
                 event,
                 installation,
                 message,
@@ -824,6 +832,7 @@ export async function handleSlackWebhook(args: {
     return await handleSlackForm({
       adapter,
       body,
+      botName: args.services.app.config.bot.userName,
       getUserTokenStore: () => getUserTokenStore(args.services),
       isAuthorAllowed: (userId, installation) =>
         isTrustedSlackAuthor({

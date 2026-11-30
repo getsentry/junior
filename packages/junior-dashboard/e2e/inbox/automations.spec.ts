@@ -1,6 +1,6 @@
 import { mockAutomationEditor } from "../automation-editor-fixture";
 import { LIST_NOW, automationReport } from "./automation-fixture";
-import { automationAlert, mockReviewItems } from "./inbox-fixture";
+import { automationAlert, mockInboxItems } from "./inbox-fixture";
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
 import { NOW } from "../../src/mock-reporting/fixtures";
 import { withRequestedMailbox } from "../harness";
@@ -15,8 +15,7 @@ function gate() {
   return { promise, resolve: () => resolve() };
 }
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   /** One option in a filter of the Automations filter panel or sheet. */
   function filterOption(page: Page, filter: string, option: string) {
     return page
@@ -53,7 +52,7 @@ test.describe("new UI", { tag: "@new" }, () => {
             conversationId,
             cumulativeDurationMs: 1_000,
             displayTitle: "Automation card",
-            kind: "root",
+            kind: "thread",
             eventHistory: { status: "available" },
             events: [
               {
@@ -119,7 +118,7 @@ test.describe("new UI", { tag: "@new" }, () => {
 
     // Groups follow the latest run, so fix the day that the list reads.
     await page.clock.setFixedTime(LIST_NOW);
-    await page.goto(dashboard.baseURL);
+    await page.goto(`${dashboard.baseURL}/inbox`);
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: "Automations" })
@@ -262,6 +261,13 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations?scope=all`);
     await openWeekly.click();
     await page.setViewportSize({ width: 390, height: 844 });
+    // A phone shows the way back in the shell header, not in the page.
+    await expect(
+      page.getByRole("button", { name: "Back to automations" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Back to automations" }),
+    ).toBeHidden();
     await page
       .getByRole("button", { name: "About pausing", exact: true })
       .click();
@@ -900,7 +906,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     });
     // A failed last run gives the viewer's Automation an alert, so To do
     // lists it.
-    await mockReviewItems(page, {
+    await mockInboxItems(page, {
       open: [automationAlert("scheduled-1", "Weekly project summary")],
     });
     await page.goto(`${dashboard.baseURL}/automations`);
@@ -981,9 +987,14 @@ test.describe("new UI", { tag: "@new" }, () => {
       page.getByText("Edit the trigger, or enable its plugin again."),
     ).toBeVisible();
     // The notice owns the fix, so it opens edit mode.
+    const editRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/automations/event-2/edit",
+    );
     await page
       .getByRole("link", { name: "Change trigger", exact: true })
       .click();
     await expect(page).toHaveURL(/\/automations\/event-2\/edit/);
+    await editRead;
   });
 });

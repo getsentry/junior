@@ -1,12 +1,13 @@
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { isInheritedForkHistory } from "@/chat/agent-invocations/fork-history";
+import { isInheritedForkHistory } from "@/chat/child-agents/fork-history";
+import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/chat/conversations/cards";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { renderJuniorNativeConversationEvent } from "@/chat/conversations/structured-events";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { renderPluginConversationEvent } from "@/chat/plugins/conversation-events";
-import { reviewItemChangeRecordSchema } from "@/chat/review-items/change-record";
+import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
 import * as z from "zod";
 import {
@@ -153,6 +154,22 @@ function reportMessageActorIdentity(
       : undefined),
   };
   return Object.keys(actorIdentity).length > 0 ? actorIdentity : undefined;
+}
+
+/**
+ * Mark a child's input that its parent agent wrote, so the dashboard does not
+ * show the person who started the root as its author. Rows from earlier
+ * releases store the id of the work that wrote them at the
+ * `agentInvocationId` meta key. A parent message names its author.
+ */
+export function reportParentAgentInput(message: {
+  agentInvocationId: unknown;
+  authorUserId: unknown;
+}): { fromParentAgent: true } | undefined {
+  return typeof message.agentInvocationId === "string" ||
+    isParentMessageAuthor({ userId: message.authorUserId })
+    ? { fromParentAgent: true }
+    : undefined;
 }
 
 /** Project native assistant tool calls through the existing reporting shape. */
@@ -314,17 +331,17 @@ function reportMessageEvents(
   return parsed.success ? { events: parsed.data } : undefined;
 }
 
-const storedReviewItemChangesSchema = z
-  .array(reviewItemChangeRecordSchema)
+const storedInboxItemChangesSchema = z
+  .array(inboxItemChangeRecordSchema)
   .min(1);
 
-/** Read the Review item changes that a message records. */
-function reportReviewItemChanges(
+/** Read the Inbox item changes that a message records. */
+function reportInboxItemChanges(
   meta: Record<string, unknown> | undefined,
 ):
-  | { reviewItemChanges: z.output<typeof storedReviewItemChangesSchema> }
+  | { reviewItemChanges: z.output<typeof storedInboxItemChangesSchema> }
   | undefined {
-  const parsed = storedReviewItemChangesSchema.safeParse(
+  const parsed = storedInboxItemChangesSchema.safeParse(
     meta?.["reviewItemChanges"],
   );
   return parsed.success ? { reviewItemChanges: parsed.data } : undefined;
@@ -367,6 +384,12 @@ function reportEventData(args: {
       const actorIdentity = args.canExposePayload
         ? reportMessageActorIdentity(data)
         : undefined;
+      const parentInput = reportParentAgentInput({
+        agentInvocationId: data.meta?.["agentInvocationId"],
+        authorUserId: reportingMessageAuthorSchema.safeParse(
+          data.meta?.["author"],
+        ).data?.userId,
+      });
       return {
         type: "message",
         messageId: data.messageId,
@@ -381,11 +404,9 @@ function reportEventData(args: {
         data.authorIdentityId !== SYSTEM_IDENTITY_ID
           ? { actorIdentityId: data.authorIdentityId }
           : undefined),
-        ...(typeof data.meta?.["agentInvocationId"] === "string"
-          ? { agentInvocationId: data.meta["agentInvocationId"] }
-          : undefined),
+        ...parentInput,
         ...(args.canExposePayload
-          ? reportReviewItemChanges(data.meta)
+          ? reportInboxItemChanges(data.meta)
           : undefined),
         eventObjectType: objectTypeSchema.safeParse(
           data.meta?.["eventObjectType"],
@@ -395,6 +416,16 @@ function reportEventData(args: {
           : undefined),
         ...(typeof data.meta?.["eventNamespace"] === "string"
           ? { eventNamespace: data.meta["eventNamespace"] }
+          : undefined),
+        ...(typeof data.meta?.["eventStatus"] === "string"
+          ? { eventStatus: data.meta["eventStatus"] }
+          : undefined),
+        ...(typeof data.meta?.["eventWatchId"] === "string"
+          ? { eventWatchId: data.meta["eventWatchId"] }
+          : undefined),
+        ...(args.canExposePayload &&
+        typeof data.meta?.["eventIdentifier"] === "string"
+          ? { eventIdentifier: data.meta["eventIdentifier"] }
           : undefined),
         ...(typeof data.meta?.["explicitMention"] === "boolean"
           ? { explicitMention: data.meta["explicitMention"] }
@@ -413,7 +444,12 @@ function reportEventData(args: {
           : undefined),
         ...(args.canExposePayload
           ? {
-              text: data.text,
+              // A Parent message is stored as the child model's input. The
+              // Turn keeps the parent's own words as its request text.
+              text:
+                parentInput && typeof data.meta?.["requestText"] === "string"
+                  ? data.meta["requestText"]
+                  : data.text,
               ...(data.meta?.["attachments"]
                 ? {
                     attachments: readMessageAttachments(
@@ -476,8 +512,12 @@ function reportEventData(args: {
         toolCallId: data.toolCallId,
         toolName: data.toolName,
         decision: data.decision,
-        riskLevel: data.riskLevel,
-        userAuthorization: data.userAuthorization,
+        ...(data.rule ? { rule: data.rule } : undefined),
+        ...(data.reason ? { reason: data.reason } : undefined),
+        ...(data.riskLevel ? { riskLevel: data.riskLevel } : undefined),
+        ...(data.userAuthorization
+          ? { userAuthorization: data.userAuthorization }
+          : undefined),
       };
     case "turn_completed":
       return {
@@ -551,8 +591,8 @@ export function projectConversationReportEventPage(args: {
   /** Child Conversations that subagent events name and that are Threads. */
   threadIds?: ReadonlySet<string>;
   events: ConversationEvent[];
-  /** `turn_started` of the Conversation's first Turn. */
-  firstTurnStart?: ConversationEvent;
+  /** The Conversation's first event. */
+  firstEvent?: ConversationEvent;
   subagentStartEvents?: ConversationEvent[];
   toolStartEvents?: ConversationEvent[];
   modelContextEvents?: ConversationEvent[];
@@ -590,7 +630,7 @@ export function projectConversationReportEventPage(args: {
   const projected: ConversationReportEvent[] = [];
   let model: ConversationReportEvent["model"];
   for (const event of args.modelContextEvents ?? []) {
-    if (isInheritedForkHistory(event, args.firstTurnStart)) continue;
+    if (isInheritedForkHistory(event, args.firstEvent)) continue;
     model = conversationEventModel(event.data, model);
     if (
       event.data.type === "turn_completed" ||
@@ -600,7 +640,7 @@ export function projectConversationReportEventPage(args: {
   }
 
   for (const event of args.events) {
-    if (isInheritedForkHistory(event, args.firstTurnStart)) continue;
+    if (isInheritedForkHistory(event, args.firstEvent)) continue;
     model = conversationEventModel(event.data, model);
     const eventModel = model;
     const modelCall = conversationEventModelCall(event.data);

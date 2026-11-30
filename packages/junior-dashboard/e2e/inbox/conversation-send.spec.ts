@@ -1,5 +1,4 @@
 import {
-  CONVERSATION_DETAIL_VERSION_HEADER,
   CONVERSATION_VERSION_HEADER,
   webMessageId,
 } from "@sentry/junior/api/schema";
@@ -10,12 +9,16 @@ import type {
 import type { Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
-import { routeConversationVersion, withRequestedMailbox } from "../harness";
+import {
+  routeConversationVersion,
+  withRequestedMailbox,
+  waitForOutlineRead,
+} from "../harness";
 import { screenshot } from "../screenshot";
 import { mockChartPng } from "../../src/mock-reporting/chart-png";
+import { mockConversationDetail } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   test("starts and continues conversations from the dashboard", async ({
     page,
     dashboard,
@@ -256,19 +259,11 @@ test.describe("new UI", { tag: "@new" }, () => {
       async (route) => {
         createdDetailReads += 1;
         await createdDetailHeld;
-        const url = route.request().url();
-        const response = await route.fetch({
-          headers: {
-            ...route.request().headers(),
-            [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-          },
-          // Any mock Conversation with available history.
-          url: url.replace(
-            encodeURIComponent(createdConversationId),
-            encodeURIComponent("slack:CQA123:1770003600.000200"),
-          ),
-        });
-        const detail = await response.json();
+        // Any mock Conversation with available history.
+        const detail = await mockConversationDetail(
+          route,
+          "slack:CQA123:1770003600.000200",
+        );
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
@@ -324,16 +319,11 @@ test.describe("new UI", { tag: "@new" }, () => {
       `**/api/conversations/${encodeURIComponent(slackConversationId)}*`,
       async (route) => {
         if (holdDetailRefresh) await detailRefreshHeld;
-        // Request the full body because this test changes it.
-        const response = await route.fetch({
-          headers: {
-            ...route.request().headers(),
-            [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-          },
-        });
         await route.fulfill({
-          response,
-          json: { ...(await response.json()), isParticipant: true },
+          json: {
+            ...(await mockConversationDetail(route)),
+            isParticipant: true,
+          },
         });
       },
     );
@@ -504,21 +494,9 @@ test.describe("new UI", { tag: "@new" }, () => {
         messages: queued,
       };
       await historyHeld;
-      // Request the full body because this test changes it.
-      const response = await route.fetch({
-        headers: {
-          ...route.request().headers(),
-          [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-        },
-      });
-      const detail = await response.json();
-      const { "content-length": _, ...headers } = response.headers();
+      const detail = await mockConversationDetail(route);
       await route.fulfill({
-        response,
-        headers: {
-          ...headers,
-          [CONVERSATION_VERSION_HEADER]: conversationVersion(),
-        },
+        headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
         json: {
           ...detail,
           mailbox,
@@ -621,13 +599,14 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.getByRole("button", { name: "Send", exact: true }).click();
     // Junior is idle and the queue is empty, so the send goes straight to the
     // transcript and stays in place until history has it. Its local image shows
-    // before the server stores it.
+    // before the server stores it. Thinking shows from the send, before the
+    // Turn starts.
     await expect(transcript.getByText(web.text)).toBeVisible();
     await expect(
       transcript.getByRole("img", { name: "handoff.png" }),
     ).toBeVisible();
     await expect(pending).toBeHidden();
-    await expect(thinking).toBeHidden();
+    await expect(thinking).toBeVisible();
 
     // History does not have the first send yet, so its Turn can start first.
     // A send now waits in the queue instead of the transcript tail.
@@ -681,8 +660,8 @@ test.describe("new UI", { tag: "@new" }, () => {
       check();
     }, web.text);
 
-    // Accept arrives before any read sees the input. Keep the row, without claiming
-    // that a Turn has started just because the Conversation is now active.
+    // Accept arrives before any read sees the input. Keep the row and the
+    // thinking row.
     active = true;
     historyHeld = new Promise<void>((resolve) => {
       releaseHistory = resolve;
@@ -692,7 +671,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeAccept);
     await expect(transcript.getByText(web.text)).toBeVisible();
     await expect(pending).toBeHidden();
-    await expect(thinking).toBeHidden();
+    await expect(thinking).toBeVisible();
     releaseHistory();
     historyHeld = undefined;
     // The mailbox copy does not pull the message back into the queue.
@@ -701,7 +680,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeQueued + 1);
     await expect(transcript.getByText(web.text)).toBeVisible();
     await expect(pending).toBeHidden();
-    await expect(thinking).toBeHidden();
+    await expect(thinking).toBeVisible();
 
     // The mailbox can empty before the slower history read returns. Publish both
     // together, and do not hide the web message in the meantime. A read that is
@@ -716,7 +695,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     });
     await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeCommit);
     await expect(transcript.getByText(web.text)).toBeVisible();
-    await expect(thinking).toBeHidden();
+    await expect(thinking).toBeVisible();
     releaseHistory();
     historyHeld = undefined;
     await expect(thinking).toBeVisible();
@@ -844,23 +823,14 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.route(
       `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
-        const response = await route.fetch({
-          headers: {
-            ...route.request().headers(),
-            [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-          },
-          // Any mock Conversation with available history.
-          url: route
-            .request()
-            .url()
-            .replace(
-              encodeURIComponent(createdConversationId),
-              encodeURIComponent("slack:CQA123:1770003600.000200"),
-            ),
-        });
+        // Any mock Conversation with available history.
+        const detail = await mockConversationDetail(
+          route,
+          "slack:CQA123:1770003600.000200",
+        );
         await route.fulfill({
           json: withRequestedMailbox(route, {
-            ...(await response.json()),
+            ...detail,
             conversationId: createdConversationId,
             events: [],
             isParticipant: true,
@@ -892,11 +862,14 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     // The pending view follows the saved choice, as the page does.
     await expect(details).toBeHidden();
+    // The new Conversation's page reads its outline.
+    const outlineRead = waitForOutlineRead(page, createdConversationId);
     releaseCreate?.();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(createdConversationId)}`,
     );
     await expect(transcript.getByText("Check the deploy")).toBeVisible();
     await expect(details).toBeHidden();
+    await outlineRead;
   });
 });

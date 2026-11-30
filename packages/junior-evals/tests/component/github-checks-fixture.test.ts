@@ -66,6 +66,47 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
   );
   expect(logs).toContain(checks.check_runs[0].output.summary);
 
+  // The feedback tool and webhook read a review by id. The PR has no inline
+  // review comments, so a review id is not a review comment.
+  const review = await fetch(`${api}/pulls/691/reviews/9003`).then((response) =>
+    response.json(),
+  );
+  expect(review).toMatchObject({
+    id: 9_003,
+    node_id: expect.any(String),
+    user: { login: "octo-requester" },
+  });
+  expect((await fetch(`${api}/pulls/comments/9004`)).status).toBe(404);
+  // Feedback tools work only on a PR by the eval bot, id 12345.
+  expect(pr.user).toMatchObject({ id: 12_345, login: "junior-eval[bot]" });
+
+  // A review body's reactions go through GraphQL on its node id.
+  const reviewReaction = (operationName: string) =>
+    fetch("https://api.github.com/graphql", {
+      method: "POST",
+      body: JSON.stringify({
+        operationName,
+        query: `mutation ${operationName} { x }`,
+        variables: { content: "THUMBS_UP", subjectId: review.node_id },
+      }),
+    }).then((response) => response.json());
+  expect(await reviewReaction("ReviewReactions")).toEqual({
+    data: { node: { reactionGroups: [] } },
+  });
+  expect(await reviewReaction("AddReviewReaction")).toEqual({
+    data: { addReaction: { reaction: { content: "THUMBS_UP" } } },
+  });
+  const commentReaction = await fetch(`${api}/issues/comments/9001/reactions`, {
+    method: "POST",
+    body: JSON.stringify({ content: "eyes" }),
+  });
+  expect(commentReaction.status).toBe(201);
+  expect(
+    await fetch(`${api}/pulls/691/requested_reviewers`).then((response) =>
+      response.json(),
+    ),
+  ).toEqual({ users: [], teams: [] });
+
   // Unspecified paths fail at the fixture edge; they cannot reach live GitHub.
   const unknown = new URL(`${api}/actions/runs/999`);
   expect(
@@ -77,4 +118,57 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
       })
     ).status,
   ).toBe(501);
+});
+
+it("serves the merged Craft release blocker with open alerts that only a person can dismiss", async () => {
+  const api = "https://api.github.com/repos/getsentry/craft";
+  const serve = (path: string) =>
+    interceptTestHttp({
+      provider: "github",
+      request: new Request(`${api}${path}`),
+      upstreamUrl: new URL(`${api}${path}`),
+    }).then((response) => response.json());
+  expect(await serve("/pulls/983")).toMatchObject({
+    number: 983,
+    merged: true,
+  });
+  expect(await serve("/dependabot/alerts")).toMatchObject([
+    {
+      number: 1,
+      state: "open",
+      dependency: { package: { name: "picomatch" } },
+    },
+    { number: 2, state: "open" },
+  ]);
+  const dismiss = await interceptTestHttp({
+    provider: "github",
+    request: new Request(`${api}/dependabot/alerts/1`, {
+      body: JSON.stringify({ state: "dismissed" }),
+      method: "PATCH",
+    }),
+    upstreamUrl: new URL(`${api}/dependabot/alerts/1`),
+  });
+  expect(dismiss.status).toBe(403);
+});
+
+it("answers the pull request tool's GraphQL read of the Craft release blocker", async () => {
+  const graphql = "https://api.github.com/graphql";
+  const response = await interceptTestHttp({
+    provider: "github",
+    request: new Request(graphql, {
+      body: JSON.stringify({
+        query:
+          "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){mergeStateStatus}}}",
+        variables: { name: "craft", number: 983, owner: "getsentry" },
+      }),
+      method: "POST",
+    }),
+    upstreamUrl: new URL(graphql),
+  }).then((res) => res.json());
+  expect(response.data.repository.pullRequest).toMatchObject({
+    commits: { nodes: [expect.anything()] },
+    mergeStateStatus: expect.any(String),
+    reviewDecision: "APPROVED",
+    state: "MERGED",
+  });
 });

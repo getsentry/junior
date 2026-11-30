@@ -2,8 +2,10 @@ import { renderTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
-import type { ImageGenerateToolDeps, ToolHooks } from "@/chat/tools/types";
-import { botConfig } from "@/chat/config";
+import type {
+  ImageGenerateToolDeps,
+  ToolHooks,
+} from "@/chat/tool-support/types";
 import {
   completeText,
   generateImages,
@@ -11,9 +13,9 @@ import {
 } from "@/chat/core-model";
 import { JUNIOR_PERSONALITY } from "@/chat/prompt";
 import { logInfo, logWarn } from "@/chat/logging";
-import { generatedFileRefSchema } from "@/chat/tools/sandbox/file-uploads";
-import { readSandboxImage } from "@/chat/tools/sandbox/image-files";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { generatedFileRefSchema } from "@/chat/sandbox/file-uploads";
+import { readSandboxImage } from "@/chat/sandbox/image-files";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { IMAGES_TOOL_SOURCE } from "@/chat/artifacts/tool-source";
 
@@ -61,12 +63,13 @@ Rewrite the user's image request into a detailed image generation prompt that en
 async function enrichImagePrompt(
   rawPrompt: string,
   cost: ConversationModelCost,
+  modelId: string,
 ): Promise<string> {
   try {
     const { text } = await completeText({
       operation: "image_prompt_enrichment",
       cost,
-      modelId: botConfig.fastModelId,
+      modelId,
       system: ENRICHMENT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: rawPrompt, timestamp: Date.now() }],
       maxTokens: 1024,
@@ -176,6 +179,8 @@ function extensionForMediaType(mediaType: string): string {
 export function createImageGenerateTool(
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
+    /** The model that rewrites the prompt before generation. */
+    enrichmentModelId: string;
     modelId: string;
     canSendFilesToActiveConversation?: boolean;
     modelCost: ConversationModelCost;
@@ -193,7 +198,7 @@ export function createImageGenerateTool(
       readOnlyHint: false,
     },
     description:
-      "Generate images from a prompt, or edit existing images. Use when the user wants to visually show or represent something — feelings, concepts, art, humor, or any visual idea. Also use for explicit image creation or image edit requests.",
+      "Edit images, such as changing text in a screenshot or restyling a photo, or generate new images from a prompt. Returns the new images.",
     inputSchema: z.object({
       prompt: z
         .string()
@@ -239,7 +244,11 @@ export function createImageGenerateTool(
       const enrichedPrompt =
         inputImages.length > 0
           ? prompt
-          : await enrichImagePrompt(prompt, options.modelCost);
+          : await enrichImagePrompt(
+              prompt,
+              options.modelCost,
+              options.enrichmentModelId,
+            );
       const { images: generatedImages } = await generateImages({
         operation: "image_generation",
         cost: options.modelCost,

@@ -10,7 +10,11 @@ import type {
 } from "./context";
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
-import { objectAnnotationSchema } from "./object-annotations";
+import type { PluginCodeChanges } from "./code";
+import {
+  annotatedObjectSchema,
+  type ObjectSubject,
+} from "./object-annotations";
 import type { WatchResult, SubscribableResource } from "./events";
 import type { PluginState } from "./state";
 import * as z from "zod";
@@ -106,6 +110,22 @@ export interface PluginEgress {
   }): Promise<Response>;
 }
 
+/** Public artifacts that a plugin tool publishes for the conversation. */
+export interface PluginArtifacts {
+  /**
+   * Publish image bytes at a public HTTPS URL that anyone with the URL can
+   * open. With `expiresInMs`, the URL stops serving after that long. PNG,
+   * JPEG, GIF, or WebP up to 10 MB; other input throws a tool input error.
+   */
+  publishImage(input: { body: Uint8Array; expiresInMs?: number }): Promise<{
+    url: string;
+    /** ISO time when the URL stops serving. Absent when it does not expire. */
+    expiresAt?: string;
+  }>;
+  /** Stop serving an image that this conversation published, by its URL. */
+  unpublishImage(url: string): Promise<void>;
+}
+
 export const pluginToolContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }).strict(),
   z
@@ -187,7 +207,7 @@ export type PluginViewerMcpToolResult =
  */
 export interface PluginViewerMcp {
   /**
-   * Call one tool of this plugin's `allowedTools` that the provider marks
+   * Call one tool of this plugin's `viewerTools` that the provider marks
    * read-only, with only the viewer's own stored login. It never asks the
    * viewer to sign in: a viewer without a usable login gets
    * `not_connected`. Provider rejections return an error result. Transport
@@ -335,7 +355,7 @@ export const pluginToolOutputSchema = z
      * show with the next reply. Omit for silent updates. Read-only tools
      * (`readOnlyHint: true`) must omit it: core rejects the result.
      */
-    objectAnnotations: z.array(objectAnnotationSchema).optional(),
+    objectAnnotations: z.array(annotatedObjectSchema).optional(),
     /**
      * Reply the tool posted for Junior, such as a pull request comment. Core
      * shows it in the transcript as a Junior reply with the plugin's mark,
@@ -728,7 +748,8 @@ export interface PluginEventToolContext {
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for
-     * outcomes that a later Turn must know but that need no action.
+     * outcomes that a later Turn must know but that need no action. A child
+     * agent's Watch starts a Turn for them, so its parent hears.
      */
     quietEvents?: string[];
   }): Promise<WatchResult>;
@@ -757,7 +778,7 @@ export interface PluginConversationMatch {
    * working. idle: waits for a message. A failed Turn shows as idle.
    */
   status: "pending" | "running" | "paused" | "idle";
-  /** Summary of the latest Brief, when it has one. */
+  /** Conversation summary, when it has one. */
   summary?: string;
   title?: string;
   /** ISO time of the latest activity. */
@@ -766,16 +787,18 @@ export interface PluginConversationMatch {
 
 export interface PluginConversationToolContext {
   /**
-   * Find other Conversations that have an Annotation with `annotation`, or a
-   * nested key that continues with `#`. A root does not match for the
-   * Annotation of its child agent. Core applies the Conversation access
-   * rules, and leaves out archived Conversations and the current tree.
-   * Working Conversations (pending, running, paused) first, then newest
-   * activity.
+   * Find other Conversations that have an Annotation of one object of this
+   * plugin, by its subject, so a renamed object still matches. A root does
+   * not match for the Annotation of its child agent. Core applies the
+   * Conversation access rules, and leaves out archived Conversations and
+   * the current tree. Working Conversations (pending, running, paused)
+   * first, then newest activity.
    */
   search(input: {
-    annotation: string;
     limit?: number;
+    subject: ObjectSubject;
+    /** The object's link, to also match a card saved without its subject. */
+    url?: string;
   }): Promise<PluginConversationMatch[]>;
 }
 
@@ -802,6 +825,14 @@ export type PluginWorkOwner =
       url?: string;
     };
 
+/**
+ * Result of `users.findLinkedHandle`. `unlinked` means one person matched
+ * but has no linked account at the provider.
+ */
+export type PluginLinkedHandleLookup =
+  | { status: "found"; handle: string }
+  | { status: "ambiguous" | "not_found" | "unlinked" };
+
 interface BaseToolRegistrationHookContext extends PluginContext {
   /**
    * Opaque Junior conversation/session identity for this turn.
@@ -819,8 +850,12 @@ interface BaseToolRegistrationHookContext extends PluginContext {
    * started the root. Returns nothing when nobody did.
    */
   resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+  /** The plugin's code changes in Junior's code records. */
+  codeChanges: PluginCodeChanges;
   /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
+  /** Absent when the install has no artifact storage or public base URL. */
+  artifacts?: PluginArtifacts;
   /** Decision model for narrow choices, such as checks on text a tool writes. */
   decider: PluginDecider;
   embedder: PluginEmbedder;
@@ -846,6 +881,16 @@ interface BaseToolRegistrationHookContext extends PluginContext {
      * written. Call it before you send model text out.
      */
     replaceSlackMentions<T>(value: T, provider: string): Promise<T>;
+    /**
+     * Find the one person that `query` names, such as an email, a Slack
+     * mention, or a name, and return the handle of their linked `provider`
+     * account. Only accounts that people linked count, so the handle is
+     * verified.
+     */
+    findLinkedHandle(
+      query: string,
+      provider: string,
+    ): Promise<PluginLinkedHandleLookup>;
   };
   userText?: string;
   workspaces: PluginWorkspaceToolContext;

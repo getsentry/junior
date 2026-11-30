@@ -26,7 +26,7 @@ not for a new write of the full history.
   55-minute idle horizon, up to 110 minutes, while its chance of a return
   pays. The child agent's result starts a Turn, so its chance of a return
   per interval stays well above breakeven for most of that time. A wait on
-  a Review item is borderline, so it keeps the 55-minute horizon.
+  an Inbox item is borderline, so it keeps the 55-minute horizon.
 - A return after warming stopped is the expected price of the stop rule. It
   is not a cache failure. Nearly every last warmup before such a return read
   the cache.
@@ -41,15 +41,6 @@ not for a new write of the full history.
   write costs $8/MTok. A 1-hour cache on every call costs more than it
   saves. One 1-hour write of the prefix when a Conversation goes idle costs
   $8/MTok, and an hour of 5-minute warmups costs about $2.6/MTok.
-
-## Entry points
-
-- Automatic: each idle Conversation with a large enough cached prefix. No
-  person asks for it.
-- Dashboard: System, Cache warming, for net savings, effectiveness, and
-  warmup cost.
-- Dashboard: Admin, Cache warming, to turn warming of a provider back on.
-- `JUNIOR_CACHE_WARMING_ENABLED=false`, to turn warming off.
 
 ## Rules
 

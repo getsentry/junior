@@ -187,6 +187,25 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   }
 `);
 
+/**
+ * Read whether GitHub asks one person to review a pull request, and their
+ * latest 20 submitted reviews. A pending review is not submitted.
+ */
+export const PULL_REQUEST_REVIEWER = githubGraphql(`
+  query PullRequestReviewer($owner: String!, $name: String!, $number: Int!, $login: String!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        reviewRequests(first: 100) {
+          nodes { requestedReviewer { __typename ... on User { login } } }
+        }
+        reviews(last: 20, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+          nodes { state }
+        }
+      }
+    }
+  }
+`);
+
 /** Read one page of a pull request search, with mergeability. */
 export const OPEN_PULL_REQUEST_MERGEABILITY = githubGraphql(`
   query OpenPullRequestMergeability($query: String!, $after: String) {
@@ -201,9 +220,9 @@ export const OPEN_PULL_REQUEST_MERGEABILITY = githubGraphql(`
 
 /**
  * Read what decides a merge conflict fix on one pull request: the review
- * decision, when it opened, and its latest pushes, reviews, and comments.
- * Pushes have their own window, so comments, which anyone can add, cannot
- * push a person's latest push out of it.
+ * decision, when it opened, its latest pushes, reviews, and comments, and
+ * its base branch changes. Pushes and base changes have their own windows,
+ * so comments, which anyone can add, cannot push them out.
  */
 export const PULL_REQUEST_CONFLICT_HISTORY = githubGraphql(`
   query PullRequestConflictHistory($owner: String!, $name: String!, $number: Int!) {
@@ -225,6 +244,13 @@ export const PULL_REQUEST_CONFLICT_HISTORY = githubGraphql(`
             ... on IssueComment { createdAt author { __typename } }
           }
         }
+        baseChanges: timelineItems(last: 10, itemTypes: [AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT, BASE_REF_CHANGED_EVENT]) {
+          nodes {
+            __typename
+            ... on AutomaticBaseChangeSucceededEvent { createdAt actor { __typename } }
+            ... on BaseRefChangedEvent { createdAt actor { __typename } }
+          }
+        }
       }
     }
   }
@@ -232,35 +258,55 @@ export const PULL_REQUEST_CONFLICT_HISTORY = githubGraphql(`
 
 /**
  * Read what decides the requester's next action on one pull request: its
- * state, merge state, review requests, latest reviews, head commit, and
- * latest comments and review requests. A review comment reply is a review,
- * so `reviews` holds it too.
+ * state, merge state, review requests, latest reviews, and latest comments
+ * and review requests. A review comment reply is a review, so `reviews`
+ * holds it too. The open pull requests whose head is the base branch show
+ * that the base has not merged yet.
  */
 export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
   query PullRequestNextAction($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
+      defaultBranchRef { name }
       pullRequest(number: $number) {
         autoMergeRequest { enabledAt }
+        baseRefName
+        baseRef { associatedPullRequests(states: [OPEN]) { totalCount } }
+        commits(last: 1) { nodes { commit { committedDate } } }
         headRefOid
         isDraft
+        isInMergeQueue
+        queueRemovalOrForcePush: timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
+          nodes {
+            __typename
+            ... on RemovedFromMergeQueueEvent { createdAt reason }
+          }
+        }
         mergeStateStatus
+        reviewDecision
         state
         title
+        updatedAt
         url
         reviewRequests(first: 100) {
-          nodes { requestedReviewer { __typename ... on User { login } } }
+          nodes {
+            requestedReviewer { __typename ... on User { login } ... on Bot { login } }
+          }
         }
         reviews(last: 100) {
           pageInfo { hasPreviousPage startCursor }
           nodes { ...NextActionReview }
         }
-        commits(last: 1) { nodes { commit { committedDate } } }
-        timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, REVIEW_REQUESTED_EVENT]) {
+        timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
             __typename
             ... on IssueComment { createdAt author { __typename login } }
             ... on ReviewRequestedEvent {
               createdAt
+              requestedReviewer { __typename ... on User { login } }
+            }
+            ... on ReviewRequestRemovedEvent {
+              createdAt
+              actor { __typename login }
               requestedReviewer { __typename ... on User { login } }
             }
           }
@@ -273,7 +319,110 @@ export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
     state
     submittedAt
     author { __typename login }
-    commit { oid }
+  }
+`);
+
+/**
+ * Read whether the required checks of a pull request's head commit pass:
+ * the checks of the head commit and the branch protection's required checks
+ * of the base branch. `PULL_REQUEST_REVIEW_AGAIN` reads the same fields.
+ */
+export const PULL_REQUEST_REQUIRED_CHECKS = githubGraphql(`
+  query PullRequestRequiredChecks($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        baseRefName
+        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        commits(last: 1) {
+          nodes {
+            commit {
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    __typename
+                    ... on CheckRun { name status conclusion }
+                    ... on StatusContext { context state }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`);
+
+/**
+ * Read what decides whether a reviewer's change request is ready for their
+ * review again: whether GitHub asks them, when GitHub last asked people for
+ * a review, their latest approval or change request and their latest 20
+ * comment-only reviews with the reactors of each body and comment, the
+ * checks of the head commit, and the branch protection's required checks
+ * of the base branch. The decision is read on its own, so a long
+ * discussion does not push it out of view.
+ */
+export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
+  query PullRequestReviewAgain($owner: String!, $name: String!, $number: Int!, $reviewer: String!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        baseRefName
+        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        reviewRequests(first: 100) {
+          nodes { requestedReviewer { __typename ... on User { login } } }
+        }
+        timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+          nodes {
+            ... on ReviewRequestedEvent {
+              createdAt
+              requestedReviewer { __typename ... on User { login } }
+            }
+          }
+        }
+        decision: reviews(last: 1, author: $reviewer, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) {
+          nodes { ...FeedbackReview }
+        }
+        reviews(last: 20, author: $reviewer, states: [COMMENTED]) {
+          nodes { ...FeedbackReview }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    __typename
+                    ... on CheckRun { name status conclusion }
+                    ... on StatusContext { context state }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  fragment FeedbackReview on PullRequestReview {
+    databaseId
+    state
+    submittedAt
+    body
+    ...FeedbackReactors
+    comments(first: 100) {
+      totalCount
+      nodes { databaseId ...FeedbackReactors }
+    }
+  }
+
+  fragment FeedbackReactors on Reactable {
+    reactionGroups {
+      content
+      reactors(first: 100) { nodes { ... on Bot { databaseId } } }
+    }
   }
 `);
 
@@ -294,7 +443,6 @@ export const PULL_REQUEST_REVIEWS_BEFORE = githubGraphql(`
     state
     submittedAt
     author { __typename login }
-    commit { oid }
   }
 `);
 
@@ -367,4 +515,165 @@ export function pullRequestLifecycles(count: number): GitHubGraphqlOperation {
       }),
     }),
   );
+}
+
+// The card fields of one pull request. `pullRequestCards` repeats its
+// `repository` field and variables for each pull request.
+const PULL_REQUEST_CARD = githubGraphql(`
+  query PullRequestCards($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { ...Card }
+    }
+  }
+
+  fragment Card on PullRequest {
+    databaseId
+    url
+    number
+    state
+    title
+    body
+    updatedAt
+    author { login }
+    isDraft
+    merged
+    headRefName
+    headRefOid
+    baseRefName
+    mergeable
+    additions
+    deletions
+    changedFiles
+    assignees(first: 5) { nodes { login } }
+    reviewRequests(first: 5) {
+      nodes {
+        requestedReviewer {
+          ... on User { login }
+          ... on Bot { login }
+        }
+      }
+    }
+    reviewDecision
+    latestOpinionatedReviews(first: 5, writersOnly: true) {
+      nodes { state author { login } }
+    }
+    commits(last: 1) {
+      nodes {
+        commit {
+          statusCheckRollup {
+            contexts(first: 1) {
+              checkRunCountsByState { state count }
+            }
+          }
+        }
+      }
+    }
+  }
+`);
+
+// The merge state, check counts, and review state of one pull request, for
+// the patch after a push, check, or review. `pullRequestHeadFacts` repeats
+// it like the cards.
+const PULL_REQUEST_HEAD_FACT = githubGraphql(`
+  query PullRequestHeadFacts($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { ...HeadFacts }
+    }
+  }
+
+  fragment HeadFacts on PullRequest {
+    databaseId
+    updatedAt
+    headRefOid
+    mergeable
+    reviewRequests(first: 5) {
+      nodes {
+        requestedReviewer {
+          ... on User { login }
+          ... on Bot { login }
+        }
+      }
+    }
+    reviewDecision
+    latestOpinionatedReviews(first: 5, writersOnly: true) {
+      nodes { state author { login } }
+    }
+    commits(last: 1) {
+      nodes {
+        commit {
+          statusCheckRollup {
+            contexts(first: 1) {
+              checkRunCountsByState { state count }
+            }
+          }
+        }
+      }
+    }
+  }
+`);
+
+// Repeat the `repository` field and the variables of a one pull request
+// query `count` times. Pull request `i` has the alias `p<i>` and the
+// variables `$owner<i>`, `$name<i>`, and `$number<i>`.
+function aliasedPullRequests(
+  single: GitHubGraphqlOperation,
+  count: number,
+): GitHubGraphqlOperation {
+  const document = parse(single.query);
+  const indexes = Array.from({ length: count }, (_, index) => index);
+  const indexed = (variable: VariableNode, index: number): VariableNode => ({
+    ...variable,
+    name: { kind: Kind.NAME, value: `${variable.name.value}${index}` },
+  });
+  return operation({
+    ...document,
+    definitions: document.definitions.map((definition) =>
+      definition.kind === Kind.OPERATION_DEFINITION
+        ? {
+            ...definition,
+            variableDefinitions: indexes.flatMap((index) =>
+              (definition.variableDefinitions ?? []).map((variable) => ({
+                ...variable,
+                variable: indexed(variable.variable, index),
+              })),
+            ),
+            selectionSet: {
+              ...definition.selectionSet,
+              selections: indexes.flatMap((index) =>
+                definition.selectionSet.selections.map((selection) => {
+                  const renamed = visit(selection, {
+                    Variable: (variable) => indexed(variable, index),
+                  });
+                  return renamed.kind === Kind.FIELD
+                    ? {
+                        ...renamed,
+                        alias: { kind: Kind.NAME, value: `p${index}` },
+                      }
+                    : renamed;
+                }),
+              ),
+            },
+          }
+        : definition,
+    ),
+  });
+}
+
+/**
+ * Return the query that reads the cards of `count` pull requests by
+ * repository and number, with the aliases and variables of
+ * `pullRequestVariables`. The check run counts are of each head commit.
+ * The App has no commit status permission, so statuses do not count.
+ */
+export function pullRequestCards(count: number): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_CARD, count);
+}
+
+/**
+ * Return the query that reads the merge state, check counts, and review
+ * state of `count` pull requests by repository and number, for the patch.
+ * It has the aliases and variables of `pullRequestCards`.
+ */
+export function pullRequestHeadFacts(count: number): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_HEAD_FACT, count);
 }

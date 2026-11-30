@@ -1,29 +1,28 @@
 import { bindPluginTools } from "@sentry/junior-testing/plugin-tool";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import {
-  conversationAnnotationInputSchema,
   eventMatches,
-  type CodeChangeInput,
   type ConversationAnnotationInput,
   type EventInput,
   type EventMatch,
+  type PluginCache,
+  type PluginConversationAnnotations,
+  type PluginConversationInboxItems,
+  type PluginTaskStartInput,
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type GitHubPullRequestCommitComposition,
-  juniorGitHubIssues,
-  juniorGitHubPullRequestIssues,
   juniorGitHubPullRequestRequesters,
   juniorGitHubPullRequests,
 } from "../src/db/schema";
+import type { GitHubDb } from "../src/db/database";
 import { githubPlugin } from "../src/index";
-import {
-  listGitHubAssignedWork,
-  listGitHubFinishedWork,
-  listGitHubUnfinishedWork,
-} from "../src/pull-request-outcomes/store";
 import { createGitHubWebhookRoute } from "../src/webhooks/handler";
+import { recordJuniorPullRequest } from "./code-index";
+import { conversationChangesThrough } from "./conversation-changes";
+import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
   needsCheckSuitePullRequestFacts,
@@ -82,133 +81,71 @@ function checkSuitePullRequest(
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 
+// These tests read no cached object.
+const objectCache: PluginCache = {
+  async get() {
+    return undefined;
+  },
+  async getOrLoad(_key, load) {
+    return (await load()).value;
+  },
+  async update() {},
+  async delete() {},
+};
+
 it("combines open, merged, and closed pull requests into conversation work", async () => {
   const fixture = await createGitHubFixture();
   const at = new Date("2026-07-01T12:00:00.000Z");
   const closedAt = new Date("2026-07-02T12:00:00.000Z");
   try {
-    await fixture
-      .db()
-      .insert(juniorGitHubPullRequests)
-      .values([
-        {
-          pullRequestId: "open-pr",
-          repositoryId: "repo-1",
-          repositoryFullName: "getsentry/junior",
-          number: 1,
-          state: "open",
-          conversationIds: ["conversation-open", "conversation-shared"],
-          openedAt: at,
-          updatedAt: at,
-        },
-        {
-          pullRequestId: "merged-pr",
-          repositoryId: "repo-1",
-          repositoryFullName: "getsentry/junior",
-          number: 2,
-          state: "merged",
-          conversationIds: ["conversation-merged", "conversation-shared"],
-          openedAt: at,
-          mergedAt: at,
-          updatedAt: at,
-        },
-        {
-          pullRequestId: "closed-pr",
-          repositoryId: "repo-1",
-          repositoryFullName: "getsentry/junior",
-          number: 3,
-          state: "closed_unmerged",
-          conversationIds: ["conversation-closed", "conversation-merged"],
-          openedAt: at,
-          closedAt: closedAt,
-          updatedAt: closedAt,
-        },
-      ]);
+    await recordJuniorPullRequest(fixture, {
+      conversationIds: ["conversation-open", "conversation-shared"],
+      number: 1,
+      updatedAt: at,
+    });
+    await recordJuniorPullRequest(fixture, {
+      conversationIds: ["conversation-merged", "conversation-shared"],
+      finishedAt: at,
+      number: 2,
+      state: "merged",
+      updatedAt: at,
+    });
+    await recordJuniorPullRequest(fixture, {
+      conversationIds: ["conversation-closed", "conversation-merged"],
+      finishedAt: closedAt,
+      number: 3,
+      state: "closed_unmerged",
+      updatedAt: closedAt,
+    });
 
-    await expect(
-      listGitHubUnfinishedWork(fixture.db(), [
+    const work = await githubPlugin().hooks!.unfinishedWork!({
+      cache: { getOrLoad: async (_key, load) => (await load()).value },
+      codeChanges: fixture.codeIndex.codeChanges,
+      conversationIds: [
         "conversation-open",
         "conversation-merged",
         "conversation-closed",
         "conversation-shared",
         "conversation-unrelated",
-      ]),
-    ).resolves.toEqual(["conversation-open", "conversation-shared"]);
-    await expect(
-      listGitHubFinishedWork(fixture.db(), [
-        "conversation-open",
-        "conversation-merged",
-        "conversation-closed",
-        "conversation-shared",
-        "conversation-unrelated",
-      ]),
-    ).resolves.toEqual({
+      ],
+      db: fixture.db(),
+      log: { error() {}, info() {}, warn() {} },
+      plugin: { name: "github" },
+    });
+    expect([...work.conversationIds].sort()).toEqual([
+      "conversation-open",
+      "conversation-shared",
+    ]);
+    expect(work.finishedWorkAtByConversationId).toEqual({
       "conversation-merged": "2026-07-02T12:00:00.000Z",
       "conversation-closed": "2026-07-02T12:00:00.000Z",
       "conversation-shared": "2026-07-01T12:00:00.000Z",
     });
-    await expect(
-      listGitHubAssignedWork(fixture.db(), [
-        "conversation-open",
-        "conversation-merged",
-        "conversation-closed",
-        "conversation-shared",
-        "conversation-unrelated",
-      ]).then((ids) => [...ids].sort()),
-    ).resolves.toEqual([
+    expect([...(work.assignedConversationIds ?? [])].sort()).toEqual([
       "conversation-closed",
       "conversation-merged",
       "conversation-open",
       "conversation-shared",
-    ]);
-  } finally {
-    await fixture.close();
-  }
-});
-
-it("links a Junior pull request to every issue its body names", async () => {
-  const fixture = await createGitHubFixture();
-  try {
-    const route = webhookRoute(fixture);
-    const footer = pullRequestPayload().pull_request.body;
-    const withBody = (action: string, body: string) =>
-      pullRequestPayload({
-        action,
-        pull_request: { ...pullRequestPayload().pull_request, body },
-      });
-    await route.handler(
-      signedRequest(
-        withBody(
-          "opened",
-          `Fixes #12 and closes getsentry/Other#34.\n\n${footer}`,
-        ),
-      ),
-    );
-    // An edit adds a new issue and keeps the rows it already has.
-    await route.handler(
-      signedRequest(
-        withBody(
-          "edited",
-          `Fixes #12, #13, and getsentry/other#34.\n\n${footer}`,
-        ),
-      ),
-    );
-
-    const rows = await fixture
-      .db()
-      .select()
-      .from(juniorGitHubPullRequestIssues);
-    expect(
-      rows
-        .map(
-          (row) =>
-            `${row.pullRequestId} ${row.issueRepositoryFullName}#${row.issueNumber}`,
-        )
-        .sort(),
-    ).toEqual([
-      "1001 getsentry/junior#12",
-      "1001 getsentry/junior#13",
-      "1001 getsentry/other#34",
     ]);
   } finally {
     await fixture.close();
@@ -296,6 +233,27 @@ function issueLifecyclePayload(input: {
   };
 }
 
+/** Wrap a database so reads of pull request requesters fail while armed. */
+function failingRequesterReads(
+  db: GitHubDb,
+  lookup: { fails: boolean },
+): GitHubDb {
+  const wrapped: GitHubDb = Object.create(db);
+  wrapped.select = (...args: Parameters<GitHubDb["select"]>) => {
+    const builder = db.select(...args);
+    const from = builder.from.bind(builder);
+    return Object.assign(builder, {
+      from(table: Parameters<typeof from>[0]) {
+        if (lookup.fails && table === juniorGitHubPullRequestRequesters) {
+          throw new Error("requester read failed");
+        }
+        return from(table);
+      },
+    });
+  };
+  return wrapped;
+}
+
 function signedRequest(body: unknown, eventName = "pull_request"): Request {
   const scopedBody =
     body && typeof body === "object" && !Array.isArray(body)
@@ -336,32 +294,34 @@ function webhookRoute(
     typeof createGitHubWebhookRoute
   >[0]["markFeedbackReviewing"] = async () => {},
   hasMatch: () => Promise<boolean> = async () => true,
-  codeChanges: CodeChangeInput[] = [],
+  stored: Record<string, ConversationAnnotationInput[]> = {},
 ) {
-  return createGitHubWebhookRoute({
-    annotations: {
-      forConversation(conversationId) {
-        return {
-          async upsert(annotation) {
-            annotations.push({ annotation, conversationId });
-          },
-          async remove() {},
-          async list() {
-            return [];
-          },
-        };
-      },
+  const stores: PluginConversationAnnotations = {
+    forConversation(conversationId) {
+      return {
+        async upsert(annotation) {
+          annotations.push({ annotation, conversationId });
+        },
+        async remove() {},
+        async list() {
+          return (stored[conversationId] ?? []).map((annotation) => ({
+            ...annotation,
+            createdAt: "2026-07-01T12:00:00.000Z",
+            plugin: "github",
+            updatedAt: "2026-07-01T12:00:00.000Z",
+          }));
+        },
+      };
     },
+  };
+  return createGitHubWebhookRoute({
+    annotations: stores,
     appIdEnv: "GITHUB_APP_ID",
+    cache: objectCache,
     botEmail,
     classifyPullRequestCommits,
-    codeChanges: {
-      async associateConversations() {},
-      async recordActivity() {},
-      async record(input) {
-        codeChanges.push(input);
-      },
-    },
+    codeChanges: fixture.codeIndex.codeChanges,
+    conversationChanges: conversationChangesThrough({}),
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
@@ -973,6 +933,44 @@ describe("GitHub webhook events", () => {
         },
       },
     ]);
+  });
+
+  it("sends a failed merge queue suite to the queued pull request", () => {
+    const queueSuite = (conclusion: string) => ({
+      action: "completed",
+      repository: checkSuiteRepository("getsentry/junior"),
+      check_suite: {
+        app: { name: "GitHub Actions" },
+        conclusion,
+        head_branch:
+          "gh-readonly-queue/main/pr-4703-9cc58e1d1f2a3b4c5d6e7f8091a2b3c4d5e6f708",
+        head_sha: "abcdef1234567890",
+        id: 77,
+        pull_requests: [],
+      },
+    });
+    const failed = queueSuite("failure");
+    expect(parseCheckSuitePublishTargets(failed)?.identifiers).toContain(
+      "getsentry/junior#4703",
+    );
+    expect(
+      normalizeGitHubEvents({
+        body: failed,
+        deliveryId: "delivery-queue",
+        eventName: "check_suite",
+      }).map((event) => [event.identifier, event.eventType]),
+    ).toEqual([
+      ["getsentry/junior#4703", "pull_request.checks.failed"],
+      ["getsentry/junior", "pull_request.checks.failed"],
+    ]);
+    // A passing queue run needs no fix, so it stays a repository event.
+    expect(
+      normalizeGitHubEvents({
+        body: queueSuite("success"),
+        deliveryId: "delivery-queue-green",
+        eventName: "check_suite",
+      }).map((event) => event.identifier),
+    ).toEqual(["getsentry/junior"]);
   });
 
   it("attaches headBranch from the check suite webhook without a pull request API load", () => {
@@ -1865,144 +1863,21 @@ describe("GitHub webhook events", () => {
 });
 
 describe("GitHub-owned issue outcomes", () => {
-  it("tracks the newest lifecycle for Junior-owned issues without adopting human issues", async () => {
-    const fixture = await createGitHubFixture();
-    try {
-      const route = webhookRoute(fixture);
-      const opened = issueLifecyclePayload({
-        createdAt: "2026-07-01T12:00:00.000Z",
-        id: 3001,
-        number: 970,
-      });
-      await route.handler(signedRequest(opened, "issues"));
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            action: "closed",
-            closedAt: "2026-07-03T12:00:00.000Z",
-            createdAt: "2026-07-01T12:00:00.000Z",
-            id: 3001,
-            number: 970,
-            stateReason: "duplicate",
-            updatedAt: "2026-07-03T12:00:00.000Z",
-          }),
-          "issues",
-        ),
-      );
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            body: "bot issue without a Junior footer",
-            createdAt: "2026-07-02T13:00:00.000Z",
-            id: 3003,
-            number: 972,
-          }),
-          "issues",
-        ),
-      );
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            createdAt: "2026-07-02T14:00:00.000Z",
-            id: 3004,
-            number: 973,
-            user: "human",
-          }),
-          "issues",
-        ),
-      );
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            action: "reopened",
-            createdAt: "2026-07-01T12:00:00.000Z",
-            id: 3001,
-            number: 970,
-            stateReason: "reopened",
-            updatedAt: "2026-07-02T12:00:00.000Z",
-          }),
-          "issues",
-        ),
-      );
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            body: "ordinary human issue",
-            createdAt: "2026-07-02T12:00:00.000Z",
-            id: 3002,
-            number: 971,
-            user: "human",
-          }),
-          "issues",
-        ),
-      );
-
-      await expect(
-        fixture.db().select().from(juniorGitHubIssues),
-      ).resolves.toEqual([
-        expect.objectContaining({
-          issueId: "3001",
-          repositoryFullName: "getsentry/junior",
-          state: "closed",
-          stateReason: "duplicate",
-          updatedAt: new Date("2026-07-03T12:00:00.000Z"),
-        }),
-      ]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("keeps a terminal issue when its opening delivery arrives late", async () => {
-    const fixture = await createGitHubFixture();
-    try {
-      const route = webhookRoute(fixture);
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            action: "closed",
-            closedAt: "2026-07-03T12:00:00.000Z",
-            createdAt: "2026-07-01T12:00:00.000Z",
-            id: 3010,
-            number: 980,
-            updatedAt: "2026-07-03T12:00:00.000Z",
-          }),
-          "issues",
-        ),
-      );
-      await route.handler(
-        signedRequest(
-          issueLifecyclePayload({
-            createdAt: "2026-07-01T12:00:00.000Z",
-            id: 3010,
-            number: 980,
-          }),
-          "issues",
-        ),
-      );
-
-      await expect(
-        fixture.db().select().from(juniorGitHubIssues),
-      ).resolves.toEqual([
-        expect.objectContaining({
-          issueId: "3010",
-          state: "closed",
-          stateReason: null,
-          updatedAt: new Date("2026-07-03T12:00:00.000Z"),
-        }),
-      ]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("marks associated conversation resource annotations closed", async () => {
+  it("changes no Annotation when a Junior issue closes", async () => {
     const fixture = await createGitHubFixture();
     try {
       const annotations: Array<{
         annotation: ConversationAnnotationInput;
         conversationId: string;
       }> = [];
+      const card = (number: number): ConversationAnnotationInput => ({
+        kind: "resource_link",
+        objectType: "task",
+        key: `getsentry/junior#${number}`,
+        label: `getsentry/junior#${number}`,
+        status: "open",
+        url: `https://github.com/getsentry/junior/issues/${number}`,
+      });
       const route = webhookRoute(
         fixture,
         [],
@@ -2010,52 +1885,32 @@ describe("GitHub-owned issue outcomes", () => {
         undefined,
         undefined,
         annotations,
+        undefined,
+        undefined,
+        { "slack:C123:1712345.0001": [card(990), card(991)] },
       );
-      expect(
-        (
-          await route.handler(
-            signedRequest(
-              issueLifecyclePayload({
-                createdAt: "2026-07-01T12:00:00.000Z",
-                id: 3020,
-                number: 990,
-              }),
-              "issues",
-            ),
-          )
-        ).status,
-      ).toBe(202);
-      expect(
-        (
-          await route.handler(
-            signedRequest(
-              issueLifecyclePayload({
-                action: "closed",
-                closedAt: "2026-07-03T12:00:00.000Z",
-                createdAt: "2026-07-01T12:00:00.000Z",
-                id: 3020,
-                number: 990,
-                updatedAt: "2026-07-03T12:00:00.000Z",
-              }),
-              "issues",
-            ),
-          )
-        ).status,
-      ).toBe(202);
-
-      expect(annotations).toEqual([
-        {
-          annotation: {
-            kind: "resource_link",
-            objectType: "task",
-            key: "getsentry/junior#990",
-            label: "getsentry/junior#990",
-            status: "closed",
-            url: "https://github.com/getsentry/junior/issues/990",
-          },
-          conversationId: "slack:C123:1712345.0001",
-        },
-      ]);
+      // The footer also names a Conversation with no card for the issue,
+      // such as one that a person added by editing the footer.
+      const footer =
+        "Created by Junior\n\n<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-conversation-id:slack%3AC999%3A1.0001 -->\n<!-- junior-session-footer:end -->";
+      const closed = (input: { number: number; user?: string }) =>
+        route.handler(
+          signedRequest(
+            issueLifecyclePayload({
+              action: "closed",
+              body: footer,
+              closedAt: "2026-07-03T12:00:00.000Z",
+              createdAt: "2026-07-01T12:00:00.000Z",
+              id: 3030 + input.number,
+              updatedAt: "2026-07-03T12:00:00.000Z",
+              ...input,
+            }),
+            "issues",
+          ),
+        );
+      // Cards read the issue live, so the close writes nothing.
+      expect((await closed({ number: 990 })).status).toBe(202);
+      expect(annotations).toEqual([]);
     } finally {
       await fixture.close();
     }
@@ -2420,32 +2275,20 @@ describe("GitHub-owned pull request outcomes", () => {
         expect((await route.handler(signedRequest(opened))).status).toBe(202);
         expect((await route.handler(signedRequest(closed))).status).toBe(202);
       }
-      const rows = await fixture
-        .db()
-        .select()
-        .from(juniorGitHubPullRequests)
-        .orderBy(juniorGitHubPullRequests.number);
-      expect(rows).toMatchObject([
+      expect(await fixture.codeIndex.changes()).toMatchObject([
         {
-          closedAt: new Date("2026-07-03T12:00:00.000Z"),
           mergedAt: new Date("2026-07-03T12:05:00.000Z"),
+          number: 946,
           state: "merged",
         },
         {
           closedAt: new Date("2026-07-04T12:05:00.000Z"),
-          mergedAt: null,
-          state: "closed_unmerged",
+          number: 947,
+          state: "closed",
         },
       ]);
-      expect(
-        annotations.map(({ annotation }) => [
-          annotation.key,
-          annotation.status,
-        ]),
-      ).toEqual([
-        ["getsentry/junior#946", "merged"],
-        ["getsentry/junior#947", "closed"],
-      ]);
+      // A merge or close changes no Annotation: cards read it live.
+      expect(annotations).toEqual([]);
     } finally {
       await fixture.close();
     }
@@ -2453,7 +2296,6 @@ describe("GitHub-owned pull request outcomes", () => {
 
   it("derives ownership identity from the configured bot email environment", async () => {
     const fixture = await createGitHubFixture();
-    const codeChangesRecord = vi.fn(async () => {});
     vi.stubEnv(
       "CUSTOM_GITHUB_BOT_EMAIL",
       "264270552+sentry-junior[bot]@users.noreply.github.com",
@@ -2465,6 +2307,8 @@ describe("GitHub-owned pull request outcomes", () => {
         botEmailEnv: "CUSTOM_GITHUB_BOT_EMAIL",
       });
       const [route] = plugin.hooks!.routes!({
+        httpCache: passThroughHttpCache,
+        cache: objectCache,
         annotations: {
           forConversation() {
             return {
@@ -2479,11 +2323,7 @@ describe("GitHub-owned pull request outcomes", () => {
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          record: codeChangesRecord,
-        },
+        codeChanges: fixture.codeIndex.codeChanges,
         events: { async publish() {} },
       });
 
@@ -2492,10 +2332,8 @@ describe("GitHub-owned pull request outcomes", () => {
       ).toBe(202);
       await expect(
         fixture.db().select().from(juniorGitHubPullRequests),
-      ).resolves.toEqual([
-        expect.objectContaining({ pullRequestId: "1001", state: "open" }),
-      ]);
-      expect(codeChangesRecord).toHaveBeenCalledWith(
+      ).resolves.toEqual([expect.objectContaining({ pullRequestId: "1001" })]);
+      expect(fixture.codeIndex.recorded).toContainEqual(
         expect.objectContaining({
           number: 946,
           providerId: "1001",
@@ -2522,6 +2360,8 @@ describe("GitHub-owned pull request outcomes", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     try {
       const [route] = githubPlugin().hooks!.routes!({
+        httpCache: passThroughHttpCache,
+        cache: objectCache,
         annotations: {
           forConversation() {
             return {
@@ -2536,11 +2376,7 @@ describe("GitHub-owned pull request outcomes", () => {
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
-        codeChanges: {
-          async associateConversations() {},
-          async record() {},
-          recordActivity,
-        },
+        codeChanges: { ...fixture.codeIndex.codeChanges, recordActivity },
         events: { async publish() {} },
       });
       const comment = (input: { number: number; senderType: string }) => ({
@@ -2644,6 +2480,8 @@ describe("GitHub-owned pull request outcomes", () => {
     try {
       const plugin = githubPlugin();
       const [route] = plugin.hooks!.routes!({
+        httpCache: passThroughHttpCache,
+        cache: objectCache,
         annotations: {
           forConversation() {
             return {
@@ -2655,11 +2493,7 @@ describe("GitHub-owned pull request outcomes", () => {
             };
           },
         },
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          async record() {},
-        },
+        codeChanges: fixture.codeIndex.codeChanges,
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
@@ -2774,6 +2608,8 @@ describe("GitHub-owned pull request outcomes", () => {
 
     try {
       const [route] = githubPlugin().hooks!.routes!({
+        httpCache: passThroughHttpCache,
+        cache: objectCache,
         annotations: {
           forConversation() {
             return {
@@ -2785,11 +2621,7 @@ describe("GitHub-owned pull request outcomes", () => {
             };
           },
         },
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          async record() {},
-        },
+        codeChanges: fixture.codeIndex.codeChanges,
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
@@ -2892,6 +2724,7 @@ describe("GitHub-owned pull request outcomes", () => {
     try {
       const cached = new Map<string, unknown>();
       const [route] = githubPlugin().hooks!.routes!({
+        httpCache: passThroughHttpCache,
         cache: {
           async getOrLoad<T>(
             key: string,
@@ -2901,6 +2734,15 @@ describe("GitHub-owned pull request outcomes", () => {
             const entry = await load();
             if (entry.ttlMs) cached.set(key, entry.value);
             return entry.value;
+          },
+          async update<T>(
+            key: string,
+            next: (
+              current: T | undefined,
+            ) => { ttlMs?: number; value: T } | undefined,
+          ) {
+            const entry = next(cached.get(key) as T | undefined);
+            if (entry?.ttlMs) cached.set(key, entry.value);
           },
         },
         annotations: {
@@ -2914,11 +2756,7 @@ describe("GitHub-owned pull request outcomes", () => {
             };
           },
         },
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          async record() {},
-        },
+        codeChanges: fixture.codeIndex.codeChanges,
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
@@ -3035,19 +2873,13 @@ describe("GitHub-owned pull request outcomes", () => {
     const plugin = githubPlugin();
     const db = fixture.db();
     const pluginCtx = {
-      cache: {
-        async getOrLoad<T>(
-          _key: string,
-          load: () => Promise<{ ttlMs?: number; value: T }>,
-        ) {
-          return (await load()).value;
-        },
-      },
+      cache: objectCache,
       db,
       log: { error() {}, info() {}, warn() {} },
       plugin: { name: "github" },
     };
     const [route] = plugin.hooks!.routes!({
+      httpCache: passThroughHttpCache,
       ...pluginCtx,
       annotations: {
         forConversation() {
@@ -3060,11 +2892,7 @@ describe("GitHub-owned pull request outcomes", () => {
           };
         },
       },
-      codeChanges: {
-        async associateConversations() {},
-        async recordActivity() {},
-        async record() {},
-      },
+      codeChanges: fixture.codeIndex.codeChanges,
       users: {
         async readIdentity(identityId: string) {
           return identityOf(identityId.replace("slack-identity-", ""));
@@ -3114,6 +2942,7 @@ describe("GitHub-owned pull request outcomes", () => {
     const toolCtx = {
       ...pluginCtx,
       actor: { platform: "slack", teamId: "T1", userId: "U1" },
+      codeChanges: fixture.codeIndex.codeChanges,
       conversationId: "slack:C123:1712345.0001",
       destination: { platform: "local", conversationId: "local:test" },
       source: {
@@ -3175,7 +3004,12 @@ describe("GitHub-owned pull request outcomes", () => {
           .select()
           .from(juniorGitHubPullRequestRequesters)
           .orderBy(juniorGitHubPullRequestRequesters.createdAt)
-      ).map((row) => [row.number, row.identityId, row.conversationId]);
+      ).map((row) => [
+        row.number,
+        row.identityId,
+        row.conversationId,
+        row.pullRequestId,
+      ]);
 
     try {
       // GitHub can deliver `opened` before the create call returns. The
@@ -3185,6 +3019,7 @@ describe("GitHub-owned pull request outcomes", () => {
         const response = Response.json(
           {
             html_url: "https://github.com/getsentry/junior/pull/946",
+            id: 9460,
             number: 946,
           },
           { status: 201 },
@@ -3197,6 +3032,11 @@ describe("GitHub-owned pull request outcomes", () => {
       expect(openerFields()).toEqual([
         [undefined, undefined],
         [undefined, undefined],
+      ]);
+      // The webhook recorded the code change first, so the create call
+      // credits the opener on it. Code · Mine lists it at once.
+      expect(fixture.codeIndex.requesters("1001")).toEqual([
+        "slack-identity-dcramer",
       ]);
       await route.handler(signedRequest(opened));
       expect(openerFields()).toEqual([
@@ -3211,7 +3051,7 @@ describe("GitHub-owned pull request outcomes", () => {
         toolCallId: "call-create",
       });
       expect(await savedRequesters()).toEqual([
-        [946, "slack-identity-dcramer", "slack:C123:1712345.0001"],
+        [946, "slack-identity-dcramer", "slack:C123:1712345.0001", "9460"],
       ]);
 
       // A create that GitHub rejects saves no requester.
@@ -3227,7 +3067,7 @@ describe("GitHub-owned pull request outcomes", () => {
         }),
       ).rejects.toThrow("HTTP 422");
       expect(await savedRequesters()).toEqual([
-        [946, "slack-identity-dcramer", "slack:C123:1712345.0001"],
+        [946, "slack-identity-dcramer", "slack:C123:1712345.0001", "9460"],
       ]);
 
       // An update adds a requester. The opener does not change.
@@ -3242,8 +3082,12 @@ describe("GitHub-owned pull request outcomes", () => {
       ]);
       // Only the opener names the Conversation where they asked.
       expect(await savedRequesters()).toEqual([
-        [946, "slack-identity-dcramer", "slack:C123:1712345.0001"],
-        [946, "slack-identity-octocat", null],
+        [946, "slack-identity-dcramer", "slack:C123:1712345.0001", "9460"],
+        [946, "slack-identity-octocat", null, null],
+      ]);
+      expect(fixture.codeIndex.requesters("1001")).toEqual([
+        "slack-identity-dcramer",
+        "slack-identity-octocat",
       ]);
 
       // An opener with no linked GitHub account is unknown. The bot is not
@@ -3266,7 +3110,13 @@ describe("GitHub-owned pull request outcomes", () => {
       await tools["createPullRequest"].execute(createInput, {
         toolCallId: "call-unlinked",
       });
+      // The create call saved the opener before the webhook recorded the
+      // code change, so the webhook credits them.
+      expect(fixture.codeIndex.requesters("1002")).toEqual([]);
       await route.handler(signedRequest(reused));
+      expect(fixture.codeIndex.requesters("1002")).toEqual([
+        "slack-identity-burak",
+      ]);
       expect(openerFields()).toEqual([
         [undefined, undefined],
         [undefined, undefined],
@@ -3367,38 +3217,24 @@ describe("GitHub-owned pull request outcomes", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
         pullRequestId: "1001",
-        repositoryFullName: "getsentry/junior",
         commitComposition: "mixed",
-        conversationIds: ["slack:C123:1712345.0001", "slack:C456:1719999.0002"],
-        state: "merged",
       });
       expect(rows[0]?.updatedAt.toISOString()).toBe("2026-07-03T12:00:00.000Z");
-      expect(annotations.slice(-2)).toEqual(
-        expect.arrayContaining([
-          {
-            annotation: {
-              kind: "resource_link",
-              objectType: "code_change",
-              key: "getsentry/junior#946",
-              label: "getsentry/junior#946",
-              status: "merged",
-              url: "https://github.com/getsentry/junior/pull/946",
-            },
-            conversationId: "slack:C123:1712345.0001",
-          },
-          {
-            annotation: {
-              kind: "resource_link",
-              objectType: "code_change",
-              key: "getsentry/junior#946",
-              label: "getsentry/junior#946",
-              status: "merged",
-              url: "https://github.com/getsentry/junior/pull/946",
-            },
-            conversationId: "slack:C456:1719999.0002",
-          },
-        ]),
-      );
+      expect(await fixture.codeIndex.changes()).toEqual([
+        expect.objectContaining({
+          conversationIds: [
+            "slack:C123:1712345.0001",
+            "slack:C456:1719999.0002",
+          ],
+          providerId: "1001",
+          repository: { name: "getsentry/junior", providerId: "2001" },
+          state: "merged",
+        }),
+      ]);
+      // The merge changes no Annotation: cards read it live.
+      expect(
+        annotations.filter(({ annotation }) => annotation.status === "merged"),
+      ).toEqual([]);
       expect(published).toEqual([
         expect.objectContaining({
           eventType: "pull_request.opened",
@@ -3447,278 +3283,110 @@ describe("GitHub-owned pull request outcomes", () => {
           eventType: "pull_request.merged",
           identifier: "getsentry/junior",
         }),
+        // A late delivery still publishes its event; only the projection
+        // ignores it.
+        expect.objectContaining({
+          eventType: "pull_request.reopened",
+          identifier: "getsentry/junior#946",
+        }),
+        expect.objectContaining({
+          eventType: "pull_request.reopened",
+          identifier: "getsentry/junior",
+        }),
       ]);
     } finally {
       await fixture.close();
     }
   });
 
-  it("stores the draft state from opens and draft changes", async () => {
+  it("starts a task that applies the whole outcome when the owner lookup fails", async () => {
     const fixture = await createGitHubFixture();
-    const codeChanges: CodeChangeInput[] = [];
-    try {
-      const route = webhookRoute(
-        fixture,
-        [],
-        undefined,
-        undefined,
-        undefined,
-        [],
-        undefined,
-        undefined,
-        codeChanges,
-      );
-      const opened = pullRequestPayload();
-      const deliver = async (action: string, updatedAt: string, draft = {}) =>
-        await route.handler(
-          signedRequest(
-            pullRequestPayload({
-              action,
-              pull_request: {
-                ...(opened.pull_request as Record<string, unknown>),
-                ...draft,
-                updated_at: updatedAt,
-              },
-            }),
-          ),
-        );
-      const storedDraft = async () =>
-        (await fixture.db().select().from(juniorGitHubPullRequests))[0]?.draft;
-
-      await deliver("opened", "2026-07-01T12:00:00.000Z", { draft: true });
-      expect(await storedDraft()).toBe(true);
-      await deliver("ready_for_review", "2026-07-02T12:00:00.000Z", {
-        draft: false,
-      });
-      expect(await storedDraft()).toBe(false);
-      // A late delivery cannot move the draft state back.
-      await deliver("converted_to_draft", "2026-07-01T18:00:00.000Z", {
-        draft: true,
-      });
-      expect(await storedDraft()).toBe(false);
-      await deliver("converted_to_draft", "2026-07-03T12:00:00.000Z", {
-        draft: true,
-      });
-      expect(await storedDraft()).toBe(true);
-      // A close keeps the draft state.
-      await deliver("closed", "2026-07-04T12:00:00.000Z", { draft: false });
-      expect(await storedDraft()).toBe(true);
-
-      expect(codeChanges.map((change) => [change.state, change.draft])).toEqual(
-        [
-          ["open", true],
-          ["open", false],
-          ["open", true],
-          ["closed", undefined],
-        ],
-      );
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("writes the size that a pull request payload counts", async () => {
-    const fixture = await createGitHubFixture();
-    const codeChanges: CodeChangeInput[] = [];
-    try {
-      const route = webhookRoute(
-        fixture,
-        [],
-        undefined,
-        undefined,
-        undefined,
-        [],
-        undefined,
-        undefined,
-        codeChanges,
-      );
-      const opened = pullRequestPayload();
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              additions: 1204,
-              changed_files: 12,
-              deletions: 340,
-            },
-          }),
-        ),
-      );
-      // A push sends the new counts.
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            action: "synchronize",
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              additions: 1310,
-              changed_files: 13,
-              deletions: 342,
-              updated_at: "2026-07-01T18:00:00.000Z",
-            },
-          }),
-        ),
-      );
-      // A payload without counts leaves the stored size alone.
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            action: "closed",
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              closed_at: "2026-07-02T12:00:00.000Z",
-              updated_at: "2026-07-02T12:00:00.000Z",
-            },
-          }),
-        ),
-      );
-      // A push after the close keeps the pull request closed.
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            action: "synchronize",
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              additions: 1400,
-              closed_at: "2026-07-02T12:00:00.000Z",
-              updated_at: "2026-07-03T12:00:00.000Z",
-            },
-          }),
-        ),
-      );
-
-      expect(codeChanges.map((change) => [change.state, change.size])).toEqual([
-        ["open", { additions: 1204, changedFiles: 12, deletions: 340 }],
-        ["open", { additions: 1310, changedFiles: 13, deletions: 342 }],
-        ["closed", undefined],
-      ]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("keeps the size of a push that arrives before opened", async () => {
-    const fixture = await createGitHubFixture();
-    const codeChanges: CodeChangeInput[] = [];
-    try {
-      const route = webhookRoute(
-        fixture,
-        [],
-        undefined,
-        undefined,
-        undefined,
-        [],
-        undefined,
-        undefined,
-        codeChanges,
-      );
-      const opened = pullRequestPayload();
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            action: "synchronize",
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              additions: 1310,
-              changed_files: 13,
-              deletions: 342,
-              updated_at: "2026-07-01T18:00:00.000Z",
-            },
-          }),
-        ),
-      );
-      // The late `opened` has older counts, so it does not replace them.
-      await route.handler(
-        signedRequest(
-          pullRequestPayload({
-            pull_request: {
-              ...(opened.pull_request as Record<string, unknown>),
-              additions: 1204,
-              changed_files: 12,
-              deletions: 340,
-            },
-          }),
-        ),
-      );
-
-      expect(codeChanges.map((change) => [change.state, change.size])).toEqual([
-        ["open", { additions: 1310, changedFiles: 13, deletions: 342 }],
-      ]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("updates each chip when one stored chip has facts for another object type", async () => {
-    const fixture = await createGitHubFixture();
-    const key = "getsentry/junior#946";
-    // Like the core store, each conversation validates what it saves.
-    const chips = new Map<string, ConversationAnnotationInput>([
-      [
-        "slack:C123:1712345.0001",
-        {
-          facts: { labels: ["bug"], type: "task" },
-          key,
-          kind: "object",
-          label: key,
-          objectType: "task",
-          title: "Fix the bug",
-          url: "https://github.com/getsentry/junior/pull/946",
-        },
-      ],
-    ]);
-    try {
-      const route = createGitHubWebhookRoute({
-        annotations: {
-          forConversation(conversationId) {
-            return {
-              async upsert(annotation) {
-                chips.set(
-                  conversationId,
-                  conversationAnnotationInputSchema.parse(annotation),
-                );
-              },
-              async remove() {},
-              async list() {
-                const chip = chips.get(conversationId);
-                return chip
-                  ? [
-                      {
-                        ...chip,
-                        createdAt: "2026-07-01T12:00:00.000Z",
-                        plugin: "github",
-                        updatedAt: "2026-07-01T12:00:00.000Z",
-                      },
-                    ]
-                  : [];
-              },
-            };
+    const opener = "slack:C123:1712345.0001";
+    const other = "slack:C789:1719999.0003";
+    const chips = new Map<string, string | undefined>();
+    const closes: Array<[conversationId: string, subject: string]> = [];
+    const annotations: PluginConversationAnnotations = {
+      forConversation(conversationId) {
+        return {
+          async upsert(annotation) {
+            chips.set(conversationId, annotation.status);
           },
-        },
+          async remove() {},
+          async list() {
+            return [];
+          },
+        };
+      },
+    };
+    const inboxItems: PluginConversationInboxItems = {
+      forConversation(conversationId) {
+        return {
+          async upsert() {},
+          async close(input) {
+            closes.push([
+              conversationId,
+              `${input.subject.kind}:${input.subject.id}`,
+            ]);
+            return true;
+          },
+        };
+      },
+    };
+    const lookup = { fails: false };
+    const db = failingRequesterReads(fixture.db(), lookup);
+    const started: PluginTaskStartInput[] = [];
+    try {
+      await fixture
+        .db()
+        .insert(juniorGitHubPullRequestRequesters)
+        .values({
+          conversationId: opener,
+          createdAt: new Date("2026-07-01T12:00:00.000Z"),
+          identityId: "identity-requester",
+          number: 946,
+          repositoryFullName: "getsentry/junior",
+          updatedAt: new Date("2026-07-01T12:00:00.000Z"),
+        });
+      const route = createGitHubWebhookRoute({
+        annotations,
         appIdEnv: "GITHUB_APP_ID",
+        cache: objectCache,
         botEmail: () => "264270552+sentry-junior[bot]@users.noreply.github.com",
-        classifyPullRequestCommits: async () => "mixed",
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          async record() {},
-        },
-        db: fixture.db(),
+        codeChanges: fixture.codeIndex.codeChanges,
+        conversationChanges: conversationChangesThrough({
+          inboxItems,
+        }),
+        db,
+        inboxItems,
         installationId: () => "456",
         installationIdEnv: "GITHUB_INSTALLATION_ID",
         markFeedbackReviewing: async () => {},
         privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
         events: { async publish() {} },
+        state: memoryState(),
+        tasks: {
+          async start(input) {
+            started.push(input);
+          },
+        },
         webhookSecret: () => "test-secret",
       });
       const opened = pullRequestPayload({
         pull_request: {
           ...(pullRequestPayload().pull_request as Record<string, unknown>),
-          body: "<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-conversation-id:slack%3AC456%3A1719999.0002 -->\n<!-- junior-session-footer:end -->",
+          body: [
+            "<!-- junior-session-footer:start -->",
+            ...[opener, other].map(
+              (id) =>
+                `<!-- junior-conversation-id:${encodeURIComponent(id)} -->`,
+            ),
+            "<!-- junior-session-footer:end -->",
+          ].join("\n"),
         },
       });
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
+      chips.clear();
+      closes.length = 0;
       const merged = pullRequestPayload({
         action: "closed",
         pull_request: {
@@ -3729,162 +3397,49 @@ describe("GitHub-owned pull request outcomes", () => {
           updated_at: "2026-07-03T12:00:00.000Z",
         },
       });
+
+      lookup.fails = true;
       expect((await route.handler(signedRequest(merged))).status).toBe(202);
-
-      expect(Object.fromEntries(chips)).toEqual({
-        "slack:C123:1712345.0001": {
-          key,
-          kind: "object",
-          label: key,
-          objectType: "code_change",
-          status: "merged",
-          title: "Fix the bug",
-          url: "https://github.com/getsentry/junior/pull/946",
+      expect(chips.size).toBe(0);
+      expect(closes).toEqual([]);
+      expect(started).toEqual([
+        {
+          key: expect.stringMatching(
+            /^pull-request-outcome:.+:merged:2026-07-03T12:00:00\.000Z$/,
+          ),
+          name: "applyPullRequestOutcome",
+          payload: expect.objectContaining({ number: 946, state: "merged" }),
         },
-        "slack:C456:1719999.0002": expect.objectContaining({
-          kind: "resource_link",
-          status: "merged",
+      ]);
+
+      // Junior sends the payload as JSON and runs the task later.
+      lookup.fails = false;
+      const task = githubPlugin().tasks?.["applyPullRequestOutcome"];
+      if (!task?.payload) throw new Error("Expected a started task");
+      await task.run({
+        annotations,
+        cache: {
+          async getOrLoad(_key, load) {
+            return (await load()).value;
+          },
+        },
+        codeChanges: fixture.codeIndex.codeChanges,
+        conversationChanges: conversationChangesThrough({
+          inboxItems,
         }),
+        db,
+        log: { error() {}, info() {}, warn() {} },
+        name: "applyPullRequestOutcome",
+        payload: task.payload.parse(
+          JSON.parse(JSON.stringify(started[0]!.payload)),
+        ),
+        plugin: { name: "github" },
+        state: memoryState(),
       });
-      const [row] = await fixture.db().select().from(juniorGitHubPullRequests);
-      expect(row?.commitComposition).toBe("mixed");
+      // The merge changes no Annotation: cards read it live.
+      expect(chips.size).toBe(0);
+      expect(closes.slice(0, 1)).toEqual([[opener, "pull_request:1001"]]);
     } finally {
-      await fixture.close();
-    }
-  });
-
-  it("sets and clears the preview image when the body is edited", async () => {
-    vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com/");
-    const fixture = await createGitHubFixture();
-    const key = "getsentry/junior#946";
-    const conversationId = "slack:C123:1712345.0001";
-    let chip: ConversationAnnotationInput = {
-      facts: { sourceBranch: "feat/preview", type: "code_change" },
-      key,
-      kind: "object",
-      label: key,
-      objectType: "code_change",
-      sourceUpdatedAt: "2026-07-01T12:00:00Z",
-      status: "open",
-      title: "Add previews",
-      url: "https://github.com/getsentry/junior/pull/946",
-    };
-    try {
-      const route = createGitHubWebhookRoute({
-        annotations: {
-          forConversation(id) {
-            return {
-              async upsert(annotation) {
-                if (id === conversationId) {
-                  chip = conversationAnnotationInputSchema.parse(annotation);
-                }
-              },
-              async remove() {},
-              async list() {
-                return id === conversationId
-                  ? [
-                      {
-                        ...chip,
-                        createdAt: "2026-07-01T12:00:00.000Z",
-                        plugin: "github",
-                        updatedAt: "2026-07-01T12:00:00.000Z",
-                      },
-                    ]
-                  : [];
-              },
-            };
-          },
-        },
-        appIdEnv: "GITHUB_APP_ID",
-        botEmail: () => "264270552+sentry-junior[bot]@users.noreply.github.com",
-        codeChanges: {
-          async associateConversations() {},
-          async recordActivity() {},
-          async record() {},
-        },
-        db: fixture.db(),
-        installationId: () => "456",
-        installationIdEnv: "GITHUB_INSTALLATION_ID",
-        markFeedbackReviewing: async () => {},
-        privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
-        events: { async publish() {} },
-        webhookSecret: () => "test-secret",
-      });
-      const footer =
-        "<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-session-footer:end -->";
-      const edited = (body: string, updatedAt: string) =>
-        pullRequestPayload({
-          action: "edited",
-          changes: { body: { from: "" } },
-          pull_request: {
-            ...(pullRequestPayload().pull_request as Record<string, unknown>),
-            body: `${body}\n\n${footer}`,
-            updated_at: updatedAt,
-          },
-          sender: { login: "BYK" },
-        });
-      const artifact =
-        "https://junior.example.com/public/artifacts/0123456789abcdef.png";
-      expect(
-        (await route.handler(signedRequest(pullRequestPayload()))).status,
-      ).toBe(202);
-
-      await route.handler(
-        signedRequest(
-          edited(
-            `![Private](https://github.com/user-attachments/assets/1)\n\n<img alt="Inbox" src="${artifact}">`,
-            "2026-07-02T12:00:00.000Z",
-          ),
-        ),
-      );
-      expect(chip.kind === "object" && chip.facts).toEqual({
-        previewImageUrls: [artifact],
-        sourceBranch: "feat/preview",
-        type: "code_change",
-      });
-
-      // A late delivery of an older body changes nothing.
-      await route.handler(
-        signedRequest(edited("No image.", "2026-07-01T18:00:00.000Z")),
-      );
-      expect(
-        chip.kind === "object" && chip.facts?.type === "code_change"
-          ? chip.facts.previewImageUrls
-          : undefined,
-      ).toEqual([artifact]);
-
-      // A newer body with the same image moves the check time forward, so a
-      // late body from between the two changes nothing.
-      await route.handler(
-        signedRequest(
-          edited(`![Inbox](${artifact})`, "2026-07-02T18:00:00.000Z"),
-        ),
-      );
-      await route.handler(
-        signedRequest(edited("No image.", "2026-07-02T15:00:00.000Z")),
-      );
-      expect(chip).toMatchObject({
-        facts: { previewImageUrls: [artifact] },
-        sourceUpdatedAt: "2026-07-02T18:00:00.000Z",
-      });
-
-      await route.handler(
-        signedRequest(
-          edited(
-            "![Private](https://private-user-images.githubusercontent.com/1/2.png)",
-            "2026-07-03T12:00:00.000Z",
-          ),
-        ),
-      );
-      expect(chip).toMatchObject({
-        facts: { sourceBranch: "feat/preview", type: "code_change" },
-        sourceUpdatedAt: "2026-07-03T12:00:00.000Z",
-      });
-      expect(chip.kind === "object" && chip.facts).not.toHaveProperty(
-        "previewImageUrls",
-      );
-    } finally {
-      vi.unstubAllEnvs();
       await fixture.close();
     }
   });
@@ -3924,8 +3479,10 @@ describe("GitHub-owned pull request outcomes", () => {
         expect.objectContaining({
           commitComposition: null,
           pullRequestId: "1001",
-          state: "merged",
         }),
+      ]);
+      expect(await fixture.codeIndex.changes()).toEqual([
+        expect.objectContaining({ providerId: "1001", state: "merged" }),
       ]);
       expect(error).toHaveBeenCalledWith(
         "GitHub PR commit classification failed",
@@ -4004,10 +3561,10 @@ describe("GitHub-owned pull request outcomes", () => {
       await expect(
         fixture.db().select().from(juniorGitHubPullRequests),
       ).resolves.toEqual([
-        expect.objectContaining({
-          commitComposition: null,
-          state: "closed_unmerged",
-        }),
+        expect.objectContaining({ commitComposition: null }),
+      ]);
+      expect(await fixture.codeIndex.changes()).toEqual([
+        expect.objectContaining({ state: "closed" }),
       ]);
     } finally {
       await fixture.close();
@@ -4047,9 +3604,11 @@ describe("GitHub-owned pull request outcomes", () => {
       ).resolves.toEqual([
         expect.objectContaining({
           pullRequestId: "1051",
-          state: "merged",
           updatedAt: new Date("2026-07-03T12:00:00.000Z"),
         }),
+      ]);
+      expect(await fixture.codeIndex.changes()).toEqual([
+        expect.objectContaining({ providerId: "1051", state: "merged" }),
       ]);
     } finally {
       await fixture.close();
@@ -4157,8 +3716,11 @@ describe("GitHub-owned pull request outcomes", () => {
       await route.handler(signedRequest(reopened));
 
       const [row] = await fixture.db().select().from(juniorGitHubPullRequests);
-      expect(row?.state).toBe("open");
       expect(row?.updatedAt.toISOString()).toBe("2026-07-04T12:00:00.000Z");
+      expect(fixture.codeIndex.recorded.at(-1)).toMatchObject({
+        state: "open",
+        updatedAt: new Date("2026-07-04T12:00:00.000Z"),
+      });
     } finally {
       await fixture.close();
     }

@@ -1,23 +1,9 @@
 /**
- * Prepared-summary swap.
- *
- * A background job writes `compaction_prepared` with a summary of the history
- * up to `markSeq`. The Turn swaps it in without a model call: retained user
- * messages, the summary, then every message after the mark. A swap runs only
- * above the compaction threshold, at Turn start or between model calls, in
- * place of a blocking summary call. Below it, a swap would only rewrite the
- * provider's prompt cache. A summary that no longer matches the history is
- * discarded, and the Turn carries on as if none existed.
- *
- * An idle Conversation can swap a summary in below the threshold too
- * (`swapPreparedCompactionOnIdle`), when its cache is about to expire. Then
- * the swap rewrites no warm cache.
- *
- * A summary that is still running replaces the blocking summary too, for a
- * limited time from its request. Below the input limit, the Turn defers: the
- * next model call gets the full history, and a later check swaps the summary
- * in. At the input limit, the Turn polls for it. The time counts from the
- * durable request, so a yield or a new request does not reset it.
+ * Swap a background summary of history up to `markSeq` in place of a blocking
+ * summary call: retained user messages, the summary, then later messages. A
+ * stale summary is discarded. A running one stands in for a limited time from
+ * its durable request, so a yield does not reset it. Below the input limit the
+ * Turn defers, and at the limit it polls.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
@@ -30,10 +16,8 @@ import {
 } from "@/chat/conversations/provenance";
 import { setSpanAttributes } from "@/chat/logging";
 import { loadLatestBackgroundCompaction } from "@/chat/services/background-compaction";
-import {
-  historyItemFromPiMessage,
-  type PiConversationEventProjection,
-} from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
+import { type PiConversationEventProjection } from "@/chat/pi/conversation-events";
 import type { PiMessage } from "@/chat/pi/messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
@@ -43,18 +27,19 @@ import {
   getAgentContextCompactionTriggerTokens,
   getAgentContextInputLimitTokens,
 } from "@/chat/services/context-budget";
-import { appendPlanSnapshot } from "@/chat/plan/snapshot";
 import {
   compactActiveContextIfNeeded,
   estimateHistoryTokens,
   estimateReplacementTokens,
   renderCompactionSummary,
+  replacementSeqs,
   selectRetainedUserMessageEntries,
   summarizedRuntimeContextMessage,
   userMessage,
   type ActiveContextCompactionArgs,
   type CompactContextResult,
 } from "@/chat/services/context-compaction";
+import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { trimToolResults } from "@/chat/services/tool-result-trimming";
 
@@ -186,7 +171,10 @@ async function swapPreparedCompaction(
     ...args.piMessages,
     ...pendingMessages.map((entry) => entry.message),
   ];
-  const triggerTokens = getAgentContextCompactionTriggerTokens(args.modelId);
+  const triggerTokens = getAgentContextCompactionTriggerTokens(
+    args.modelId,
+    args.contextWindowTokens,
+  );
   const estimatedTokens = estimateHistoryTokens(
     sourceMessages,
     args.modelId,
@@ -210,7 +198,13 @@ async function swapPreparedCompaction(
         ),
       });
       if (Date.now() < waitUntilMs) {
-        if (estimatedTokens < getAgentContextInputLimitTokens(args.modelId)) {
+        if (
+          estimatedTokens <
+          getAgentContextInputLimitTokens(
+            args.modelId,
+            args.contextWindowTokens,
+          )
+        ) {
           setSpanAttributes({ "app.compaction.outcome": "deferred" });
           return { compacted: false, reason: "deferred" };
         }
@@ -269,18 +263,16 @@ async function swapPreparedCompaction(
 }
 
 /**
- * Swap a ready prepared summary into the committed history of an idle
- * Conversation. The caller decides that the history is large enough, and
- * keeps a Run from starting until this returns. `shouldReplace` gets the
- * estimated size of the replacement and decides whether it commits.
- * `beforeReplace` runs right before the replacement commits, and throws when
- * the caller can no longer keep a Run out. A summary that is still running
- * is not awaited: the caller warms the cache instead.
+ * Swap a ready prepared summary into an idle Conversation's history. The
+ * caller decides the size and keeps Runs out until this returns, and
+ * `beforeReplace` throws once it can't. `shouldReplace` decides from the
+ * estimated size. A running summary is not awaited: the caller warms instead.
  */
 export async function swapPreparedCompactionOnIdle(args: {
   beforeReplace: () => Promise<void>;
   conversationId: string;
   modelId: string;
+  contextWindowTokens: number;
   requestOverheadTokens: number;
   shouldReplace: (replacementTokens: number) => boolean;
 }): Promise<CompactContextResult> {
@@ -311,6 +303,7 @@ export async function swapPreparedCompactionOnIdle(args: {
         conversationId: args.conversationId,
         mode: "idle",
         modelId: args.modelId,
+        contextWindowTokens: args.contextWindowTokens,
         piMessages: projection.messages,
         requestOverheadTokens: args.requestOverheadTokens,
       },
@@ -325,7 +318,10 @@ export async function swapPreparedCompactionOnIdle(args: {
         ),
         historyVersion: latest.historyVersion,
         projection,
-        triggerTokens: getAgentContextCompactionTriggerTokens(args.modelId),
+        triggerTokens: getAgentContextCompactionTriggerTokens(
+          args.modelId,
+          args.contextWindowTokens,
+        ),
       },
     );
   });
@@ -394,7 +390,7 @@ async function applyPreparedSummary(
     ...retained,
     {
       message: userMessage(
-        await appendPlanSnapshot(
+        await appendPluginCompactionContext(
           renderCompactionSummary(prepared.summary),
           args.conversationId,
         ),
@@ -450,7 +446,10 @@ async function applyPreparedSummary(
           estimatedInputTokens: budget.estimatedTokens,
           replacementInputTokens: replacementTokens,
           triggerTokens: budget.triggerTokens,
-          inputLimitTokens: getAgentContextInputLimitTokens(args.modelId),
+          inputLimitTokens: getAgentContextInputLimitTokens(
+            args.modelId,
+            args.contextWindowTokens,
+          ),
           inputMessageCount: args.piMessages.length + pendingMessages.length,
           retainedMessageCount:
             retained.length + kept.length + pendingMessages.length,
@@ -474,5 +473,9 @@ async function applyPreparedSummary(
     "app.compaction.outcome": "applied",
     "app.compaction.summary_chars": prepared.summary.length,
   });
-  return { compacted: true, piMessages: messages };
+  return {
+    compacted: true,
+    piMessages: messages,
+    piMessageSeqs: replacementSeqs(replacement, result),
+  };
 }

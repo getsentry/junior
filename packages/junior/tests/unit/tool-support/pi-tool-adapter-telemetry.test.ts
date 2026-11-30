@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AnyToolDefinition } from "@/chat/tools/definition";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 const { endAttributes, startAttributes } = vi.hoisted(() => ({
   endAttributes: { value: {} as Record<string, unknown> },
@@ -31,6 +31,9 @@ vi.mock("@/chat/logging", async (importOriginal) => {
 });
 
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("createPiAgentTools telemetry", () => {
   beforeEach(() => {
@@ -50,7 +53,10 @@ describe("createPiAgentTools telemetry", () => {
     };
     const [tool] = createPiAgentTools(tools, {} as never, {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
       conversationPrivacy: "private",
     });
 

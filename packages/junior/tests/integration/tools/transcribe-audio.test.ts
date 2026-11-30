@@ -14,7 +14,7 @@ import {
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { readSlackAttachmentSource } from "@/chat/slack/attachments";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { juniorAttachments } from "@/db/schema";
 import { filesInfoOk } from "../../fixtures/slack/factories/api";
@@ -26,7 +26,7 @@ import {
 import { mswServer } from "../../msw/server";
 
 const CONVERSATION_ID = "slack:C-transcribe-audio:1";
-const OTHER_CONVERSATION_ID = "slack:C-transcribe-audio:other";
+const OTHER_CONVERSATION_ID = "slack:D-transcribe-audio:other";
 const TRANSCRIPTION_MODEL_URL =
   "https://ai-gateway.vercel.sh/v4/ai/transcription-model";
 // A bearer credential in production. It must stay inside the tool call.
@@ -388,7 +388,14 @@ describe("transcribeAudio tool", () => {
   });
 
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
-    await recordConversation(OTHER_CONVERSATION_ID);
+    // Private, in another tree and at another Destination.
+    await getConversationStore().recordActivity({
+      conversationId: OTHER_CONVERSATION_ID,
+      destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },
+      nowMs: 1,
+      source: "slack",
+      visibility: "private",
+    });
     const files = signedStorage();
     const elsewhere = await files.store({
       conversationId: OTHER_CONVERSATION_ID,
@@ -405,13 +412,15 @@ describe("transcribeAudio tool", () => {
     await expect(
       tool.execute?.({ attachment_id: elsewhere.id }, {}),
     ).rejects.toThrow(
-      new ToolInputError("Attachment not found in this conversation."),
+      new ToolInputError(
+        "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+      ),
     );
     await expect(
       tool.execute?.({ attachment_id: document.id }, {}),
     ).rejects.toThrow(
       new ToolInputError(
-        "This attachment is application/pdf, not audio or video.",
+        "This attachment is application/pdf, not audio or video. Use loadAttachment to read other files.",
       ),
     );
     expect(files.signed).toEqual([]);

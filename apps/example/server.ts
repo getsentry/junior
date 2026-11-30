@@ -14,9 +14,8 @@ const [
   import("./live-preview.ts"),
 ]);
 
-const app = await createApp({
+const { app } = await createApp({
   allowedDomains: ["sentry.io"],
-  briefs: { enabled: true },
   dashboard: {
     authRequired: exampleDashboardAuthRequired(),
     mockConversations: exampleDashboardMockConversations(),

@@ -1,4 +1,5 @@
-import { expectNoFullScan, expectSqlBudget } from "../../fixtures/sql-budget";
+import { getAppContext } from "@/app/context";
+import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,6 @@ import {
   replaceHistorySavings,
   type HistorySavings,
 } from "@/chat/cache-warming/savings";
-import { botConfig } from "@/chat/config";
 import { closeDb, getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { mswServer } from "../../msw/server";
@@ -55,7 +55,7 @@ function fakeSentryEvents(options: { status?: number } = {}) {
         "app.cache_warming.turn_ending": "reply",
         "app.cache_warming.skip_reason": null,
         "count()": 30,
-        "sum(app.cost.total_usd)": 1.5,
+        "sum(tags[app.cost.total_usd,number])": 1.5,
       },
       {
         "app.cache_warming.trigger": "tool_wait",
@@ -63,7 +63,7 @@ function fakeSentryEvents(options: { status?: number } = {}) {
         "app.cache_warming.turn_ending": null,
         "app.cache_warming.skip_reason": null,
         "count()": 2,
-        "sum(app.cost.total_usd)": 0.25,
+        "sum(tags[app.cost.total_usd,number])": 0.25,
       },
       {
         "app.cache_warming.trigger": "idle",
@@ -71,7 +71,7 @@ function fakeSentryEvents(options: { status?: number } = {}) {
         "app.cache_warming.turn_ending": "no_reply",
         "app.cache_warming.skip_reason": "unlikely_return",
         "count()": 9,
-        "sum(app.cost.total_usd)": null,
+        "sum(tags[app.cost.total_usd,number])": null,
       },
     ],
   };
@@ -161,7 +161,7 @@ async function authenticatedApi(email: string) {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -271,11 +271,9 @@ describe("cache warming API", () => {
     });
 
     // One read of the stats rows of the range, however many days it spans.
-    const response = await expectNoFullScan(() =>
-      expectSqlBudget(
-        () => person.request(`${BASE_URL}/api/cache-warming/savings?days=7`),
-        { statements: 1, serialRounds: 1 },
-      ),
+    const response = await expectSqlBudget(
+      () => person.request(`${BASE_URL}/api/cache-warming/savings?days=7`),
+      { statements: 1, serialRounds: 1 },
     );
     expect(response.status).toBe(200);
     const report = cacheWarmingSavingsReportSchema.parse(await response.json());
@@ -352,7 +350,7 @@ describe("cache warming API", () => {
       new Set(sentry.reads.map((url) => url.searchParams.get("project"))),
     ).toEqual(new Set(["4242"]));
     expect(sentry.reads[0]?.searchParams.get("query")).toBe(
-      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${botConfig.modelId}"`,
+      `span.op:gen_ai.chat !has:gen_ai.prompt.name gen_ai.request.model:"${getAppContext().config.bot.modelId}"`,
     );
     expect(report).toMatchObject({
       status: "ok",

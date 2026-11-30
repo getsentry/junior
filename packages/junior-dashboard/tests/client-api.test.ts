@@ -1,10 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { webMessageId } from "@sentry/junior/api/schema";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationReportEvent } from "@sentry/junior/api/schema";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import * as z from "zod";
@@ -28,12 +29,17 @@ import {
 } from "../src/client/conversations/queries";
 import { conversationSideReadQueryKey } from "../src/client/conversations/conversationSideReads";
 import {
-  REVIEW_ITEMS_QUERY_KEY,
-  reviewItemListQueryKey,
-  useConversationReviewItemData,
+  INBOX_ITEMS_QUERY_KEY,
+  inboxItemListQueryKey,
+  useConversationInboxItemData,
 } from "../src/client/inbox/queries";
 import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const generatedAt = "2026-07-23T00:00:00.000Z";
 
@@ -67,6 +73,7 @@ describe("dashboard client API", () => {
 
   it("seeds core data from the page shell once, then reads the API", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -146,7 +153,7 @@ describe("dashboard client API", () => {
     const conversationId = "slack:C1:123";
     const detail = {
       conversationId,
-      kind: "root" as const,
+      kind: "thread" as const,
       cumulativeDurationMs: 1,
       displayTitle: "Active conversation",
       eventHistory: { status: "available" as const },
@@ -207,17 +214,17 @@ describe("dashboard client API", () => {
     ).rejects.toThrow("Conversation history cursor did not advance");
   });
 
-  it("reads a transcript Review item from its Conversation's list", () => {
+  it("reads a transcript Inbox item from its Conversation's list", () => {
     const conversationId = "slack:C1:123";
     const client = new QueryClient();
-    client.setQueryData(reviewItemListQueryKey({ conversationId }), {
+    client.setQueryData(inboxItemListQueryKey({ conversationId }), {
       pageParams: [undefined],
       pages: [{ items: [{ id: "listed", title: "Listed item" }] }],
     });
     const detail = (id: string) =>
       client.getQueryCache().find({
         exact: true,
-        queryKey: [...REVIEW_ITEMS_QUERY_KEY, "detail", id],
+        queryKey: [...INBOX_ITEMS_QUERY_KEY, "detail", id],
       });
     const render = (id: string) =>
       renderToStaticMarkup(
@@ -225,7 +232,7 @@ describe("dashboard client API", () => {
           QueryClientProvider,
           { client },
           createElement(function Row() {
-            const { data } = useConversationReviewItemData(conversationId, id);
+            const { data } = useConversationInboxItemData(conversationId, id);
             return data?.title ?? "loading";
           }),
         ),
@@ -244,6 +251,7 @@ describe("dashboard client API", () => {
       user: { email: "dev@example.com", emailVerified: true },
     });
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["example.com"],
       mockConversations: true,
@@ -267,22 +275,32 @@ describe("dashboard client API", () => {
     // transcript reads its open items from the list. An Inbox list that
     // shows an item of this Conversation shows its subject from this
     // detail, so it refreshes with it. The versions poll refreshes the other
-    // Review item reads.
-    const inbox = reviewItemListQueryKey({ forViewer: true, sort: "waiting" });
-    const otherInbox = reviewItemListQueryKey({ forViewer: true });
+    // Inbox item reads.
+    const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
+    const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
       conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "agents"),
-      reviewItemListQueryKey({ conversationId: ARCHIVED_CONVERSATION_ID }),
+      inboxItemListQueryKey({ conversationId: ARCHIVED_CONVERSATION_ID }),
       inbox,
-      [...REVIEW_ITEMS_QUERY_KEY, "detail", "item-1"],
-      reviewItemListQueryKey({ conversationId: "slack:C1:other" }),
+      [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
+      inboxItemListQueryKey({ conversationId: "slack:C1:other" }),
       otherInbox,
-      [...REVIEW_ITEMS_QUERY_KEY, "count"],
-      [...REVIEW_ITEMS_QUERY_KEY, "waiting-conversations"],
+      [...INBOX_ITEMS_QUERY_KEY, "count"],
+      [...INBOX_ITEMS_QUERY_KEY, "waiting-conversations"],
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      pages: [{ items: [{ owner: { id: ownerId, kind: "conversation" } }] }],
+      // The API names the root of an owner that the viewer can see.
+      pages: [
+        {
+          items: [
+            {
+              owner: { id: ownerId, kind: "conversation" },
+              rootConversationId: ownerId,
+            },
+          ],
+        },
+      ],
     });
     const sideReadsInvalidated = () =>
       sideReads.map((key) => client.getQueryState(key)?.isInvalidated);

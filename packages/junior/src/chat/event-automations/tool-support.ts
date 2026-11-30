@@ -1,7 +1,7 @@
+import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import {
   agentEventKeys,
   agentEventMatchSchema,
-  eventTriggerText,
   type EventMatch,
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
@@ -20,7 +20,7 @@ import {
   requireValidEventTrigger,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   saveAutomationCardResult,
   automationResultFields,
@@ -36,7 +36,7 @@ export const compactEventAutomationResultSchema = z
     status: z.enum(["active", "blocked", "paused", "deleted"]),
     status_reason: z.string().nullable(),
     title: z.string().min(1).nullable(),
-    dashboard_url: z.string().url().nullable(),
+    url: z.string().url().nullable(),
     task: automationTaskSchema,
     trigger: z
       .object({
@@ -134,7 +134,7 @@ export function requireEventAutomationTrigger(
   const resourceType = input.resourceType ?? undefined;
   if ((identifier === undefined) !== (resourceType === undefined)) {
     throw new ToolInputError(
-      "Set both resourceType and identifier for one resource, or leave out both to run for every resource.",
+      "Set both resource_type and identifier for one resource, or leave out both to run for every resource.",
     );
   }
   const events = [...new Set(input.events)];
@@ -196,7 +196,7 @@ export function compactEventAutomation(
     status: task.status,
     status_reason: task.statusReason ?? null,
     title: task.title?.trim() || null,
-    dashboard_url: getDashboardTaskLink(task.id) ?? null,
+    url: getDashboardTaskLink(task.id) ?? null,
     task: task.task,
     trigger: {
       namespace: task.trigger.namespace,
@@ -220,16 +220,12 @@ export async function eventAutomationToolResult(
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
+  action: AnnotatedObject["action"],
 ) {
-  const description = describeEventAutomationTrigger(task.trigger, catalog);
   return saveAutomationCardResult(
     conversationId,
     compactEventAutomation(task, catalog, isCreator),
-    {
-      task: task.task,
-      fallbackTitle: "Event automation",
-      trigger: eventTriggerText(task.trigger.label, description),
-      triggerProblems: description.problems,
-    },
+    { task: task.task, fallbackTitle: "Event automation" },
+    action,
   );
 }

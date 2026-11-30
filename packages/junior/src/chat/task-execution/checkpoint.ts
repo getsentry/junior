@@ -29,7 +29,6 @@ import {
 import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
-import { botConfig } from "@/chat/config";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { AgentHistoryBranchError } from "@/chat/conversations/projection";
 import {
@@ -100,11 +99,12 @@ interface TurnCheckpointWrite {
   dispatchOutcome?: AgentDispatchOutcome | undefined;
   source?: Source | undefined;
   surface?: AgentTurnSurface | undefined;
-  turnStartMessageIndex?: number | undefined;
   /** Tool calls charged to this turn; survives history replacement. */
   cumulativeToolCallCount?: number | undefined;
   /** The turn limit already blocked one step; survives history replacement. */
   turnLimitWrappedUp?: boolean | undefined;
+  /** This slice added the Turn's prompt to the saved messages. */
+  promptSaved?: boolean | undefined;
   /** Times recovery resumed this turn after a lost worker; survives later writes. */
   lostWorkerResumeCount?: number | undefined;
   trailingMessageProvenance?: ConversationMessageProvenance[] | undefined;
@@ -121,6 +121,8 @@ type ProgressCheckpointArgs =
       mode: "paused";
       reason: TurnPauseReason;
       sliceId: number;
+      /** A pause that would start a slice past this fails the turn. */
+      maxSlicesPerTurn: number;
       /**
        * The turn paused before it added its prompt, so `messages` is committed
        * history. Its tail can be the reply of an earlier turn.
@@ -234,11 +236,10 @@ function sharedWrite(
       source: args.source,
       surface: args.surface ?? latest?.surface,
       traceContext: latest?.traceContext ?? traceContext,
-      turnStartMessageIndex:
-        args.turnStartMessageIndex ?? latest?.turnStartMessageIndex,
       cumulativeToolCallCount:
         args.cumulativeToolCallCount ?? latest?.cumulativeToolCallCount,
       turnLimitWrappedUp: args.turnLimitWrappedUp ?? latest?.turnLimitWrappedUp,
+      promptSaved: args.promptSaved,
       lostWorkerResumeCount:
         args.lostWorkerResumeCount ?? latest?.lostWorkerResumeCount,
     }),
@@ -302,6 +303,10 @@ async function savePaused(
     const latest = await getTurnRecord(args.conversationId, args.turnId);
     // Committed history stays whole. A trimmed copy is a branch of it, and
     // the resumed turn adds its prompt after the tail.
+    const keepsMessages =
+      args.reason === "yield" ||
+      args.beforePrompt === true ||
+      continuableMessages(args.messages).length > 0;
     const messages =
       args.reason === "yield" || args.beforePrompt
         ? [...args.messages]
@@ -330,11 +335,14 @@ async function savePaused(
         errorMessage: args.errorMessage,
       }),
       piMessages: messages,
+      // The stored boundary keeps its own prompt flag. The flag in `args`
+      // describes messages that this save does not store.
+      ...(keepsMessages ? undefined : { promptSaved: undefined }),
       resumeReason: args.reason,
     };
 
-    if (!keepSlice && nextSliceId > botConfig.maxSlicesPerTurn) {
-      const error = new TurnSliceLimitExceededError(botConfig.maxSlicesPerTurn);
+    if (!keepSlice && nextSliceId > args.maxSlicesPerTurn) {
+      const error = new TurnSliceLimitExceededError(args.maxSlicesPerTurn);
       await upsertTurnRecord({
         ...base,
         ...definedProps({ resumedFromSliceId: latest?.resumedFromSliceId }),
@@ -435,11 +443,14 @@ export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
  * save. Returns false when the turn already used its resume or has no slice
  * left.
  */
-export async function pauseLostWorkerTurn(turn: TurnRecord): Promise<boolean> {
+export async function pauseLostWorkerTurn(
+  turn: TurnRecord,
+  maxSlicesPerTurn: number,
+): Promise<boolean> {
   if (
     (turn.lostWorkerResumeCount ?? 0) >= MAX_LOST_WORKER_RESUMES ||
     // Past the slice limit, the save fails the turn without a reply.
-    turn.sliceId + 1 > botConfig.maxSlicesPerTurn
+    turn.sliceId + 1 > maxSlicesPerTurn
   ) {
     return false;
   }
@@ -449,6 +460,7 @@ export async function pauseLostWorkerTurn(turn: TurnRecord): Promise<boolean> {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
     sliceId: turn.sliceId,
+    maxSlicesPerTurn,
     messages: turn.piMessages,
     lostWorkerResumeCount: (turn.lostWorkerResumeCount ?? 0) + 1,
     errorMessage: LOST_WORKER_RESUME_MESSAGE,

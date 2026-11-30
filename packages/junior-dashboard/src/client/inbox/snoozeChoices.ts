@@ -1,13 +1,20 @@
 import type {
   InboxSnoozeTrigger,
-  ReviewItemPayload,
+  InboxItemPayload,
 } from "@sentry/junior/api/schema";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/** A snooze choice, such as "Tomorrow morning". */
-export type SnoozeChoice = { label: string; untilMs(nowMs: number): number };
+/**
+ * A snooze choice, such as "Tomorrow morning". A choice with `short`, such
+ * as "15m", shows as a cell of the menu's duration grid.
+ */
+export type SnoozeChoice = {
+  label: string;
+  short?: string;
+  untilMs(nowMs: number): number;
+};
 
 /** `hour`:00 in the browser's timezone, `days` after the day of `nowMs`. */
 function atLocalHour(nowMs: number, days: number, hour: number) {
@@ -15,6 +22,11 @@ function atLocalHour(nowMs: number, days: number, hour: number) {
   date.setDate(date.getDate() + days);
   date.setHours(hour, 0, 0, 0);
   return date.getTime();
+}
+
+/** Before 06:00 local: the viewer's night is not over yet. */
+function beforeDawn(nowMs: number): boolean {
+  return new Date(nowMs).getHours() < 6;
 }
 
 /** Days from the day of `nowMs` to the next Monday, 1 to 7. */
@@ -27,10 +39,18 @@ function daysToMonday(nowMs: number): number {
  * before that local hour, so it is not a few minutes away.
  */
 const snoozeChoices: readonly (SnoozeChoice & { beforeHour?: number })[] = [
-  { label: "15 minutes", untilMs: (nowMs) => nowMs + 15 * MINUTE_MS },
-  { label: "30 minutes", untilMs: (nowMs) => nowMs + 30 * MINUTE_MS },
-  { label: "1 hour", untilMs: (nowMs) => nowMs + HOUR_MS },
-  { label: "3 hours", untilMs: (nowMs) => nowMs + 3 * HOUR_MS },
+  {
+    label: "15 minutes",
+    short: "15m",
+    untilMs: (nowMs) => nowMs + 15 * MINUTE_MS,
+  },
+  {
+    label: "30 minutes",
+    short: "30m",
+    untilMs: (nowMs) => nowMs + 30 * MINUTE_MS,
+  },
+  { label: "1 hour", short: "1h", untilMs: (nowMs) => nowMs + HOUR_MS },
+  { label: "3 hours", short: "3h", untilMs: (nowMs) => nowMs + 3 * HOUR_MS },
   {
     beforeHour: 13,
     label: "This afternoon",
@@ -42,12 +62,21 @@ const snoozeChoices: readonly (SnoozeChoice & { beforeHour?: number })[] = [
     untilMs: (nowMs) => atLocalHour(nowMs, 0, 18),
   },
   {
+    // Before dawn, "tomorrow" is 09:00 today.
     label: "Tomorrow morning",
-    untilMs: (nowMs) => atLocalHour(nowMs, 1, 9),
+    untilMs: (nowMs) => atLocalHour(nowMs, beforeDawn(nowMs) ? 0 : 1, 9),
   },
   {
+    // Before dawn on a Monday, "next week" is 09:00 today.
     label: "Next week",
-    untilMs: (nowMs) => atLocalHour(nowMs, daysToMonday(nowMs), 9),
+    untilMs: (nowMs) =>
+      atLocalHour(
+        nowMs,
+        beforeDawn(nowMs) && new Date(nowMs).getDay() === 1
+          ? 0
+          : daysToMonday(nowMs),
+        9,
+      ),
   },
 ];
 
@@ -71,12 +100,21 @@ export interface SnoozeEvents {
 
 /**
  * A custom snooze: it ends at `untilMs`, on any of `triggers`, or on
- * whichever comes first. It has at least one of them.
+ * whichever comes first. It has at least one of them, or else
+ * `untilClosed`: a Someday snooze, which lasts until the item closes.
  */
 export interface CustomSnoozeEnd {
   triggers: InboxSnoozeTrigger[];
+  untilClosed?: true;
   untilMs: number | undefined;
 }
+
+/** The end of a Someday snooze: no time and no Event. */
+export const SOMEDAY: CustomSnoozeEnd = {
+  triggers: [],
+  untilClosed: true,
+  untilMs: undefined,
+};
 
 /**
  * Snooze a row until Events on the subject of its items, or on a page that
@@ -96,7 +134,7 @@ export interface EventSnooze {
 
 /** The Event snooze of these items. Undefined when the row cannot snooze. */
 export function eventSnoozeOf(
-  items: readonly ReviewItemPayload[],
+  items: readonly InboxItemPayload[],
   onSnooze: ((end: CustomSnoozeEnd) => void) | undefined,
 ): EventSnooze | undefined {
   if (!onSnooze || items.length === 0) return undefined;

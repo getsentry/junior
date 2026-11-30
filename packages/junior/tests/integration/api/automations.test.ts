@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { avatarPath } from "../../fixtures/avatar";
 import { Hono } from "hono";
@@ -39,13 +40,13 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
 describe("Automations API", () => {
   test("requires an authenticated viewer", async () => {
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/automations",
     );
     expect(response.status).toBe(401);
@@ -739,7 +740,7 @@ describe("Automations API", () => {
       // same two as the Automations entry. The failed run's alert asks Run
       // again or Pause, so it is also a decision.
       const count = await authenticatedApi("viewer@example.com").request(
-        "http://localhost/api/review-items/count?include=automations",
+        "http://localhost/api/inbox-items/count?include=automations",
       );
       expect(await count.json()).toEqual({
         automations: 2,
@@ -747,6 +748,7 @@ describe("Automations API", () => {
         decisions: 1,
         needsViewer: 2,
         snoozed: 0,
+        todos: 0,
       });
       expect((await list("state=unavailable")).total).toBe(2);
       const lastPage = await list("page=21");

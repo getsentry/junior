@@ -18,7 +18,6 @@ import {
   useInboxReturnPath,
   useShowComposer,
 } from "../../inbox/inboxListState";
-import { INBOX_VIEW_LABELS, inboxViewOfPath } from "../../inbox/inboxModel";
 import { InboxNav } from "../../inbox/InboxNav";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { useConversationActionToasts } from "../../conversations/conversationActionToasts";
@@ -34,6 +33,7 @@ import {
   type ConversationData,
 } from "../../conversations/queries";
 import { prefetchConversationDetail } from "../../conversations/conversationPrefetch";
+import { useAttachLinkedWork } from "../../conversations/composerLinkedWork";
 import {
   newConversationDraftId,
   NewConversationPending,
@@ -59,13 +59,16 @@ import {
   ListPane,
   PaneCollapsedControls,
 } from "../../components/layout/PaneNav";
-import { isOldAutomationsPath } from "../../components/layout/paneRows";
+import {
+  isOldAutomationsPath,
+  returnPathLabel,
+} from "../../components/layout/paneRows";
 import { HomeSummary } from "./HomeSummary";
 
 /**
  * The Inbox: its entries in the pane, and in the main area the list of the
- * selected entry, one Conversation, or the composer that "+" opens. Phones
- * show one of these at a time: the entries, a list, then a Conversation.
+ * selected entry, one Conversation, or the composer that "+" opens. Phones show one of these at a time: the entries, a list, then a
+ * Conversation.
  */
 export function ConversationWorkspace(props: {
   /** The selected Conversation's data, from the shell. */
@@ -78,7 +81,7 @@ export function ConversationWorkspace(props: {
   const sidebarFits = useSidebarFits();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  // "+" opens the composer in the main area; "/" is the Inbox list.
+  // "+" opens the composer in the main area; `/inbox` is the Inbox list.
   const composing = location.pathname === COMPOSER_PATH;
   const params = useParams();
   const navigate = useNavigate();
@@ -89,6 +92,7 @@ export function ConversationWorkspace(props: {
     useInboxConversations();
   const returnPath = useInboxReturnPath();
   const createConversation = useCreateConversation();
+  const attachLinkedWork = useAttachLinkedWork();
   const offerPushNotifications = usePushNotificationsTip();
   const [pendingCreate, setPendingCreate] = useState<PendingNewConversation>();
   // A pending create shows only on home. Leaving home ends it, whether the
@@ -191,6 +195,7 @@ export function ConversationWorkspace(props: {
         // The page then opens with its transcript, not a skeleton. The
         // pending view stays until the route shows it.
         await prefetchConversationDetail(queryClient, accepted.conversationId);
+        attachLinkedWork(accepted.conversationId, message);
         const left = visit?.aborted;
         if (left && selectedIdRef.current !== accepted.conversationId) {
           // The reply typed meanwhile waits in the new Conversation.
@@ -239,7 +244,8 @@ export function ConversationWorkspace(props: {
       </div>
     </main>
   );
-  // On a phone, "/" lists the entries; each opens its list on its own page.
+  // On a phone, `/inbox` lists the entries; each opens its list on its own
+  // page.
   const listPane =
     !sidebarFits && !searchParams.has("view") ? (
       <section aria-label="Inbox" className="relative h-full min-h-0">
@@ -261,10 +267,13 @@ export function ConversationWorkspace(props: {
   // Esc goes back to the list when nothing else takes it: open Details, a
   // menu or dialog, a docked question, or a text box. It runs first, in
   // the capture phase, because a focused tooltip stops Esc from bubbling.
+  // A held Esc repeats after its first press closed a layer, so a repeat
+  // never goes back.
   useEffect(() => {
     if (!selectedId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
+        return;
       const target = event.target instanceof Element ? event.target : null;
       if (
         target?.closest(
@@ -292,7 +301,10 @@ export function ConversationWorkspace(props: {
           newAction={{ label: "New conversation", onClick: openCreate }}
           scrollList="destinations"
         >
-          <InboxNav selectedConversationId={selectedId} />
+          <InboxNav
+            selectedConversationId={selectedId}
+            selectedSpaceId={props.detail.data?.space?.id}
+          />
         </ListPane>
       ) : null}
       <div className="h-full min-h-0 min-w-0 flex-1">
@@ -347,20 +359,19 @@ export function ConversationWorkspace(props: {
   );
 }
 
-/** Back to the Inbox list the reader came from. Esc does the same. */
+/** Back to the list the reader came from. Esc does the same. */
 function BackToList() {
   const to = useInboxReturnPath();
-  const view = inboxViewOfPath(to);
+  const label = returnPathLabel(to);
   return (
     <Link
       aria-keyshortcuts="Escape"
-      aria-label={`Back to ${INBOX_VIEW_LABELS[view]}`}
-      className="-ml-2 inline-flex h-8 items-center gap-1.5 rounded-lg px-2 font-sans text-sm font-medium text-dashboard-text-muted no-underline transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
-      title="Back (Esc)"
+      aria-label={`Back to ${label}`}
+      className="-ml-2 inline-flex size-8 items-center justify-center rounded-lg text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
+      title={`Back to ${label} (Esc)`}
       to={to}
     >
       <ArrowLeft aria-hidden="true" className="size-4" />
-      {INBOX_VIEW_LABELS[view]}
     </Link>
   );
 }

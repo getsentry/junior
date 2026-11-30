@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,19 +52,6 @@ vi.mock("@/chat/pi/client", async (importOriginal) => {
     }),
   };
 });
-
-// Guardian reviews each bash call. These tests cover sandbox wiring, so the
-// reviewer allows every call.
-vi.mock("@/chat/guardian/reviewer", () => ({
-  createGuardianActionReviewer: () => ({
-    review: async () => ({
-      decision: "allow" as const,
-      reason: "This test exercises sandbox runtime behavior.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
-    }),
-  }),
-}));
 
 // Keep the provider as the integration boundary. The real Pi loop executes
 // the tools, handles abort, persists the toolResults, and invokes continue().
@@ -195,6 +183,10 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 import { executeAgentRun } from "@/chat/agent";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
+import { recordTurnStart } from "../../fixtures/turn-start";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -238,7 +230,6 @@ describe("tool timeout continuation composition", () => {
     const request = {
       conversationId: conversationId,
       turnId: turnId,
-      // Guardian review of a bash call needs the Actor of the Run.
       actor: { platform: "local" as const, userId: "local-test" },
       instruction: {
         text: "Run the targeted test and create the PR.",
@@ -249,7 +240,8 @@ describe("tool timeout continuation composition", () => {
 
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
-    const firstSlicePromise = executeAgentRun({
+    await recordTurnStart(conversationId, turnId);
+    const firstSlicePromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -285,7 +277,7 @@ describe("tool timeout continuation composition", () => {
     const firstRecord = await getTurnRecord(conversationId, turnId);
     expect(firstRecord?.piMessages.slice(-2)).toEqual(abortedBatch);
 
-    const suspendedPromise = executeAgentRun({
+    const suspendedPromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });

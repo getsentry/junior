@@ -1,41 +1,9 @@
 /**
- * Hybrid text search over the event history of one Conversation, across
- * every history version, so a query finds what compaction removed from the
- * model context.
- *
- * Two legs rank the searchable events. Keyword: BM25 over Postgres full-text
- * lexemes, which `event-lexemes.ts` stores after each Turn. An event with no
- * stored lexemes yet gets them computed for the query. Meaning: cosine
- * distance to the event embeddings that `event-embedding.ts` stores after
- * each Turn. Reciprocal rank fusion combines the two ranks, so neither leg
- * needs a score threshold.
- *
- * The agent's tool calls count half in the fusion, so what a tool returned
- * ranks above the call that repeats the query's words. The input of the
- * running Turn is not a result: it is in the model context already.
- *
- * The caller checks access to the Conversation first.
- *
- * Attributes on the `searchConversationEvents` `gen_ai.execute_tool` span:
- * - `app.event_search.keyword.candidate.count`: events with a query lexeme.
- * - `app.event_search.keyword.computed.count`: events whose lexemes were
- *   computed for this query because none were stored yet.
- * - `app.event_search.keyword_ms`, `app.event_search.meaning_ms`: time of
- *   each leg, which run at the same time.
- * - `app.event_search.meaning.candidate.count`: events with a vector.
- * - `app.event_search.meaning.top_distance`: cosine distance of the nearest
- *   event, to tune a similarity floor.
- * - `app.event_search.result.count`: events returned.
- * - `app.event_search.result.<kind>.count`, `app.event_search.top5.<kind>.count`:
- *   returned events, and the first 5, by kind: `tool_call`, `tool_result`,
- *   `user_message`, `assistant_message`, or `message` (a Conversation
- *   Message).
- * - `app.event_search.result.current_turn.count`,
- *   `app.event_search.top5.current_turn.count`: of those, events from the
- *   running Turn. Set only when the search knows the running Turn.
- * Without an embedder, the meaning attributes are not set. Without results,
- * the kind attributes are not set.
- * Policy: policies/observability.md.
+ * Hybrid search over one Conversation's events in every history version, so
+ * it finds what compaction removed. BM25 over lexemes, computed when none are
+ * stored, and cosine distance to event vectors, fused by rank, so neither leg
+ * needs a score threshold. The running Turn's input is in context already, so
+ * it is not a result. The caller checks access first.
  */
 import {
   and,
@@ -46,6 +14,7 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   not,
   or,
   sql,
@@ -84,11 +53,20 @@ import { eventFromRow } from "./sql/history";
 // the same searches take about 0.2 s and 1.2 s when every event matches.
 const MAX_COMPUTED_EVENTS = 20_000;
 const CANDIDATES_PER_LEG = 100;
+// The meaning candidates that the span records, to keep its attribute short.
+const RECORDED_MEANING_CANDIDATES = 10;
+// Meaning candidates farther than this cosine distance are not results. In
+// labeled production candidates (getsentry/junior#3574), about 30% below
+// 0.65 answered the query, and none from 0.70 to 0.80.
+const MAX_MEANING_DISTANCE = 0.7;
 const BM25_B = 0.75;
 // The agent's tool calls repeat the words of its own commands and searches,
 // so in each leg a tool call counts half as much as other events. With RRF
 // k = 60, a tool call at rank 1 then scores below an event at rank 61.
 const TOOL_CALL_WEIGHT = 0.5;
+
+/** Events that a search returns when the call sets no limit. */
+export const DEFAULT_EVENT_SEARCH_LIMIT = 25;
 
 /** One event search. The bounds and types only make the result smaller. */
 export interface ConversationEventTextSearch {
@@ -424,7 +402,7 @@ async function meaningRanks(
   db: JuniorDatabase,
   search: ConversationEventTextSearch,
   bounds: SQL | undefined,
-): Promise<{ seqs: number[]; topDistance?: number }> {
+): Promise<{ candidates?: string; seqs: number[]; topDistance?: number }> {
   if (!search.embedder) return { seqs: [] };
   const query = await embedConversationQuery(search.embedder, search.query);
   const events = juniorConversationEvents;
@@ -451,6 +429,7 @@ async function meaningRanks(
         eq(embeddings.provider, query.provider),
         eq(embeddings.model, query.model),
         eq(embeddings.dimensions, query.vector.length),
+        lte(distance, MAX_MEANING_DISTANCE),
       ),
     )
     .orderBy(distance)
@@ -458,7 +437,15 @@ async function meaningRanks(
   const top = rows[0];
   return {
     seqs: rows.map((row) => row.seq),
-    ...(top ? { topDistance: Number(top.distance) } : undefined),
+    ...(top
+      ? {
+          candidates: rows
+            .slice(0, RECORDED_MEANING_CANDIDATES)
+            .map((row) => `${row.seq}:${Number(row.distance).toFixed(4)}`)
+            .join(","),
+          topDistance: Number(top.distance),
+        }
+      : undefined),
   };
 }
 
@@ -489,6 +476,7 @@ export async function searchConversationEventText(
     search.limit,
   );
   setSpanAttributes({
+    "app.event_search.conversation.id": search.conversationId,
     "app.event_search.keyword.candidate.count": keyword.candidates,
     "app.event_search.keyword.computed.count": keyword.computed,
     "app.event_search.keyword_ms": keyword.ms,
@@ -496,6 +484,7 @@ export async function searchConversationEventText(
     ...(search.embedder
       ? {
           "app.event_search.meaning.candidate.count": meaning.seqs.length,
+          "app.event_search.meaning.candidates": meaning.candidates,
           "app.event_search.meaning.top_distance": meaning.topDistance,
           "app.event_search.meaning_ms": meaning.ms,
         }

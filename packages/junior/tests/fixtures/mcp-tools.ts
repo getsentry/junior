@@ -1,7 +1,7 @@
 import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { insertReviewItem, type ReviewItem } from "@/chat/review-items/store";
+import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
 import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import { juniorConversationParticipants } from "@/db/schema";
 
@@ -22,6 +22,8 @@ export async function seedMcpConversation(args: {
   conversationId: string;
   email: string;
   title: string;
+  /** Public by default. */
+  visibility?: "private" | "public";
 }): Promise<void> {
   const sql = getSqlExecutor();
   await createSqlStore(sql).recordActivity({
@@ -29,7 +31,7 @@ export async function seedMcpConversation(args: {
     destination: DESTINATION,
     nowMs: Date.now(),
     title: args.title,
-    visibility: "public",
+    visibility: args.visibility ?? "public",
   });
   const viewer = await requireViewer(args.email);
   await sql.db().insert(juniorConversationParticipants).values({
@@ -63,20 +65,20 @@ export async function appendMcpMessages(
   );
 }
 
-/** Store one open private action Review item assigned to the named viewer. */
-export async function seedMcpReviewItem(args: {
+/** Store one open private action Inbox item assigned to the named viewer. */
+export async function seedMcpInboxItem(args: {
   conversationId: string;
   email: string;
   title: string;
-}): Promise<ReviewItem> {
+}): Promise<InboxItem> {
   const viewer = await requireViewer(args.email);
-  const item = await insertReviewItem(getDb(), {
+  const item = await insertInboxItem(getDb(), {
+    subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [viewer.id],
     body: "Pick one.",
     conversationIds: [args.conversationId],
-    dedupeKey: args.title,
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -91,9 +93,8 @@ export async function seedMcpReviewItem(args: {
       ],
     },
     title: args.title,
-    visibility: "private",
   });
-  if (!item) throw new Error(`Review item ${args.title} was not stored`);
+  if (!item) throw new Error(`Inbox item ${args.title} was not stored`);
   return item;
 }
 

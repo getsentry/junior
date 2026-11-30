@@ -10,7 +10,7 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getReviewItem, insertReviewItem } from "@/chat/review-items/store";
+import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { setupAutomationEditApi as setup } from "../../fixtures/automation-edit-api";
 
 describe("Automation lifecycle API", () => {
@@ -95,22 +95,25 @@ describe("Automation lifecycle API", () => {
           await (await app.request(`${url}/versions`)).json(),
         ).toMatchObject({ versions: [{ version: 1 }] });
         // A run of the Automation asked a person something.
-        const item = await insertReviewItem(getDb(), {
-          owner: { id: "slack:T123:U123:edit", kind: "conversation" },
+        const runConversationId = "slack:T123:U123:edit";
+        await recordAutomationExecution(id, {
+          conversationId: runConversationId,
+          executionId: "asked",
+        });
+        const item = await insertInboxItem(getDb(), {
+          owner: { id: runConversationId, kind: "conversation" },
           assignedToEveryone: false,
           assigneeUserIds: [],
-          automationId: id,
           body: "The digest is empty this week.",
           conversationIds: [],
-          dedupeKey: "digest:empty",
           kind: "action",
           nowMs: Date.now(),
+          subject: { id: "digest:empty", kind: "question" },
           request: {
             question: "Post an empty digest?",
             fields: [{ id: "note", kind: "text", label: "Note" }],
           },
           title: "Post an empty digest?",
-          visibility: "public",
         });
         // A public reader can also delete it.
         expect(
@@ -123,7 +126,7 @@ describe("Automation lifecycle API", () => {
         ).toBe(204);
         expect((await app.request(`${url}/edit`)).status).toBe(404);
         // No run can act on the question now, so it closes. The row stays.
-        expect(await getReviewItem(getDb(), item!.id)).toMatchObject({
+        expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
           closeReason: "Automation deleted",
           status: "dismissed",
         });

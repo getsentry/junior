@@ -1,6 +1,6 @@
-import { githubObjectKey } from "../annotations.js";
 import { readDraftReadiness } from "../draft-readiness.js";
 import {
+  type ObjectSubject,
   type PluginConversationToolContext,
   type PluginEgress,
   definePluginTool,
@@ -13,6 +13,11 @@ import * as z from "zod";
 import { subscribableResourceSchema } from "@sentry/junior-plugin-api";
 import { gitHubPullRequestSubscribable } from "../events/pull-request.js";
 import { PULL_REQUEST_CHECKS } from "../graphql-documents.js";
+import {
+  GITHUB_INBOX_SUBJECTS,
+  pullRequestSubject,
+} from "../inbox-subjects.js";
+import { checkContextState } from "../pull-request-review-again.js";
 import { githubApi, parseRepo, repoPath } from "../tool-support/github-api.js";
 
 const commitShaSchema = z.string().regex(/^[0-9a-f]{40}$/i);
@@ -69,7 +74,7 @@ const relatedConversationSchema = z.object({
       "What its agent does now. pending: waiting to run. running or paused: working. idle: waits for a message.",
     ),
   title: z.string().optional(),
-  summary: z.string().optional().describe("Summary from the latest Brief."),
+  summary: z.string().optional().describe("Conversation summary."),
   updated_at: z.string().describe("Time of the latest activity."),
 });
 type RelatedConversation = z.output<typeof relatedConversationSchema>;
@@ -156,26 +161,6 @@ const checksResponseSchema = z.object({
     }),
   }),
 });
-type CheckContext = z.output<typeof checkContextSchema>;
-
-// A check run that completed with one of these conclusions does not block a
-// merge. Every other conclusion does.
-const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
-
-function contextState(
-  context: CheckContext,
-): "passing" | "failing" | "pending" {
-  if (context.__typename === "CheckRun") {
-    if (context.status !== "COMPLETED") return "pending";
-    return PASSING_CONCLUSIONS.has(context.conclusion ?? "")
-      ? "passing"
-      : "failing";
-  }
-  if (context.state === "SUCCESS") return "passing";
-  return context.state === "PENDING" || context.state === "EXPECTED"
-    ? "pending"
-    : "failing";
-}
 
 /** Read the required checks and merge state of one pull request. */
 async function readPullRequestChecks(
@@ -206,7 +191,7 @@ async function readPullRequestChecks(
   >;
   for (const context of rollup?.contexts.nodes ?? []) {
     if (!context.isRequired) continue;
-    checks[contextState(context)].push(
+    checks[checkContextState(context)].push(
       context.__typename === "CheckRun" ? context.name : context.context,
     );
   }
@@ -239,12 +224,14 @@ function truncate(text: string, maxLength: number): string {
  */
 async function readRelatedConversations(
   conversations: PluginConversationToolContext | undefined,
-  annotation: string,
+  subject: ObjectSubject,
+  url: string,
 ): Promise<RelatedConversation[]> {
   if (!conversations) return [];
   const matches = await conversations.search({
-    annotation,
     limit: RELATED_CONVERSATIONS_MAX,
+    subject,
+    url,
   });
   return matches.map((match) => ({
     conversation_id: match.conversationId,
@@ -290,7 +277,9 @@ export const gitHubGetPullRequestTool = definePluginTool({
       const message = `GitHub pull request lookup failed with HTTP ${response.status}`;
       // Missing PR/repo is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
-        throw new PluginToolInputError(message);
+        throw new PluginToolInputError(
+          `${message}. Check repo and pull_request. If they are correct, the GitHub App cannot see the repository.`,
+        );
       }
       throw new Error(message);
     }
@@ -300,6 +289,9 @@ export const gitHubGetPullRequestTool = definePluginTool({
         draft: z.boolean(),
         head: z.object({ ref: z.string(), sha: commitShaSchema }),
         html_url: z.string(),
+        // GitHub's id of the pull request (`databaseId`), which a rename
+        // keeps.
+        id: z.number().int(),
         merged: z.boolean().optional().default(false),
         number: z.number(),
         state: z.string(),
@@ -310,7 +302,11 @@ export const gitHubGetPullRequestTool = definePluginTool({
       readPullRequestChecks(ctx.egress, repo, providerResult.number),
       readRelatedConversations(
         ctx.conversations,
-        githubObjectKey(repo.ref, providerResult.number),
+        pullRequestSubject(
+          GITHUB_INBOX_SUBJECTS.pullRequest,
+          String(providerResult.id),
+        ),
+        providerResult.html_url,
       ),
     ]);
     // Only a draft can still ask its code owners by being marked ready.

@@ -1,10 +1,12 @@
+import { getAppContext } from "@/app/context";
 import {
+  createEventSource,
   createLocalSource,
   createSlackSource,
   createWebSource,
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { bindTurnTools } from "@/chat/agent/tools";
@@ -14,7 +16,6 @@ import {
   promptModeTurnTools,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
-import { closeDb } from "@/chat/db";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -22,12 +23,12 @@ import { readSlackActionToken } from "@/chat/slack/action-token";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools } from "@/chat/tools";
-import type { ToolRegistry } from "@/chat/tools/definition";
+import { createTools } from "@/chat/tool-support/create-tools";
+import type { ToolRegistry } from "@/chat/tool-support/definition";
 import {
   RUN_BUILT_TOOL_NAMES,
   staticToolDefinitions,
-} from "@/chat/tools/registry";
+} from "@/chat/tool-support/registry";
 
 type ToolContext = Parameters<typeof createTools>[2];
 
@@ -36,6 +37,7 @@ const MODES: PromptMode[] = [
   "child_agent",
   "automation",
   "thread",
+  "lead",
 ];
 const PLATFORMS = ["slack", "local"] as const;
 
@@ -67,12 +69,25 @@ function fullContext(
     },
     spawnAgent: unavailable,
     messageAgent: unavailable,
-    mcpToolManager: new McpToolManager([]),
+    mcpToolManager: new McpToolManager([
+      {
+        dir: "/plugins/docs",
+        skillsDir: "/plugins/docs/skills",
+        manifest: {
+          name: "docs",
+          displayName: "Docs",
+          description: "Docs MCP provider",
+          configKeys: [],
+          mcp: { transport: "http", url: "https://docs.example.test/mcp" },
+        },
+      },
+    ]),
     supportsImageInput: () => true,
     workspaces: { activeWorkspaceId: () => undefined, switch: unavailable },
   };
   if (platform === "local") {
     return {
+      app: getAppContext(),
       ...base,
       conversationId: "local:registry",
       destination: { platform, conversationId: "local:registry" },
@@ -81,6 +96,7 @@ function fullContext(
   }
   const address = { teamId: "T0", channelId: "C0" };
   return {
+    app: getAppContext(),
     ...base,
     actor: { platform, teamId: "T0", userId: "U0" },
     conversationId: "slack:T0:C0:1.0",
@@ -147,7 +163,8 @@ async function sentTurn(
     { writeGeneratedFiles: () => [] },
     {
       ...fullContext("slack", behavior.promptMode),
-      ...bindTurnTools(run, behavior),
+      // No Turn here is a Lead's child.
+      ...bindTurnTools(run, behavior, getAppContext().config.bot.maxAgentDepth),
     },
   );
   return {
@@ -155,13 +172,17 @@ async function sentTurn(
     messageAgent,
     piTools: createPiAgentTools(tools, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     }),
     sender: behavior.sender!,
     spawnAgent,
     systemPrompt: await buildDeploymentSystemPrompt(
       promptPlatform(run, behavior.promptMode),
       behavior.promptMode,
+      getAppContext().config.bot.userName,
     ),
     tools,
   };
@@ -201,12 +222,8 @@ function turnInputFact(turn: SentTurn) {
 }
 
 describe("static tool registry", () => {
-  beforeAll(async () => {
+  beforeEach(async () => {
     await createApp({ plugins: plugins() });
-  });
-
-  afterAll(async () => {
-    await closeDb();
   });
 
   it.each(
@@ -239,67 +256,75 @@ describe("static tool registry", () => {
   // cannot run the tools of the other sender.
   it("sends one system prompt and one tool list on every Turn of a Thread", async () => {
     await createApp({ plugins: plugins(), limits: { maxAgentDepth: 1 } });
-    try {
-      const [person, agent] = await Promise.all(
-        [true, false].map((personInput) =>
-          sentTurn(
-            turnBehavior({ kind: "thread", personInput }),
-            turnRun("slack:T0:C0:1.0:thread", personInput, {
-              kind: "agent_invocation",
-            }),
-          ),
+    const [person, agent] = await Promise.all(
+      [true, false].map((personInput) =>
+        sentTurn(
+          turnBehavior({ kind: "thread", hasParent: true, personInput }),
+          turnRun("slack:T0:C0:1.0:thread", personInput, {
+            kind: "parent_message",
+          }),
         ),
-      ).then((turns) => turns as [SentTurn, SentTurn]);
+      ),
+    ).then((turns) => turns as [SentTurn, SentTurn]);
 
-      expectSameCachedPrefix([person, agent]);
-      expect(person.disabled).toEqual(
-        expect.arrayContaining([
-          "spawnAgent",
-          "stopAgent",
-          "archiveAgent",
-          "listAgents",
-          "messageAgent",
-          "reply",
-          "reportBlocked",
-        ]),
-      );
-      expect(person.disabled).not.toContain("addReviewItem");
-      expect(agent.disabled).toEqual(
-        expect.arrayContaining([
-          "setConversationSubscription",
-          "addReviewItem",
-          "searchReviewItems",
-          "updateReviewItem",
-        ]),
-      );
-      expect(agent.disabled).not.toContain("spawnAgent");
-      expect(agent.disabled).not.toContain("reply");
-
-      for (const name of ["spawnAgent", "messageAgent", "reply"]) {
-        await expect(callTool(person, name)).rejects.toThrow(
-          `${name} is disabled in this Turn.`,
-        );
-      }
-      await expect(
-        callTool(agent, "setConversationSubscription", { subscribed: true }),
-      ).rejects.toThrow(
-        "setConversationSubscription is disabled in this Turn.",
-      );
-      await expect(callTool(agent, "addReviewItem")).rejects.toThrow(
-        "addReviewItem is disabled in this Turn.",
-      );
-      expect(person.spawnAgent).not.toHaveBeenCalled();
-      expect(person.messageAgent).not.toHaveBeenCalled();
-
-      expect(turnInputFact(person)).toContain(
-        "<turn-input>\nA person sent the input of this Turn.\n</turn-input>",
-      );
-      expect(turnInputFact(agent)).toContain(
-        "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
-      );
-    } finally {
-      await createApp({ plugins: plugins() });
+    expectSameCachedPrefix([person, agent]);
+    expect(person.disabled).toContain("reportBlocked");
+    expect(person.disabled).not.toContain("askUserQuestion");
+    expect(person.disabled).not.toContain("moveConversationToSpace");
+    // A person's Turn starts and messages child agents, as an agent's does.
+    expect(person.disabled).not.toContain("startAgent");
+    expect(person.disabled).not.toContain("messageAgent");
+    // Finding agents and Conversations reports nothing to the parent.
+    expect(person.disabled).not.toContain("listAgents");
+    expect(agent.disabled).toEqual(
+      expect.arrayContaining([
+        "setConversationSubscription",
+        "moveConversationToSpace",
+        "askUserQuestion",
+        "searchInboxItems",
+        "updateInboxItem",
+      ]),
+    );
+    expect(agent.disabled).not.toContain("startAgent");
+    // A child agent starts child agents, so it sees their arguments.
+    expect(
+      Object.keys(agent.tools["startAgent"]!.inputSchema["properties"]!),
+    ).toEqual(expect.arrayContaining(["kind", "name", "agent_type", "fork"]));
+    // Final text is the reply of every Thread Turn, so no Turn lists
+    // `reply`.
+    for (const turn of [person, agent]) {
+      expect(turn.piTools.map((tool) => tool.name)).not.toContain("reply");
     }
+
+    await expect(
+      callTool(agent, "setConversationSubscription", { subscribed: true }),
+    ).rejects.toThrow("setConversationSubscription is disabled in this Turn.");
+    await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
+      "askUserQuestion is disabled in this Turn.",
+    );
+    // A person's Turn can end with no post. An agent's Turn reports to the
+    // parent with its final text, and the parent decides what to do.
+    expect(person.disabled).not.toContain("noReply");
+    await expect(callTool(agent, "noReply")).rejects.toThrow(
+      "noReply is disabled in this Turn.",
+    );
+
+    expect(turnInputFact(person)).toContain(
+      "<turn-input>\nA person sent the input of this Turn.\n</turn-input>",
+    );
+    expect(turnInputFact(agent)).toContain(
+      "<turn-input>\nAn agent sent the input of this Turn.\n</turn-input>",
+    );
+  });
+
+  // Every Turn of a Task reports to the parent with its final text.
+  it("sends a Task Turn no noReply", async () => {
+    const task = await sentTurn(
+      turnBehavior({ kind: "task", hasParent: true, personInput: false }),
+      turnRun("slack:T0:C0:1.0:task", false, { kind: "parent_message" }),
+    );
+
+    expect(Object.keys(task.tools)).not.toContain("noReply");
   });
 
   // A person replies in an Automation run's thread between the run's Turns.
@@ -311,7 +336,7 @@ describe("static tool registry", () => {
     const [person, automation] = await Promise.all(
       [true, false].map((personInput) =>
         sentTurn(
-          turnBehavior({ kind: "automation", personInput }),
+          turnBehavior({ kind: "automation", hasParent: false, personInput }),
           turnRun(conversationId, personInput, runSource),
         ),
       ),
@@ -319,7 +344,11 @@ describe("static tool registry", () => {
     // An Automation with no outcomes posts nothing.
     const silentRun = turnRun(conversationId, false, runSource);
     const silent = await sentTurn(
-      turnBehavior({ kind: "automation", personInput: false }),
+      turnBehavior({
+        kind: "automation",
+        hasParent: false,
+        personInput: false,
+      }),
       {
         ...silentRun,
         run: { ...silentRun.run, dispatch: { id: "dispatch-1", outcomes: [] } },
@@ -330,8 +359,8 @@ describe("static tool registry", () => {
     expect(person.disabled).toEqual(
       expect.arrayContaining(["reply", "reportBlocked"]),
     );
-    expect(person.disabled).not.toContain("spawnAgent");
-    expect(person.disabled).not.toContain("addReviewItem");
+    expect(person.disabled).not.toContain("startAgent");
+    expect(person.disabled).not.toContain("askUserQuestion");
     expect(automation.disabled).not.toContain("reply");
     expect(automation.disabled).not.toContain("reportBlocked");
     expect(silent.disabled).toContain("reply");
@@ -354,6 +383,83 @@ describe("static tool registry", () => {
     );
   });
 
+  // A Lead finds, starts, steers, and moves work, and never does it. A
+  // person's Turn and a Watch Turn send the same tools and system prompt.
+  it("sends a Lead only the tools that steer work", async () => {
+    const conversationId = "local:web:lead";
+    const [person, watch] = await Promise.all(
+      [true, false].map((personInput) =>
+        sentTurn(
+          turnBehavior({ kind: "lead", hasParent: false, personInput }),
+          turnRun(
+            conversationId,
+            personInput,
+            createEventSource({
+              eventKey: "event-1",
+              eventType: "timer.fired",
+              identifier: "timer-1",
+              namespace: "junior",
+            }),
+          ),
+        ),
+      ),
+    ).then((turns) => turns as [SentTurn, SentTurn]);
+
+    expectSameCachedPrefix([person, watch]);
+    expect(Object.keys(person.tools).sort()).toEqual(
+      [
+        "askUserQuestion",
+        "archiveAgent",
+        "listAgents",
+        "listSpaces",
+        "listWatches",
+        "messageAgent",
+        "moveConversationToSpace",
+        "noReply",
+        "readConversationEvent",
+        "searchConversationEvents",
+        "searchEventTypes",
+        "searchInboxItems",
+        "setConfiguration",
+        "startAgent",
+        "stopAgent",
+        "stopWatchingResources",
+        "systemTime",
+        "updateInboxItem",
+        // `updateUserCustomization` is listed only with its experiment on.
+        "watchEvents",
+        "watchTimer",
+      ].sort(),
+    );
+    // This Lead has no Slack channel and no Space, so it has no
+    // configuration to change.
+    expect(person.disabled).toEqual(["setConfiguration"]);
+    // Only a person's request moves a Conversation or changes configuration.
+    expect(watch.disabled).toEqual(
+      expect.arrayContaining(["moveConversationToSpace", "setConfiguration"]),
+    );
+    await expect(
+      callTool(watch, "moveConversationToSpace", {
+        conversation_id: "local:web:other",
+      }),
+    ).rejects.toThrow("moveConversationToSpace is disabled in this Turn.");
+    // The Lead's main tools are in the model tool list, not behind
+    // `searchTools`.
+    expect(person.piTools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining([
+        "listAgents",
+        "listWatches",
+        "messageAgent",
+        "readConversationEvent",
+        "searchConversationEvents",
+        "searchEventTypes",
+        "searchInboxItems",
+        "startAgent",
+        "stopWatchingResources",
+      ]),
+    );
+  });
+
   // A stale run-built name would hide a static tool from the check above.
   it("builds every run-built tool for a run with each capability", () => {
     const built = new Set(
@@ -371,5 +477,19 @@ describe("static tool registry", () => {
     );
 
     expect(RUN_BUILT_TOOL_NAMES.filter((name) => !built.has(name))).toEqual([]);
+  });
+
+  it("leaves out the MCP tools when the deployment has no MCP provider", () => {
+    const tools = createTools(
+      [],
+      { writeGeneratedFiles: () => [] },
+      {
+        ...fullContext("local", "conversation"),
+        mcpToolManager: new McpToolManager([]),
+      },
+    );
+
+    expect(Object.keys(tools)).not.toContain("searchMcpTools");
+    expect(Object.keys(tools)).not.toContain("callMcpTool");
   });
 });

@@ -9,11 +9,15 @@ import {
   createSandboxCapability,
   withPluginHookSpan,
 } from "@/chat/plugins/hook-context";
-import { createPluginDecider, createPluginModel } from "@/chat/plugins/model";
+import {
+  createPluginDecider,
+  createPluginModel,
+  type PluginModelIds,
+} from "@/chat/plugins/model";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { PluginToolDeniedError } from "@/chat/tools/execution/plugin-tool-denied-error";
-import { isToolInputError } from "@/chat/tools/execution/tool-input-error";
+import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
+import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import { workspaceRepoCheckoutPath } from "@/chat/workspaces/checkout-path";
 import { getWorkspace } from "@/chat/workspaces/store";
 import {
@@ -76,6 +80,7 @@ async function activeWorkspace(
  * checks and keeps the tool result.
  */
 export async function runAfterToolExecuteHooks(args: {
+  models: PluginModelIds;
   plugins: PluginRegistration[];
   sandbox: ToolHookSandbox;
   tool: AfterToolHookInput;
@@ -120,7 +125,10 @@ export async function runAfterToolExecuteHooks(args: {
         async () =>
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(plugin),
-            decider: createPluginDecider(pluginName, { onCost, signal }),
+            decider: createPluginDecider(args.models, pluginName, {
+              onCost,
+              signal,
+            }),
             decision: {
               deny(reason) {
                 denial = reason;
@@ -129,7 +137,7 @@ export async function runAfterToolExecuteHooks(args: {
                 nudges.push({ message, pluginName });
               },
             },
-            model: createPluginModel(pluginName, plugin.model, {
+            model: createPluginModel(args.models, pluginName, plugin.model, {
               onCost,
               signal,
             }),

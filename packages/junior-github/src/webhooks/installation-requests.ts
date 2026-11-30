@@ -4,37 +4,53 @@
  * A webhook delivery has no Turn and no egress context, so these requests
  * call GitHub directly. Other plugin code must use host egress.
  */
-import type { PluginCache } from "@sentry/junior-plugin-api";
+import {
+  graphqlReactionContent,
+  pullRequestCommentReactionsPath,
+  pullRequestFeedbackReactionContent,
+  pullRequestReviewPath,
+} from "../pull-request-feedback.js";
+import {
+  CACHE_LOAD_TIMEOUT_MS,
+  type PluginCache,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
   GitHubRequestError,
   githubRequest,
   issueInstallationToken,
 } from "../credential-support.js";
+import type { GitHubResponses } from "../installation-http-cache.js";
+import { githubGraphqlRequest } from "./graphql-request.js";
+import type { InstallationTokens } from "../installation-tokens.js";
 import {
   ADD_REVIEW_REACTION,
   OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
-  PULL_REQUEST_NEXT_ACTION,
-  PULL_REQUEST_REVIEWS_BEFORE,
+  pullRequestCards,
+  pullRequestHeadFacts,
   pullRequestLifecycles,
 } from "../graphql-documents.js";
-import { githubErrorMessage } from "../tool-support/github-api.js";
 import {
-  graphqlReactionContent,
-  pullRequestCommentReactionsPath,
-  pullRequestFeedbackReactionContent,
-  pullRequestReviewPath,
-} from "../tools/update-pull-request-feedback.js";
+  type PullRequestRef,
+  pullRequestVariables,
+} from "../pull-request-graphql.js";
+import type { GitHubRead } from "../pull-request-review-again.js";
+import { githubErrorMessage } from "../tool-support/github-api.js";
 
 /** Environment variable names for the GitHub App installation. */
 export interface GitHubInstallationEnv {
   appIdEnv: string;
   installationIdEnv: string;
   privateKeyEnv: string;
+  /** Saved GET responses, as in `installationResponses`. */
+  responses?: GitHubResponses | undefined;
+  /** Tokens to reuse, as in `reuseInstallationToken`. */
+  tokens?: InstallationTokens | undefined;
 }
 
-function splitRepository(fullName: string, label: string) {
+/** Split `owner/name`, or throw an error that names the request. */
+export function splitRepository(fullName: string, label: string) {
   const [owner, name, ...extra] = fullName.split("/");
   if (!owner || !name || extra.length > 0) {
     throw new Error(`GitHub ${label} received an invalid repository name`);
@@ -60,7 +76,7 @@ export async function loadPullRequestCommitPages(
     await githubRequest(
       "https://api.github.com",
       `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${pullRequest.number}/commits?per_page=${perPage}&page=${page}`,
-      { token: token.token },
+      { responses: env.responses, token: token.token },
     );
 }
 
@@ -81,8 +97,169 @@ export async function loadPullRequest(
   return await githubRequest(
     "https://api.github.com",
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${pullRequest.number}`,
-    { token: token.token },
+    { responses: env.responses, token: token.token },
   );
+}
+
+const rateLimitSchema = z.object({
+  resources: z.object({ graphql: z.object({ reset: z.number().int() }) }),
+});
+
+/**
+ * Read when the installation's GraphQL rate limit resets, with the same
+ * read-only token as the pull request reads. GitHub does not count this
+ * read against the rate limit.
+ */
+export async function loadGraphqlRateLimitReset(
+  env: GitHubInstallationEnv,
+  repositoryFullName: string,
+): Promise<Date> {
+  const { name } = splitRepository(repositoryFullName, "rate limit");
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { pull_requests: "read" },
+    repositories: [name],
+  });
+  const response = rateLimitSchema.parse(
+    await githubRequest("https://api.github.com", "/rate_limit", {
+      token: token.token,
+    }),
+  );
+  return new Date(response.resources.graphql.reset * 1000);
+}
+
+/**
+ * Return a reader of repository full names by repository id, with one
+ * metadata-only token for every repository of the installation. The reader
+ * returns undefined when GitHub does not find the repository.
+ */
+export async function loadRepositoryFullNames(
+  env: GitHubInstallationEnv,
+): Promise<(repositoryId: string) => Promise<string | undefined>> {
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { metadata: "read" },
+  });
+  return async (repositoryId) => {
+    try {
+      return z
+        .object({ full_name: z.string().min(1) })
+        .parse(
+          await githubRequest(
+            "https://api.github.com",
+            `/repositories/${encodeURIComponent(repositoryId)}`,
+            { token: token.token },
+          ),
+        ).full_name;
+    } catch (error) {
+      if (error instanceof GitHubRequestError && error.status === 404) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+}
+
+/** One issue or pull request, by its repository and number. */
+export interface GitHubObjectRef {
+  /** `pull_request` reads the pull request; `issue` reads either. */
+  kind: "issue" | "pull_request";
+  name: string;
+  number: number;
+  owner: string;
+}
+
+/** GitHub's id of one issue or pull request, and its current link. */
+export interface GitHubObjectName {
+  id: string;
+  kind: "issue" | "pull_request";
+  url: string;
+}
+
+const objectNameSchema = z.object({
+  html_url: z.url(),
+  id: z.number().int().positive(),
+  // The issues API also returns pull requests, with this field set.
+  pull_request: z.object({}).optional(),
+});
+
+/** Reads of the current names of issues, pull requests, and repositories. */
+export interface GitHubObjectNameReader {
+  /** The object's id and current link, or undefined when GitHub has none. */
+  readObject(ref: GitHubObjectRef): Promise<GitHubObjectName | undefined>;
+  /**
+   * The current full name of a repository, by a name that it had, or
+   * undefined when GitHub has none.
+   */
+  readRepositoryName(fullName: string): Promise<string | undefined>;
+}
+
+/**
+ * Return reads of current names with one read-only token for every
+ * repository of the installation. GitHub answers an old name of a renamed
+ * repository with a redirect to its new place, which a read follows. A
+ * read returns undefined when GitHub does not find the object, also when
+ * the App cannot read it.
+ */
+export async function loadGitHubObjectNames(
+  env: GitHubInstallationEnv,
+): Promise<GitHubObjectNameReader> {
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { issues: "read", metadata: "read", pull_requests: "read" },
+  });
+  const read = async <T>(path: string, schema: z.ZodType<T>) => {
+    try {
+      return schema.parse(
+        await githubRequest("https://api.github.com", path, {
+          token: token.token,
+        }),
+      );
+    } catch (error) {
+      // GitHub answers 404 for a missing object or one that the App cannot
+      // read, and 410 for a deleted issue.
+      if (
+        error instanceof GitHubRequestError &&
+        (error.status === 404 || error.status === 410)
+      ) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+  const readOf = async (collection: "issues" | "pulls", ref: GitHubObjectRef) =>
+    await read(
+      `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}/${collection}/${ref.number}`,
+      objectNameSchema,
+    );
+  return {
+    async readObject(ref) {
+      if (ref.kind === "issue") {
+        const issue = await readOf("issues", ref);
+        if (!issue) return undefined;
+        if (!issue.pull_request) {
+          return { id: String(issue.id), kind: "issue", url: issue.html_url };
+        }
+      }
+      // A pull request's own id differs from its id in the issues API.
+      const pull = await readOf("pulls", ref);
+      return (
+        pull && {
+          id: String(pull.id),
+          kind: "pull_request",
+          url: pull.html_url,
+        }
+      );
+    },
+    async readRepositoryName(fullName) {
+      const { owner, name } = splitRepository(fullName, "repository name");
+      const repository = await read(
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
+        z.object({ full_name: z.string().min(1) }),
+      );
+      return repository?.full_name;
+    },
+  };
 }
 
 /** GitHub cannot reach a repository: it is gone, or the installation lost it. */
@@ -136,7 +313,7 @@ export async function loadPullRequestLifecycles(
     repository.full_name,
     "pull request lifecycle",
   );
-  return await githubRequest("https://api.github.com", "/graphql", {
+  return await githubGraphqlRequest({
     body: {
       ...pullRequestLifecycles(input.numbers.length),
       variables: {
@@ -147,7 +324,6 @@ export async function loadPullRequestLifecycles(
         ),
       },
     },
-    method: "POST",
     token: token.token,
   });
 }
@@ -173,7 +349,7 @@ export async function searchOpenPullRequestMergeability(
     permissions: { pull_requests: "read" },
     repositories: [name],
   });
-  return await githubRequest("https://api.github.com", "/graphql", {
+  return await githubGraphqlRequest({
     body: {
       ...OPEN_PULL_REQUEST_MERGEABILITY,
       variables: {
@@ -181,7 +357,48 @@ export async function searchOpenPullRequestMergeability(
         query: `repo:${input.repositoryFullName} is:pr is:open author:${input.author}`,
       },
     },
-    method: "POST",
+    token: token.token,
+  });
+}
+
+/**
+ * Read the merge state and check counts of pull requests by repository and
+ * number, in one aliased query, with a read-only token.
+ */
+export async function loadPullRequestHeadFacts(
+  env: GitHubInstallationEnv,
+  refs: PullRequestRef[],
+): Promise<unknown> {
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { checks: "read", pull_requests: "read" },
+  });
+  return await githubGraphqlRequest({
+    body: {
+      ...pullRequestHeadFacts(refs.length),
+      variables: pullRequestVariables(refs),
+    },
+    token: token.token,
+  });
+}
+
+/**
+ * Read the cards of pull requests by repository and number, in one aliased
+ * query, with a read-only token.
+ */
+export async function loadPullRequestCards(
+  env: GitHubInstallationEnv,
+  refs: PullRequestRef[],
+): Promise<unknown> {
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: { checks: "read", pull_requests: "read" },
+  });
+  return await githubGraphqlRequest({
+    body: {
+      ...pullRequestCards(refs.length),
+      variables: pullRequestVariables(refs),
+    },
     token: token.token,
   });
 }
@@ -200,12 +417,11 @@ export async function loadPullRequestConflictHistory(
     permissions: { pull_requests: "read" },
     repositories: [name],
   });
-  return await githubRequest("https://api.github.com", "/graphql", {
+  return await githubGraphqlRequest({
     body: {
       ...PULL_REQUEST_CONFLICT_HISTORY,
       variables: { name, number: pullRequest.number, owner },
     },
-    method: "POST",
     token: token.token,
   });
 }
@@ -233,6 +449,34 @@ export async function requestPullRequestReviewers(
       token: token.token,
     },
   );
+}
+
+/**
+ * Return a read-only GitHub reader for one repository, for the review-again
+ * check: GraphQL for the pull request, and REST for the branch rules.
+ */
+export async function loadReviewAgainReader(
+  env: GitHubInstallationEnv,
+  repositoryFullName: string,
+): Promise<GitHubRead> {
+  const { name } = splitRepository(repositoryFullName, "review again");
+  const token = await issueInstallationToken({
+    ...env,
+    permissions: {
+      checks: "read",
+      contents: "read",
+      metadata: "read",
+      pull_requests: "read",
+    },
+    repositories: [name],
+  });
+  return async (request) =>
+    await githubRequest("https://api.github.com", request.path, {
+      ...(request.body === undefined
+        ? { responses: env.responses }
+        : { body: request.body, method: "POST" }),
+      token: token.token,
+    });
 }
 
 /** Add the "reviewing" reaction to one pull request comment or review body. */
@@ -311,325 +555,75 @@ const repositoryPermissionSchema = z.object({
 const REPOSITORY_ROLE_TTL_MS = 10 * 60 * 1000;
 
 /**
- * Read one user's role on a repository, with a metadata-only token. GitHub
- * returns "none" for accounts without access, such as most bots. Roles are
- * cached for ten minutes.
+ * One user's access to a repository. `role` is GitHub's `role_name`, which
+ * includes maintain, triage, and custom roles. `permission` is the base
+ * role that it maps to: admin, write, read, or none.
  */
-export async function loadRepositoryRole(
+interface RepositoryPermission {
+  permission: string;
+  role: string;
+}
+
+/**
+ * Read one user's access to a repository, with a metadata-only token.
+ * GitHub returns "none" for accounts without access, such as most bots. It
+ * is cached for ten minutes.
+ */
+async function loadRepositoryPermission(
   env: GitHubInstallationEnv,
   cache: PluginCache,
   target: { login: string; repositoryFullName: string },
-): Promise<string> {
+): Promise<RepositoryPermission> {
   const { owner, name } = splitRepository(
     target.repositoryFullName,
     "repository role",
   );
-  return await cache.getOrLoad(
-    `repository-role:${owner}/${name}:${target.login}`.toLowerCase(),
+  return await cache.getOrLoad<RepositoryPermission>(
+    `repository-permission:${owner}/${name}:${target.login}`.toLowerCase(),
     async () => {
+      const signal = AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS);
       const token = await issueInstallationToken({
         ...env,
         permissions: { metadata: "read" },
         repositories: [name],
+        signal,
       });
       const response = repositoryPermissionSchema.parse(
         await githubRequest(
           "https://api.github.com",
           `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/collaborators/${encodeURIComponent(target.login)}/permission`,
-          { token: token.token },
+          { responses: env.responses, signal, token: token.token },
         ),
       );
-      // role_name includes maintain, triage, and custom roles; permission does not.
       return {
-        value: response.role_name?.trim() || response.permission,
+        value: {
+          permission: response.permission,
+          role: response.role_name?.trim() || response.permission,
+        },
         ttlMs: REPOSITORY_ROLE_TTL_MS,
       };
     },
   );
 }
 
-const timestampSchema = z.iso.datetime({ offset: true });
-
-// GitHub can return a null node for a deleted or hidden item, so the
-// connection lists drop them.
-function nodesSchema<T extends z.ZodType>(node: T) {
-  return z
-    .array(node.nullable())
-    .transform((items) =>
-      items.filter((item): item is NonNullable<typeof item> => item !== null),
-    );
-}
-
-const actorSchema = z
-  .object({ __typename: z.string(), login: z.string().min(1) })
-  .nullable();
-const reviewsSchema = z.object({
-  pageInfo: z.object({
-    hasPreviousPage: z.boolean(),
-    startCursor: z.string().nullable(),
-  }),
-  nodes: nodesSchema(
-    z.object({
-      author: actorSchema,
-      commit: z.object({ oid: z.string().min(1) }).nullable(),
-      state: z.string(),
-      submittedAt: timestampSchema.nullable(),
-    }),
-  ),
-});
-const userLoginSchema = z
-  .object({ __typename: z.string(), login: z.string().min(1).optional() })
-  .nullable();
-
-const nextActionSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequest: z.object({
-        autoMergeRequest: z.object({}).nullable(),
-        commits: z.object({
-          nodes: nodesSchema(
-            z.object({ commit: z.object({ committedDate: timestampSchema }) }),
-          ),
-        }),
-        headRefOid: z.string().min(1),
-        isDraft: z.boolean(),
-        mergeStateStatus: z.string(),
-        reviewRequests: z.object({
-          nodes: nodesSchema(z.object({ requestedReviewer: userLoginSchema })),
-        }),
-        reviews: reviewsSchema,
-        state: z.enum(["CLOSED", "MERGED", "OPEN"]),
-        timelineItems: z.object({
-          nodes: nodesSchema(
-            z.discriminatedUnion("__typename", [
-              z.object({
-                __typename: z.literal("IssueComment"),
-                author: actorSchema,
-                createdAt: timestampSchema,
-              }),
-              z.object({
-                __typename: z.literal("ReviewRequestedEvent"),
-                createdAt: timestampSchema,
-                requestedReviewer: userLoginSchema,
-              }),
-            ]),
-          ),
-        }),
-        title: z.string(),
-        url: z.string().url(),
-      }),
-    }),
-  }),
-});
-
-const reviewsPageSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequest: z.object({ reviews: reviewsSchema }),
-    }),
-  }),
-});
-
-/**
- * One thing that a person or an App did on a pull request: `author` wrote a
- * comment or review, `push` is the head commit, and `reviewRequest` asked
- * `login` for a review. `login` is the REST login, so a bot ends in `[bot]`.
- */
-export interface GitHubPullRequestActivity {
-  at: Date;
-  kind: "author" | "push" | "reviewRequest";
-  login: string;
-}
-
-/** The pull request facts that decide its next action. */
-export interface GitHubPullRequestMergeState {
-  /**
-   * The latest comments, reviews, review requests, and head commit, in no
-   * order. GitHub returns the latest 100 comments and review requests.
-   */
-  activity: GitHubPullRequestActivity[];
-  /**
-   * At least one approval, and no reviewer still requests changes. Read
-   * only when GitHub says the pull request can merge cleanly.
-   */
-  approved: boolean;
-  /** A person turned on auto-merge, so GitHub merges it without them. */
-  autoMerge: boolean;
-  /**
-   * The commit of the requester's latest change request, when that is their
-   * latest review. Read only when the pull request is open and not a draft.
-   */
-  changesRequestedCommit?: string;
-  /** When the requester submitted that change request. */
-  changesRequestedAt?: Date;
-  draft: boolean;
-  /** The commit at the head of the pull request. */
-  headSha: string;
-  /**
-   * GitHub's merge state, such as `clean` or `blocked`. `clean` means that
-   * the required reviews and every check and status passed, and there are
-   * no conflicts. Undefined when GitHub has not computed it yet.
-   */
-  mergeableState?: string;
-  /** Logins of the people whose review GitHub still requests. */
-  requestedReviewers: string[];
-  state: "closed" | "merged" | "open";
-  title: string;
-  url: string;
-}
-
-// GraphQL gives a bot's login without the `[bot]` that REST and webhooks add.
-function restLogin(actor: { __typename: string; login: string }): string {
-  return actor.__typename === "Bot" ? `${actor.login}[bot]` : actor.login;
-}
-
-type Review = z.output<typeof reviewsSchema>["nodes"][number];
-
-/**
- * Read whether a pull request is ready to merge, whether the requester
- * changed their review, and who acted on it last, with a read-only token
- * and one GraphQL query. GitHub computes the merge state after a change,
- * so an unknown state is read once more. A pull request with more than 100
- * reviews reads the older pages too. Each reviewer counts by their latest
- * approval, change request, or dismissal. Comments do not change the
- * result.
- */
-export async function loadPullRequestMergeState(
+/** Read one user's role on a repository, such as "maintain" or "none". */
+export async function loadRepositoryRole(
   env: GitHubInstallationEnv,
-  pullRequest: { number: number; repositoryFullName: string },
-  requesterLogin: string | undefined,
-): Promise<GitHubPullRequestMergeState> {
-  const { owner, name } = splitRepository(
-    pullRequest.repositoryFullName,
-    "pull request merge state",
-  );
-  const token = await issueInstallationToken({
-    ...env,
-    permissions: { pull_requests: "read" },
-    repositories: [name],
-  });
-  const variables = { name, number: pullRequest.number, owner };
-  const query = async (
-    document: typeof PULL_REQUEST_NEXT_ACTION,
-    extra?: { before: string },
-  ) =>
-    await githubRequest("https://api.github.com", "/graphql", {
-      body: { ...document, variables: { ...variables, ...extra } },
-      method: "POST",
-      token: token.token,
-    });
-  const readPull = async () =>
-    nextActionSchema.parse(await query(PULL_REQUEST_NEXT_ACTION)).data
-      .repository.pullRequest;
-  let pull = await readPull();
-  const open = pull.state === "OPEN" && !pull.isDraft;
-  const unknown = (status: string) => status === "UNKNOWN";
-  if (open && !pull.autoMergeRequest && unknown(pull.mergeStateStatus)) {
-    pull = await readPull();
-  }
-  const reviews: Review[] = [...pull.reviews.nodes];
-  let page = pull.reviews.pageInfo;
-  // Older pages can hold a reviewer's latest change request.
-  while (open && page.hasPreviousPage && page.startCursor) {
-    const older = reviewsPageSchema.parse(
-      // oxlint-disable-next-line no-await-in-loop -- Each page starts at the cursor of the page after it.
-      await query(PULL_REQUEST_REVIEWS_BEFORE, { before: page.startCursor }),
-    ).data.repository.pullRequest.reviews;
-    reviews.unshift(...older.nodes);
-    page = older.pageInfo;
-  }
+  cache: PluginCache,
+  target: { login: string; repositoryFullName: string },
+): Promise<string> {
+  return (await loadRepositoryPermission(env, cache, target)).role;
+}
 
-  const activity: GitHubPullRequestActivity[] = [];
-  const head = pull.commits.nodes.at(-1);
-  if (head) {
-    activity.push({
-      at: new Date(head.commit.committedDate),
-      kind: "push",
-      login: "",
-    });
-  }
-  for (const item of pull.timelineItems.nodes) {
-    if (item.__typename === "IssueComment" && item.author) {
-      activity.push({
-        at: new Date(item.createdAt),
-        kind: "author",
-        login: restLogin(item.author),
-      });
-    } else if (
-      item.__typename === "ReviewRequestedEvent" &&
-      item.requestedReviewer?.login
-    ) {
-      activity.push({
-        at: new Date(item.createdAt),
-        kind: "reviewRequest",
-        login: item.requestedReviewer.login,
-      });
-    }
-  }
-  for (const review of reviews) {
-    if (review.author && review.submittedAt) {
-      activity.push({
-        at: new Date(review.submittedAt),
-        kind: "author",
-        login: restLogin(review.author),
-      });
-    }
-  }
-
-  const mergeableState = unknown(pull.mergeStateStatus)
-    ? undefined
-    : pull.mergeStateStatus.toLowerCase();
-  const state: GitHubPullRequestMergeState = {
-    activity,
-    approved: false,
-    autoMerge: Boolean(pull.autoMergeRequest),
-    draft: pull.isDraft,
-    headSha: pull.headRefOid,
-    ...(mergeableState ? { mergeableState } : undefined),
-    requestedReviewers: pull.reviewRequests.nodes.flatMap((request) =>
-      request.requestedReviewer?.__typename === "User" &&
-      request.requestedReviewer.login
-        ? [request.requestedReviewer.login]
-        : [],
-    ),
-    state:
-      pull.state === "MERGED"
-        ? "merged"
-        : pull.state === "OPEN"
-          ? "open"
-          : "closed",
-    title: pull.title,
-    url: pull.url,
-  };
-  if (!open) return state;
-
-  // GitHub lists reviews oldest first, so a later one replaces an earlier.
-  const latest = new Map<string, Review>();
-  for (const review of reviews) {
-    if (
-      review.author &&
-      review.state !== "COMMENTED" &&
-      review.state !== "PENDING"
-    ) {
-      latest.set(review.author.login.toLowerCase(), review);
-    }
-  }
-  const reviewStates = [...latest.values()].map((review) => review.state);
-  if (!state.autoMerge && state.mergeableState === "clean") {
-    state.approved =
-      reviewStates.includes("APPROVED") &&
-      !reviewStates.includes("CHANGES_REQUESTED");
-  }
-  const login = requesterLogin?.toLowerCase();
-  const requesterReview = login ? latest.get(login) : undefined;
-  if (
-    requesterReview?.state === "CHANGES_REQUESTED" &&
-    requesterReview.commit
-  ) {
-    state.changesRequestedCommit = requesterReview.commit.oid;
-    if (requesterReview.submittedAt) {
-      state.changesRequestedAt = new Date(requesterReview.submittedAt);
-    }
-  }
-  return state;
+/**
+ * Whether one user can merge pull requests on a repository: their base role
+ * is write or admin. Maintain and custom roles map to one of these.
+ */
+export async function loadRepositoryMergeAccess(
+  env: GitHubInstallationEnv,
+  cache: PluginCache,
+  target: { login: string; repositoryFullName: string },
+): Promise<boolean> {
+  const { permission } = await loadRepositoryPermission(env, cache, target);
+  return permission === "admin" || permission === "write";
 }

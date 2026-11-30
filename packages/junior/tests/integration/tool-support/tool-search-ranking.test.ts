@@ -1,5 +1,7 @@
+import { getAppContext } from "@/app/context";
+import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -9,16 +11,15 @@ import {
 import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createTools } from "@/chat/tools";
+import { createTools } from "@/chat/tool-support/create-tools";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
-import type { AnyToolDefinition } from "@/chat/tools/definition";
-import { searchCatalogTools } from "@/chat/tools/search-tools";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { planToolExposure } from "@/chat/tool-exposure";
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
@@ -66,8 +67,8 @@ const RANKING_CASES = [
   ["read one conversation event", "conversations", "readConversationEvent"],
   ["list active watches", "resource-watches", "listWatches"],
   ["stop watching a resource", "resource-watches", "stopWatchingResources"],
-  ["find open review items", "inbox", "searchReviewItems"],
-  ["update a review item", "inbox", "updateReviewItem"],
+  ["find open inbox items", "inbox", "searchInboxItems"],
+  ["update an inbox item", "inbox", "updateInboxItem"],
   ["list automations", "automations", "searchAutomations"],
   // Synonyms and abbreviations.
   ["fetch issue details", "github", "github_getIssue"],
@@ -189,6 +190,7 @@ function catalogToolDefinitions() {
     [],
     {},
     {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -207,7 +209,13 @@ function catalogTools(): AgentTools {
   return createPiAgentTools(
     catalogToolDefinitions(),
     new SkillSandbox([], []),
-    { spanContext: {}, searchToolsCost: { owner: "none" } },
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+    },
   );
 }
 
@@ -232,16 +240,12 @@ describe("tool search ranking", () => {
   let tools: AgentTools;
   let catalog: Record<string, AnyToolDefinition>;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     await createApp({
       plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
     });
     tools = catalogTools();
     catalog = planToolExposure(catalogToolDefinitions()).catalogTools;
-  });
-
-  afterAll(async () => {
-    await closeDb();
   });
 
   // Compare whole tables so one run shows every ranking regression.

@@ -19,18 +19,12 @@ import {
   buildTurnContextPrompt,
   type DisabledToolPromptContext,
 } from "@/chat/prompt";
-import { getPluginUserPromptContributions } from "@/chat/plugins/agent-hooks";
+import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import {
-  latestSeenPlanVersion,
-  renderPlanDelta,
-  renderPlanReview,
-} from "@/chat/plan/prompt";
-import { listPlanItems } from "@/chat/plan/store";
-import type { PlanItem } from "@/chat/plan/types";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/chat/pi/messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
@@ -50,7 +44,7 @@ import {
 } from "@/chat/conversation-privacy";
 import type { SkillMetadata } from "@/chat/skills";
 import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { AnyToolDefinition } from "@/chat/tools/definition";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { isUserActor, type Actor } from "@/chat/actor";
 import { findActorTimezone } from "@/chat/identities/timezone";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
@@ -118,8 +112,6 @@ export interface PromptTurnContext {
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
   >;
-  /** Every item of the Conversation's plan, for the `<plan-delta>`. */
-  planItems?: PlanItem[];
   userCustomization?: string | undefined;
   workspaces?: Workspace[];
   /** IANA timezone of the person who asked, from `findActorTimezone`. */
@@ -127,8 +119,10 @@ export interface PromptTurnContext {
 }
 
 interface PromptReplayArgs {
-  existingSessionPiMessages?: PiMessage[] | undefined;
-  existingTurnStartMessageIndex?: number | undefined;
+  /** Saved messages of this Turn, from `savedTurnMessages`. */
+  existingTurnMessages: PiMessage[];
+  /** From `TurnRecord.promptSaved`. */
+  promptSaved: boolean;
   resumedFromSessionRecord: boolean;
   userContentParts: UserContentPart[];
 }
@@ -455,9 +449,11 @@ function isUserContentPart(value: unknown): value is UserContentPart {
   );
 }
 
-// Load the saved text of the person who sent this Turn, so each person in a
-// shared thread gets only their own customization.
-async function loadUserCustomization(
+/**
+ * Load the saved text of the person who sent this Turn, so each person in a
+ * shared thread gets only their own customization.
+ */
+export async function loadUserCustomization(
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   if (!isExperimentalFeatureEnabled("user-customization")) return undefined;
@@ -465,9 +461,12 @@ async function loadUserCustomization(
   return user ? await readUserCustomization(user.id) : undefined;
 }
 
-// Turn context is not part of the prompt identity that replay compares, so a
-// lookup that fails on one slice does not duplicate the instruction.
-async function loadAskerTimezone(
+/**
+ * Load the timezone of the person who sent this Turn, for its Turn context.
+ * Turn context is not part of the prompt identity that replay compares, so
+ * a lookup that fails on one slice does not duplicate the instruction.
+ */
+export async function loadAskerTimezone(
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
@@ -495,8 +494,7 @@ function userCustomizationTurnContext(text: string): PluginTurnContext {
 // A failed input acknowledgement redelivers the same running checkpoint.
 // Reuse its exact prompt so plugin context cannot diverge from its durable event.
 function checkpointedPrompt(args: {
-  messages: PiMessage[] | undefined;
-  turnStartMessageIndex: number | undefined;
+  turnMessages: PiMessage[];
   userContentParts: UserContentPart[];
 }):
   | {
@@ -504,14 +502,7 @@ function checkpointedPrompt(args: {
       userContentParts: UserContentPart[];
     }
   | undefined {
-  if (
-    !args.messages ||
-    args.turnStartMessageIndex === undefined ||
-    args.turnStartMessageIndex >= args.messages.length
-  ) {
-    return undefined;
-  }
-  const turnMessages = args.messages.slice(args.turnStartMessageIndex);
+  const { turnMessages } = args;
   const durableTurnMessages = stripRuntimeTurnContext(turnMessages);
   if (durableTurnMessages.length !== 1) {
     return undefined;
@@ -545,16 +536,13 @@ function checkpointedPrompt(args: {
 // A resumed slice continues its checkpointed prompt. A redelivered prompt
 // reuses its checkpointed copy. Only a new prompt gets new Turn context.
 function planPromptReplay(args: PromptReplayArgs) {
-  const hasPromptCheckpoint =
-    args.resumedFromSessionRecord &&
-    args.existingTurnStartMessageIndex !== undefined;
+  const hasPromptCheckpoint = args.resumedFromSessionRecord && args.promptSaved;
   const shouldPromptAgent =
     !args.resumedFromSessionRecord || !hasPromptCheckpoint;
   const replayedPrompt =
     shouldPromptAgent && !args.resumedFromSessionRecord
       ? checkpointedPrompt({
-          messages: args.existingSessionPiMessages,
-          turnStartMessageIndex: args.existingTurnStartMessageIndex,
+          turnMessages: args.existingTurnMessages,
           userContentParts: args.userContentParts,
         })
       : undefined;
@@ -576,22 +564,29 @@ export async function loadPromptTurnContext(
   args: PromptReplayArgs & {
     context: PromptHookContext;
     currentActor?: Actor | undefined;
+    /** The saved history, as `assemblePrompt` gets it. */
+    priorPiMessages?: PiMessage[] | undefined;
     turnId: string;
   },
 ): Promise<PromptTurnContext> {
   if (!planPromptReplay(args).loadsTurnContext) {
     return { pluginUserPromptContributions: [] };
   }
+  const history = withoutTrailingUncheckpointedUserPrompt(
+    args.priorPiMessages,
+    args.userContentParts,
+  ).messages;
   const [
     pluginUserPromptContributions,
     conversationNotes,
     userCustomization,
     workspaces,
-    planItems,
     askerTimezone,
   ] = await Promise.all([
     getPluginUserPromptContributions({
       context: args.context,
+      historyMessages: (pluginName) =>
+        pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
     loadTurnConversationNotes({
@@ -602,13 +597,11 @@ export async function loadPromptTurnContext(
       ? loadUserCustomization(args.context)
       : undefined,
     listWorkspaces(getDb()),
-    listPlanItems(getSqlExecutor(), args.context.conversationId),
     loadAskerTimezone(args.currentActor, args.context),
   ]);
   return {
     askerTimezone,
     conversationNotes,
-    planItems,
     pluginUserPromptContributions,
     userCustomization,
     workspaces,
@@ -624,12 +617,16 @@ export function promptPlatform(
   // child Turn is local, also on a path that has a Delivery, and its system
   // prompt stays the same on every path.
   if (promptMode === "child_agent") return "local";
-  // Every Turn of a Thread or an Automation Conversation has one system
-  // prompt, so its Location picks the platform. A person's Turn in a
+  // Every Turn of a Thread, an Automation Conversation, or a Lead has one
+  // system prompt, so its Location picks the platform. A person's Turn in a
   // Slack-located one keeps the Slack rules that it had. The other Turns have
-  // no Delivery: an agent's Turn on its Agent invocation, and an Automation
+  // no Delivery: an agent's Turn on a parent message, and an Automation
   // run, whose `reply` text still goes to Slack. They get the same prompt.
-  if (promptMode === "thread" || promptMode === "automation") {
+  if (
+    promptMode === "thread" ||
+    promptMode === "automation" ||
+    promptMode === "lead"
+  ) {
     return run.location?.provider === "slack" ? "slack" : "local";
   }
   return run.delivery && run.location?.provider === "slack" ? "slack" : "local";
@@ -638,14 +635,16 @@ export function promptPlatform(
 /** Assemble prompt history, instructions, and telemetry input for one slice. */
 export async function assemblePrompt(args: {
   activeMcpCatalogs: ActiveMcpCatalogSummary[];
+  botName: string;
   currentActor?: Actor | undefined;
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   contextContentParts: UserContentPart[];
   conversationPrivacy?: ConversationPrivacy | undefined;
   existingSessionPiMessages?: PiMessage[] | undefined;
-  existingTurnStartMessageIndex?: number | undefined;
+  existingTurnMessages: PiMessage[];
   priorPiMessages?: PiMessage[] | undefined;
+  promptSaved: boolean;
   /** From `turnBehavior`. */
   promptMode: PromptMode;
   /** From `turnBehavior`. */
@@ -698,13 +697,13 @@ export async function assemblePrompt(args: {
   const baseInstructions = await buildDeploymentSystemPrompt(
     platform,
     args.promptMode,
+    args.botName,
   );
   // A replayed or checkpointed prompt already holds the context of this Turn,
   // so `loadPromptTurnContext` returns nothing for it.
   const {
     askerTimezone,
     conversationNotes,
-    planItems,
     pluginUserPromptContributions,
     userCustomization,
     workspaces,
@@ -733,15 +732,6 @@ export async function assemblePrompt(args: {
         conversationNotes,
         disabledTools,
         includeSessionContext: needsBootstrapContextForPrompt,
-        // Changes that others made after the plan version that history
-        // shows, else every open item when history has not shown the plan
-        // for a while. The model's own changes are in its tool results.
-        plan: planItems
-          ? (renderPlanDelta(
-              planItems,
-              latestSeenPlanVersion(promptHistoryMessages),
-            ) ?? renderPlanReview(planItems, promptHistoryMessages))
-          : null,
         pluginPromptContributions: pluginUserPromptContributions,
         ...(args.sender ? { turnInput: args.sender } : undefined),
         userCustomization,

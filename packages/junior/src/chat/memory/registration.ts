@@ -7,14 +7,12 @@ import {
 import { createMemoryAgent } from "./agent";
 import { createMemoryApi } from "./api";
 import { createMemoryCliCommand } from "./cli";
-import {
-  memoryArchiveTool,
-  memoryRestoreTool,
-  memoryCreateTool,
-  memoryListTool,
-  memorySearchTool,
-  type MemoryCreateToolContext,
-} from "./tools";
+import { memoryArchiveTool } from "./tools/archive";
+import { memoryCreateTool } from "./tools/create";
+import { memoryListTool } from "./tools/list";
+import { memoryRestoreTool } from "./tools/restore";
+import { memorySearchTool } from "./tools/search";
+import type { MemoryCreateToolContext } from "./tool-support";
 import { processMemorySession } from "./process-session";
 import { reembedMemories } from "./reembed";
 import { createMemoryPromptContributions } from "./recall";
@@ -26,10 +24,10 @@ import {
   memoriesCapturedEventV2,
   memoriesRecalledEvent,
 } from "./events";
+import { getChatConfig } from "@/chat/config";
 import { archiveExpiredMemoriesInAllScopes, memoryDb } from "./store";
 import { createMemoryUserPage } from "./user-pages";
 
-const MEMORY_MODEL_ENV = "AI_MEMORY_MODEL";
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 // The host stops waiting for a plugin heartbeat after 25s. Leave time for the
 // batch that is in progress when this budget ends.
@@ -47,12 +45,7 @@ export interface MemoryOptions {
 }
 
 function memoryModelId(options: MemoryOptions): string | undefined {
-  const explicitModelId = options.modelId?.trim();
-  if (explicitModelId) {
-    return explicitModelId;
-  }
-  const envModelId = process.env[MEMORY_MODEL_ENV]?.trim();
-  return envModelId || undefined;
+  return options.modelId?.trim() || undefined;
 }
 
 function memoryToolContext(
@@ -203,18 +196,7 @@ export function createMemoryRegistration(
   });
 }
 
-let configuredOptions: MemoryOptions = {};
-let registration = createMemoryRegistration();
-
-/** Replace the app's Memory settings and return the previous settings. */
-export function setMemoryConfig(options: MemoryOptions = {}): MemoryOptions {
-  const previous = configuredOptions;
-  configuredOptions = { ...options };
-  registration = createMemoryRegistration(configuredOptions);
-  return previous;
-}
-
 /** Return the Memory registration for the current app settings. */
 export function memoryRegistration(): PluginRegistration {
-  return registration;
+  return createMemoryRegistration(getChatConfig().memory);
 }

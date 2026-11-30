@@ -15,10 +15,10 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { proposalTool } from "@/chat/guardian/gate";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
-import { createTools } from "@/chat/tools";
+import { createTools } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
-import type { AnyToolDefinition } from "@/chat/tools/definition";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 /**
  * MCP tools come from the provider's server at run time. These are copies of
@@ -62,7 +62,7 @@ async function unavailable(): Promise<never> {
 }
 
 /** A public Slack thread, like the one of the evals' `slackContext()`. */
-const context: ToolRuntimeContext = {
+const context = {
   conversationId: "slack:CGUARDIAN:1700000000.100000",
   conversationPrivacy: "public",
   destination: {
@@ -99,10 +99,11 @@ const context: ToolRuntimeContext = {
   messageAgent: unavailable,
   spawnAgent: unavailable,
   turnTools: turnBehavior({
-    kind: "root",
+    kind: "thread",
+    hasParent: false,
     personInput: true,
   }).tools,
-};
+} satisfies Omit<ToolRuntimeContext, "app">;
 
 let agentTools: Promise<Record<string, AnyToolDefinition>> | undefined;
 
@@ -114,7 +115,7 @@ async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
   // createApp registers the plugins as a host does. It only reads the env
   // that the Guardian eval config already set, so the reviewer model stays
   // the same, and the database client it makes does not connect.
-  await createApp({
+  const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
       googlePlugin(),
@@ -122,7 +123,10 @@ async function buildAgentTools(): Promise<Record<string, AnyToolDefinition>> {
     ]),
   });
   return {
-    ...(createTools([], {}, context) as Record<string, AnyToolDefinition>),
+    ...(createTools([], {}, { ...context, app }) as Record<
+      string,
+      AnyToolDefinition
+    >),
     callMcpTool: createCallMcpToolTool({
       getResolvedActiveTools: () => MCP_TOOLS,
     }),

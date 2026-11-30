@@ -1,3 +1,5 @@
+import { getAppContext } from "@/app/context";
+import { eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readLocationDetailFromSql } from "@/api/locations/query";
@@ -45,7 +47,7 @@ describe("location detail API", () => {
         recentConversations: [
           expect.objectContaining({
             conversationId: "slack:C1:detail",
-            status: "done",
+            status: "idle",
           }),
         ],
       });
@@ -54,13 +56,36 @@ describe("location detail API", () => {
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
       ).toMatchObject({ conversations: 1 });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         `http://localhost/api/locations/${destination?.id}`,
       );
       expect(response.status).toBe(200);
       locationDetailReportSchema.parse(await response.json());
 
-      const missing = await createJuniorApi().request(
+      await store.recordActivity({
+        conversationId: "local:web:detail",
+        destination: { platform: "local", conversationId: "local:web:detail" },
+        nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
+        source: "web",
+        visibility: "public",
+      });
+      expect(await readLocationDetailFromSql("dashboard")).toMatchObject({
+        conversations: 1,
+        label: "Dashboard",
+        recentConversations: [
+          expect.objectContaining({ conversationId: "local:web:detail" }),
+        ],
+      });
+      const [localDestination] = await fixture.sql
+        .db()
+        .select()
+        .from(juniorDestinations)
+        .where(eq(juniorDestinations.provider, "local"));
+      expect(
+        await readLocationDetailFromSql(localDestination?.id ?? ""),
+      ).toBeUndefined();
+
+      const missing = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/locations/missing",
       );
       expect(missing.status).toBe(404);

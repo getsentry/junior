@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -6,8 +7,8 @@ import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createTools } from "@/chat/tools/index";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
+import { createTools } from "@/chat/tool-support/create-tools";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 
 const CONVERSATION_ID = "local:preview-handoff:current";
@@ -40,6 +41,7 @@ async function createPreviewAs(
     [],
     {},
     {
+      app: getAppContext(),
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
       egress: {
@@ -49,7 +51,11 @@ async function createPreviewAs(
       },
       resolveActorIdentity,
       source: createLocalSource(CONVERSATION_ID),
-      turnTools: turnBehavior({ kind: "root", personInput: true }).tools,
+      turnTools: turnBehavior({
+        kind: "thread",
+        hasParent: false,
+        personInput: true,
+      }).tools,
       workspace: {
         createPreview: async () => url,
         readFileToBuffer: unused,
@@ -71,7 +77,7 @@ function createToken(email: string, previewOrigin: string) {
     c.set("viewer", await viewer(email));
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app.request("http://localhost/api/personal-tokens", {
     body: JSON.stringify({ name: "Live preview", previewOrigin }),
     headers: { "content-type": "application/json" },

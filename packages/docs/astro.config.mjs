@@ -8,6 +8,7 @@ import { sentryAgentMarkdown } from "@sentry/starlight-theme/agent-markdown";
 export default defineConfig({
   site: "https://junior.sentry.dev",
   redirects: {
+    "/concepts/conversation-status": "/concepts/conversations/lifecycle",
     "/extend/memory-plugin": "/operate/memory",
     "/get-started": "/start-here/quickstart",
     "/get-started/index": "/start-here/quickstart",
@@ -54,8 +55,8 @@ export default defineConfig({
         "Production docs for Junior, the Slack bot runtime for Hono and Nitro apps.",
       favicon: "/favicon.png",
       customCss: [
-        "@fontsource/caveat/500.css",
-        "@fontsource/caveat/700.css",
+        "@fontsource-variable/inter/wght.css",
+        "@fontsource-variable/outfit/wght.css",
         "./src/styles/custom.css",
       ],
       social: [
@@ -94,7 +95,16 @@ export default defineConfig({
           label: "Concepts",
           items: [
             { label: "Execution Model", link: "/concepts/execution-model/" },
-            { label: "Conversations", link: "/concepts/conversations/" },
+            {
+              label: "Conversations",
+              items: [
+                { label: "Overview", link: "/concepts/conversations/" },
+                {
+                  label: "Lifecycle",
+                  link: "/concepts/conversations/lifecycle/",
+                },
+              ],
+            },
             {
               label: "Skills & Plugins",
               link: "/concepts/skills-and-plugins/",
@@ -123,6 +133,10 @@ export default defineConfig({
           items: [
             { label: "Plugins", link: "/extend/" },
             { label: "Build a Plugin", link: "/extend/build-a-plugin/" },
+            {
+              label: "Workload Identity Credentials",
+              link: "/extend/workload-identity/",
+            },
             {
               label: "Agent Browser Plugin",
               link: "/extend/agent-browser-plugin/",
@@ -153,6 +167,7 @@ export default defineConfig({
             { label: "Restream Plugin", link: "/extend/restream-plugin/" },
             { label: "Sentry Plugin", link: "/extend/sentry-plugin/" },
             { label: "Vercel Plugin", link: "/extend/vercel-plugin/" },
+            { label: "Vimeo Plugin", link: "/extend/vimeo-plugin/" },
             { label: "X Plugin", link: "/extend/xdotcom-plugin/" },
           ],
         },
@@ -183,7 +198,6 @@ export default defineConfig({
             { label: "junior init", link: "/cli/init/" },
             { label: "junior admin", link: "/cli/admin/" },
             { label: "junior chat", link: "/cli/chat/" },
-            { label: "junior briefs", link: "/cli/briefs/" },
             { label: "junior check", link: "/cli/check/" },
             {
               label: "junior snapshot create",
@@ -226,7 +240,28 @@ export default defineConfig({
           ],
         },
       ],
-      plugins: [sentryStarlightTheme(), sentryAgentMarkdown()],
+      // The shared theme is dark only. Junior's Product style has light and
+      // dark, so keep the theme picker and add a light code theme.
+      expressiveCode: {
+        themes: [monochromeCodeTheme, "github-light"],
+        useStarlightDarkModeSwitch: true,
+        styleOverrides: {
+          codeBackground: "var(--ve-code-bg)",
+          codeForeground: "var(--ve-text)",
+          focusBorder: "var(--jr-accent)",
+          frames: {
+            editorActiveTabBackground: "var(--ve-code-bg)",
+            editorBackground: "var(--ve-code-bg)",
+            editorTabBarBackground: "var(--ve-code-bg)",
+            terminalBackground: "var(--ve-code-bg)",
+            terminalTitlebarBackground: "var(--ve-code-bg)",
+          },
+        },
+      },
+      plugins: [
+        sentryStarlightTheme({ hideThemeSelect: false }),
+        sentryAgentMarkdown(),
+      ],
     }),
     // Starlight adds mdx({ optimize: true }). With Astro's Satteri MDX
     // pipeline, that renders Expressive Code's inline <style> as an empty

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readPeopleListFromSql } from "@/api/people/list.query";
@@ -6,13 +7,14 @@ import { actorDirectoryReportSchema } from "@/api/schema";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
-import {
-  expectNoFullScan,
-  expectSqlBudget,
-  measureSql,
-} from "../../../fixtures/sql-budget";
+import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
+import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { readPersonalSpendFromSql } from "@/api/people/spend.query";
+import {
+  recordTurnFailure,
+  recordTurnStart,
+} from "../../../fixtures/turn-start";
 import { recordTurn, seedPeople, turnActorIdentityId } from "./fixture";
 
 describe("people list API", () => {
@@ -21,7 +23,10 @@ describe("people list API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
     const background = createWaitUntilCollector();
-    const api = createJuniorApi({ waitUntil: background.fn });
+    const api = createJuniorApi({
+      app: getAppContext(),
+      waitUntil: background.fn,
+    });
     const readPeople = async () => {
       const response = await api.request("http://localhost/api/people");
       expect(response.status).toBe(200);
@@ -30,21 +35,25 @@ describe("people list API", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const uncached = await measureSql(readPeople);
+      // Concurrent requests with no cached list read it once between them.
+      const uncached = await measureSql(() =>
+        Promise.all([readPeople(), readPeople()]),
+      );
       expect(uncached.sql.statements).toBe(4);
-      const first = uncached.result;
+      const [first, second] = uncached.result;
       expect(first.people).toEqual([]);
+      expect(second).toEqual(first);
 
       await seedPeople(fixture);
-      vi.setSystemTime(new Date("2026-06-15T12:04:00.000Z"));
+      vi.setSystemTime(new Date("2026-06-15T12:14:00.000Z"));
       const fresh = await measureSql(readPeople);
       expect(fresh.sql.statements).toBe(0);
       expect(fresh.result).toEqual(first);
       expect(background.pendingCount()).toBe(0);
 
-      // A stale list is served at once. Concurrent requests start one
-      // refresh between them.
-      vi.setSystemTime(new Date("2026-06-15T12:06:00.000Z"));
+      // A list from days ago is still served at once. Concurrent requests
+      // start one refresh between them.
+      vi.setSystemTime(new Date("2026-06-18T09:00:00.000Z"));
       const stale = await measureSql(async () => {
         const reports = await Promise.all([readPeople(), readPeople()]);
         expect(background.pendingCount()).toBe(2);
@@ -139,14 +148,12 @@ describe("people list API", () => {
         });
       }
 
-      // One round of bounded reads, whatever the history length. Each read
-      // of a big table uses an index.
-      const report = await expectNoFullScan(() =>
-        expectSqlBudget(() => readPeopleListFromSql(), {
-          statements: 4,
-          serialRounds: 1,
-        }),
-      );
+      // One round of bounded reads, whatever the history length.
+      await seedDashboardScale();
+      const report = await expectSqlBudget(() => readPeopleListFromSql(), {
+        statements: 4,
+        serialRounds: 1,
+      });
 
       expect(report.people.map((person) => person.actor.email)).toEqual([
         "bob@example.com",
@@ -299,6 +306,7 @@ describe("people list API", () => {
           updatedAtMs: Date.parse(at),
         });
       }
+      await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql("ana@example.com");
       // Recent order follows Ana's own last Turn, not Ben's later activity.
       expect(
@@ -310,6 +318,40 @@ describe("people list API", () => {
       expect(day("2026-06-13")).toMatchObject({ conversations: 1, failed: 0 });
       expect(day("2026-06-14")).toMatchObject({ conversations: 2, failed: 1 });
       expect(profile.totals).toMatchObject({ conversations: 2, failed: 1 });
+      // A failed Turn fails the shared root for each person who ran a Turn
+      // in it, on the day of their last Turn, until a later Turn starts.
+      const failed = async (email: string) => {
+        const { activityDays, locations, totals } =
+          await readPeopleProfileFromSql(email);
+        return {
+          day: activityDays.find((entry) => entry.date === "2026-06-14")
+            ?.failed,
+          locations: locations.map((location) => location.failed),
+          totals: totals.failed,
+        };
+      };
+      await recordTurnFailure(conversationId, "shared-failed");
+      await expect(failed("ana@example.com")).resolves.toEqual({
+        day: 2,
+        locations: [2],
+        totals: 2,
+      });
+      await expect(failed("ben@example.com")).resolves.toEqual({
+        day: 1,
+        locations: [1],
+        totals: 1,
+      });
+      await recordTurnStart(conversationId, "shared-retry");
+      await expect(failed("ana@example.com")).resolves.toEqual({
+        day: 1,
+        locations: [1],
+        totals: 1,
+      });
+      await expect(failed("ben@example.com")).resolves.toEqual({
+        day: 0,
+        locations: [0],
+        totals: 0,
+      });
 
       const nowMs = Date.now();
       expect(

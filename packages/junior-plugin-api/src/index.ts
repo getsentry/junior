@@ -6,9 +6,12 @@ export * from "./images";
 export * from "./object-links";
 export * from "./annotations";
 export * from "./code";
+export * from "./conversation-changes";
 export * from "./conversation-events";
 export * from "./schemas";
+export * from "./abort";
 export * from "./cache";
+export * from "./http-cache";
 export * from "./context";
 export * from "./state";
 export {
@@ -19,8 +22,9 @@ export {
   type PromptContextContribution,
   type PromptHistory,
   type PromptHistoryContext,
+  type PromptHistoryMessage,
   type PromptMessage,
-  type SystemPromptContext,
+  type SystemPromptBuildContext,
   type UserPromptContribution,
   type UserPromptContext,
 } from "./prompt";
@@ -38,5 +42,6 @@ export * from "./hooks";
 export * from "./cli";
 export * from "./manifest";
 export * from "./registration";
-export * from "./review-items";
+export * from "./inbox-items";
+export * from "./markdown";
 export * from "./user-pages";

@@ -21,8 +21,8 @@ export const conversationOutlineSchema = z
           createdAt: z.string().datetime(),
           /** Identity id of the author. Detail `authors` maps it to the person. */
           actorIdentityId: z.string().min(1).optional(),
-          /** Agent invocation whose input this is. An agent wrote it. */
-          agentInvocationId: z.string().min(1).optional(),
+          /** Set on input that a parent agent wrote, not a person. */
+          fromParentAgent: z.literal(true).optional(),
           text: z.string().min(1),
           /** The last Junior text before the next item. */
           reply: z.string().min(1).optional(),

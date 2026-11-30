@@ -1,3 +1,4 @@
+import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import path from "node:path";
 import * as z from "zod";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -7,7 +8,7 @@ import {
 } from "@/chat/attachments/download";
 import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { readLiveAttachment } from "@/chat/attachments/store";
+import { readAccessibleAttachment } from "@/chat/attachments/access";
 import { attachmentIdParam } from "@/chat/attachments/tool-params";
 import {
   transcribeFromUrl,
@@ -19,8 +20,7 @@ import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { logWarn } from "@/chat/logging";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
-import { ATTACHMENT_DIR } from "@/chat/tools/load-attachment";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 /** Deferred tool catalog source for speech transcription. */
 const AUDIO_TOOL_SOURCE = {
@@ -142,17 +142,19 @@ export function createTranscribeAudioTool(args: {
     }),
     outputSchema: transcribeAudioOutputSchema,
     execute: async ({ attachment_id }, { signal }) => {
-      const attachment = await readLiveAttachment({
+      const attachment = await readAccessibleAttachment({
         attachmentId: attachment_id,
         conversationId: args.conversationId,
         db: args.db,
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {
-        throw new ToolInputError("Attachment not found in this conversation.");
+        throw new ToolInputError(
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+        );
       }
       if (!mayHaveAudio(attachment.contentType)) {
         throw new ToolInputError(
-          `This attachment is ${attachment.contentType}, not audio or video.`,
+          `This attachment is ${attachment.contentType}, not audio or video. Use loadAttachment to read other files.`,
         );
       }
       const { storageKey } = await storeAttachmentOnFirstUse({

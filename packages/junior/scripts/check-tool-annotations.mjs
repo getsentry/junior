@@ -7,6 +7,11 @@ const TOOL_CONSTRUCTORS = new Set(["definePluginTool", "tool", "zodTool"]);
 // Static core definitions declare the annotations. A tool built from one gets
 // them from there.
 const DEFINITION_DECLARERS = new Set(["zodToolDefinition"]);
+// A file that never names one of these cannot hold a call that either check
+// reads, so the scan skips it before it parses.
+const CHECKED_CALL_NAME = new RegExp(
+  `\\b(?:${[...TOOL_CONSTRUCTORS, ...DEFINITION_DECLARERS].join("|")})\\b`,
+);
 const REQUIRED_HINTS = [
   "destructiveHint",
   "idempotentHint",
@@ -172,7 +177,7 @@ const INLINE_DEFINITION_CONSTRUCTORS = new Set(["zodTool"]);
 // Built by each run from its planned tool exposure, after `createTools`.
 // Their descriptions list the tools of the run.
 const EXPOSURE_BUILT_TOOL_NAMES = ["codemode", "searchTools"];
-const REGISTRY_PATH = "packages/junior/src/chat/tools/registry.ts";
+const REGISTRY_PATH = "packages/junior/src/chat/tool-support/registry.ts";
 
 /**
  * Read the run-built slot names from the source of the static tool registry
@@ -321,6 +326,7 @@ export async function checkRepoToolAnnotations(repoRoot) {
     try {
       for (const filePath of await sourceFiles(sourceRoot)) {
         const source = await fs.readFile(filePath, "utf8");
+        if (!CHECKED_CALL_NAME.test(source)) continue;
         const relativePath = path.relative(repoRoot, filePath);
         errors.push(
           ...checkToolAnnotationSource(source, relativePath),

@@ -1,9 +1,13 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { personalSpendReportSchema } from "@/api/schema";
+import {
+  CONTENT_VERSION_HEADER,
+  personalSpendReportSchema,
+} from "@/api/schema";
 import { readPersonalSpendFromSql } from "@/api/people/spend.query";
 import type { StoredSlackActor, WebActor } from "@/chat/actor";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -55,7 +59,7 @@ function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -137,6 +141,17 @@ describe("personal spend API", () => {
         sevenDaysUsd: 0.42,
         thirtyDaysUsd: 0.82,
       });
+      // A later read of unchanged spend keeps the token, so it comes back
+      // empty.
+      const version = firstResponse.headers.get(CONTENT_VERSION_HEADER)!;
+      const readWithVersion = () =>
+        app.request("http://localhost/api/people/me/spend", {
+          headers: { [CONTENT_VERSION_HEADER]: version },
+        });
+      vi.advanceTimersByTime(60_000);
+      const unchanged = await readWithVersion();
+      expect(unchanged.status).toBe(304);
+      expect(await unchanged.text()).toBe("");
 
       await store.recordExecution({
         actorIdentityId,
@@ -153,9 +168,7 @@ describe("personal spend API", () => {
         updatedAtMs: Date.parse("2026-06-14T12:01:00.000Z"),
       });
 
-      const refreshedResponse = await app.request(
-        "http://localhost/api/people/me/spend",
-      );
+      const refreshedResponse = await readWithVersion();
       const refreshed = personalSpendReportSchema.parse(
         await refreshedResponse.json(),
       );
@@ -273,7 +286,7 @@ describe("personal spend API", () => {
   });
 
   test("requires a verified viewer", async () => {
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/people/me/spend",
     );
     expect(response.status).toBe(401);

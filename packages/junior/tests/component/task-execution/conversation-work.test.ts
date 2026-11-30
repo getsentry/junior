@@ -58,6 +58,11 @@ import {
   runTestHeartbeat,
 } from "../../fixtures/conversation-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 const OTHER_SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -104,8 +109,6 @@ function metadataEventsStore(events: string[]): ConversationStore {
 }
 
 describe("conversation work execution", () => {
-  const originalJuniorSecret = process.env["JUNIOR_SECRET"];
-
   beforeEach(async () => {
     await disconnectStateAdapter();
   });
@@ -113,11 +116,6 @@ describe("conversation work execution", () => {
   afterEach(async () => {
     await closeDb();
     await disconnectStateAdapter();
-    if (originalJuniorSecret === undefined) {
-      delete process.env["JUNIOR_SECRET"];
-    } else {
-      process.env["JUNIOR_SECRET"] = originalJuniorSecret;
-    }
     vi.useRealTimers();
   });
 
@@ -1698,7 +1696,7 @@ describe("conversation work execution", () => {
     expect(attempts).toEqual([["n1"], ["n2"]]);
   });
 
-  it("resumes a yielded Turn before a newly steered web message", async () => {
+  it("resumes a yielded Turn before newly steered or sent web messages", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const webMessage = (id: string, authorId: string) =>
       inboundMessage(id, {
@@ -1729,6 +1727,14 @@ describe("conversation work execution", () => {
         return { status: "yielded" };
       },
     });
+    // A dashboard send arrives as an interrupt after the Turn yields.
+    await appendInboundMessage({
+      message: inboundMessage("b2", {
+        delivery: "interrupt",
+        input: { authorId: "dashboard:b", text: "b2" },
+        source: "web",
+      }),
+    });
 
     await processConversationWork(conversationQueueMessage(), {
       queue,
@@ -1742,7 +1748,7 @@ describe("conversation work execution", () => {
     });
 
     // A second Turn must not start while the first waits to resume.
-    expect(attempts).toEqual([["a1"], [], ["b1"]]);
+    expect(attempts).toEqual([["a1"], [], ["b1", "b2"]]);
   });
 
   it("does not rewrite mailbox state for an empty drain result", async () => {
@@ -2800,7 +2806,7 @@ describe("conversation work execution", () => {
   });
 
   it("verifies signed Vercel Queue callback payloads", () => {
-    process.env["JUNIOR_SECRET"] = "conversation-work-secret";
+    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
     const signedAtMs = 12_345;
     const maxSkewMs = 60 * 60 * 1000;
     const signed = signConversationQueueMessage(
@@ -2838,7 +2844,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps queue signatures valid across default visibility redelivery", () => {
-    process.env["JUNIOR_SECRET"] = "conversation-work-secret";
+    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
     const signedAtMs = 12_345;
     const signed = signConversationQueueMessage(
       conversationQueueMessage(),

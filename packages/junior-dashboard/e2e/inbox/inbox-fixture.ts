@@ -1,8 +1,17 @@
-/** Review items and an API mock shared by the Inbox e2e specs. */
+/** Inbox items and an API mock shared by the Inbox e2e specs. */
 import type { Locator, Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { attentionCount } from "./automation-fixture";
-import { PULL_REQUEST_RESOURCE } from "../../src/mock-reporting/snooze-resources";
+import type { InboxSnoozeTrigger } from "@sentry/junior/api/schema";
+import {
+  mockViewerSnooze,
+  PULL_REQUEST_RESOURCE,
+} from "../../src/mock-reporting/snooze-resources";
+import { mockSearchRows } from "../search-fixture";
+import { mockObjectLinks, mockPeopleCode } from "../mock-reports";
+
+/** The name of any status indicator. A row that needs nothing has none. */
+export const anyStatus = /^(Needs input|Failed|Working)$/;
 
 export const viewer = {
   displayName: "Dashboard User",
@@ -16,6 +25,7 @@ const base = {
   assignedToEveryone: false,
   assignees: [viewer],
   canAct: true,
+  canAnswer: true,
   canTake: false,
   conversationIds: [] as string[],
   createdAt: "2026-08-07T08:00:00.000Z",
@@ -24,6 +34,59 @@ const base = {
   updatedAt: "2026-08-07T08:30:00.000Z",
   visibility: "public" as const,
 };
+
+/**
+ * The subject of a pull request item, as the API sends it: its kind, the
+ * label of the kind, and the card that the API read for its URL, with the
+ * title that GitHub has now.
+ */
+export function pullRequestSubject(input: {
+  id?: string;
+  kind: string;
+  label?: string;
+  /** False while the pull request conflicts with its target branch. */
+  mergeable?: boolean;
+  resource?: typeof PULL_REQUEST_RESOURCE;
+  title: string;
+  titleParts?: {
+    breaking?: boolean;
+    scope?: string;
+    text: string;
+    type?: string;
+  };
+  url: string;
+}) {
+  const [, repository, number] =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(input.url) ??
+    [];
+  const key = `${repository}#${number}`;
+  return {
+    id: input.id ?? input.url,
+    kind: input.kind,
+    ...(input.label ? { label: input.label } : undefined),
+    object: {
+      displayType: "Pull request",
+      facts: {
+        type: "code_change" as const,
+        ...(input.mergeable === undefined
+          ? undefined
+          : { mergeable: input.mergeable }),
+        ...(input.titleParts ? { titleParts: input.titleParts } : undefined),
+      },
+      key,
+      kind: "object" as const,
+      label: key,
+      objectType: "code_change" as const,
+      plugin: "github",
+      status: "open",
+      title: input.title,
+      url: input.url,
+    },
+    objectType: "code_change" as const,
+    ...(input.resource ? { resource: input.resource } : undefined),
+    url: input.url,
+  };
+}
 
 export const conversationId = "slack:CQA123:1770003600.000200";
 
@@ -48,6 +111,22 @@ export const rollout = {
     ],
   },
   title: "Approve the payments-v42 rollout",
+  subject: { id: "item-rollout", kind: "question" as const },
+};
+
+// A To-do that the checkout Conversation's agent gave the viewer. Its item
+// links no Conversation, as the server sends it.
+export const todoForYou = {
+  ...base,
+  owner: { id: conversationId, kind: "conversation" },
+  rootConversationId: conversationId,
+  body: "Check the deploy calendar before the next release.",
+  createdAt: "2026-08-07T11:56:00.000Z",
+  id: "item-todo-rollback-window",
+  title: "Confirm the rollback window",
+  todoId: 13,
+  visibility: "private" as const,
+  subject: { id: "13", kind: "todo" },
 };
 
 export const license = {
@@ -67,6 +146,7 @@ export const license = {
     ],
   },
   title: "Review the acme license entry",
+  subject: { id: "item-license", kind: "question" as const },
 };
 
 export const audit = {
@@ -81,12 +161,12 @@ export const prReady = {
   body: "Junior opened a pull request for the payments retry fix.",
   id: "item-pr-ready",
   kind: "notice" as const,
-  subject: {
+  subject: pullRequestSubject({
     id: "acme/payments#42",
-    objectType: "code_change" as const,
+    kind: "question",
     title: "fix(payments): Retry declined webhooks",
     url: "https://github.com/acme/payments/pull/42",
-  },
+  }),
   title: "Pull request ready for review",
 };
 
@@ -97,6 +177,7 @@ export const answered = {
     values: { decision: ["Approve"], reason: ["MIT license, no change."] },
   },
   body: "The initech entry changed its license.",
+  answeredBy: viewer,
   closedAt: "2026-08-07T09:40:00.000Z",
   createdAt: "2026-08-07T09:30:00.000Z",
   closedBy: viewer,
@@ -115,6 +196,7 @@ const dismissedNotice = {
   kind: "notice" as const,
   status: "dismissed" as const,
   title: "Digest skipped two alerts",
+  subject: { id: "item-digest", kind: "question" as const },
 };
 
 // The agent added this item in the Conversation, so a message there closes it.
@@ -143,13 +225,13 @@ export const prMerge = {
   createdAt: "2026-08-07T11:00:00.000Z",
   id: "item-pr-merge",
   kind: "action" as const,
-  subject: {
-    id: "https://github.com/getsentry/payments/pull/42",
-    objectType: "code_change" as const,
+  subject: pullRequestSubject({
+    kind: "github:pull_request",
+    label: "Ready to merge",
     resource: pullRequestResource,
     title: "Retry checkout writes after lock timeouts",
     url: "https://github.com/getsentry/payments/pull/42",
-  },
+  }),
   title: "Ready to merge · #42",
 };
 
@@ -162,25 +244,27 @@ export const prReview = {
   conversationIds: [],
   createdAt: "2026-08-07T09:00:00.000Z",
   id: "item-pr-review",
-  subject: {
-    id: "https://github.com/getsentry/payments/pull/91",
-    objectType: "code_change" as const,
+  subject: pullRequestSubject({
+    kind: "github:pull_request",
+    label: "Review requested",
     resource: pullRequestResource,
     title: "Pin the release train",
     url: "https://github.com/getsentry/payments/pull/91",
-  },
+  }),
   title: "Review requested · #91",
 };
 
 // The release Conversation saved the card of this pull request, with its
 // description.
 const releaseConversationId = "slack:CQA456:1770021600.000600";
-const pinPullRequest = {
-  id: "https://github.com/getsentry/payments/pull/91",
-  objectType: "code_change" as const,
+const pinPullRequest = pullRequestSubject({
+  kind: "github:pull_request",
+  label: "Review requested",
+  // The live card says that it conflicts with main.
+  mergeable: false,
   title: "Pin the release train to payments 4.2 (#91)",
   url: "https://github.com/getsentry/payments/pull/91",
-};
+});
 
 // The GitHub plugin's review ask, as it writes it: the URL alone on a line.
 export const pinReview = {
@@ -216,6 +300,7 @@ export const releaseNotes = {
   id: "item-release-notes",
   kind: "notice" as const,
   title: "Release notes drafted",
+  subject: { id: "item-release-notes", kind: "question" as const },
 };
 
 // A notice for Everyone in another Conversation: FYI, so a sweep clears it.
@@ -230,6 +315,7 @@ export const digest = {
   id: "item-digest-open",
   kind: "notice" as const,
   title: "Digest skipped two noisy alerts",
+  subject: { id: "item-digest-open", kind: "question" as const },
 };
 
 // An ask for Everyone in its own Conversation: up for grabs until someone
@@ -256,10 +342,11 @@ export const grab = {
     ],
   },
   title: "Cover the Friday deploy",
+  subject: { id: "item-grab", kind: "question" as const },
 };
 
 /**
- * The alert of an Automation that needs its creator: a Review item that the
+ * The alert of an Automation that needs its creator: an Inbox item that the
  * Automation owns, with no Conversation.
  */
 export function automationAlert(automationId: string, title: string) {
@@ -271,6 +358,7 @@ export function automationAlert(automationId: string, title: string) {
     owner: { id: automationId, kind: "automation" },
     // An Automation's item has no root Conversation. JSON drops the key.
     rootConversationId: undefined,
+    subject: { id: automationId, kind: "automation" },
     title,
   };
 }
@@ -312,7 +400,7 @@ type MockItem = Omit<typeof license, "status"> & {
  * `now`, which is the test's clock. The versions token moves with them, as
  * on the server.
  */
-export async function mockReviewItems(
+export async function mockInboxItems(
   page: Page,
   options: {
     /**
@@ -329,10 +417,20 @@ export async function mockReviewItems(
     now?: () => number | Promise<number>;
     open?: unknown[];
     pageSize?: number;
-    /** Snoozes that exist before the page loads. */
-    snoozes?: ({ untilMs: number } & (
-      | { conversationId: string; reviewItemId?: string }
-      | { reviewItemId: string }
+    /**
+     * Snoozes that exist before the page loads, made at the page's pinned
+     * clock. One without `untilMs` waits for its triggers, or with
+     * `untilClosed`, for its items to close. One with `untilSetTime` reads
+     * like a timed snooze made before the server stored its time.
+     */
+    snoozes?: ({
+      triggers?: InboxSnoozeTrigger[];
+      untilClosed?: true;
+      untilMs?: number;
+      untilSetTime?: true;
+    } & (
+      | { conversationId: string; inboxItemId?: string }
+      | { inboxItemId: string }
     ))[];
   } = {},
 ) {
@@ -360,31 +458,72 @@ export async function mockReviewItems(
   /** The open items of a snooze subject: one item, or a row's items. */
   const itemsOf = (subject: {
     conversationId?: string;
-    reviewItemId?: string;
+    inboxItemId?: string;
   }) =>
     open
       .filter((i) =>
-        subject.reviewItemId
-          ? i.id === subject.reviewItemId
+        subject.inboxItemId
+          ? i.id === subject.inboxItemId
           : inRow(subject.conversationId!, i),
       )
       .map((i) => i.id);
   /**
-   * When each snoozed item wakes, by item id: as on the server, a snooze
-   * holds the open items of its subject, and a later item is not snoozed.
+   * Each snoozed item's snooze and when it wakes, by item id: as on the
+   * server, a snooze holds the open items of its subject, and a later item
+   * is not snoozed. A snooze with no time waits for its Event.
    */
-  const snoozes = new Map(
-    (options.snoozes ?? []).flatMap((snooze) =>
-      itemsOf(snooze).map((id) => [id, snooze.untilMs] as const),
-    ),
-  );
+  const snoozes = new Map<
+    string,
+    { snooze: ReturnType<typeof mockViewerSnooze>; untilMs: number }
+  >();
+  const snooze = (
+    subject: { conversationId?: string; inboxItemId?: string },
+    body: Parameters<typeof mockViewerSnooze>[0],
+    nowMs: number,
+  ) => {
+    const inboxItemIds = itemsOf(subject);
+    for (const id of inboxItemIds) {
+      const item = open.find((i) => i.id === id) as
+        | { subject?: { url?: string } }
+        | undefined;
+      snoozes.set(id, {
+        snooze: mockViewerSnooze(body, item?.subject?.url, nowMs),
+        untilMs: body.wakeAt ? Date.parse(body.wakeAt) : Infinity,
+      });
+    }
+    return inboxItemIds;
+  };
+  for (const {
+    triggers,
+    untilClosed,
+    untilMs,
+    untilSetTime,
+    ...subject
+  } of options.snoozes ?? []) {
+    const ids = snooze(
+      subject,
+      {
+        triggers,
+        untilClosed,
+        wakeAt: untilMs ? new Date(untilMs).toISOString() : undefined,
+      },
+      NOW_MS,
+    );
+    for (const id of untilSetTime ? ids : []) {
+      const { snooze: made, untilMs: at } = snoozes.get(id)!;
+      const { wakeAt: _wakeAt, ...rest } = made;
+      snoozes.set(id, { snooze: { ...rest, untilSetTime }, untilMs: at });
+    }
+  }
   /** Snoozes made or undone, which move the versions token as on the server. */
   let snoozeChanges = 0;
   /** The items that a snooze hides now. */
   const snoozedRows = async () => {
     const nowMs = await (options.now ?? (() => NOW_MS))();
     return new Set(
-      [...snoozes].flatMap(([id, untilMs]) => (untilMs > nowMs ? [id] : [])),
+      [...snoozes].flatMap(([id, { untilMs }]) =>
+        untilMs > nowMs ? [id] : [],
+      ),
     );
   };
   const asleep = (sleeping: Set<string>, item: { id: string }) =>
@@ -394,12 +533,13 @@ export async function mockReviewItems(
     const body = request.postDataJSON();
     if (request.method() === "POST") {
       // One snooze per open item that it hides; it replaces the last one.
-      const reviewItemIds = itemsOf(body);
-      // A snooze with no time waits for its Event.
-      const untilMs = body.wakeAt ? Date.parse(body.wakeAt) : Infinity;
-      for (const id of reviewItemIds) snoozes.set(id, untilMs);
+      const inboxItemIds = snooze(
+        body,
+        body,
+        await (options.now ?? (() => NOW_MS))(),
+      );
       snoozeChanges++;
-      return route.fulfill({ json: { reviewItemIds }, status: 201 });
+      return route.fulfill({ json: { inboxItemIds }, status: 201 });
     }
     if (request.method() === "DELETE") {
       // Without an item, every snooze in the row wakes.
@@ -410,23 +550,38 @@ export async function mockReviewItems(
     return route.fallback();
   });
   await page.route("**/api/versions**", async (route) => {
-    const response = await route.fetch();
-    const versions = await response.json();
     const sleeping = [...(await snoozedRows())].sort().join(",");
+    // The mock API's tokens stay fixed. This one also moves with snoozes.
     return route.fulfill({
       json: {
-        ...versions,
-        reviewItems: `${versions.reviewItems}:${snoozeChanges}:${sleeping}`,
+        conversationDetails: {},
+        conversations: "mock",
+        inboxItems: `mock:${snoozeChanges}:${sleeping}`,
+        spend: "mock",
       },
-      response,
     });
   });
   const archived = [answered, dismissedNotice];
   // Items closed in this test. Their detail reads closed, as on the server.
   const closedNow: MockItem[] = [];
-  await page.route("**/api/review-items**", async (route) => {
+  // A search finds snoozed and closed items too, as on the server.
+  await mockSearchRows(page, {
+    inboxItems: () =>
+      [...open, ...closedNow, ...archived].map((i) => ({
+        body: i.body,
+        id: i.id,
+        status:
+          i.status === "open"
+            ? "open"
+            : i.status === "dismissed"
+              ? "dismissed"
+              : "done",
+        title: i.title,
+      })),
+  });
+  await page.route("**/api/inbox-items**", async (route) => {
     const url = new URL(route.request().url());
-    const path = url.pathname.replace(/^.*\/api\/review-items/, "");
+    const path = url.pathname.replace(/^.*\/api\/inbox-items/, "");
     // The tab badge counts what waits on the viewer, as the server does.
     if (path === "/count") {
       const sleeping = await snoozedRows();
@@ -444,12 +599,15 @@ export async function mockReviewItems(
             .length,
           needsViewer: needsViewer.length,
           codeChanges: needsViewer.filter(
-            (i) => i.subject?.objectType === "code_change",
+            (i) =>
+              i.subject?.objectType === "code_change" &&
+              i.subject.kind !== "question",
           ).length,
           // One per Conversation row, as Snoozed lists them.
           snoozed: new Set(
             open.filter((i) => asleep(sleeping, i)).map((i) => i.owner.id),
           ).size,
+          todos: needsViewer.filter((i) => "todoId" in i).length,
         },
       });
     }
@@ -496,9 +654,14 @@ export async function mockReviewItems(
       // The cursor is the index of the first item of the page.
       const start = Number(url.searchParams.get("cursor") ?? 0);
       const end = start + (options.pageSize ?? list.length);
+      // Each item that the viewer snoozed says what ends its snooze.
+      const withSnooze = (i: (typeof list)[number]) =>
+        asleep(sleeping, i)
+          ? { ...i, snoozedByViewer: snoozes.get(i.id)!.snooze }
+          : i;
       return route.fulfill({
         json: {
-          items: list.slice(start, end),
+          items: list.slice(start, end).map(withSnooze),
           ...(end < list.length ? { nextCursor: String(end) } : undefined),
         },
       });
@@ -538,9 +701,10 @@ export async function mockReviewItems(
 }
 
 /**
- * Serve the viewer's code changes from their person Code overview, for the
- * Pull requests view. Each change is in getsentry/payments and opened 30
- * days before the report.
+ * Serve the viewer's code changes from their person Code overview, for
+ * Code · Mine, and their live cards, with the draft state and the size.
+ * Each change is in getsentry/payments and opened 30 days before the
+ * report.
  */
 export async function mockViewerCodeChanges(
   page: Page,
@@ -549,6 +713,11 @@ export async function mockViewerCodeChanges(
     idleDays: number;
     number: number;
     size?: { additions?: number; changedFiles?: number; deletions?: number };
+    stack?: {
+      id: string;
+      kind: "automation" | "conversation";
+      title?: string;
+    };
     state?: "closed" | "merged" | "open";
     title: string;
   }[],
@@ -556,8 +725,7 @@ export async function mockViewerCodeChanges(
   // Like the server: 100 changes a page, in the given order, and the cursor
   // of the next page while one is left. Here the cursor is the offset.
   await page.route(/\/api\/people\/[^/]+\/code(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const report = await response.json();
+    const report = await mockPeopleCode(route);
     const nowMs = Date.parse(report.generatedAt);
     const daysAgo = (days: number) =>
       new Date(nowMs - days * 86_400_000).toISOString();
@@ -565,24 +733,59 @@ export async function mockViewerCodeChanges(
       new URL(route.request().url()).searchParams.get("cursor") ?? 0,
     );
     await route.fulfill({
-      response,
       json: {
         ...report,
         nextCursor:
           offset + 100 < changes.length ? String(offset + 100) : undefined,
         changes: changes.slice(offset, offset + 100).map((change) => ({
-          draft: change.draft ?? false,
           id: `00000000-0000-4000-9000-${String(change.number).padStart(12, "0")}`,
           lastActivityAt: daysAgo(change.idleDays),
           number: change.number,
           openedAt: daysAgo(30),
           provider: "github",
           repository: "getsentry/payments",
-          ...(change.size ? { size: change.size } : undefined),
+          ...(change.stack ? { stack: change.stack } : undefined),
           state: change.state ?? "open",
           title: change.title,
           url: `https://github.com/getsentry/payments/pull/${change.number}`,
         })),
+      },
+    });
+  });
+  const cards = new Map(
+    changes.map((change) => {
+      const label = `getsentry/payments#${change.number}`;
+      const status = change.draft ? "draft" : (change.state ?? "open");
+      return [
+        `https://github.com/getsentry/payments/pull/${change.number}`,
+        {
+          displayType: "Pull request",
+          facts: { type: "code_change", ...change.size },
+          key: label,
+          kind: "object",
+          label,
+          objectType: "code_change",
+          plugin: "github",
+          status,
+          title: change.title,
+        },
+      ];
+    }),
+  );
+  await page.route(/\/api\/objects\?/, async (route) => {
+    const urls = new URL(route.request().url()).searchParams.getAll("url");
+    if (!urls.some((url) => cards.has(url))) return route.fallback();
+    const report: { objects: { object?: unknown; url: string }[] } =
+      await mockObjectLinks(route);
+    // The API leaves out a link it has no card for.
+    await route.fulfill({
+      json: {
+        ...report,
+        objects: urls.flatMap((url) => {
+          const card = cards.get(url);
+          if (card) return [{ object: { ...card, url }, url }];
+          return report.objects.filter((entry) => entry.url === url);
+        }),
       },
     });
   });
@@ -602,16 +805,34 @@ export function rowHead(scope: Page | Locator, title: string) {
 
 /**
  * Open the Conversation of the Inbox row whose head is `head`, with the
- * row's Open action.
+ * row's Open action: on hover on a Conversation row, or on the open card
+ * of an item row. A phone hides a closed row's actions, so there a row
+ * with nothing to expand opens from its head.
  */
 export async function openRow(head: Locator) {
-  await head.hover();
-  await head
-    .locator("xpath=ancestor::*[@data-inbox-row][1]")
+  const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
+  // A phone opens the row in a sheet.
+  const open = row
     .getByRole("link", { name: "Open conversation" })
-    .first()
-    .click();
+    .or(
+      head
+        .page()
+        .getByRole("dialog")
+        .getByRole("link", { name: "Open conversation" }),
+    )
+    .first();
+  await head.hover();
+  if (!(await open.isVisible())) {
+    const expand = row.locator('[aria-controls^="inbox-row-"]').first();
+    if ((await expand.count()) === 0) return head.click();
+    await expand.click();
+  }
+  await open.click();
 }
+
+/** The open row. Every row has its own quick Snooze, so scope to this one. */
+export const openRowOf = (page: Page) =>
+  page.locator("li[data-inbox-row][data-expanded]");
 
 /**
  * Expand the Inbox row whose head is `head` in place: an item row with its

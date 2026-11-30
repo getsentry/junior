@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -15,21 +16,13 @@ import {
   buildDispatchRoutingContext,
   createAgentDispatchConversationWorker,
   failStoppedDispatch,
-  resolveAgentDispatchId,
 } from "@/chat/agent-dispatch/work";
-import {
-  createChildConversationWorker,
-  createDeliverToParent,
-  enqueueAgentInvocationResult,
-  withAgentInvocationResultActors,
-} from "@/chat/agent-invocations/result";
-import { stopChildAgentsOf } from "@/chat/agent-invocations/stop";
+import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { logException, withLogContext } from "@/chat/logging";
-import { skipInputAfterConversationStop } from "@/chat/conversations/session-stop";
-import type { TerminalAgentInvocation } from "@/chat/agent-invocations/types";
-import { isTopLevelKind } from "@/chat/conversations/kind-behavior";
+import { resumeForPersonInput } from "@/chat/conversations/session-stop";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
-import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
+import { runConversation } from "@/chat/task-execution/run-conversation";
 import {
   getDispatchConversationId,
   getDispatchInputMessageId,
@@ -43,6 +36,7 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 
 interface ConversationWorkOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   conversationStore: ConversationStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
@@ -76,6 +70,7 @@ export function createConversationWork(
     ...(options.state ? { state: options.state } : undefined),
   });
   const baseRuntime = createSlackRuntime({
+    app: options.app,
     getSlackAdapter: options.getSlackAdapter,
     pausedTurns,
     sendPluginTask: options.sendPluginTask,
@@ -93,6 +88,7 @@ export function createConversationWork(
         conversationId,
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           pausedTurns,
           sendPluginTask: options.sendPluginTask,
         },
@@ -107,6 +103,7 @@ export function createConversationWork(
         getDispatchConversationId(dispatch),
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           inputMessageIds: [getDispatchInputMessageId(dispatch.id)],
           routingContext: buildDispatchRoutingContext(dispatch),
           pausedTurns,
@@ -117,75 +114,20 @@ export function createConversationWork(
     },
     runTurn: runtime.runDispatchTurn,
   });
-  const enqueueResult = async (
-    invocation: TerminalAgentInvocation,
-  ): Promise<void> =>
-    await enqueueAgentInvocationResult(invocation, {
-      queue: options.queue,
-      state: options.state,
-    });
   const conversationTurnWorker = createConversationTurnWorker(
+    options.app,
     options.agentRunner,
     createSlackSystemTurnDelivery({
       getSlackAdapter: options.getSlackAdapter,
       state: options.state,
     }),
-    createDeliverToParent({ queue: options.queue, state: options.state }),
+    { queue: options.queue, state: options.state },
   );
-  const childWorker = createChildConversationWorker(options.agentRunner, {
-    enqueueResult,
-    queue: options.queue,
-    runTurn: conversationTurnWorker,
-    state: options.state,
-  });
-  // A Slack Destination uses the Slack worker. All other root work must have
-  // been selected above this function.
-  const destinationWorker = async (
+  const runWithStopCascade = async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const destination = context.destination;
-    if (!destination) {
-      throw new Error(
-        `Conversation ${context.conversationId} is missing a destination`,
-      );
-    }
-    if (destination.platform === "slack") {
-      return await slackWorker(context);
-    }
-    throw new Error(
-      `Conversation ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
-    );
-  };
-  const runRoot = async (
-    context: ConversationWorkerContext,
-  ): Promise<ConversationWorkerResult> => {
-    const mailboxTurn = await resolveMailboxTurnWork(context);
-    if (mailboxTurn) {
-      const work = await withAgentInvocationResultActors(mailboxTurn);
-      if (!work) {
-        // A stop skipped every child result in this input.
-        await context.attempt.ack();
-        return { status: "completed" };
-      }
-      return await conversationTurnWorker(context, work);
-    }
-    const dispatchId = await resolveAgentDispatchId(context);
-    if (dispatchId) {
-      return await dispatchWorker(context, dispatchId);
-    }
-    return await destinationWorker(context);
-  };
-  const runByKind = async (
-    context: ConversationWorkerContext,
-    topLevel: boolean,
-  ): Promise<ConversationWorkerResult> => {
-    // The stored kind decides the worker, so child work never reaches a root
-    // worker. A child Turn can have any Source.
-    if (!topLevel) {
-      return await childWorker(context);
-    }
-    // A root's run can see its stop late. Then it stops the child agents that
-    // it spawned or gave new work to after the stop, as a child's worker does.
+    // A run can see its stop late. Then it stops the child agents that it
+    // spawned or gave new work to after the stop.
     const readStopSignal = context.stopSignal;
     let stopSignal: AbortSignal | undefined;
     const stopLateChildAgents = async () => {
@@ -195,12 +137,20 @@ export function createConversationWork(
     };
     let result: ConversationWorkerResult;
     try {
-      result = await runRoot({
-        ...context,
-        stopSignal: readStopSignal
-          ? () => (stopSignal = readStopSignal())
-          : undefined,
-      });
+      result = await runConversation(
+        {
+          ...context,
+          stopSignal: readStopSignal
+            ? () => (stopSignal = readStopSignal())
+            : undefined,
+        },
+        {
+          destinations: { slack: slackWorker },
+          runDispatch: dispatchWorker,
+          runTurn: conversationTurnWorker,
+          state: options.state,
+        },
+      );
     } catch (error) {
       // After a seen stop, the run throws only when saving the cancelled Turn
       // fails. With retries left, `recordConversationRetry` keeps the `runId`,
@@ -216,18 +166,17 @@ export function createConversationWork(
     return result;
   };
   const run = async (
-    attemptContext: ConversationWorkerContext,
+    context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    // Apply a session stop to automated input, on a root or a child.
-    const stopped = await skipInputAfterConversationStop(attemptContext);
-    if ("skipped" in stopped) {
-      return stopped.skipped;
-    }
-    const { context } = stopped;
+    // A person's input ends a stop, on a root or a child.
+    await resumeForPersonInput(
+      context.conversationId,
+      context.attempt.messages,
+    );
     const conversation = await options.conversationStore.get({
       conversationId: context.conversationId,
     });
-    const topLevel = isTopLevelKind(conversation?.kind ?? "root");
+    const topLevel = !conversation || isTopLevel(conversation);
     // Bind the tree root once, so spans of child agents count by root.
     return await withLogContext(
       {
@@ -235,7 +184,7 @@ export function createConversationWork(
           conversation?.rootConversationId ??
           (topLevel ? context.conversationId : undefined),
       },
-      () => runByKind(context, topLevel),
+      () => runWithStopCascade(context),
     );
   };
   return {

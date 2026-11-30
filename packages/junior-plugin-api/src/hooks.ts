@@ -1,5 +1,6 @@
+import type * as z from "zod";
 import type { PluginContext } from "./context";
-import type { ObjectAnnotation } from "./object-annotations";
+import type { AnnotatedObject } from "./object-annotations";
 import type {
   ConversationSidebarHookContext,
   ConversationSidebarResult,
@@ -12,6 +13,7 @@ import type {
   PluginGrant,
   PluginProviderAccount,
   ResolveOAuthAccountHookContext,
+  SearchUsersHookContext,
 } from "./credentials";
 import type {
   HeartbeatHookContext,
@@ -39,10 +41,13 @@ import type {
   WorkspacePrepareHookContext,
   WorkspaceFinalize,
 } from "./tools";
-import type { ReviewItemAnsweredHookContext } from "./review-items";
+import type {
+  InboxItemActionHookContext,
+  InboxItemDismissedHookContext,
+} from "./inbox-items";
 import type {
   PromptMessage,
-  SystemPromptContext,
+  SystemPromptBuildContext,
   UserPromptContext,
   UserPromptContribution,
 } from "./prompt";
@@ -73,6 +78,48 @@ export interface FormatMarkdownHookContext {
    */
   provider?: string;
   text: string;
+}
+
+/** One Conversation whose history a compaction replaces. */
+export type CompactionContextHookContext = Pick<
+  PluginContext,
+  "db" | "log" | "plugin"
+> & {
+  conversationId: string;
+};
+
+/**
+ * Conversations whose transcripts Junior purges. `db` is the purge
+ * transaction, so content that the hook deletes goes with the transcript.
+ */
+export type PurgeConversationsHookContext = Pick<
+  PluginContext,
+  "db" | "log" | "plugin"
+> & {
+  conversationIds: string[];
+};
+
+/** The child agent that lists its team, and its parent. */
+export type ParentAgentFieldContext = Pick<
+  PluginContext,
+  "db" | "log" | "plugin"
+> & {
+  /** The child agent's Conversation. */
+  conversationId: string;
+  parentConversationId: string;
+};
+
+/**
+ * A field that this plugin adds to the parent's entry when a child agent
+ * lists its team. The field has the plugin's name.
+ */
+export interface ParentAgentField {
+  /** What the field shows, such as "the parent's open tasks". */
+  description: string;
+  /** Output schema of the field. Describe it for the model. */
+  schema: z.ZodType;
+  /** Read the field value, or undefined to leave the field out. */
+  load(ctx: ParentAgentFieldContext): Promise<unknown>;
 }
 
 /** First human message of a new Conversation, given before title generation. */
@@ -106,12 +153,15 @@ export interface PluginHooks {
     ctx: ConversationSidebarHookContext,
   ): Promise<ConversationSidebarResult> | ConversationSidebarResult;
   /**
-   * Return static guidance for the system prompt. Return the same text for one
-   * deployment and platform, so the system prompt stays cacheable. Put text
-   * that changes per request in `userPrompt`. See `policies/system-prompt.md`.
+   * Return static guidance for the system prompts of one platform. Junior
+   * runs this hook once at build for each platform, uses its output in the
+   * system prompt of every Prompt mode on that platform, and freezes it for
+   * the deployment. So every Turn gets the same system prompt, and the model
+   * provider can cache it. The hook may do I/O, but that I/O happens only at
+   * build. Put text that changes per request in `userPrompt`.
    */
   systemPrompt?(
-    ctx: SystemPromptContext,
+    ctx: SystemPromptBuildContext,
   ): Promise<PromptMessage[]> | PromptMessage[];
   /**
    * Return per-request context for a new prompt, such as recalled memories.
@@ -139,8 +189,8 @@ export interface PluginHooks {
   afterMcpTool?(
     ctx: AfterMcpToolHookContext,
   ):
-    | Promise<{ objectAnnotations: ObjectAnnotation[] } | void>
-    | { objectAnnotations: ObjectAnnotation[] }
+    | Promise<{ objectAnnotations: AnnotatedObject[] } | void>
+    | { objectAnnotations: AnnotatedObject[] }
     | void;
   /**
    * Select the grant for one sandbox egress request.
@@ -152,11 +202,32 @@ export interface PluginHooks {
     ctx: EgressHookContext,
   ): Promise<PluginGrant | undefined> | PluginGrant | undefined;
   /**
-   * Do the work that a person asked for with a choice on an item that this
-   * plugin added. Junior calls it again when the person retries after a
-   * failure, so it must be safe to repeat.
+   * Do the work of a kind action that a person ran on an item that this
+   * plugin added (`PluginInboxSubjectKind.actions`). Junior calls it again
+   * when the person retries after a failure, so it must be safe to repeat.
    */
-  reviewItemAnswered?(ctx: ReviewItemAnsweredHookContext): Promise<void> | void;
+  inboxItemAction?(ctx: InboxItemActionHookContext): Promise<void> | void;
+  /**
+   * Remove the person who dismissed an item of an `assigneeRoles` subject
+   * kind from the object on the provider. Throw when the provider refuses:
+   * the dismiss then fails, and the person stays on the item. Junior calls
+   * it again when the person retries, so it must be safe to repeat.
+   */
+  inboxItemDismissed?(ctx: InboxItemDismissedHookContext): Promise<void> | void;
+  /**
+   * Return state that the model must keep when a compaction replaces the
+   * history, such as open work. Junior adds it to the compaction summary.
+   */
+  compactionContext?(
+    ctx: CompactionContextHookContext,
+  ): Promise<PromptMessage[] | undefined> | PromptMessage[] | undefined;
+  /**
+   * Delete this plugin's content of Conversations whose transcripts Junior
+   * purges, such as text that came from the transcript.
+   */
+  purgeConversations?(ctx: PurgeConversationsHookContext): Promise<void>;
+  /** Return the field that this plugin adds to a child agent's parent entry. */
+  parentAgentField?(): ParentAgentField;
   heartbeat?(
     ctx: HeartbeatHookContext,
   ): Promise<HeartbeatResult | void> | HeartbeatResult | void;
@@ -191,6 +262,14 @@ export interface PluginHooks {
     | Promise<PluginProviderAccount | undefined>
     | PluginProviderAccount
     | undefined;
+  /**
+   * Return the provider accounts that match a person search. Return only
+   * close matches, such as an exact login, so the agent can choose between
+   * them. `userLookup` links each account to a known person.
+   */
+  searchUsers?(
+    ctx: SearchUsersHookContext,
+  ): Promise<PluginProviderAccount[]> | PluginProviderAccount[];
   routes?(ctx: RouteRegistrationHookContext): PluginRoute[];
   sandboxPrepare?(ctx: SandboxPrepareHookContext): Promise<void> | void;
   workspacePrepare?(

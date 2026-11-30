@@ -1,5 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -11,11 +13,11 @@ import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import type { AgentRun } from "@/chat/agent/types";
+import type { PiMessage } from "@/chat/pi/messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
-
-const ORIGINAL_ENV = { ...process.env };
+import { resetTestEnv } from "../fixtures/stub-env";
 const TEST_USAGE = {
   input: 0,
   output: 0,
@@ -77,6 +79,7 @@ function continueAgentRun(args: {
         turnId: args.sessionId,
       },
       {
+        app: getAppContext(),
         agentRunner,
         pausedTurns: turnWakeModule.createPausedTurns({ queue }),
         sendPluginTask: sendVercelPluginTask,
@@ -100,15 +103,15 @@ describe("paused turn Slack integration", () => {
       ]);
     });
     resetSlackApiMockState();
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       JUNIOR_STATE_ADAPTER: "memory",
       JUNIOR_BASE_URL: "https://junior.example.com",
       JUNIOR_SECRET: "resume-secret",
       SLACK_BOT_TOKEN: process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token",
-    };
+    });
 
     vi.resetModules();
+    await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
@@ -123,7 +126,7 @@ describe("paused turn Slack integration", () => {
 
   afterEach(async () => {
     await stateAdapterModule.disconnectStateAdapter();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -411,6 +414,123 @@ describe("paused turn Slack integration", () => {
   it("restores explicit progress from the active turn", async () => {
     const conversationId = "slack:C123:1712345.0009";
     const sessionId = "turn_msg_9";
+    const piMessages: PiMessage[] = [
+      {
+        role: "user",
+        content: [{ type: "text", text: "prior turn" }],
+        timestamp: 1,
+      },
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "prior-progress-call",
+            name: "reportProgress",
+            arguments: { message: "Searching old results" },
+          },
+        ],
+        timestamp: 2,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "prior-progress-call",
+        toolName: "reportProgress",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 3,
+      },
+      {
+        role: "user",
+        content: [{ type: "text", text: "review this" }],
+        timestamp: 4,
+      },
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "progress-call-1",
+            name: "reportProgress",
+            arguments: { message: "Reading current results" },
+          },
+        ],
+        timestamp: 5,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "progress-call-1",
+        toolName: "reportProgress",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 6,
+      },
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "progress-call-2",
+            name: "reportProgress",
+            arguments: { message: "Reviewing results" },
+          },
+        ],
+        timestamp: 7,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "progress-call-2",
+        toolName: "reportProgress",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 8,
+      },
+      {
+        role: "assistant",
+        api: "test",
+        provider: "test",
+        model: "test/model",
+        usage: TEST_USAGE,
+        stopReason: "toolUse",
+        content: [
+          {
+            type: "toolCall",
+            id: "invalid-progress-call",
+            name: "reportProgress",
+            arguments: { message: "   " },
+          },
+        ],
+        timestamp: 9,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "invalid-progress-call",
+        toolName: "reportProgress",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 10,
+      },
+    ];
+    // The first three messages are an earlier Turn.
+    const { commitMessages } = await import("@/chat/conversations/projection");
+    await commitMessages({ conversationId, messages: piMessages.slice(0, 3) });
+    const { recordTurnStart } = await import("../fixtures/turn-start");
+    await recordTurnStart(conversationId, sessionId);
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord({
       conversationId,
       turnId: sessionId,
@@ -418,119 +538,7 @@ describe("paused turn Slack integration", () => {
       state: "paused",
       destination: SLACK_DESTINATION,
       source: slackSource("1712345.0009"),
-      turnStartMessageIndex: 3,
-      piMessages: [
-        {
-          role: "user",
-          content: [{ type: "text", text: "prior turn" }],
-          timestamp: 1,
-        },
-        {
-          role: "assistant",
-          api: "test",
-          provider: "test",
-          model: "test/model",
-          usage: TEST_USAGE,
-          stopReason: "toolUse",
-          content: [
-            {
-              type: "toolCall",
-              id: "prior-progress-call",
-              name: "reportProgress",
-              arguments: { message: "Searching old results" },
-            },
-          ],
-          timestamp: 2,
-        },
-        {
-          role: "toolResult",
-          toolCallId: "prior-progress-call",
-          toolName: "reportProgress",
-          content: [{ type: "text", text: "ok" }],
-          isError: false,
-          timestamp: 3,
-        },
-        {
-          role: "user",
-          content: [{ type: "text", text: "review this" }],
-          timestamp: 4,
-        },
-        {
-          role: "assistant",
-          api: "test",
-          provider: "test",
-          model: "test/model",
-          usage: TEST_USAGE,
-          stopReason: "toolUse",
-          content: [
-            {
-              type: "toolCall",
-              id: "progress-call-1",
-              name: "reportProgress",
-              arguments: { message: "Reading current results" },
-            },
-          ],
-          timestamp: 5,
-        },
-        {
-          role: "toolResult",
-          toolCallId: "progress-call-1",
-          toolName: "reportProgress",
-          content: [{ type: "text", text: "ok" }],
-          isError: false,
-          timestamp: 6,
-        },
-        {
-          role: "assistant",
-          api: "test",
-          provider: "test",
-          model: "test/model",
-          usage: TEST_USAGE,
-          stopReason: "toolUse",
-          content: [
-            {
-              type: "toolCall",
-              id: "progress-call-2",
-              name: "reportProgress",
-              arguments: { message: "Reviewing results" },
-            },
-          ],
-          timestamp: 7,
-        },
-        {
-          role: "toolResult",
-          toolCallId: "progress-call-2",
-          toolName: "reportProgress",
-          content: [{ type: "text", text: "ok" }],
-          isError: false,
-          timestamp: 8,
-        },
-        {
-          role: "assistant",
-          api: "test",
-          provider: "test",
-          model: "test/model",
-          usage: TEST_USAGE,
-          stopReason: "toolUse",
-          content: [
-            {
-              type: "toolCall",
-              id: "invalid-progress-call",
-              name: "reportProgress",
-              arguments: { message: "   " },
-            },
-          ],
-          timestamp: 9,
-        },
-        {
-          role: "toolResult",
-          toolCallId: "invalid-progress-call",
-          toolName: "reportProgress",
-          content: [{ type: "text", text: "ok" }],
-          isError: false,
-          timestamp: 10,
-        },
-      ],
+      piMessages,
       resumeReason: "timeout",
       resumedFromSliceId: 1,
       errorMessage: "Agent turn timed out",
@@ -779,6 +787,63 @@ describe("paused turn Slack integration", () => {
         teamId: "T123",
         userId: "U123",
       },
+    });
+  });
+
+  it("keeps an app's resumed Turn without a person", async () => {
+    const conversationId = "slack:C123:1712345.0013";
+    const sessionId = "turn_msg_13";
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord({
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0013"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "look up the budget" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
+
+    await threadStateModule.persistThreadStateById(conversationId, {
+      conversation: {
+        schemaVersion: 1,
+        messages: [
+          {
+            id: "msg.13",
+            role: "user",
+            text: "look up the budget",
+            createdAtMs: 1,
+            author: { userId: "U0ALERTS", isBot: true },
+          },
+        ],
+        processing: {
+          activeTurnId: sessionId,
+        },
+        vision: {
+          byFileId: {},
+        },
+      },
+    });
+
+    const continued = await continueAgentRun({
+      conversationId,
+      sessionId,
+      expectedVersion: sessionRecord.version,
+    });
+
+    expect(continued).toBe(true);
+    expect(agentRuns).toHaveLength(1);
+    expect(agentRuns[0]).toMatchObject({
+      actor: { platform: "slack", userId: "U0ALERTS" },
+      actorIsApp: true,
     });
   });
 

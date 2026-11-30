@@ -8,6 +8,7 @@
  */
 import type { Message, MessageContext, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
+import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getSubscribedReplyPreflightDecision,
@@ -218,6 +219,7 @@ function getQueuedMessages(
   context: MessageContext | undefined,
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
   },
 ): QueuedTurnMessage[] {
@@ -227,6 +229,7 @@ function getQueuedMessages(
       stripLeadingSteeringOverride(content.topLevelText),
       {
         botUserId: options.botUserId,
+        botUserName: options.botUserName,
         stripLeadingSlackMentionToken:
           options.explicitMention || Boolean(message.isMention),
       },
@@ -244,6 +247,7 @@ function getQueuedMessagesFromSlackMessages(
   messages: Message[],
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
   },
 ): QueuedTurnMessage[] {
@@ -274,6 +278,7 @@ function createAcceptedSteeringDrain(
   hooks: ReplyHooks,
   options: {
     botUserId?: string | undefined;
+    botUserName: string;
     explicitMention: boolean;
     onAcceptedForProcessing?: (messages: Message[]) => Promise<void>;
     onSkipped?: (messages: SteeringMessageDecision[]) => Promise<void>;
@@ -528,6 +533,7 @@ export function createSlackTurnRuntime<
       stripLeadingSteeringOverride(content.topLevelText),
       {
         botUserId: deps.getBotUserId(),
+        botUserName: deps.assistantUserName,
         stripLeadingSlackMentionToken: Boolean(message.isMention),
       },
     );
@@ -722,6 +728,8 @@ export function createSlackTurnRuntime<
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
       let acked = false;
+      // A failure that ends the Turn; a retried attempt does not end it.
+      let failedTurnEnded = false;
       const onTurnCompleted = async (): Promise<void> => {
         completed = true;
         await flushSkippedSteeringMessagesBestEffort({
@@ -763,6 +771,7 @@ export function createSlackTurnRuntime<
           }
           const queuedMessages = getQueuedMessages(hooks.messageContext, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: true,
           });
           let queuedProcessingReactionsStarted = false;
@@ -782,6 +791,7 @@ export function createSlackTurnRuntime<
           };
           const drainSteeringMessages = createAcceptedSteeringDrain(hooks, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: true,
             onAcceptedForProcessing: async (messages) => {
               await mapBounded(messages, (drainedMessage) =>
@@ -834,6 +844,7 @@ export function createSlackTurnRuntime<
         if (shouldRethrowTurnControlError(failureCause)) {
           throw failureCause;
         }
+        failedTurnEnded = true;
         if (failureCause instanceof AuthorizationFlowDisabledError) {
           return;
         }
@@ -858,6 +869,7 @@ export function createSlackTurnRuntime<
         if (!acked && hooks.isFinalAttempt === false) {
           // The mailbox redelivers this message; only the final bounded
           // attempt posts the visible failure reply.
+          failedTurnEnded = false;
           return;
         }
         if (!eventId) {
@@ -905,6 +917,13 @@ export function createSlackTurnRuntime<
           });
           await processingReactions.stopAll();
         }
+        // Index after the fallback reply, even when posting it throws.
+        if (failedTurnEnded) {
+          await indexEndedTurnEvents({
+            conversationId,
+            turnId: buildDeterministicTurnId(message.id),
+          });
+        }
       }
     },
 
@@ -919,6 +938,8 @@ export function createSlackTurnRuntime<
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
       let acked = false;
+      // A failure that ends the Turn; a retried attempt does not end it.
+      let failedTurnEnded = false;
       const onTurnCompleted = async (): Promise<void> => {
         completed = true;
         await flushSkippedSteeringMessagesBestEffort({
@@ -959,6 +980,7 @@ export function createSlackTurnRuntime<
             stripLeadingSteeringOverride(content.topLevelText),
             {
               botUserId: deps.getBotUserId(),
+              botUserName: deps.assistantUserName,
               stripLeadingSlackMentionToken: Boolean(message.isMention),
             },
           );
@@ -975,6 +997,7 @@ export function createSlackTurnRuntime<
           };
           const queuedMessages = getQueuedMessages(hooks.messageContext, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: Boolean(message.isMention),
           });
           const combinedText = combineTurnText(queuedMessages, currentText);
@@ -1142,6 +1165,7 @@ export function createSlackTurnRuntime<
             deps.getPreparedConversationContext(preparedState);
           const drainSteeringMessages = createAcceptedSteeringDrain(hooks, {
             botUserId: deps.getBotUserId(),
+            botUserName: deps.assistantUserName,
             explicitMention: Boolean(message.isMention),
             onAcceptedForProcessing: async (messages) => {
               await mapBounded(messages, (drainedMessage) =>
@@ -1220,6 +1244,7 @@ export function createSlackTurnRuntime<
         if (shouldRethrowTurnControlError(failureCause)) {
           throw failureCause;
         }
+        failedTurnEnded = true;
         if (failureCause instanceof AuthorizationFlowDisabledError) {
           return;
         }
@@ -1244,6 +1269,7 @@ export function createSlackTurnRuntime<
         if (!acked && hooks.isFinalAttempt === false) {
           // The mailbox redelivers this message; only the final bounded
           // attempt posts the visible failure reply.
+          failedTurnEnded = false;
           return;
         }
         if (!eventId) {
@@ -1291,6 +1317,13 @@ export function createSlackTurnRuntime<
             }),
           });
           await processingReactions.stopAll();
+        }
+        // Index after the fallback reply, even when posting it throws.
+        if (failedTurnEnded) {
+          await indexEndedTurnEvents({
+            conversationId,
+            turnId: buildDeterministicTurnId(message.id),
+          });
         }
       }
     },

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { createResumeState } from "@/chat/agent/resume";
@@ -6,12 +7,14 @@ import {
   loadTurnCheckpoint,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import type { PiMessage } from "@/chat/pi/messages";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -28,6 +31,8 @@ async function resumeState(conversationId: string, turnId: string) {
   return {
     boundary: checkpoint.record?.piMessages ?? [],
     resume: createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
       recordActiveMcpProviders: async () => undefined,
@@ -60,6 +65,8 @@ describe("agent resume", () => {
     const conversationId = "local:test:auth-park-failure";
     const turnId = "turn-auth-park-failure";
     const resume = createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: {},
       recordActiveMcpProviders: async () => {
@@ -97,6 +104,7 @@ describe("agent resume", () => {
       timestamp: 2,
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -131,6 +139,7 @@ describe("agent resume", () => {
       timestamp: 2,
     };
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -153,6 +162,49 @@ describe("agent resume", () => {
     expect(sliceThree.resume.turnLimitWrappedUp).toBe(true);
   });
 
+  it("saves the prompt flag only with a checkpoint that holds the prompt", async () => {
+    const conversationId = "local:test:prompt-saved";
+    const turnId = "turn-prompt-saved";
+    const earlier = message("earlier");
+    const prompt = message("prompt");
+    const first = await resumeState(conversationId, turnId);
+    // The input checkpoint failed, so the pause saves the earlier boundary.
+    first.resume.adoptCommittedBoundary([earlier]);
+    first.resume.markPromptAdded(2);
+    await first.resume.parkForAuth(
+      new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
+    );
+    const paused = await getTurnRecord(conversationId, turnId);
+
+    const second = await resumeState(conversationId, turnId);
+    second.resume.markPromptAdded(2);
+    await second.resume.persistSafeBoundary([earlier, prompt]);
+    const running = await getTurnRecord(conversationId, turnId);
+
+    expect([paused?.promptSaved, running?.promptSaved]).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+
+  it("pauses at a history replacement, not at the history before it", async () => {
+    const conversationId = "local:test:prompt-replacement";
+    const turnId = "turn-prompt-replacement";
+    const summary = message("summary of the request");
+    const { resume } = await resumeState(conversationId, turnId);
+    resume.adoptCommittedBoundary([message("earlier")]);
+    resume.markPromptAdded(3);
+    resume.adoptReplacement([summary], [1]);
+    await resume.parkForAuth(
+      new AuthorizationPauseError("mcp", "example", "Example", "link_sent"),
+    );
+
+    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+      piMessages: [summary],
+      promptSaved: true,
+    });
+  });
+
   it("fails a durable turn when committed history rejects its input checkpoint", async () => {
     const conversationId = "local:test:input-commit-lost";
     const turnId = "turn-input-commit-lost";
@@ -164,6 +216,8 @@ describe("agent resume", () => {
       messages: [message("committed")],
     });
     const resume = createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      historySeqs: [],
       destination: { platform: "local", conversationId },
       durability: { onInputCommitted: async () => undefined },
       recordActiveMcpProviders: async () => undefined,
@@ -184,11 +238,12 @@ describe("agent resume", () => {
     const conversationId = "local:test:auth-slice-limit";
     const turnId = "turn-auth-slice-limit";
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       reason: "auth",
       conversationId,
       turnId,
-      sliceId: botConfig.maxSlicesPerTurn - 1,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn - 1,
       messages: [message("authorize")],
       surface: "internal",
     });

@@ -34,6 +34,7 @@ import {
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
 import type { ConversationEvent } from "@/chat/conversations/history";
+import { createContextImageFitter } from "@/chat/images/model-fit";
 import { getConversationEventStore } from "@/chat/db";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
@@ -41,7 +42,8 @@ import {
   type AgentRequestStreamFn,
   withAgentRequest,
 } from "@/chat/pi/agent-history";
-import { getGatewayApiKey, resolveGatewayModel } from "@/chat/pi/client";
+import { getGatewayApiKey } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
@@ -188,6 +190,7 @@ export async function requestBackgroundCompaction(args: {
   conversationId: string;
   conversationPrivacy: ConversationPrivacy | undefined;
   modelId: string;
+  contextWindowTokens: number;
   queue: BackgroundCompactionQueue | undefined;
 }): Promise<void> {
   if (!args.queue) {
@@ -198,7 +201,11 @@ export async function requestBackgroundCompaction(args: {
   );
   if (
     inputSize === undefined ||
-    inputSize < getAgentBackgroundCompactionMarkTokens(args.modelId)
+    inputSize <
+      getAgentBackgroundCompactionMarkTokens(
+        args.modelId,
+        args.contextWindowTokens,
+      )
   ) {
     return;
   }
@@ -470,7 +477,7 @@ async function prepareSummary(
         const summaryStreamFn = createTracedStreamFn({
           conversationPrivacy: snapshot.conversationPrivacy,
           promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          ...(streamFn ? { base: streamFn } : undefined),
+          base: streamFn,
         });
         const tools = snapshot.tools.map((tool) => ({
           ...tool,
@@ -483,6 +490,7 @@ async function prepareSummary(
         const agent = new Agent({
           getApiKey: getGatewayApiKey,
           sessionId: message.conversationId,
+          transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {
             systemPrompt: snapshot.systemPrompt,
             tools,

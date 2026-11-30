@@ -13,13 +13,14 @@ import {
 } from "./conversations/queries";
 import { fetchDashboardJson } from "./http";
 import { recordMovedVersions } from "./sentry";
-import { REVIEW_ITEMS_QUERY_KEY } from "./inbox/queries";
+import { INBOX_ITEMS_QUERY_KEY } from "./inbox/queries";
 import { invalidateConversationFeeds } from "./conversations/conversationFeedCache";
+import { invalidateMemberSpaces } from "./spaces/queries";
 
 const VERSIONS_QUERY_KEY = ["dashboard", "versions"] as const;
 
 /** The tokens of the reads that every tab shows, whatever is open. */
-const TAB_TOKENS = ["conversations", "reviewItems", "spend"] as const;
+const TAB_TOKENS = ["conversations", "inboxItems", "spend"] as const;
 
 /**
  * The reads below refresh only when their token moves, so this interval is
@@ -143,13 +144,15 @@ function refreshChangedReads(
       ? movedFeedInputs(previous.conversations, next.conversations)
       : [],
   );
-  // Waiting Conversations outside the newest page join the feed.
-  if (moved("conversations") || moved("reviewItems")) {
+  // Waiting Conversations outside the newest page join the feed. The
+  // pane's Spaces roll up the same Conversations.
+  if (moved("conversations") || moved("inboxItems")) {
     void invalidateConversationFeeds(client);
+    void invalidateMemberSpaces(client);
   }
-  if (moved("reviewItems")) {
+  if (moved("inboxItems")) {
     // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- The token does not say which item moved, and each row reads its own item.
-    void client.invalidateQueries({ queryKey: REVIEW_ITEMS_QUERY_KEY });
+    void client.invalidateQueries({ queryKey: INBOX_ITEMS_QUERY_KEY });
   }
   if (moved("spend")) {
     void client.invalidateQueries({
@@ -159,6 +162,7 @@ function refreshChangedReads(
   }
   // Each detail carries the token that it was built from, so this needs no
   // baseline.
+  let cardsMoved = false;
   for (const conversationId of conversationIds) {
     const detailKey = conversationDetailQueryKey(conversationId);
     const detail = client.getQueryState<ConversationSnapshot>(detailKey);
@@ -177,13 +181,18 @@ function refreshChangedReads(
       token !== next.conversationDetails[conversationId]
     ) {
       void client.invalidateQueries({ exact: true, queryKey: detailKey });
+      cardsMoved = true;
     }
+  }
+  if (cardsMoved) {
+    // oxlint-disable-next-line query-invalidation/no-broad-query-invalidation -- A moved Conversation can link work that changed, such as a pull request that merged, and the cards of its links read live.
+    void client.invalidateQueries({ queryKey: ["object-links"] });
   }
 }
 
 /**
  * Poll one cheap change check for the whole tab, in place of separate polls
- * of the feed, spend, Review items, and each idle Conversation on screen.
+ * of the feed, spend, Inbox items, and each idle Conversation on screen.
  */
 export function useVersionsPoll(
   conversationId: string | undefined,

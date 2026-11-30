@@ -1,28 +1,56 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  not,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import {
+  inboxItemOwnerConversationId,
+  inboxItemVisibility,
+} from "@/chat/inbox-items/owner";
+import { pgTable, text } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { JuniorDestinationVisibility } from "@/db/schema/destinations";
+import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
-import { deletePlanItems } from "@/chat/plan/store";
-import { dismissOpenReviewItems } from "@/chat/review-items/store";
+import { inboxItemAddedByAnyAutomation } from "@/chat/inbox-items/access";
+import { itemQuestion } from "@/chat/inbox-items/question-content";
+import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
+import { purgePluginConversationContent } from "@/chat/plugins/purge-conversations";
 import {
   juniorConversationEvents,
-  juniorConversationBriefs,
+  juniorConversationEmbeddings,
   juniorConversations,
-  juniorDestinations,
   juniorAgentBindings,
-  juniorAgentInvocations,
-  juniorReviewItems,
+  juniorInboxItems,
+  juniorQuestions,
+  juniorTurnInbox,
+  juniorTurns,
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
-import { withConversationEventLock } from "./event-lock";
+import { withConversationEventLock } from "@/conversation-events/lock";
 import { deleteMessageLinks } from "./message-links";
-import { resolveRootVisibility } from "./privacy";
 import { withConversationMutationLock } from "./store";
+import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+
+// No runtime code reads legacy Briefs, but the table stays in the database
+// for one release. A Brief holds Conversation content, so purge still
+// deletes the Briefs of a purged non-public tree.
+// TODO(dcramer): Delete with the migration that drops the table.
+const juniorConversationBriefs = pgTable("junior_conversation_briefs", {
+  conversationId: text("conversation_id").notNull(),
+});
 
 /** An expired root conversation selected for purge, with its resolved visibility. */
 export interface ExpiredRoot {
   conversationId: string;
-  visibility: JuniorDestinationVisibility | null;
+  /** Null is private. */
+  visibility: ConversationPrivacy | null;
 }
 
 /** Outcome of purging one conversation tree. */
@@ -91,7 +119,7 @@ export async function selectExpiredRoots(
   const privateCutoff = new Date(
     args.nowMs - args.privateWindowMs,
   ).toISOString();
-  const cutoff = sql`case when ${juniorDestinations.visibility} = 'public' then ${publicCutoff}::timestamptz else ${privateCutoff}::timestamptz end`;
+  const cutoff = sql`case when ${isPublicConversation(juniorConversations)} then ${publicCutoff}::timestamptz else ${privateCutoff}::timestamptz end`;
   const effectiveLastActivityAt = sql<Date>`(
     with recursive conversation_tree(conversation_id, last_activity_at) as (
       select ${juniorConversations.conversationId}, ${juniorConversations.lastActivityAt}
@@ -117,41 +145,47 @@ export async function selectExpiredRoots(
       where events.conversation_id = tree.conversation_id
     )
       or exists (
-        select 1 from junior_agent_invocations invocations
-        where invocations.parent_conversation_id = tree.conversation_id
-           or invocations.child_conversation_id = tree.conversation_id
-      )
-      or exists (
         select 1 from junior_agent_bindings bindings
         where bindings.parent_conversation_id = tree.conversation_id
            or bindings.child_conversation_id = tree.conversation_id
       )
       or exists (
-        select 1 from junior_review_items review_items
-        where review_items.owner_kind = 'conversation'
-          and review_items.owner_id = tree.conversation_id
-          and review_items.status = 'open'
-          and review_items.automation_id is null
+        select 1 from ${juniorInboxItems}
+        where ${inboxItemOwnerConversationId()} = tree.conversation_id
+          and ${juniorInboxItems.status} = 'open'
+          and not ${inboxItemAddedByAnyAutomation()}
       )
       or exists (
-        select 1 from junior_plan_items plan_items
-        where plan_items.conversation_id = tree.conversation_id
+        select 1 from junior_turns turns
+        where turns.conversation_id = tree.conversation_id
+      )
+      or exists (
+        select 1 from junior_turn_inbox inbox
+        where inbox.conversation_id = tree.conversation_id
       )
       or (
-        ${juniorDestinations.visibility} is distinct from 'public'
+        ${isPublicConversation(juniorConversations)} is not true
         and (
           exists (
             select 1 from junior_conversation_briefs briefs
             where briefs.conversation_id = tree.conversation_id
           )
           or exists (
-            select 1 from junior_review_items review_items
-            where review_items.owner_kind = 'conversation'
-              and review_items.owner_id = tree.conversation_id
-              and review_items.visibility = 'private'
+            select 1 from junior_conversations metadata
+            where metadata.conversation_id = tree.conversation_id
+              and metadata.summary is not null
+          )
+          or exists (
+            select 1 from junior_conversation_embeddings embeddings
+            where embeddings.conversation_id = tree.conversation_id
+          )
+          or exists (
+            select 1 from ${juniorInboxItems}
+            where ${inboxItemOwnerConversationId()} = tree.conversation_id
+              and ${inboxItemVisibility()} = 'private'
               and (
-                review_items.status <> 'open'
-                or review_items.automation_id is null
+                ${juniorInboxItems.status} <> 'open'
+                or not ${inboxItemAddedByAnyAutomation()}
               )
           )
           or exists (
@@ -170,13 +204,9 @@ export async function selectExpiredRoots(
     .db()
     .select({
       conversationId: juniorConversations.conversationId,
-      visibility: juniorDestinations.visibility,
+      visibility: juniorConversations.visibility,
     })
     .from(juniorConversations)
-    .leftJoin(
-      juniorDestinations,
-      eq(juniorDestinations.id, juniorConversations.destinationId),
-    )
     .where(
       and(
         isNull(juniorConversations.parentConversationId),
@@ -200,9 +230,12 @@ export async function selectExpiredRoots(
  * event rows for the given conversation and every descendant, stamp
  * `transcript_purged_at`, and — for non-public content — null the raw-payload
  * metadata (`title`, `channel_name`, legacy actor JSON) so purged private
- * conversations keep only safe metadata. Plan items go with the transcript.
- * Non-public content also loses its Briefs and the Review items that it
- * added. The metadata rows themselves survive.
+ * conversations keep only safe metadata. Turns, Turn inputs and
+ * deliveries, and the data that plugins keep for these conversations go
+ * with the transcript.
+ * Non-public content also loses its summary, Conversation embedding, legacy
+ * Briefs, and the Inbox items that it added. The metadata rows themselves
+ * survive.
  */
 export async function purgeConversationTree(
   executor: JuniorSqlDatabase,
@@ -257,8 +290,8 @@ export async function purgeConversationTree(
             .db()
             .select({
               conversationId: juniorConversations.conversationId,
-              destinationId: juniorConversations.destinationId,
               parentConversationId: juniorConversations.parentConversationId,
+              visibility: juniorConversations.visibility,
             })
             .from(juniorConversations)
             .where(
@@ -269,19 +302,12 @@ export async function purgeConversationTree(
           if (!root || (args.retention && root.parentConversationId !== null)) {
             return { purged: false, conversations: 0 };
           }
+          // The root row lock keeps its visibility stable. Only a root stores
+          // visibility, so a row that is not a root reads as private.
+          const isPublic = root.visibility === "public";
           const resolvedScrubMetadata = args.scrubMetadataFromRootVisibility
-            ? (await resolveRootVisibility(executor, args.rootConversationId))
-                .visibility !== "public"
+            ? !isPublic
             : args.scrubMetadata;
-          const destinations = root.destinationId
-            ? await executor
-                .db()
-                .select({ visibility: juniorDestinations.visibility })
-                .from(juniorDestinations)
-                .where(eq(juniorDestinations.id, root.destinationId))
-                .for("share")
-            : [];
-          const isPublic = destinations[0]?.visibility === "public";
           const ids = tree.map((conversation) => conversation.conversationId);
           if (args.retention) {
             const currentActivity = await executor
@@ -307,20 +333,21 @@ export async function purgeConversationTree(
               return { purged: false, conversations: 0 };
             }
           }
+          // The outbox rows go with their events.
           await executor
             .db()
             .delete(juniorConversationEvents)
             .where(inArray(juniorConversationEvents.conversationId, ids));
           await deleteMessageLinks(executor, ids);
+          // Inbox rows hold message text. They refer to Turns, so they go first.
           await executor
             .db()
-            .delete(juniorAgentInvocations)
-            .where(
-              or(
-                inArray(juniorAgentInvocations.parentConversationId, ids),
-                inArray(juniorAgentInvocations.childConversationId, ids),
-              ),
-            );
+            .delete(juniorTurnInbox)
+            .where(inArray(juniorTurnInbox.conversationId, ids));
+          await executor
+            .db()
+            .delete(juniorTurns)
+            .where(inArray(juniorTurns.conversationId, ids));
           await executor
             .db()
             .delete(juniorAgentBindings)
@@ -331,52 +358,81 @@ export async function purgeConversationTree(
               ),
             );
           // No agent can act on an item after its Conversation is purged.
-          await dismissOpenReviewItems(executor.db(), {
+          await dismissOpenInboxItems(executor.db(), {
             ownerConversationIds: ids,
             nowMs: args.nowMs,
             reason: "Conversation purged",
           });
-          // Plan items hold titles and notes from the transcript.
-          await deletePlanItems(executor, ids);
+          await purgePluginConversationContent(executor.db(), ids);
           await requestAttachmentDeletion(executor, ids, args.nowMs);
           const scrubMetadata = args.retention
             ? !isPublic
             : resolvedScrubMetadata;
-          if (scrubMetadata) {
-            await executor
-              .db()
-              .delete(juniorConversationBriefs)
-              .where(inArray(juniorConversationBriefs.conversationId, ids));
-            // A private Review item holds content from its Conversation. A
-            // public item stays, even when its destination later turned
-            // private, because other Conversations can still link to it. An
-            // open item of an Automation also stays, because a later run can
-            // still change it. A later purge deletes it after it closes.
-            await executor
-              .db()
-              .delete(juniorReviewItems)
-              .where(
-                and(
-                  eq(juniorReviewItems.ownerKind, "conversation"),
-                  inArray(juniorReviewItems.ownerId, ids),
-                  eq(juniorReviewItems.visibility, "private"),
-                  or(
-                    ne(juniorReviewItems.status, "open"),
-                    isNull(juniorReviewItems.automationId),
-                  ),
-                ),
-              );
-          }
+          // Clear the metadata before the embedding delete. The update locks
+          // each Conversation row, so an embedding write that holds a share
+          // lock commits first and is deleted below, and a later one finds
+          // no metadata. See `writeConversationEmbeddings`.
           await executor
             .db()
             .update(juniorConversations)
             .set({
               transcriptPurgedAt: new Date(args.nowMs),
               ...(scrubMetadata
-                ? { title: null, channelName: null, actor: null }
+                ? {
+                    title: null,
+                    channelName: null,
+                    actor: null,
+                    summary: null,
+                    metadataThroughSeq: null,
+                  }
                 : undefined),
             })
             .where(inArray(juniorConversations.conversationId, ids));
+          if (scrubMetadata) {
+            await executor
+              .db()
+              .delete(juniorConversationBriefs)
+              .where(inArray(juniorConversationBriefs.conversationId, ids));
+            await executor
+              .db()
+              .delete(juniorConversationEmbeddings)
+              .where(inArray(juniorConversationEmbeddings.conversationId, ids));
+            // A private Inbox item holds content from its Conversation. A
+            // public item stays, because other Conversations can still link
+            // to it. An item is as private as its owner's Destination is
+            // now. An open item of an Automation also stays, because a later
+            // run can still change it. A later purge deletes it after it
+            // closes.
+            await executor
+              .db()
+              .delete(juniorInboxItems)
+              .where(
+                and(
+                  inArray(inboxItemOwnerConversationId(), ids),
+                  eq(inboxItemVisibility(), "private"),
+                  or(
+                    ne(juniorInboxItems.status, "open"),
+                    not(inboxItemAddedByAnyAutomation()),
+                  ),
+                ),
+              );
+            // A question holds the content of its item, so it goes with it.
+            await executor
+              .db()
+              .delete(juniorQuestions)
+              .where(
+                and(
+                  inArray(juniorQuestions.conversationId, ids),
+                  notExists(
+                    executor
+                      .db()
+                      .select({ id: juniorInboxItems.id })
+                      .from(juniorInboxItems)
+                      .where(itemQuestion),
+                  ),
+                ),
+              );
+          }
           await touchConversationDetail(executor.db(), ids);
           return { purged: true, conversations: ids.length };
         },

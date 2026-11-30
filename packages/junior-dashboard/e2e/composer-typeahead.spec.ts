@@ -1,9 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 
+import { pasteText } from "./paste-text";
 import { expect, test } from "./test";
 
 const PUBLIC_CONVERSATION_ID = "slack:CQA123:1770000000.000100";
-const PARTICIPANT_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
 
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
@@ -14,6 +14,33 @@ async function openComposer(page: Page, baseURL: string, id: string) {
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.click();
   return composer;
+}
+
+// Type a mention and wait until the person's row can be inserted. Until
+// the search for the full text answers, the menu shows the rows of the
+// earlier search, and Enter or Tab on them inserts nothing.
+async function typeMention(composer: Locator, text: string, person: RegExp) {
+  await composer.pressSequentially(text);
+  const mentions = composer.page().getByRole("listbox", { name: "Mentions" });
+  await expect(mentions.getByRole("option", { name: person })).toBeVisible();
+  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
+}
+
+// Hold people searches. The returned function answers them and waits for
+// their responses.
+async function holdSearches(page: Page) {
+  const held: Request[] = [];
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/people/search?*", async (route) => {
+    held.push(route.request());
+    await released;
+    await route.fallback();
+  });
+  return async () => {
+    release();
+    await Promise.all(held.map((request) => request.response()));
+  };
 }
 
 test("text typed before the editor loads stays in the editor", async ({
@@ -118,6 +145,34 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   expect(new Set(searches)).toEqual(new Set([PUBLIC_CONVERSATION_ID]));
 });
 
+test("@ searches a name with a space until two spaces end it", async ({
+  page,
+  dashboard,
+}) => {
+  const composer = await openComposer(
+    page,
+    dashboard.baseURL,
+    PUBLIC_CONVERSATION_ID,
+  );
+  const mentions = page.getByRole("listbox", { name: "Mentions" });
+
+  // A space keeps the menu open, and the next word narrows it.
+  await typeMention(composer, "Hi @avery ", /Avery Chen/);
+  await typeMention(composer, "ch", /Avery Chen/);
+  await expect(
+    mentions.getByRole("group", { name: "People" }).getByRole("option"),
+  ).toHaveText([/Avery Chen/]);
+  await composer.press("Enter");
+  await expect(composer).toHaveText("Hi @Avery Chen ");
+  await expect(
+    composer.getByRole("button", { name: "@Avery Chen" }),
+  ).toBeVisible();
+
+  await typeMention(composer, "and @casey ", /Casey Nguyen/);
+  await composer.pressSequentially(" ");
+  await expect(mentions).toBeHidden();
+});
+
 test("an earlier row cannot be inserted while the next search loads", async ({
   page,
   dashboard,
@@ -135,7 +190,7 @@ test("an earlier row cannot be inserted while the next search loads", async ({
 
   // The next search does not answer yet. Only the API knows whether it
   // matches Avery, by a name the menu may not show.
-  await page.route("**/api/people/search?*", () => {});
+  const answer = await holdSearches(page);
   await composer.pressSequentially("e");
   await expect(mentions).toHaveAttribute("aria-busy", "true");
   // Neither inserts the earlier row nor sends the half-typed mention.
@@ -143,6 +198,7 @@ test("an earlier row cannot be inserted while the next search loads", async ({
   await composer.press("Enter");
   await expect(composer.locator("[data-mention]")).toHaveCount(0);
   await expect(composer).toHaveText("@ave");
+  await answer();
 });
 
 test("Enter and Tab wait while the first people search loads", async ({
@@ -157,7 +213,7 @@ test("Enter and Tab wait while the first people search loads", async ({
     await route.fallback();
   });
   // The first search does not answer yet, so there are no rows.
-  await page.route("**/api/people/search?*", () => {});
+  const answer = await holdSearches(page);
   const composer = await openComposer(
     page,
     dashboard.baseURL,
@@ -171,9 +227,10 @@ test("Enter and Tab wait while the first people search loads", async ({
   await expect(composer).toBeFocused();
   await expect(composer).toHaveText("@ca");
   expect(sent).toEqual([]);
+  await answer();
 });
 
-test("a person without a People page still has a card with Invite", async ({
+test("a person without a People page still has a card", async ({
   page,
   dashboard,
 }) => {
@@ -182,12 +239,10 @@ test("a person without a People page still has a card with Invite", async ({
     dashboard.baseURL,
     PUBLIC_CONVERSATION_ID,
   );
-  await composer.pressSequentially("@sam");
-  await expect(page.getByRole("option", { name: /Sam Ortiz/ })).toBeVisible();
+  await typeMention(composer, "@sam", /Sam Ortiz/);
   await composer.press("Tab");
   await composer.locator("[data-mention='U234']").hover();
-  const card = page.getByRole("dialog", { name: "Sam Ortiz" });
-  await expect(card.getByRole("button", { name: "Invite" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Sam Ortiz" })).toBeVisible();
 });
 
 test("a pasted Slack mention becomes a mention", async ({
@@ -206,143 +261,12 @@ test("a pasted Slack mention becomes a mention", async ({
   await expect
     .poll(() => page.evaluate(() => window.getSelection()?.anchorOffset))
     .toBe(3);
-  await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.setData("text/plain", " <@U456>");
-    document.activeElement?.dispatchEvent(
-      new ClipboardEvent("paste", {
-        bubbles: true,
-        cancelable: true,
-        clipboardData: data,
-      }),
-    );
-  });
+  await pasteText(page, " <@U456>");
   await expect(composer.locator("[data-mention='U456']")).toHaveText("@U456");
   // The caret stays after the mention, not at the end of the line.
   await composer.pressSequentially("!");
   await expect(composer).toHaveText("ask @U456! first");
 });
-
-test("Invite subscribes a mentioned person to a public conversation", async ({
-  page,
-  dashboard,
-}) => {
-  const invites: unknown[] = [];
-  await page.route("**/api/conversations/*/invites", async (route) => {
-    invites.push(route.request().postDataJSON());
-    await route.fallback();
-  });
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  await composer.pressSequentially("@case");
-  await expect(
-    page.getByRole("option", { name: /Casey Nguyen/ }),
-  ).toBeVisible();
-  await composer.press("Tab");
-  await composer.locator("[data-mention='U456']").click();
-
-  const card = page.getByRole("dialog", { name: "Casey Nguyen" });
-  await card.getByRole("button", { name: "Invite" }).click();
-  await expect(card.getByText("Subscribed")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Invite" })).toHaveCount(0);
-
-  // A reopened card still shows the answer.
-  await page.keyboard.press("Escape");
-  await expect(card).toBeHidden();
-  await composer.locator("[data-mention='U456']").click();
-  await expect(card.getByText("Subscribed")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Invite" })).toHaveCount(0);
-  expect(invites).toEqual([{ slackUserId: "U456" }]);
-});
-
-test("Invite says when the person is already a participant", async ({
-  page,
-  dashboard,
-}) => {
-  // Only the API knows the feed subscribers.
-  await page.route("**/api/conversations/*/invites", (route) =>
-    route.fulfill({ json: { added: false } }),
-  );
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  await composer.pressSequentially("@case");
-  await expect(
-    page.getByRole("option", { name: /Casey Nguyen/ }),
-  ).toBeVisible();
-  await composer.press("Tab");
-  await composer.locator("[data-mention='U456']").click();
-
-  const card = page.getByRole("dialog", { name: "Casey Nguyen" });
-  await card.getByRole("button", { name: "Invite" }).click();
-  await expect(card.getByText("Already a participant")).toBeVisible();
-});
-
-test("a person who is not a User has a card without Invite", async ({
-  page,
-  dashboard,
-}) => {
-  const composer = await openComposer(
-    page,
-    dashboard.baseURL,
-    PUBLIC_CONVERSATION_ID,
-  );
-  await composer.pressSequentially("@rile");
-  await expect(page.getByRole("option", { name: /Riley Park/ })).toBeVisible();
-  await composer.press("Tab");
-  await composer.locator("[data-mention='U345']").hover();
-
-  const card = page.getByRole("dialog", { name: "Riley Park" });
-  await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: "Invite" })).toHaveCount(0);
-});
-
-for (const [name, change] of [
-  ["private", { visibility: "private" }],
-  [
-    "archived",
-    { archivedAt: "2026-02-02T00:00:00.000Z", visibility: "public" },
-  ],
-] as const) {
-  test(`a ${name} conversation's mention card has no Invite`, async ({
-    page,
-    dashboard,
-  }) => {
-    // A participant's conversation, so the composer shows.
-    await page.route(
-      (url) =>
-        url.pathname ===
-        `/api/conversations/${encodeURIComponent(PARTICIPANT_CONVERSATION_ID)}`,
-      async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        await route.fulfill({
-          response,
-          json: { ...json, ...change },
-        });
-      },
-    );
-    const composer = await openComposer(
-      page,
-      dashboard.baseURL,
-      PARTICIPANT_CONVERSATION_ID,
-    );
-    await composer.pressSequentially("@case");
-    await expect(
-      page.getByRole("option", { name: /Casey Nguyen/ }),
-    ).toBeVisible();
-    await composer.press("Enter");
-    await composer.locator("[data-mention='U456']").click();
-    const card = page.getByRole("dialog", { name: "Casey Nguyen" });
-    await expect(card).toBeVisible();
-    await expect(card.getByRole("button", { name: "Invite" })).toHaveCount(0);
-  });
-}
 
 test("$ suggests skills and inserts the skill name", async ({
   page,
@@ -381,4 +305,74 @@ test("$ suggests skills and inserts the skill name", async ({
   await composer.press("Tab");
   await expect(skills).toBeHidden();
   await expect(composer).toHaveText("use $triage-incident ");
+});
+
+test("$ finds a skill by its words, and the words after it are text", async ({
+  page,
+  dashboard,
+}) => {
+  await page.route("**/api/skills", (route) =>
+    route.fulfill({
+      json: [
+        {
+          name: "triage-incident",
+          description: "Triage a live incident into a suspects-first note.",
+        },
+        {
+          name: "tpm",
+          description: "Run the TPM bug digest from Linear.",
+        },
+      ],
+    }),
+  );
+  const sent: string[] = [];
+  await page.route("**/api/conversations/*/messages", async (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON().message);
+    }
+    await route.fallback();
+  });
+  const composer = await openComposer(
+    page,
+    dashboard.baseURL,
+    PUBLIC_CONVERSATION_ID,
+  );
+  const skills = page.getByRole("grid", { name: "Skills" });
+
+  await composer.pressSequentially("use $triage inc");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$triage-incident/,
+  ]);
+  await composer.press("Tab");
+  await expect(composer).toHaveText("use $triage-incident ");
+
+  // `in` matches the inserted name, but the reference is complete. In the
+  // next one, `ix` matches no skill, so the menu stays closed even when
+  // `ixci` would match `incident` as a typo, also after a caret move in it.
+  await composer.pressSequentially("in tpm, then $triage ixci");
+  await composer.press("ArrowLeft");
+  await composer.pressSequentially("i");
+  await composer.press("End");
+  await expect(skills).toBeHidden();
+  await composer.press("Enter");
+  await expect
+    .poll(() => sent)
+    .toEqual(["use $triage-incident in tpm, then $triage ixcii"]);
+  await expect(composer).toHaveText("");
+
+  // Escape keeps the menu closed through a blur and a focus.
+  await composer.pressSequentially("run $triage i");
+  await expect(skills).toBeVisible();
+  await composer.press("Escape");
+  await expect(skills).toBeHidden();
+  await composer.blur();
+  await composer.focus();
+  await composer.pressSequentially("n");
+  await composer.press("Enter");
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      "use $triage-incident in tpm, then $triage ixcii",
+      "run $triage in",
+    ]);
 });

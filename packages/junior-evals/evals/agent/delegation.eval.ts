@@ -1,6 +1,6 @@
 import { describe, expect } from "vitest";
 import { mockDatabaseDocs } from "@junior-evals/fixture/database-docs";
-import { slackMention } from "@junior-evals/fixture/inputs";
+import { slackMention, webMessage } from "@junior-evals/fixture/inputs";
 import {
   completedToolCalls,
   type ToolCall,
@@ -14,22 +14,22 @@ function spawnInput(call: ToolCall): SpawnInput {
   return (call.input as SpawnInput | undefined) ?? {};
 }
 
-type PlanInput = {
+type TodosInput = {
   add?: Array<{ assignee?: string | null }> | null;
   update?: Array<{ assignee?: string | null }> | null;
 };
 
-/** Assignees that `updatePlan` calls set on new or changed items. */
-function planAssignees(calls: ToolCall[]): string[] {
+/** Assignees that `todos_updateTodos` calls set on new or changed To-dos. */
+function todoAssignees(calls: ToolCall[]): string[] {
   return calls.flatMap((call) => {
-    const input = (call.input as PlanInput | undefined) ?? {};
-    return [...(input.add ?? []), ...(input.update ?? [])].flatMap((item) =>
-      item.assignee ? [item.assignee] : [],
+    const input = (call.input as TodosInput | undefined) ?? {};
+    return [...(input.add ?? []), ...(input.update ?? [])].flatMap((todo) =>
+      todo.assignee ? [todo.assignee] : [],
     );
   });
 }
 
-// The user never names spawnAgent here. These cases measure whether Junior
+// The user never names startAgent here. These cases measure whether Junior
 // decides on its own when delegation pays for itself.
 describe("Implicit Delegation", () => {
   test("when a request splits into independent research tracks, start a child agent for each track", async ({
@@ -45,7 +45,7 @@ describe("Implicit Delegation", () => {
       ),
     );
 
-    const spawned = completedToolCalls("spawnAgent", conversation);
+    const spawned = completedToolCalls("startAgent", conversation);
     expect(spawned.length).toBeGreaterThanOrEqual(2);
     // Research that only the parent reads is background work: a Task.
     expect(spawned.map((call) => spawnInput(call).kind)).not.toContain(
@@ -55,7 +55,7 @@ describe("Implicit Delegation", () => {
     expect(spawned.map((call) => spawnInput(call).fork)).not.toContain(true);
   });
 
-  test("when a request queues more work for a child agent, keep that work on the plan with the child as assignee", async ({
+  test("when a request queues more work for a child agent, keep that work on a To-do with the child as assignee", async ({
     agent,
   }) => {
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 6 } });
@@ -66,15 +66,15 @@ describe("Implicit Delegation", () => {
       ),
     );
 
-    expect(completedToolCalls("spawnAgent", conversation)).not.toEqual([]);
-    // The checklist waits on the first task. Only the plan keeps it if
+    expect(completedToolCalls("startAgent", conversation)).not.toEqual([]);
+    // The checklist waits on the first task. Only a To-do keeps it if
     // history is compacted before the result arrives.
     expect(
-      planAssignees(completedToolCalls("updatePlan", conversation)),
+      todoAssignees(completedToolCalls("todos_updateTodos", conversation)),
     ).toEqual(expect.arrayContaining([expect.not.stringMatching(/^self$/i)]));
   });
 
-  test("when a multi-step request finishes in this Turn, keep it off the plan", async ({
+  test("when a multi-step request finishes in this Turn, add no To-dos", async ({
     run,
   }) => {
     const index = "https://example.com/runbooks";
@@ -90,8 +90,8 @@ describe("Implicit Delegation", () => {
       ),
     );
 
-    // The plan holds only work that outlives the Turn.
-    expect(completedToolCalls("updatePlan", conversation)).toEqual([]);
+    // To-dos hold only work that outlives the Turn.
+    expect(completedToolCalls("todos_updateTodos", conversation)).toEqual([]);
     expect(conversation.replies).toHaveLength(1);
   });
 
@@ -102,7 +102,47 @@ describe("Implicit Delegation", () => {
       slackMention("what time is it right now in UTC and in Tokyo?"),
     );
 
-    expect(completedToolCalls("spawnAgent", conversation)).toEqual([]);
+    expect(completedToolCalls("startAgent", conversation)).toEqual([]);
     expect(conversation.replies).toHaveLength(1);
+  });
+
+  // A person's first web message asks for one work item. The case measures
+  // only whether the Conversation hands it to a child agent, which it does in
+  // its first calls, so a budget of 3 keeps the build short.
+  test("when a Conversation is asked for one long code change, do it here and do not hand it to a child agent", async ({
+    agent,
+  }) => {
+    const { run } = await agent({ limits: { maxToolCallsPerTurn: 3 } });
+    const conversation = await run(
+      webMessage(
+        [
+          "In acme/storefront, build one reusable coupon-code input for the cart and checkout pages. Today each page has its own copy, and neither shows why a code was rejected.",
+          "",
+          "Do this:",
+          "1. Find every place the UI takes a coupon code today.",
+          "2. Build one component on the existing design system: validation on submit, an error message from the API, and a clear button. It must work on a phone.",
+          "3. Replace both copies with it.",
+          "4. Add unit tests for the component.",
+          "5. Open a pull request and bring it to me only once it is ready for review: checks passing, not a draft.",
+        ].join("\n"),
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", conversation)).toEqual([]);
+  });
+
+  // Two repos look like independent tracks, but both are writes. The choice
+  // shows in the first calls, so a budget of 3 keeps the case short.
+  test("when one request needs code changes in two repos, make them here and do not hand them to child agents", async ({
+    agent,
+  }) => {
+    const { run } = await agent({ limits: { maxToolCallsPerTurn: 3 } });
+    const conversation = await run(
+      webMessage(
+        "Rename the `couponCode` field to `promoCode` in the checkout API client in both acme/storefront and acme/admin, and open one pull request in each repo.",
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", conversation)).toEqual([]);
   });
 });

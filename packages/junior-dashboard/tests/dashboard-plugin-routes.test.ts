@@ -1,9 +1,16 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@sentry/junior";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createDashboardApp } from "../src/app";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
+import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
   authenticatePersonalToken: vi.fn(),
@@ -21,6 +28,7 @@ vi.mock("@sentry/junior/api", async (importOriginal) => ({
 
 function mockDashboardVirtualConfig() {
   vi.doMock("#junior/config", () => ({
+    botName: "junior",
     createDashboardApp,
     functionMaxDurationSeconds: undefined,
     dashboard: undefined,
@@ -28,6 +36,7 @@ function mockDashboardVirtualConfig() {
     pluginSet: undefined,
     plugins: undefined,
   }));
+  mockBuiltSystemPrompts();
 }
 
 function notesRoutes() {
@@ -45,12 +54,13 @@ describe("dashboard plugin routes", () => {
 
   afterEach(() => {
     vi.doUnmock("#junior/config");
+    vi.doUnmock("#junior/system-prompts");
     resetDashboardEnv();
   });
 
   it("mounts dashboard routes through core app config", async () => {
     mockDashboardVirtualConfig();
-    const app = await createApp({
+    const { app } = await createApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,
@@ -88,7 +98,7 @@ describe("dashboard plugin routes", () => {
   it("mounts plugin API route apps under the authenticated namespace", async () => {
     mockDashboardVirtualConfig();
     const pluginApp = notesRoutes();
-    const app = await createApp({
+    const { app } = await createApp({
       allowedDomains: ["sentry.io"],
       dashboard: {
         authRequired: false,
@@ -125,6 +135,7 @@ describe("dashboard plugin routes", () => {
   it("protects plugin API route apps with dashboard auth", async () => {
     const pluginApp = notesRoutes();
     const unauthenticated = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -145,6 +156,7 @@ describe("dashboard plugin routes", () => {
     });
 
     const authenticated = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -180,6 +192,7 @@ describe("dashboard plugin routes", () => {
       return c.body(null, 204);
     });
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth(null),
@@ -206,6 +219,7 @@ describe("dashboard plugin routes", () => {
   it("passes sanitized auth context to plugin API route apps", async () => {
     let pluginContext: unknown;
     const authenticated = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({
@@ -268,6 +282,7 @@ describe("dashboard plugin routes", () => {
       c.json({ viewerEmail: c.get("viewer")?.email ?? null }),
     );
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],

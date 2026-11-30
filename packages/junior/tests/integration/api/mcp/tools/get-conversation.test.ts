@@ -1,11 +1,9 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { appendConversationBrief } from "@/chat/briefs/store";
-import { getDb } from "@/chat/db";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { insertReviewItem } from "@/chat/review-items/store";
+import { getConversationStore, getDb } from "@/chat/db";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
-import { conversationBriefFixture } from "../../../../fixtures/conversation-brief";
+import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
@@ -22,7 +20,7 @@ mockMcpDashboardConfig();
 const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
 describe("getConversation MCP tool", () => {
-  it("returns the metadata, the Brief, and only the last assistant reply", async () => {
+  it("returns the metadata, the summary, and only the last assistant reply", async () => {
     await seedMcpConversation({
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
@@ -34,13 +32,9 @@ describe("getConversation MCP tool", () => {
       { role: "user", text: "Roll it back." },
       { role: "assistant", text: "The rollback is done." },
     ]);
-    await appendConversationBrief(getDb(), {
-      content: conversationBriefFixture({ summary: "Relay was rolled back." }),
+    await storeConversationMetadataFixture(getDb(), {
       conversationId: CONVERSATION_ID,
-      modelId: "test-model",
-      searchText: "relay rollback",
-      throughSeq: 0,
-      turnId: "brief-turn",
+      summary: "Relay was rolled back.",
     });
     const call = await connectMcpTools();
 
@@ -51,11 +45,8 @@ describe("getConversation MCP tool", () => {
     expect(result.structuredContent).toEqual({
       conversation: expect.objectContaining({
         conversationId: CONVERSATION_ID,
-        title: "Viewer incident",
-      }),
-      brief: expect.objectContaining({
         summary: "Relay was rolled back.",
-        updatedAt: expect.any(String),
+        title: "Viewer incident",
       }),
       lastReply: expect.objectContaining({
         messageId: "message-3",
@@ -65,7 +56,6 @@ describe("getConversation MCP tool", () => {
       pendingMessages: [],
       cursor: expect.any(String),
     });
-    expect(result.structuredContent).not.toHaveProperty("brief.record");
   });
 
   it("reports a running Turn apart from the status", async () => {
@@ -82,31 +72,6 @@ describe("getConversation MCP tool", () => {
       .update(juniorConversations)
       .set({ executionStatus: "running" })
       .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
-    // An open action item reads `needs_input` while the Turn runs.
-    await insertReviewItem(getDb(), {
-      owner: { id: CONVERSATION_ID, kind: "conversation" as const },
-      assignedToEveryone: true,
-      assigneeUserIds: [],
-      body: "Pick one.",
-      conversationIds: [CONVERSATION_ID],
-      dedupeKey: "running-ask",
-      kind: "action",
-      nowMs: Date.now(),
-      request: {
-        question: "Ship now?",
-        fields: [
-          {
-            id: "decision",
-            kind: "choice",
-            label: "Decision",
-            options: [{ label: "Ship" }, { label: "Wait" }],
-          },
-        ],
-      },
-      title: "Ship the release?",
-      visibility: "public",
-    });
-
     const running = await call("getConversation", {
       conversationId: CONVERSATION_ID,
     });
@@ -115,73 +80,41 @@ describe("getConversation MCP tool", () => {
       conversation: { turnActive: false },
     });
     expect(running.structuredContent).toMatchObject({
-      conversation: { status: "needs_input", turnActive: true },
+      conversation: { turnActive: true },
     });
   });
 
-  it("returns the viewer state apart from the status", async () => {
+  it("returns the tree roll-up apart from the status", async () => {
     await seedMcpConversation({
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    const other = await resolveViewerUser(MCP_TEST_OTHER_VIEWER);
-    const ask = {
-      owner: { id: CONVERSATION_ID, kind: "conversation" as const },
-      body: "Pick one.",
-      conversationIds: [CONVERSATION_ID],
-      kind: "action" as const,
-      nowMs: Date.now(),
-      request: {
-        question: "Ship now?",
-        fields: [
-          {
-            id: "decision",
-            kind: "choice" as const,
-            label: "Decision",
-            options: [{ label: "Ship" }, { label: "Wait" }],
-          },
-        ],
-      },
-      title: "Ship the release?",
-      visibility: "public" as const,
-    };
-    await insertReviewItem(getDb(), {
-      ...ask,
-      assignedToEveryone: false,
-      assigneeUserIds: [other!.id],
-      dedupeKey: "other-ask",
+    const childConversationId = "agent:mcp-asking-child";
+    await getConversationStore().createChild({
+      childConversationId,
+      kind: "task",
+      parentConversationId: CONVERSATION_ID,
+    });
+    await setConversationStatus(getDb(), [CONVERSATION_ID], {
+      status: "done",
+    });
+    await setConversationStatus(getDb(), [childConversationId], {
+      status: "needs_input",
     });
     const call = await connectMcpTools();
 
-    // It waits on another person, so it does not need the viewer.
-    const forOther = await call("getConversation", {
-      conversationId: CONVERSATION_ID,
-    });
-    await insertReviewItem(getDb(), {
-      ...ask,
-      assignedToEveryone: true,
-      assigneeUserIds: [],
-      dedupeKey: "everyone-ask",
-    });
-    const forEveryone = await call("getConversation", {
+    const result = await call("getConversation", {
       conversationId: CONVERSATION_ID,
     });
     const list = await call("searchConversations");
 
-    expect(forOther.structuredContent).toMatchObject({
-      conversation: {
-        status: "needs_input",
-        treeState: "done",
-        watching: false,
-      },
-    });
-    expect(forEveryone.structuredContent).toMatchObject({
-      conversation: { status: "needs_input", treeState: "needs_you" },
+    expect(result.structuredContent).toMatchObject({
+      conversation: { status: "done", treeState: "needs_input" },
     });
     expect(list.structuredContent).toMatchObject({
       conversations: [
-        { conversationId: CONVERSATION_ID, treeState: "needs_you" },
+        { conversationId: CONVERSATION_ID, treeState: "needs_input" },
       ],
     });
   });

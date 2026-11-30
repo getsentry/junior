@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7d77485f-2f80-47b9-a634-451145e6d733",
+  "prevIds": ["fc5c4ff6-bac2-4526-ba77-5334ac3781ed"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_conversations",
+        "junior_conversations_root_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_root_activity_idx",
+        "n|idx|public.junior_conversations_root_activity_idx",
+        "e|idx|public.junior_conversations_root_activity_idx",
+        "n|rel|public.junior_conversations_root_activity_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_conversations",
+        "n|sch|public",
+        "n|col|public.junior_conversations.last_activity_at",
+        "n|col|public.junior_conversations.conversation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_conversations",
+        "name": "junior_conversations_root_activity_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "last_activity_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"parent_conversation_id\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

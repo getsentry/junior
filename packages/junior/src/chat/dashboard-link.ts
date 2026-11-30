@@ -4,15 +4,16 @@ import {
   type ObjectIconName,
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
-export interface DashboardConversationLinkOptions {
-  basePath?: string;
-  baseURL?: string;
-  disabled?: boolean;
-}
+import { getChatConfig, type ChatConfig } from "@/chat/config";
 
-let dashboardConversationLinkOptions:
-  | DashboardConversationLinkOptions
-  | undefined;
+type DashboardLinkOptions = NonNullable<ChatConfig["dashboard"]>;
+
+// The dashboard settings that createApp passed, or undefined when the
+// dashboard is off and links are not built.
+function dashboardLinkOptions(): DashboardLinkOptions | undefined {
+  const options = getChatConfig().dashboard;
+  return options?.disabled ? undefined : options;
+}
 
 function withHttps(host: string): string {
   return host.startsWith("https://") || host.startsWith("http://")
@@ -37,45 +38,20 @@ function normalizeDashboardPath(
   return stripTrailingSlashes(withSlash);
 }
 
-function resolveDashboardBaseURL(
-  config: DashboardConversationLinkOptions,
-): string {
-  const explicit = config.baseURL ?? process.env["JUNIOR_BASE_URL"];
-  if (explicit?.trim()) {
-    return stripTrailingSlashes(withHttps(explicit.trim()));
-  }
-
-  const vercelProd = process.env["VERCEL_PROJECT_PRODUCTION_URL"]?.trim();
-  if (vercelProd) {
-    return stripTrailingSlashes(withHttps(vercelProd));
-  }
-
-  const vercelUrl = process.env["VERCEL_URL"]?.trim();
-  if (vercelUrl) {
-    return stripTrailingSlashes(withHttps(vercelUrl));
-  }
-
-  return "http://localhost:3000";
-}
-
-/** Configure core dashboard links. */
-export function setDashboardConversationLinkOptions(
-  options: DashboardConversationLinkOptions | undefined,
-): DashboardConversationLinkOptions | undefined {
-  const previous = dashboardConversationLinkOptions;
-  dashboardConversationLinkOptions = options?.disabled ? undefined : options;
-  return previous;
+function resolveDashboardBaseURL(config: DashboardLinkOptions): string {
+  const baseUrl = config.baseURL?.trim() || getChatConfig().deployment.baseUrl;
+  return baseUrl
+    ? stripTrailingSlashes(withHttps(baseUrl))
+    : "http://localhost:3000";
 }
 
 function resolveDashboardPath(segmentPath: string): string | undefined {
-  if (!dashboardConversationLinkOptions) {
+  const options = dashboardLinkOptions();
+  if (!options) {
     return undefined;
   }
-  const baseURL = resolveDashboardBaseURL(dashboardConversationLinkOptions);
-  const basePath = normalizeDashboardPath(
-    dashboardConversationLinkOptions.basePath,
-    "/",
-  );
+  const baseURL = resolveDashboardBaseURL(options);
+  const basePath = normalizeDashboardPath(options.basePath, "/");
   const path = basePath === "/" ? segmentPath : `${basePath}${segmentPath}`;
   return `${baseURL}${path}`;
 }
@@ -142,6 +118,11 @@ export function parseDashboardConversationLink(
   return parseDashboardPageLink(url, "/conversations/");
 }
 
+/** Build the dashboard URL of one Space's page. */
+export function getDashboardSpaceLink(spaceId: string): string | undefined {
+  return resolveDashboardPath(`/spaces/${encodeURIComponent(spaceId)}`);
+}
+
 /** Build the dashboard URL of one person's page. */
 export function getDashboardPersonLink(email: string): string | undefined {
   return resolveDashboardPath(`/people/${encodeURIComponent(email)}`);
@@ -174,20 +155,35 @@ export function getDashboardTaskLink(taskId: string): string | undefined {
   return resolveDashboardPath(`/automations/${encodeURIComponent(taskId)}`);
 }
 
-/** Build the Inbox URL that selects one Review item. */
-export function getDashboardReviewItemLink(itemId: string): string | undefined {
+/** Return the Automation id in a dashboard Automation URL, if it is one. */
+export function parseDashboardTaskLink(url: string): string | undefined {
+  return parseDashboardPageLink(url, "/automations/");
+}
+
+/** Build the Inbox URL that selects one Inbox item. */
+export function getDashboardInboxItemLink(itemId: string): string | undefined {
   return resolveDashboardPath(`/inbox?item=${encodeURIComponent(itemId)}`);
+}
+
+/**
+ * Build the dashboard URL that opens the snooze form of one Inbox item. A
+ * chat card links it, since a message there looks the same to everyone.
+ */
+export function getDashboardInboxItemSnoozeLink(
+  itemId: string,
+): string | undefined {
+  return resolveDashboardPath(
+    `/inbox?item=${encodeURIComponent(itemId)}&snooze=1`,
+  );
 }
 
 /** Public icon asset URL. Headless and local installs keep text-only identity. */
 export function getDashboardObjectIconLink(
   icon: ObjectIconName,
 ): string | undefined {
-  if (!dashboardConversationLinkOptions) return undefined;
-  const url = new URL(
-    objectIconPath(icon),
-    resolveDashboardBaseURL(dashboardConversationLinkOptions),
-  );
+  const options = dashboardLinkOptions();
+  if (!options) return undefined;
+  const url = new URL(objectIconPath(icon), resolveDashboardBaseURL(options));
   if (url.protocol !== "https:" || url.hostname === "localhost")
     return undefined;
   return url.href;

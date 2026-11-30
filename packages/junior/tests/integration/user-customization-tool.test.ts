@@ -1,15 +1,16 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { closeDb } from "@/chat/db";
-import { setExperimentalFeatures } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { ToolInputError } from "@/chat/tools/execution/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
-import { createTools } from "@/chat/tools";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createTools } from "@/chat/tool-support/create-tools";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { SUITE_EXPERIMENTAL } from "../fixtures/experimental-setup";
+import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
+import { patchConfig } from "../fixtures/config";
 
 const CONVERSATION_ID = "local:user-customization:current";
 const IDENTITY: Identity = {
@@ -32,9 +33,11 @@ function context(
     },
     workspace: {} as ToolRuntimeContext["workspace"],
     turnTools: turnBehavior({
-      kind: "root",
+      kind: "thread",
+      hasParent: false,
       personInput: true,
     }).tools,
+    app: getAppContext(),
     ...overrides,
   } as ToolRuntimeContext;
 }
@@ -60,9 +63,11 @@ describe("user customization tool", () => {
       Object.keys(createTools([], {}, runtime));
     expect(toolNames(context())).not.toContain("updateUserCustomization");
 
-    setExperimentalFeatures({
-      ...SUITE_EXPERIMENTAL,
-      "user-customization": true,
+    patchConfig({
+      experimental: {
+        ...SUITE_EXPERIMENTAL,
+        "user-customization": true,
+      },
     });
     expect(toolNames(context())).toContain("updateUserCustomization");
     expect(
@@ -71,6 +76,7 @@ describe("user customization tool", () => {
           parentConversationId: "local:user-customization:parent",
           turnTools: turnBehavior({
             kind: "task",
+            hasParent: true,
             personInput: false,
           }).tools,
         }),
@@ -79,9 +85,11 @@ describe("user customization tool", () => {
   });
 
   it("replaces the current user's text and rejects people without a user", async () => {
-    setExperimentalFeatures({
-      ...SUITE_EXPERIMENTAL,
-      "user-customization": true,
+    patchConfig({
+      experimental: {
+        ...SUITE_EXPERIMENTAL,
+        "user-customization": true,
+      },
     });
     const user = await resolveViewerUser("person@example.com");
     if (!user) throw new Error("missing user");

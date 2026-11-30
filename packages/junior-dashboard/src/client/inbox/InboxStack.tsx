@@ -1,16 +1,21 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { ContextMenu, ContextMenuTrigger } from "../components/ui/context-menu";
+import {
+  browserMenuOnLinks,
+  ContextMenu,
+  ContextMenuTrigger,
+} from "../components/ui/context-menu";
 import { useConversationDensity } from "../conversations/conversationDensity";
 import { useInboxRowActions } from "../conversations/useInboxRowActions";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import type { Conversation } from "../types";
 import { INBOX_STACK_CLASS } from "./inboxRowStyles";
-import { openOnClick, useOpenPath } from "./rowClick";
-import { itemNeedsViewer, type InboxBundle } from "./reviewItemFormat";
-import { RowDismissButton, RowSnoozeButton } from "./RowSnoozeDismiss";
+import { onLinkOpen, openOnClick, useOpenPath } from "./rowClick";
+import { itemNeedsViewer, type InboxBundle } from "./inboxItemFormat";
+import { RowDismissButton } from "./RowDismissButton";
+import { RowSnoozeButton } from "./RowSnoozeDismiss";
 import type { EventSnooze } from "./snoozeChoices";
 
 const QUIET_BUTTON_CLASS =
@@ -41,6 +46,8 @@ export function InboxStack(props: {
   keys: readonly string[];
   /** How many asks Dismiss closes. */
   dismissCount?: number;
+  /** What else Dismiss changes, such as on GitHub. */
+  dismissNote?: string | undefined;
   /** Dismiss: every open ask of the stack that the viewer can act on. */
   onDismiss?(): void;
   /** Snooze on an Event of the subject that the stack's items share. */
@@ -48,6 +55,8 @@ export function InboxStack(props: {
   /** Snooze: every row of the stack. A snoozed stack has none. */
   onSnooze?(untilMs: number): void;
   onSnoozeMenu(open: boolean): void;
+  /** Runs when its header opens what it names. */
+  onOpen?(): void;
   snoozeMenuOpen: boolean;
   /** Where its header opens: its root Conversation, or its owner. */
   path: string;
@@ -60,7 +69,11 @@ export function InboxStack(props: {
   const [density] = useConversationDensity();
   const more = props.keys.length - STACK_FOLD;
   const folded = more > 0 && !unfolded && openIndex < STACK_FOLD;
-  const headerClick = openOnClick(useOpenPath(props.path));
+  const openPath = useOpenPath(props.path);
+  const headerClick = openOnClick((event) => {
+    props.onOpen?.();
+    openPath(event);
+  });
   const stack = {
     "aria-label": props.title,
     className: INBOX_STACK_CLASS,
@@ -78,16 +91,30 @@ export function InboxStack(props: {
         {...headerClick}
       >
         <Link
-          className="mr-auto flex min-w-0 rounded-sm text-sm font-medium text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+          className={cn(
+            "mr-auto flex min-w-0 rounded-sm text-sm font-medium text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus",
+            // A long press opens the stack menu, not the iOS link callout.
+            "[-webkit-touch-callout:none]",
+          )}
+          {...onLinkOpen(props.onOpen)}
+          data-row-menu=""
           to={props.path}
         >
           <span className={fadeOverflowClass} ref={fadeWhenOverflowing}>
             {props.title}
           </span>
         </Link>
-        {/* The row bar's own buttons. Dismiss is the main action, so it comes
-            last. The count shows once, right-most, so a scan reads it. The
-            names say what each button covers. */}
+        {/* The stack's own buttons: Dismiss, then Snooze, in the order of
+            a row's actions. The count shows once, right-most, so a scan
+            reads it. The names say what each button covers. */}
+        {props.onDismiss ? (
+          <RowDismissButton
+            look="quiet"
+            name={`Dismiss ${itemCount(props.dismissCount ?? props.keys.length)} in this stack`}
+            note={props.dismissNote}
+            onClick={props.onDismiss}
+          />
+        ) : null}
         {props.onSnooze ? (
           <RowSnoozeButton
             eventSnooze={props.eventSnooze}
@@ -96,13 +123,6 @@ export function InboxStack(props: {
             onOpenChange={props.onSnoozeMenu}
             onSnooze={props.onSnooze}
             open={props.snoozeMenuOpen}
-          />
-        ) : null}
-        {props.onDismiss ? (
-          <RowDismissButton
-            look="quiet"
-            name={`Dismiss ${itemCount(props.dismissCount ?? props.keys.length)} in this stack`}
-            onClick={props.onDismiss}
           />
         ) : null}
         <span className="px-1 text-xs text-dashboard-text-muted tabular-nums">
@@ -153,6 +173,7 @@ function StackMenu(props: {
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
         {...props.stack}
+        {...browserMenuOnLinks}
         // The cards keep their text selectable.
         className={cn(props.stack.className, "select-text")}
         render={<li />}
@@ -160,6 +181,7 @@ function StackMenu(props: {
         {props.children}
       </ContextMenuTrigger>
       {actions.menu}
+      {actions.dialogs}
     </ContextMenu>
   );
 }

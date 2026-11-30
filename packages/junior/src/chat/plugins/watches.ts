@@ -5,11 +5,12 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
+import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 /**
  * Let a plugin create Watches for one Conversation on its own resources,
- * from a tool or from the answer to one of its Review items.
+ * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
   plugin: PluginRegistration,
@@ -58,7 +59,9 @@ export function createPluginWatches(
       // Quiet Events never wake the Conversation, so the agent does not
       // count on them. It can still watch them with watchEvents.
       return {
-        events: turnEvents(subscription),
+        events: (await receivesQuietEvents(conversationId))
+          ? turnEvents(subscription)
+          : subscription.events,
         id: subscription.id,
       };
     },
@@ -67,7 +70,7 @@ export function createPluginWatches(
 
 /**
  * Let a plugin read and create the Watches of one Conversation outside a
- * tool call, such as when a person answers one of its Review items.
+ * tool call, such as when a person answers one of its Inbox items.
  */
 export function createPluginConversationWatches(
   plugin: PluginRegistration,

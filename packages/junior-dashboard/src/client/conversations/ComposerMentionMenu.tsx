@@ -13,7 +13,9 @@ import {
 import { ActorAvatar } from "../components/ActorAvatar";
 import { quickOpenMatch } from "../components/quickOpenMatch";
 import { useDebouncedValue } from "../debouncedValue";
+import { memoryPath } from "../format";
 import { fetchDashboardJson } from "../http";
+import { useSearchData } from "../search";
 import { formatRelativeTime } from "../time";
 import {
   ComposerMenu,
@@ -24,13 +26,16 @@ import {
 } from "./ComposerMenu";
 import { ComposerConversationContext } from "./ComposerMention";
 import { ReferenceIcon } from "./ComposerReference";
-import { useConversationChildAgents } from "./ConversationChildAgents";
-import { conversationDisplayState } from "./ConversationStateIcon";
+import {
+  childAgentStatusLabel,
+  useConversationChildAgents,
+} from "./ConversationChildAgents";
+import { statusIndicatorState } from "./StatusIndicator";
 import { formatAttachmentBytes } from "./TranscriptAttachment";
 import { mentionName } from "./composerMentionToken";
 import { rankPeople } from "./composerPeopleSearch";
 import { linkLabel, type ComposerReference } from "./composerReferences";
-import { conversationPath } from "./conversationRoutes";
+import { conversationUrl } from "./conversationRoutes";
 import {
   conversationDetailQueryKey,
   type ConversationSnapshot,
@@ -40,14 +45,16 @@ import {
 const SEARCH_STALE_MS = 60_000;
 // Each source shows at most this many rows.
 const SOURCE_ROW_LIMIT = 8;
-// A Conversation search costs the server more than a people search.
-const CONVERSATION_SEARCH_DEBOUNCE_MS = 150;
+// A Conversation or memory search costs the server more than a people
+// search.
+const SERVER_SEARCH_DEBOUNCE_MS = 150;
+const MEMORY_SOURCES = ["memories"] as const;
 
 /**
  * Suggest what the reader can mention while they type `@name`: people,
- * their Conversations, and this Conversation's Tasks and files, under one
- * heading each. A person sends as `<@U…>`, a Conversation or Task as a
- * labeled link, and a file as its name.
+ * their Conversations, this Conversation's Tasks and files, and memories,
+ * under one heading each. A person sends as `<@U…>`, a Conversation, Task,
+ * or memory as a labeled link, and a file as its name.
  */
 export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
   const query = props.typeahead.query?.trim() ?? "";
@@ -59,6 +66,7 @@ export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
     useConversationSource(query, conversationId),
     useTaskSource(query, conversationId),
     useFileSource(query, conversationId),
+    useMemorySource(query),
   ];
   return (
     <ComposerMenu
@@ -124,7 +132,7 @@ function useConversationSource(
   query: string,
   conversationId: string | undefined,
 ): ComposerMenuSource {
-  const debounced = useDebouncedValue(query, CONVERSATION_SEARCH_DEBOUNCE_MS);
+  const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
   const search = useQuery({
     enabled: debounced.length > 0,
     placeholderData: keepPreviousData,
@@ -148,7 +156,7 @@ function useConversationSource(
         kind: "conversation",
         url: conversationUrl(row.conversationId),
         title,
-        state: conversationDisplayState(row),
+        state: statusIndicatorState(row),
       };
       return {
         key: `conversation:${row.conversationId}`,
@@ -158,7 +166,7 @@ function useConversationSource(
         labelMatches: quickOpenMatch(title, query)?.indices,
         details: (
           <ComposerMenuDetails
-            body={row.brief?.summary ?? row.activityPreview?.text}
+            body={row.summary ?? row.activityPreview?.text}
             icon={<ReferenceIcon reference={reference} />}
             meta={`Active ${formatRelativeTime(row.lastSeenAt)}`}
             title={title}
@@ -190,8 +198,7 @@ function useTaskSource(
     .flatMap((agent) => {
       if (agent.redacted) return [];
       const title =
-        linkLabel(agent.title ?? agent.name ?? agent.task ?? "") ||
-        agent.conversationId;
+        linkLabel(agent.title ?? agent.name ?? "") || agent.conversationId;
       const match = quickOpenMatch(title, query);
       return match ? [{ agent, match, title }] : [];
     })
@@ -211,9 +218,8 @@ function useTaskSource(
         labelMatches: match.indices,
         details: (
           <ComposerMenuDetails
-            body={agent.task}
             icon={<ReferenceIcon reference={reference} />}
-            meta={`${agent.kind === "thread" ? "Thread" : "Task"} · ${agent.status}`}
+            meta={`${agent.kind === "thread" ? "Thread" : "Task"} · ${childAgentStatusLabel(agent)}`}
             title={title}
           />
         ),
@@ -275,9 +281,40 @@ function useFileSource(
   return { pending: false, rows };
 }
 
-/** The same-origin link of a Conversation, as message text holds it. */
-function conversationUrl(conversationId: string): string {
-  return `${window.location.origin}${conversationPath(conversationId)}`;
+// Active public memories, which every signed-in person can read. The agent
+// gets the link of the memory page, labeled with the start of its text.
+function useMemorySource(query: string): ComposerMenuSource {
+  const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
+  const search = useSearchData(debounced, MEMORY_SOURCES);
+  const stale = search.isPlaceholderData || debounced !== query;
+  const rows = (search.data?.memories ?? []).map((memory): ComposerMenuRow => {
+    const title = linkLabel(memory.title);
+    const reference: ComposerReference = {
+      kind: "memory",
+      url: `${window.location.origin}${memoryPath(memory.id)}`,
+      title,
+    };
+    return {
+      key: `memory:${memory.id}`,
+      group: "Memories",
+      icon: <ReferenceIcon reference={reference} />,
+      label: title,
+      labelMatches: quickOpenMatch(title, query)?.indices,
+      details: (
+        <ComposerMenuDetails
+          body={memory.title}
+          icon={<ReferenceIcon reference={reference} />}
+          title="Memory"
+        />
+      ),
+      insertion: { reference },
+      stale,
+    };
+  });
+  return {
+    pending: Boolean(query) && (stale || search.isLoading),
+    rows,
+  };
 }
 
 /** True from the first render where `value` is true. */

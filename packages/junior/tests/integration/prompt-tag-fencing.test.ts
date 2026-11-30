@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { findTags } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { buildPromptInput, instructionForInputs } from "@/chat/agent/prompt";
@@ -7,11 +8,10 @@ import {
   renderCurrentInstruction,
   unwrapCurrentInstruction,
 } from "@/chat/current-instruction";
-import { isRuntimeInputText, renderUntrustedTag } from "@/chat/input-tags";
+import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
-import { renderPlanSnapshot } from "@/chat/plan/prompt";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildConversationContext } from "@/chat/services/conversation-memory";
+import { buildConversationContext } from "@/chat/slack/thread-context";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { renderTaskInput } from "@/chat/task-input";
 
@@ -75,7 +75,7 @@ describe("prompt tag fencing", () => {
     const cases: Array<[tag: string, text: string]> = [
       [
         "agent-result",
-        renderUntrustedTag(
+        renderDataTag(
           "agent-result",
           { source: "child_agent", conversation_id: "child-1" },
           "A child agent",
@@ -113,23 +113,10 @@ describe("prompt tag fencing", () => {
         }),
       ],
       [
-        "plan",
-        renderPlanSnapshot([
-          {
-            id: 1,
-            status: "pending",
-            title: payload("plan"),
-            version: 1,
-            assignee: { kind: "self" },
-            createdAtMs: 0,
-            updatedAtMs: 0,
-          },
-        ])!,
-      ],
-      [
         "thread-context",
         buildConversationContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
+          { assistantName: getAppContext().config.bot.userName },
         ).text!,
       ],
       [
@@ -152,7 +139,7 @@ describe("prompt tag fencing", () => {
   });
 
   it("reads only the person's text back from a Turn", () => {
-    const agentResult = renderUntrustedTag(
+    const agentResult = renderDataTag(
       "agent-result",
       { source: "child_agent", conversation_id: "child-1" },
       "A child agent",
@@ -178,6 +165,12 @@ describe("prompt tag fencing", () => {
     expectFenced(context!, "thread-context");
     expectFenced(result!, "agent-result");
     expect(isRuntimeInputText(result!)).toBe(true);
+    // Saved Turns from before the rename have the old answer tag.
+    expect(
+      isRuntimeInputText(
+        '<review-item-answer id="item-1">\nYes\n</review-item-answer>',
+      ),
+    ).toBe(true);
     expect(unwrapCurrentInstruction(person!)).toBe("Ship it.");
     expect(instructionTextForProjection(`${context}\n\n${person}`)).toBe(
       "Ship it.",

@@ -11,7 +11,7 @@
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
-import { botConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
   extractGenAiUsageSummary,
@@ -28,7 +28,8 @@ import {
   type LogContext,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import { getConfigDefaults } from "@/chat/configuration/defaults";
+import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
+import { readConversationSpaceId } from "@/chat/spaces/configuration";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
@@ -43,19 +44,20 @@ import {
   contextProvenance,
   instructionActors,
   instructionProvenanceFor,
-  sameActorIdentity,
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
+import {
+  EMPTY_USER_INTENT,
+  isRequesterInstruction,
+  requesterIntentParts,
+} from "@/chat/agent/user-intent";
 import { isUserActor, type Actor } from "@/chat/actor";
 import {
   actorLogContext,
   credentialUserSubjectId,
 } from "@/chat/credentials/context";
-import {
-  GEN_AI_PROVIDER_NAME,
-  getGatewayApiKey,
-  resolveGatewayModel,
-} from "@/chat/pi/client";
+import { GEN_AI_PROVIDER_NAME, getGatewayApiKey } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
   readAgentHistory,
   type AgentRequestStreamFn,
@@ -63,6 +65,7 @@ import {
   writeAgentHistory,
 } from "@/chat/pi/agent-history";
 import type { PiMessage } from "@/chat/pi/messages";
+import { createContextImageFitter } from "@/chat/images/model-fit";
 import { createRepositoryInstructionsContext } from "@/chat/agent/repository-context";
 import {
   extractAssistantText,
@@ -70,14 +73,18 @@ import {
   isAssistantMessage,
 } from "@/chat/pi/transcript";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
-import { createCacheWarmingRecorder } from "@/chat/cache-warming/warmup";
+import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
 import {
   isTurnInputCommitLostError,
   TurnInputCommitLostError,
 } from "@/chat/runtime/turn";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
-import { buildTurnResult } from "@/chat/services/turn-result";
+import {
+  asksPerson,
+  buildTurnResult,
+  isCutOffStopReason,
+} from "@/chat/services/turn-result";
 import {
   isAnswerToolName,
   readTurnAnswer,
@@ -140,8 +147,9 @@ import {
   type AgentRun,
 } from "@/chat/agent/types";
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
-import { readParentAgentTask } from "@/chat/input-tags";
 import { loadTurnCheckpoint } from "@/chat/task-execution/checkpoint";
+import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
+import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
   restoreActiveSkill,
@@ -234,18 +242,19 @@ function waitForAbortSettlement(
 /**
  * Run a full agent turn, optionally using a caller-provided model stream.
  *
- * Prefer binding `streamFn` through `createAgentRunner`. The stream changes
- * model output only; prompt assembly, persistence, tools, delivery, and
- * completion still use the normal agent runtime.
+ * Prefer binding `app` and `streamFn` through `createAgentRunner`. The
+ * stream changes model output only; prompt assembly, persistence, tools,
+ * delivery, and completion still use the normal agent runtime.
  */
 export async function executeAgentRun(
+  app: AppContext,
   run: AgentRun,
   streamFn?: AgentRequestStreamFn,
 ): Promise<AgentRunOutcome> {
   if (!run.destination) {
     throw new TypeError("Assistant reply generation requires a destination");
   }
-  // A child reads visibility from its own Destination row, the same as a root.
+  // A child reads the visibility of its root.
   const conversation = await getConversationStore().get({
     conversationId: run.conversationId,
   });
@@ -284,19 +293,23 @@ export async function executeAgentRun(
           : run.conversationId),
     ...actorLogContext(actor, run.credentialContext),
     runId: run.runId,
-    assistantUserName: botConfig.userName,
+    assistantUserName: app.config.bot.userName,
   };
   return withLogContext(runLogContext, () =>
     runWithConversationPrivacy(conversationPrivacy, async () =>
       reportFailedRun(
         await executeAgentRunInPrivacyContext(
+          app,
           run,
-          // TODO(dcramer): Remove the `root` case one release after #3060
-          // step 3. An Automation run in progress at deploy is stored as
-          // `root`.
-          run.dispatch?.declaresResult
-            ? "automation"
-            : (conversation?.kind ?? "root"),
+          {
+            // TODO(dcramer): Remove the `thread` case one release after #3060
+            // step 3. An Automation run in progress at deploy is stored as
+            // `thread`.
+            kind: run.dispatch?.declaresResult
+              ? "automation"
+              : (conversation?.kind ?? "thread"),
+            hasParent: Boolean(conversation?.parentConversationId),
+          },
           conversationPrivacy,
           runLogContext,
           streamFn,
@@ -328,17 +341,23 @@ function reportFailedRun(
 }
 
 async function executeAgentRunInPrivacyContext(
+  app: AppContext,
   run: AgentRun,
-  conversationKind: ConversationKind,
+  storedConversation: {
+    kind: ConversationKind;
+    hasParent: boolean;
+  },
   conversationPrivacy: ConversationPrivacy | undefined,
   runLogContext: LogContext,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
+  const bot = app.config.bot;
   const conversationId = run.conversationId;
   const turnId = run.turnId;
+  const conversationKind = storedConversation.kind;
   const behavior = turnBehavior({
-    kind: conversationKind,
+    ...storedConversation,
     personInput: isPersonInput(run.source.kind),
   });
   const input = {
@@ -349,7 +368,7 @@ async function executeAgentRunInPrivacyContext(
       : undefined,
     inboundAttachmentCount: run.instruction.inboundAttachmentCount,
     omittedImageAttachmentCount: run.instruction.omittedImageAttachmentCount,
-    piMessages: run.history ? [...run.history] : undefined,
+    piMessages: run.history ? [...run.history.messages] : undefined,
     conversationContext: run.instruction.context,
   };
   const routing = {
@@ -411,10 +430,10 @@ async function executeAgentRunInPrivacyContext(
 
   signal?.throwIfAborted();
 
-  assertRunConsistency(run, conversationKind);
+  assertRunConsistency(run, storedConversation);
 
   const replyStartedAtMs = Date.now();
-  const configuredTurnDeadlineAtMs = replyStartedAtMs + botConfig.turnTimeoutMs;
+  const configuredTurnDeadlineAtMs = replyStartedAtMs + bot.turnTimeoutMs;
   const policyTurnDeadlineAtMs =
     typeof policy.turnDeadlineAtMs === "number" &&
     Number.isFinite(policy.turnDeadlineAtMs)
@@ -443,10 +462,10 @@ async function executeAgentRunInPrivacyContext(
   const toolCalls: string[] = [];
   let shouldTrace = false;
   let getSandboxRef: (() => typeof state.sandboxRef) | undefined;
-  const reasoningLevel = policy.reasoningLevel ?? botConfig.reasoningLevel;
+  const reasoningLevel = policy.reasoningLevel ?? bot.reasoningLevel;
   // A refusal fallback replaces this for the rest of the run slice, so
   // compaction limits and input support follow the model that runs.
-  let activeModelId = botConfig.modelId;
+  let activeModelId = bot.modelId;
   const actor = actorFromRun(run);
   const surface = surfaceFromRun(run);
   const runSource = routing.source;
@@ -494,9 +513,10 @@ async function executeAgentRunInPrivacyContext(
     const spanContext: LogContext = { modelId: activeModelId };
 
     // ── Skill discovery ──────────────────────────────────────────────
-    const availableSkills = await discoverRunSkills({
-      skillDirs: policy.skillDirs,
-    });
+    // A Turn with an `only` list gets no skills.
+    const availableSkills = behavior.tools.only
+      ? []
+      : await discoverRunSkills({ skillDirs: policy.skillDirs });
     if (shouldTrace) {
       const inboundAttachmentCount = input.inboundAttachmentCount ?? 0;
       const promptAttachmentCount = input.userAttachments?.length ?? 0;
@@ -523,7 +543,10 @@ async function executeAgentRunInPrivacyContext(
     const skillSandbox = new SkillSandbox(availableSkills);
 
     // ── Turn checkpoint (resume cursor) ──────────────────────────────
-    const checkpoint = await loadTurnCheckpoint({ conversationId, turnId });
+    const [checkpoint, turnStart] = await Promise.all([
+      loadTurnCheckpoint({ conversationId, turnId }),
+      loadTurnStart(conversationId, turnId),
+    ]);
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
     const existingSessionRecord = checkpoint.record;
@@ -537,13 +560,6 @@ async function executeAgentRunInPrivacyContext(
     // Whose instructions this Run follows: its Actor, or nothing when an
     // agent wrote them. Only the requester's instructions are user intent.
     const requester = turnStartProvenance.actor;
-    const isRequesterInstruction = (
-      provenance: ConversationMessageProvenance | undefined,
-    ): boolean =>
-      provenance?.authority === "instruction" &&
-      (provenance.actor
-        ? sameActorIdentity(provenance.actor, requester)
-        : !requester);
     const committedInstructionProvenance: ConversationMessageProvenance[] = [
       ...(existingSessionRecord?.piMessageProvenance ?? []),
       ...(existingSessionRecord?.actors ?? []).map(instructionProvenanceFor),
@@ -551,37 +567,27 @@ async function executeAgentRunInPrivacyContext(
     ];
     const runActors = (): Actor[] =>
       instructionActors(committedInstructionProvenance);
-    const turnStartMessageIndex = existingSessionRecord?.turnStartMessageIndex;
-    const currentTurnMessages =
-      turnStartMessageIndex !== undefined
-        ? (existingSessionRecord?.piMessages.slice(turnStartMessageIndex) ?? [])
-        : [];
-    const currentTurnProvenance =
-      turnStartMessageIndex !== undefined
-        ? (existingSessionRecord?.piMessageProvenance?.slice(
-            turnStartMessageIndex,
-          ) ?? [])
-        : [];
-    const guardianIntentParts =
-      currentTurnMessages.flatMap((message, index) => {
-        if (!isRequesterInstruction(currentTurnProvenance[index])) {
-          return [];
-        }
-        const text = getUserMessageInstructionText(message);
-        return text ? [text] : [];
-      }) ?? [];
+    const savedTurn = existingSessionRecord
+      ? savedTurnMessages(existingSessionRecord, turnStart)
+      : [];
+    const currentTurnMessages = savedTurn.map(({ message }) => message);
+    const promptSaved = existingSessionRecord?.promptSaved === true;
+    const guardianIntentParts = savedTurn.flatMap(({ message, provenance }) => {
+      if (!isRequesterInstruction(provenance, requester)) {
+        return [];
+      }
+      const text = getUserMessageInstructionText(message);
+      return text ? [text] : [];
+    });
     if (!resumedFromSessionRecord || guardianIntentParts.length === 0) {
       // Bare @mentions are normal Slack "continue this thread" nudges. After
       // bot-mention strip the instruction is empty; keep a non-blank marker so
       // action review can still run against thread evidence.
-      // An input that is not an instruction, such as a nested result, is
-      // evidence only.
-      const text = isRequesterInstruction(turnStartProvenance)
-        ? userInput.trim()
-        : "";
-      guardianIntentParts.push(
-        readParentAgentTask(text) ?? (text || "[empty]"),
+      const [text] = requesterIntentParts(
+        [{ text: userInput, provenance: turnStartProvenance }],
+        requester,
       );
+      guardianIntentParts.push(text ?? EMPTY_USER_INTENT);
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
     resume = createResumeState({
@@ -604,6 +610,9 @@ async function executeAgentRunInPrivacyContext(
       checkpoint,
       startedAtMs: replyStartedAtMs,
       surface,
+      turnStart,
+      historySeqs: run.history?.seqs ?? [],
+      maxSlicesPerTurn: bot.maxSlicesPerTurn,
     });
     const runResume = resume;
     const recordParentToolExecutionStart = async (event: {
@@ -625,14 +634,14 @@ async function executeAgentRunInPrivacyContext(
         });
       }
     };
-    const persistedConfigurationValues = policy.locationConfiguration
-      ? await policy.locationConfiguration.resolveValues()
-      : {};
-    const configurationValues: Record<string, unknown> = {
-      ...getConfigDefaults(),
-      ...(policy.configuration ?? {}),
-      ...persistedConfigurationValues,
-    };
+    const [configurationValues, spaceId] = await Promise.all([
+      resolveConversationConfiguration({
+        configuration: policy.configuration,
+        conversationId,
+        locationConfiguration: policy.locationConfiguration,
+      }),
+      readConversationSpaceId(conversationId),
+    ]);
 
     // Match the history source the agent will actually receive so crash retries
     // do not let an unstripped running record suppress fresh turn context.
@@ -674,6 +683,7 @@ async function executeAgentRunInPrivacyContext(
     // Sandbox setup and prompt Turn context such as memory recall do not
     // read one another's results, so they run at the same time.
     const runSandbox = await createRunSandbox({
+      app,
       availableSkills,
       configurationValues,
       currentActor: actor,
@@ -685,6 +695,8 @@ async function executeAgentRunInPrivacyContext(
       run,
       skillSandbox,
       spanContext,
+      // A Run that resumes a Turn can depend on unpushed work in the session.
+      rotateOldSession: !resumedFromSessionRecord,
       state,
     });
     closeTools = async () => runSandbox.agentSandbox.close();
@@ -693,11 +705,11 @@ async function executeAgentRunInPrivacyContext(
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
     const promptTurnContextPromise = loadPromptTurnContext({
-      context: createPromptHookContext({ actor, run }),
+      context: createPromptHookContext({ actor, app, run }),
       currentActor: actor,
-      existingSessionPiMessages: existingSessionRecord?.piMessages,
-      existingTurnStartMessageIndex:
-        existingSessionRecord?.turnStartMessageIndex,
+      existingTurnMessages: currentTurnMessages,
+      priorPiMessages,
+      promptSaved,
       resumedFromSessionRecord,
       turnId,
       userContentParts,
@@ -747,6 +759,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Tool wiring ──────────────────────────────────────────────────
     const wiring = await wireAgentTools({
       abortAgent: () => agent?.abort(),
+      app,
       behavior,
       currentActor: actor,
       currentAgentMessages,
@@ -756,6 +769,7 @@ async function executeAgentRunInPrivacyContext(
       configurationValues,
       connectedMcpProviders,
       conversationPrivacy,
+      spaceId,
       durability,
       authorization,
       generatedFiles,
@@ -821,6 +835,7 @@ async function executeAgentRunInPrivacyContext(
       userContentParts: promptUserContentParts,
     } = await assemblePrompt({
       activeMcpCatalogs: wiring.activeMcpCatalogs,
+      botName: bot.userName,
       promptMode: behavior.promptMode,
       sender: behavior.sender,
       currentActor: actor,
@@ -829,9 +844,9 @@ async function executeAgentRunInPrivacyContext(
       contextContentParts,
       conversationPrivacy,
       existingSessionPiMessages: existingSessionRecord?.piMessages,
-      existingTurnStartMessageIndex:
-        existingSessionRecord?.turnStartMessageIndex,
+      existingTurnMessages: currentTurnMessages,
       priorPiMessages,
+      promptSaved,
       repositoryInstructions: initialRepositoryInstructions,
       resumedFromSessionRecord,
       run,
@@ -867,7 +882,7 @@ async function executeAgentRunInPrivacyContext(
     const summaryStreamFn = createTracedStreamFn({
       conversationPrivacy,
       promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-      ...(streamFn ? { base: streamFn } : undefined),
+      base: streamFn,
     });
     const nextInputAfterReplacement = createNextInputTracker();
     /**
@@ -890,6 +905,7 @@ async function executeAgentRunInPrivacyContext(
         {
           conversationId,
           modelId: activeModelId,
+          contextWindowTokens: bot.contextWindowTokens,
           onCompactionStart: () =>
             observers.onStatus?.({ text: "Compacting context" }),
           pendingMessages,
@@ -910,8 +926,9 @@ async function executeAgentRunInPrivacyContext(
                 ],
               }
             : undefined),
+          isTurnMessage: (runtimeMessages, index) =>
+            runResume.isTurnMessageAt(runtimeMessages, index),
           signal: hookSignal,
-          turnStartMessageIndex: runResume.turnStartMessageIndex,
         },
         async (summaryMessages, summarySignal) =>
           await requestContextSummary(
@@ -923,32 +940,33 @@ async function executeAgentRunInPrivacyContext(
             summaryStreamFn,
           ),
       );
-      if (!compaction.compacted || !compaction.piMessages) {
+      if (
+        !compaction.compacted ||
+        !compaction.piMessages ||
+        !compaction.piMessageSeqs
+      ) {
         return false;
       }
+      const replacement = [...compaction.piMessages];
+      // The replacement is committed. The live history and the resume
+      // baseline switch to it together, so a pause during the checkpoint
+      // below saves the replacement.
+      runResume.adoptReplacement(replacement, compaction.piMessageSeqs);
+      setAgentHistory(replacement);
 
       priorPhaseUsage = addAgentTurnUsage(
         priorPhaseUsage,
         usageSinceCurrentBoundary(messages),
       );
-      const replacement = [...compaction.piMessages];
-      // The whole replacement belongs to this Turn. Set the Turn start first,
-      // so the checkpoint does not keep an index into the old history.
-      const previousTurnStartMessageIndex = runResume.turnStartMessageIndex;
-      runResume.setTurnStartMessageIndex(0);
-      try {
-        await runResume.requireDurableInputCheckpoint(replacement);
-      } catch (error) {
-        runResume.setTurnStartMessageIndex(previousTurnStartMessageIndex);
-        throw error;
-      }
-      setAgentHistory(replacement);
+      await runResume.requireDurableInputCheckpoint(replacement);
       nextInputAfterReplacement.replaced(
         mode,
-        getAgentContextCompactionTriggerTokens(activeModelId),
+        getAgentContextCompactionTriggerTokens(
+          activeModelId,
+          bot.contextWindowTokens,
+        ),
       );
       runResume.setBeforeMessageCount(replacement.length);
-      runResume.adoptCommittedBoundary(replacement);
       if (clearSteeringQueueOnCommit && pendingMessages?.length) {
         agent!.clearSteeringQueue();
       }
@@ -965,6 +983,7 @@ async function executeAgentRunInPrivacyContext(
         conversationId,
         conversationPrivacy,
         modelId: activeModelId,
+        contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
       });
     // ── Agent execution ──────────────────────────────────────────────
@@ -1018,12 +1037,9 @@ async function executeAgentRunInPrivacyContext(
           committedInstructionProvenance.push(
             ...messages.map((message) => message.provenance),
           );
-          for (const message of messages) {
-            const text = message.text.trim();
-            if (isRequesterInstruction(message.provenance) && text) {
-              guardianIntentParts.push(readParentAgentTask(text) ?? text);
-            }
-          }
+          guardianIntentParts.push(
+            ...requesterIntentParts(messages, requester),
+          );
           for (const message of piMessages) {
             agent!.steer(message);
           }
@@ -1082,6 +1098,17 @@ async function executeAgentRunInPrivacyContext(
       event: Extract<AgentEvent, { type: "turn_end" }>,
       runSignal: AbortSignal | undefined,
     ): Promise<void> => {
+      // Pi answers a call to a tool outside the model tool list with a bare
+      // "not found". No request has sent the result yet, so replacing it
+      // here keeps the cached prefix, and the save below and the next
+      // request get the same text.
+      const explained = wiring.explainMissingToolResults(
+        currentAgentMessages(),
+        event.toolResults,
+      );
+      if (explained) {
+        setAgentHistory(explained);
+      }
       if (event.toolResults.length > 0) {
         cacheWarming.toolsReturned();
         await requireConversationLease("save");
@@ -1133,7 +1160,7 @@ async function executeAgentRunInPrivacyContext(
           return { contextUpdated, pendingMessages, runEnded };
         },
       );
-      messagesChanged = boundary.contextUpdated;
+      messagesChanged = Boolean(explained) || boundary.contextUpdated;
       // After the final response or a batch that ended the run, such as a
       // `noReply` call, no step follows. A yield would resume the run, and the
       // next slice would call the model again and post its text. Compaction
@@ -1172,6 +1199,7 @@ async function executeAgentRunInPrivacyContext(
       getApiKey: getGatewayApiKey,
       // One AI Gateway session per Conversation, not a prompt fingerprint.
       sessionId: conversationId,
+      transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
         createTracedStreamFn({
           conversationPrivacy,
@@ -1212,9 +1240,8 @@ async function executeAgentRunInPrivacyContext(
               usageSinceCurrentBoundary(currentAgentMessages()),
             ),
           ) ?? 0;
-        const overBudget = turnCostUsd >= botConfig.maxTurnCostUsd;
-        const overLimit =
-          overBudget || toolCallCount > botConfig.maxToolCallsPerTurn;
+        const overBudget = turnCostUsd >= bot.maxTurnCostUsd;
+        const overLimit = overBudget || toolCallCount > bot.maxToolCallsPerTurn;
         // A gated Turn must answer, so its answer tool runs past a limit.
         if (behavior.gated && isAnswerToolName(toolCall.name)) {
           if (overLimit || runResume.turnLimitWrappedUp) {
@@ -1241,9 +1268,9 @@ async function executeAgentRunInPrivacyContext(
         }
         // The tool-call total only grows, so a stop under it came from spend.
         const limitError =
-          toolCallCount > botConfig.maxToolCallsPerTurn && !overBudget
-            ? new TurnToolCallLimitExceededError(botConfig.maxToolCallsPerTurn)
-            : new TurnBudgetExceededError(botConfig.maxTurnCostUsd);
+          toolCallCount > bot.maxToolCallsPerTurn && !overBudget
+            ? new TurnToolCallLimitExceededError(bot.maxToolCallsPerTurn)
+            : new TurnBudgetExceededError(bot.maxTurnCostUsd);
         pendingPiHookError ??= limitError;
         terminatingToolCallIds.add(toolCall.id);
         return {
@@ -1328,8 +1355,11 @@ async function executeAgentRunInPrivacyContext(
       }
       if (event.type === "message_end" && isAssistantMessage(event.message)) {
         const message = event.message;
+        // Text that the output limit or an abort cut off is not a reply.
+        // The Turn fails, and only its failure is delivered.
         const delivery =
-          message.stopReason === "error" || message.stopReason === "aborted"
+          message.stopReason === "error" ||
+          isCutOffStopReason(message.stopReason)
             ? undefined
             : deliverAssistantMessage(message);
         // Record after delivery, so the reply is not late. Record also when
@@ -1347,23 +1377,13 @@ async function executeAgentRunInPrivacyContext(
     });
 
     let newMessages: PiMessage[] = [];
-    // A resumed slice can prompt again, which moves the live Turn start, so
-    // read the answer from the saved start. A slice from before saved Turn
-    // starts reads only its own messages.
-    const turnStartIndex = () =>
-      existingSessionRecord?.turnStartMessageIndex ??
-      runResume.turnStartMessageIndex ??
-      runResume.beforeMessageCount;
-    const turnMessages = () => currentAgentMessages().slice(turnStartIndex());
+    const turnMessages = () => runResume.turnMessages(currentAgentMessages());
     try {
       if (resumedFromSessionRecord) {
         setAgentHistory(
           shouldPromptAgent
             ? promptHistoryMessages
             : existingSessionRecord!.piMessages,
-        );
-        runResume.setTurnStartMessageIndex(
-          existingSessionRecord!.turnStartMessageIndex,
         );
         // Timeout/retry parking needs a durable baseline even when the first
         // mid-run checkpoint fails. Without this, an empty safe boundary can
@@ -1372,18 +1392,14 @@ async function executeAgentRunInPrivacyContext(
       } else if (promptHistoryMessages.length > 0) {
         setAgentHistory(promptHistoryMessages);
       }
-      // The sections message goes before the Turn start, so the messages of
-      // the Turn stay its context and prompt. The input checkpoint saves it.
+      // The input checkpoint saves the sections message.
       if (sectionsMessage) {
         setAgentHistory([...currentAgentMessages(), sectionsMessage]);
       }
       runResume.setBeforeMessageCount(currentAgentMessages().length);
-      if (shouldPromptAgent) {
-        runResume.setTurnStartMessageIndex(currentAgentMessages().length);
-      }
 
       const authPauseOutcome = await withSpan(
-        `invoke_agent ${botConfig.userName}`,
+        `invoke_agent ${bot.userName}`,
         "gen_ai.invoke_agent",
         spanContext,
         async (setInvokeAgentSpanAttributes) => {
@@ -1408,15 +1424,16 @@ async function executeAgentRunInPrivacyContext(
             timestamp: promptTimestamp,
           };
           if (shouldPromptAgent) {
+            const promptMessages = [
+              ...currentAgentMessages(),
+              ...(contextMessage ? [contextMessage] : []),
+              freshPromptMessage,
+            ];
+            runResume.markPromptAdded(promptMessages.length);
             const promptPersisted =
-              await runResume.requireDurableInputCheckpoint(
-                [
-                  ...currentAgentMessages(),
-                  ...(contextMessage ? [contextMessage] : []),
-                  freshPromptMessage,
-                ],
-                [turnStartProvenance],
-              );
+              await runResume.requireDurableInputCheckpoint(promptMessages, [
+                turnStartProvenance,
+              ]);
             if (promptPersisted) {
               await runResume.commitInput();
             }
@@ -1639,10 +1656,7 @@ async function executeAgentRunInPrivacyContext(
                 answerReminderUsed ||
                 failedAnswerCallsPastLimit >= MAX_FAILED_ANSWER_CALLS_PAST_LIMIT
                   ? undefined
-                  : remindMissingAnswer(
-                      currentAgentMessages(),
-                      turnStartIndex(),
-                    );
+                  : remindMissingAnswer(currentAgentMessages(), turnMessages());
               if (answerReminder) {
                 answerReminderUsed = true;
                 setAgentHistory(answerReminder);
@@ -1682,7 +1696,7 @@ async function executeAgentRunInPrivacyContext(
                   ? undefined
                   : nextRefusalFallback({
                       failure: lastAssistant,
-                      fallbackModelId: botConfig.refusalFallbackModelId,
+                      fallbackModelId: bot.refusalFallbackModelId,
                       messages: currentAgentMessages(),
                     });
                 if (!refusalFallback) {
@@ -1763,6 +1777,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Build turn result ────────────────────────────────────────────
     const result = buildTurnResult({
       newMessages,
+      ...(asksPerson(turnMessages()) ? { awaitingAnswer: true } : undefined),
       userInput,
       toolCalls,
       sandboxRef: wiring.getSandboxRef(),
@@ -1772,7 +1787,7 @@ async function executeAgentRunInPrivacyContext(
       shouldTrace,
       usage: turnUsage,
       reasoningLevel,
-      assistantUserName: botConfig.userName,
+      assistantUserName: bot.userName,
       modelId: activeModelId,
       ...(behavior.gated
         ? {
@@ -1781,7 +1796,7 @@ async function executeAgentRunInPrivacyContext(
             // answer, so the run history shows it.
             missingAnswerError: run.dispatch
               ? "Automation run ended without an answer."
-              : behavior.missingAnswerError,
+              : undefined,
           }
         : undefined),
     });
@@ -1830,6 +1845,9 @@ async function executeAgentRunInPrivacyContext(
         status: "completed",
         result: buildTurnResult({
           newMessages: piMessages.slice(resume.beforeMessageCount),
+          ...(asksPerson(resume.turnMessages(piMessages))
+            ? { awaitingAnswer: true }
+            : undefined),
           userInput,
           toolCalls,
           sandboxRef: getSandboxRef?.() ?? lastKnownSandboxRef,
@@ -1839,7 +1857,7 @@ async function executeAgentRunInPrivacyContext(
           shouldTrace,
           usage: turnUsage,
           reasoningLevel,
-          assistantUserName: botConfig.userName,
+          assistantUserName: bot.userName,
           modelId: activeModelId,
         }),
       };

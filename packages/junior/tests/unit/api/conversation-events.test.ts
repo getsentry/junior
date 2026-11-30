@@ -15,6 +15,7 @@ import {
   type ConversationEvent,
   type ConversationEventData,
 } from "@/chat/conversations/history";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function event(
   seq: number,
@@ -60,17 +61,18 @@ describe("conversation report event projection", () => {
         };
       },
     });
-    const { setPlugins } = await import("@/chat/plugins/agent-hooks");
-    const previous = setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "notes",
-          displayName: "Notes",
-          description: "Notes test plugin",
-        },
-        conversationEvents: [captured],
-      }),
-    ]);
+    installTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "notes",
+            displayName: "Notes",
+            description: "Notes test plugin",
+          },
+          conversationEvents: [captured],
+        }),
+      ],
+    });
     const pluginEvent = event(1, {
       type: "structured_event",
       namespace: "notes",
@@ -79,39 +81,35 @@ describe("conversation report event projection", () => {
       turnId: "turn-1",
       content: { count: 2 },
     });
-    try {
-      expect(
-        projectConversationReportEventPage({
-          canExposePayload: true,
-          events: [pluginEvent],
-        }),
-      ).toEqual([
-        {
-          seq: 1,
-          createdAt: new Date(1_000).toISOString(),
-          data: {
-            type: "structured_event",
-            namespace: "notes",
-            name: "memories_captured",
-            version: 1,
-            turnId: "turn-1",
-            presentation: {
-              icon: "brain",
-              title: "2 memories captured",
-            },
+    expect(
+      projectConversationReportEventPage({
+        canExposePayload: true,
+        events: [pluginEvent],
+      }),
+    ).toEqual([
+      {
+        seq: 1,
+        createdAt: new Date(1_000).toISOString(),
+        data: {
+          type: "structured_event",
+          namespace: "notes",
+          name: "memories_captured",
+          version: 1,
+          turnId: "turn-1",
+          presentation: {
+            icon: "brain",
+            title: "2 memories captured",
           },
         },
-      ]);
-      setPlugins([]);
-      expect(
-        projectConversationReportEventPage({
-          canExposePayload: true,
-          events: [pluginEvent],
-        }),
-      ).toEqual([]);
-    } finally {
-      setPlugins(previous);
-    }
+      },
+    ]);
+    installTestAppContext();
+    expect(
+      projectConversationReportEventPage({
+        canExposePayload: true,
+        events: [pluginEvent],
+      }),
+    ).toEqual([]);
   });
 
   it("omits registered plugin events without a presentation", async () => {
@@ -123,35 +121,32 @@ describe("conversation report event projection", () => {
         return value.count === 0 ? undefined : { title: "Background work" };
       },
     });
-    const { setPlugins } = await import("@/chat/plugins/agent-hooks");
-    const previous = setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "background",
-          displayName: "Background",
-          description: "Background event test plugin",
-        },
-        conversationEvents: [background],
-      }),
-    ]);
-    try {
-      expect(
-        projectConversationReportEventPage({
-          canExposePayload: true,
-          events: [
-            event(1, {
-              type: "structured_event",
-              namespace: "background",
-              name: "background_completed",
-              version: 1,
-              content: { count: 0 },
-            }),
-          ],
+    installTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "background",
+            displayName: "Background",
+            description: "Background event test plugin",
+          },
+          conversationEvents: [background],
         }),
-      ).toEqual([]);
-    } finally {
-      setPlugins(previous);
-    }
+      ],
+    });
+    expect(
+      projectConversationReportEventPage({
+        canExposePayload: true,
+        events: [
+          event(1, {
+            type: "structured_event",
+            namespace: "background",
+            name: "background_completed",
+            version: 1,
+            content: { count: 0 },
+          }),
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("ignores unsupported stored events", () => {
@@ -187,7 +182,8 @@ describe("conversation report event projection", () => {
         },
       },
     });
-    // A parent agent wrote this child input, so it names the agent invocation.
+    // A parent agent wrote this child input. An earlier release stored the
+    // id of the work that wrote it.
     const agentInput = event(2, {
       type: "message",
       messageId: "agent-invocation:invocation-1:input",
@@ -195,13 +191,13 @@ describe("conversation report event projection", () => {
       text: "audit the repo",
       meta: { agentInvocationId: "invocation-1" },
     });
-    // Each Review item change keeps its own record, so the dashboard shows
+    // Each Inbox item change keeps its own record, so the dashboard shows
     // what the message did, not the item's current state.
     const answer = event(3, {
       type: "message",
       messageId: "answer-1",
       role: "user",
-      text: "Alice answered review item item-1.",
+      text: "Alice answered inbox item item-1.",
       meta: {
         reviewItemChanges: [{ kind: "submitted", reviewItemId: "item-1" }],
       },
@@ -235,7 +231,7 @@ describe("conversation report event projection", () => {
           type: "message",
           messageId: "agent-invocation:invocation-1:input",
           role: "user",
-          agentInvocationId: "invocation-1",
+          fromParentAgent: true,
           text: "audit the repo",
         },
       },
@@ -247,7 +243,7 @@ describe("conversation report event projection", () => {
           messageId: "answer-1",
           role: "user",
           reviewItemChanges: [{ kind: "submitted", reviewItemId: "item-1" }],
-          text: "Alice answered review item item-1.",
+          text: "Alice answered inbox item item-1.",
         },
       },
     ]);
@@ -275,7 +271,7 @@ describe("conversation report event projection", () => {
           type: "message",
           messageId: "agent-invocation:invocation-1:input",
           role: "user",
-          agentInvocationId: "invocation-1",
+          fromParentAgent: true,
           redacted: true,
         },
       },
@@ -757,6 +753,7 @@ describe("conversation report event projection", () => {
           role: "user",
           text: "event details",
           meta: {
+            eventIdentifier: "getsentry/junior#42",
             eventNamespace: "github",
             eventType: "pull_request.merged",
             trustedSummary: "David merged PR #42.",
@@ -774,6 +771,7 @@ describe("conversation report event projection", () => {
       source: "web",
       eventType: "pull_request.merged",
       eventNamespace: "github",
+      eventIdentifier: "getsentry/junior#42",
       trustedSummary: "David merged PR #42.",
       text: "event details",
     });
@@ -1467,7 +1465,7 @@ describe("conversation report event projection", () => {
       displayTitle: "Report",
       cumulativeDurationMs: 0,
       conversationId: "conversation-1",
-      kind: "root" as const,
+      kind: "thread" as const,
       status: "done" as const,
       turnActive: false,
       startedAt: "2026-07-15T12:00:00.000Z",
@@ -1513,7 +1511,7 @@ describe("conversation report event projection", () => {
       displayTitle: "Report",
       cumulativeDurationMs: 0,
       conversationId: "conversation-privacy",
-      kind: "root" as const,
+      kind: "thread" as const,
       status: "done" as const,
       turnActive: false,
       startedAt: "2026-07-15T12:00:00.000Z",

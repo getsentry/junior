@@ -8,6 +8,7 @@
  * when Junior replied in it. A message from another app is in the Slack mock
  * only.
  */
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { SlackFormatConverter } from "@chat-adapter/slack";
 import type {
@@ -15,7 +16,6 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
 import { appendConversationMessages } from "@/chat/conversations/messages";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import {
@@ -37,7 +37,15 @@ import {
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
+import {
+  getConversationEventStore,
+  getConversationStore,
+  getSqlExecutor,
+} from "@/chat/db";
+import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { buildWebInboundMessage } from "@/chat/conversations/web-input";
+import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
+import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
@@ -88,6 +96,9 @@ import {
 
 /** The web person whose dashboard messages the fixture sends. */
 export const WEB_VIEWER_EMAIL = "alice@example.com";
+
+/** Another dashboard person, who owns work that the web person is not in. */
+export const OTHER_WEB_VIEWER_EMAIL = "bea@example.com";
 
 /** Build the web Actor of one dashboard person, as the dashboard API does. */
 export async function webViewerActor(email: string): Promise<WebActor> {
@@ -212,7 +223,7 @@ function assistantPiMessage(
   content: AssistantMessage["content"],
   timestamp: number,
 ): AssistantMessage {
-  const modelId = botConfig.modelId;
+  const modelId = getAppContext().config.bot.modelId;
   return {
     role: "assistant",
     content,
@@ -223,7 +234,9 @@ function assistantPiMessage(
       ? "toolUse"
       : "stop",
     // Pi stamps the requested level on every agent-loop response.
-    thinkingLevel: toPiReasoningLevel(botConfig.reasoningLevel),
+    thinkingLevel: toPiReasoningLevel(
+      getAppContext().config.bot.reasoningLevel,
+    ),
     timestamp,
     usage: {
       input: 0,
@@ -337,6 +350,18 @@ async function historyUserMessage(args: {
       throw new Error("Web history needs webMessage() inputs");
     }
     const actor = await webViewerActor(WEB_VIEWER_EMAIL);
+    // Web ingress builds the mailbox Message, and the Turn saves it.
+    const message = buildWebInboundMessage({
+      actor,
+      authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), actor),
+      conversationId: conversation.conversationId,
+      createdAtMs: args.createdAtMs,
+      message: input.text,
+      messageId: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
+    });
+    const [conversationMessage] = webTurnInputMessages([
+      { author: webMessageAuthor(actor), message },
+    ]);
     return {
       actor,
       agentMessage: {
@@ -352,18 +377,7 @@ async function historyUserMessage(args: {
         ],
         timestamp: args.createdAtMs,
       },
-      conversationMessage: {
-        author: {
-          email: actor.email,
-          userId: actor.userId,
-          userName: actor.userName,
-        },
-        createdAtMs: args.createdAtMs,
-        id: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
-        meta: { explicitMention: true, source: "web" },
-        role: "user",
-        text: input.text,
-      },
+      conversationMessage: conversationMessage!,
     };
   }
   if (input.kind === "web_message") {
@@ -586,7 +600,7 @@ export async function loadHistory(args: {
             })
           : undefined;
       state.messages.push({
-        author: { isBot: true, userName: botConfig.userName },
+        author: { isBot: true, userName: getAppContext().config.bot.userName },
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {

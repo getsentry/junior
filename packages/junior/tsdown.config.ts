@@ -31,6 +31,7 @@ export default defineConfig({
   deps: {
     neverBundle: [
       "#junior/config",
+      "#junior/system-prompts",
       "hono",
       "@sentry/node",
       "@sentry/server-utils",
@@ -51,7 +52,6 @@ export default defineConfig({
       "ai",
       "chat",
       "commander",
-      "just-bash",
       "node-html-markdown",
       "yaml",
       "zod",

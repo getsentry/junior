@@ -10,12 +10,17 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { vercelDeploymentTool } from "./tools/deployment.js";
-import { vercelActionTools } from "./tools/actions.js";
+import { vercelAliasAssignTool } from "./tools/alias-assign.js";
+import { vercelAliasInspectTool } from "./tools/alias-inspect.js";
+import { vercelDeploymentCreateTool } from "./tools/deployment-create.js";
+import { vercelDeploymentDeleteTool } from "./tools/deployment-delete.js";
+import { vercelDeploymentInspectTool } from "./tools/deployment-inspect.js";
 import {
   VERCEL_DEPLOYMENT_EVENTS,
   VERCEL_DEPLOYMENT_MATCH_FIELDS,
   VERCEL_DEPLOYMENT_SUGGESTED_EVENTS,
 } from "./events/deployment.js";
+import { vercelInboxSubjectKinds } from "./inbox-subjects.js";
 import { createVercelWebhookRoute } from "./webhooks/handler.js";
 import { vercelWebhookSecret } from "./webhooks/secret.js";
 
@@ -23,6 +28,7 @@ import { vercelWebhookSecret } from "./webhooks/secret.js";
 export function vercelPlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-vercel",
+    inboxSubjects: vercelInboxSubjectKinds,
     events: {
       resourceTypes: [
         {
@@ -78,7 +84,14 @@ export function vercelPlugin(): PluginRegistration {
         ];
       },
       tools() {
-        return { deployment: vercelDeploymentTool, ...vercelActionTools };
+        return {
+          deployment: vercelDeploymentTool,
+          deploymentCreate: vercelDeploymentCreateTool,
+          deploymentInspect: vercelDeploymentInspectTool,
+          aliasAssign: vercelAliasAssignTool,
+          aliasInspect: vercelAliasInspectTool,
+          deploymentDelete: vercelDeploymentDeleteTool,
+        };
       },
     },
   });

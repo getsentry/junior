@@ -1,8 +1,10 @@
 import { codeChangeStateSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-import type { ComposerToken } from "./composerSkillToken";
+import { displayTextWebLinks } from "../display-text/plainText";
+import { composerTokenFinder } from "./composerTypeaheadToken";
 import { CONVERSATION_PATH } from "./conversationRoutes";
+import { STATUS_INDICATOR_STATES } from "./StatusIndicator";
 
 /**
  * Something other than a person that a composer chip stands for. Its
@@ -16,7 +18,8 @@ export const composerReferenceSchema = z.discriminatedUnion("kind", [
       // The same-origin link, as it is in the message text.
       url: z.string().min(1),
       title: z.string().min(1),
-      state: z.enum(["needs_you", "working", "watching", "pinned"]).optional(),
+      // A draft saved before the status indicator may hold an old state.
+      state: z.enum(STATUS_INDICATOR_STATES).optional().catch(undefined),
     })
     .strict(),
   z
@@ -37,27 +40,31 @@ export const composerReferenceSchema = z.discriminatedUnion("kind", [
       name: z.string().min(1),
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("memory"),
+      // The same-origin link of the memory page.
+      url: z.string().min(1),
+      // The start of the memory text, on one line.
+      title: z.string().min(1),
+    })
+    .strict(),
   z.object({ kind: z.literal("file"), name: z.string().min(1) }).strict(),
 ]);
 
 export type ComposerReference = z.output<typeof composerReferenceSchema>;
 
-// Like `@`: a letter, digit, `_` or `#` before the `#` makes it part of a
-// word, and a `/` or `&` makes it part of a URL or an entity, so `a#b`,
-// `https://x.com/#top` and `&#39;` open no menu.
-const HASH_BEFORE_CARET = /(?<![\p{L}\p{N}_#/&])#([\p{L}\p{N}._/-]*)$/u;
-const HASH_NAME_AFTER_CARET = /^[\p{L}\p{N}._/-]*/u;
-
-/** Find the `#name` reference that a caret at `caret` is in, if any. */
-export function hashTokenAt(
-  text: string,
-  caret: number,
-): ComposerToken | undefined {
-  const match = HASH_BEFORE_CARET.exec(text.slice(0, caret));
-  if (!match) return undefined;
-  const rest = HASH_NAME_AFTER_CARET.exec(text.slice(caret))?.[0] ?? "";
-  return { start: match.index, end: caret + rest.length, query: match[1]! };
-}
+/**
+ * Find the `#name` reference that a caret is in, if any. Like `@`, a
+ * letter, digit, `_` or `#` before the `#` makes it part of a word, and a
+ * `/` or `&` makes it part of a URL or an entity, so `a#b`,
+ * `https://x.com/#top` and `&#39;` open no menu.
+ */
+export const hashTokenAt = composerTokenFinder(
+  String.raw`(?<![\p{L}\p{N}_#/&])#`,
+  String.raw`[\p{L}\p{N}._/-]`,
+  "u",
+);
 
 /**
  * The message text of a reference: a Slack link or channel token that the
@@ -67,6 +74,7 @@ export function referenceText(reference: ComposerReference): string {
   switch (reference.kind) {
     case "conversation":
     case "task":
+    case "memory":
       return `<${reference.url}|${reference.title}>`;
     case "code_change":
       return `<${reference.url}|${codeChangeLabel(reference)}>`;
@@ -102,11 +110,13 @@ export type ComposerTextPart =
 const TOKEN =
   /<@([A-Z0-9]+)>|<#(C[A-Z0-9]+)\|([^<>|]+)>|<(https?:\/\/[^\s|<>]+)\|([^<>]+)>/g;
 const PULL_REQUEST_PATH = /^\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
+const MEMORY_PATH = /^\/memories\/[^/]+$/;
 
 /**
  * Split message text into plain text, mentions, and references. A link is
- * a reference only when it is a Conversation link of `origin`, or a GitHub
- * pull request link labeled `owner/repo#123`. Other links stay text.
+ * a reference only when it is a Conversation or memory link of `origin`, or
+ * a GitHub pull request link labeled `owner/repo#123`. Other links stay
+ * text.
  */
 export function splitComposerText(
   text: string,
@@ -143,6 +153,9 @@ function linkReference(
   if (parsed.origin === origin && CONVERSATION_PATH.test(parsed.pathname)) {
     return { reference: { kind: "conversation", url, title: label } };
   }
+  if (parsed.origin === origin && MEMORY_PATH.test(parsed.pathname)) {
+    return { reference: { kind: "memory", url, title: label } };
+  }
   const pull =
     parsed.origin === "https://github.com"
       ? PULL_REQUEST_PATH.exec(parsed.pathname)
@@ -155,16 +168,16 @@ function linkReference(
 }
 
 /**
- * The links of the Conversations, Tasks, and pull requests that message
- * text references, once each, in order. They become the linked work of the
- * Conversation that the message goes to.
+ * The web links of message text, once each, in order: the links that the
+ * transcript shows, whether a reference wrote them or the writer pasted
+ * them. They become the linked work of the Conversation that the message
+ * goes to. The API attaches only a link that names an object that the
+ * sender can see, so no link type is listed here.
  */
 export function linkedWorkUrls(text: string, origin: string): string[] {
-  const urls = new Set<string>();
-  for (const part of splitComposerText(text, origin)) {
-    if ("reference" in part && "url" in part.reference) {
-      urls.add(part.reference.url);
-    }
-  }
-  return [...urls];
+  // A memory is not work, so it links to nothing.
+  return displayTextWebLinks(text).filter((url) => {
+    const parsed = new URL(url);
+    return !(parsed.origin === origin && MEMORY_PATH.test(parsed.pathname));
+  });
 }

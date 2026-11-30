@@ -1,26 +1,9 @@
 /**
- * Fill of the empty cache warming gap lists from stored Conversation
- * history, about once a month.
- *
- * `warmup.ts` learns reply gaps only from idle periods after it is deployed.
- * Until a `gapSegment` has gaps, Junior sends no warmups for it. This replays
- * the stored model calls of the last `GLOBAL_GAPS_TTL_MS` with the same rules
- * as live recording, so warming can start soon after the first deploy.
- *
- * The heartbeat runs it. Only one run claims it, and a completed run marks
- * the install as done, also when it stopped on its time budget or skipped a
- * batch that the statement timeout canceled. It fills only segment lists
- * that are empty when it starts, so it does not add history to gaps that
- * live recording already has.
- *
- * History does not tell the plugin work state or the archive state that a
- * Conversation had when an idle period started. So it fills only the
- * segments of Conversations that are not archived and have work state
- * `none`, which most Conversations have. The `open` and `done` segments and
- * the `archived:*` segments stay empty until live gaps arrive. Until then,
- * `decideWarmup` leans on their `parentGapSegment`, a `none` segment that
- * this fills. Each idle period still records its gap, so the segment fills
- * from live idle periods.
+ * Fill of the empty cache warming gap lists from stored history, so warming
+ * starts soon after the first deploy. It fills only lists that are empty at
+ * its start. History lacks the work and archive state of an idle period, so
+ * it fills only unarchived `none` segments. The others fill live, and until
+ * then `decideWarmup` uses their `parentGapSegment`.
  */
 import { performance } from "node:perf_hooks";
 import {
@@ -38,7 +21,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { storedMessageJson } from "@/chat/conversations/sql/message-json";
-import { turnBehavior } from "@/chat/conversations/kind-behavior";
+import { isTopLevel, turnBehavior } from "@/chat/conversations/kind-behavior";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { ConversationKind } from "@/chat/conversations/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
@@ -47,11 +30,7 @@ import { getDb } from "@/chat/db";
 import { logInfo, withSpan } from "@/chat/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { isPostgresErrorCode } from "@/db/postgres-error";
-import {
-  juniorAgentInvocations,
-  juniorConversationEvents,
-  juniorConversations,
-} from "@/db/schema";
+import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { mapBounded } from "@/chat/fan-out";
 import {
   gapSegment,
@@ -70,9 +49,7 @@ import {
 } from "./warmup";
 
 // The key names the segment format. A change of the `gapSegment` keys must
-// change it, so that the fill runs again for the new segment lists. `v2`
-// replaces a key whose `done` had no TTL. Existing installs run the backfill
-// once more after deploy, and that run fills only segments that are empty.
+// change it, so that the fill runs again for the new segment lists.
 const BACKFILL_KEY = "junior:cache_warming:backfill:work_state:v2";
 // A run that fails or is stopped before it marks the install as done holds
 // the claim for this long. Then a later heartbeat tries again.
@@ -94,12 +71,11 @@ const QUERY_CANCELED = "57014";
  * most of its function time for the writes and the other heartbeat work.
  */
 export const BACKFILL_BUDGET_MS = 60_000;
-// State lists have no atomic replace, so live recording can append to a
-// segment list while the backfill writes it. Each append over
-// `GLOBAL_GAPS_MAX` drops the oldest entry. The backfill writes at most half
-// the list, so live gaps are dropped only if more than half a list of them
-// arrives during the write. The model reads the list as a histogram, so mixed
-// order does not matter.
+// State lists have no atomic replace, so live recording can append while the
+// backfill writes, and each append over `GLOBAL_GAPS_MAX` drops the oldest.
+// Writing at most half the list drops live gaps only if more than half a
+// list arrives during the write. The model reads a histogram, so order does
+// not matter.
 const BACKFILL_GAPS_MAX = GLOBAL_GAPS_MAX / 2;
 // Each segment that the backfill fills. `gapSegment` puts 3 or more ended
 // Turns in one group.
@@ -233,8 +209,8 @@ export async function countHistoryConversations(
   return row?.count ?? 0;
 }
 
-// Each warmup call appends a `cache_warmup` cost event to its Conversation
-// (`core-model.ts`), also a warmup that missed.
+// Each warmup call appends a `cache_warmup` cost event to its Conversation,
+// also a warmup that missed.
 const isWarmupEvent = and(
   eq(juniorConversationEvents.type, "structured_event"),
   sql`${juniorConversationEvents.payload}->>'namespace' = ${JUNIOR_NATIVE_EVENT_NAMESPACE}`,
@@ -362,37 +338,57 @@ interface ChildAgentRow {
   terminalAt: Date | null;
 }
 
-// The child agents of a batch. Live recording starts an Automation idle
+// The child agent work of a batch, from each parent's `subagent_started`
+// and `subagent_ended` markers. Live recording starts an Automation idle
 // period only while a child agent still runs.
 async function loadChildAgents(
   conversationIds: string[],
 ): Promise<ChildAgentRow[]> {
-  return await getDb()
+  const events = juniorConversationEvents;
+  const rows = await getDb()
     .select({
-      conversationId: juniorAgentInvocations.parentConversationId,
-      createdAt: juniorAgentInvocations.createdAt,
-      terminalAt: juniorAgentInvocations.terminalAt,
+      conversationId: events.conversationId,
+      createdAt: events.createdAt,
+      markerId: sql<string | null>`${events.payload}->>'subagentInvocationId'`,
+      type: events.type,
     })
-    .from(juniorAgentInvocations)
+    .from(events)
     .where(
-      inArray(juniorAgentInvocations.parentConversationId, conversationIds),
+      and(
+        inArray(events.conversationId, conversationIds),
+        inArray(events.type, ["subagent_started", "subagent_ended"]),
+      ),
     );
+  const endedAt = new Map(
+    rows.flatMap((row) =>
+      row.type === "subagent_ended" && row.markerId
+        ? [[`${row.conversationId}\0${row.markerId}`, row.createdAt] as const]
+        : [],
+    ),
+  );
+  return rows.flatMap((row) =>
+    row.type === "subagent_started"
+      ? [
+          {
+            conversationId: row.conversationId,
+            createdAt: row.createdAt,
+            terminalAt:
+              endedAt.get(`${row.conversationId}\0${row.markerId}`) ?? null,
+          },
+        ]
+      : [],
+  );
 }
 
 /**
- * Replay the model calls of one Conversation the way the recorders in
- * `warmup.ts` and `tool-wait.ts` see them, and return each idle period and
- * tool wait. An idle period starts at a call that ends the Turn: a `stop`
- * call or an answer tool call that succeeded. A tool wait starts at any
- * other `toolUse` call, so no pair of calls is in both.
- *
- * Live recording measures from the start of the request that ended a Turn to
- * the start of the next recorded request. Here both times are the
- * `timestamp` of the stored assistant message, which Pi sets when it starts
- * the request. That is the closest stored time to the recorder's clock.
+ * Replay the model calls of one Conversation as the live recorders see them,
+ * and return each idle period and tool wait. An idle period starts at a call
+ * that ends the Turn, and a tool wait at any other `toolUse` call. Both times
+ * are the stored assistant message `timestamp`, which Pi sets when the
+ * request starts: the closest stored time to the recorder's clock.
  */
 function replayConversation(
-  kind: ConversationKind,
+  conversation: { kind: ConversationKind; hasParent: boolean },
   events: EventRow[],
   children: readonly ChildAgentRow[],
   nowMs: number,
@@ -468,7 +464,8 @@ function replayConversation(
     if (event.type === "user_message") {
       if (!inTurn) {
         // `agent/index.ts` counts a Task as not started by a person.
-        userActor = event.personInstruction === true && kind !== "task";
+        userActor =
+          event.personInstruction === true && conversation.kind !== "task";
         inTurn = true;
       }
       continue;
@@ -521,7 +518,7 @@ function replayConversation(
     lastCallMs = startedAtMs;
     if (turnEnding) {
       const waitsOnPendingWork = turnBehavior({
-        kind,
+        ...conversation,
         personInput: userActor,
       }).idleNeedsPendingWork;
       idle = {
@@ -609,7 +606,13 @@ async function replayConversations(
     const childrenByParent = byConversation(children);
     for (const conversation of batch) {
       const replayed = replayConversation(
-        conversationKindFromRow(conversation),
+        {
+          kind: conversationKindFromRow(conversation),
+          hasParent: !isTopLevel({
+            parentConversationId:
+              conversation.parentConversationId ?? undefined,
+          }),
+        },
         events.get(conversation.conversationId) ?? [],
         childrenByParent.get(conversation.conversationId) ?? [],
         nowMs,
@@ -700,13 +703,11 @@ function gapsBySegment(
 }
 
 /**
- * Fill each empty cache warming gap list from the stored Conversation
- * history. The heartbeat calls it each minute. After a run completes, a call
- * makes one state request and returns, until the completed run expires.
- *
- * A run that uses its scan budget writes the gaps that it has and also
- * completes. Some gaps are better than none, and a run that cannot finish
- * would otherwise try again each hour.
+ * Fill each empty cache warming gap list from stored history. The heartbeat
+ * calls it each minute; after a run completes, a call makes one state
+ * request until the completed run expires. A run that uses its budget writes
+ * what it has and completes, because a run that cannot finish would
+ * otherwise retry each hour.
  */
 export async function backfillCacheWarmingGaps(args: {
   nowMs: number;

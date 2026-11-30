@@ -1,9 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { ConversationReportEvent } from "@/api/schema/conversation";
-import { briefEntriesFromReportEvents } from "@/chat/briefs/event-entries";
-import { readConversationBriefThrough } from "@/chat/briefs/store";
+import { transcriptEntriesFromReportEvents } from "@/chat/conversations/transcript-entries";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import { botConfig } from "@/chat/config";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "../http";
@@ -55,6 +53,7 @@ export async function catchUpOnConversation(
   viewer: User,
   conversationId: string,
   range: ConversationCatchUpBody,
+  modelId: string,
 ): Promise<ConversationCatchUp> {
   const conversation = await getConversationStore().get({ conversationId });
   if (!conversation) throwApiError(404, "Conversation not found.");
@@ -67,23 +66,22 @@ export async function catchUpOnConversation(
     throwApiError(403, "You do not have access to this conversation.");
   }
 
-  const [{ events, omittedEarlierRows }, brief] = await Promise.all([
-    readUnreadEvents(conversationId, range),
-    readConversationBriefThrough(getDb(), conversationId, range.afterSeq),
-  ]);
-  const entries = briefEntriesFromReportEvents(events);
+  const { events, omittedEarlierRows } = await readUnreadEvents(
+    conversationId,
+    range,
+  );
+  const entries = transcriptEntriesFromReportEvents(events);
   if (entries.length === 0) {
     throwApiError(404, "No unread messages to summarize.");
   }
 
   return await generateCatchUp({
-    ...(brief ? { brief: brief.content } : undefined),
     completeText,
     conversationId,
     // The Conversation pays for its catch-up.
     cost: { conversationId },
     entries,
-    modelId: botConfig.fastModelId,
+    modelId,
     omittedEarlierRows,
     reader: {
       email: viewer.email,

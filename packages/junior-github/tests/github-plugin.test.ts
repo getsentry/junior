@@ -408,6 +408,8 @@ function githubToolsContext(input?: {
     request: Request;
   }) => Promise<Response>;
   resolveActor?: ToolRegistrationHookContext["users"]["resolveActor"];
+  findLinkedHandle?: ToolRegistrationHookContext["users"]["findLinkedHandle"];
+  replaceSlackMentions?: ToolRegistrationHookContext["users"]["replaceSlackMentions"];
   /** Overrides the host's work owner. By default a person runs the Turn. */
   workOwner?: PluginWorkOwner | undefined;
   source?: ToolRegistrationHookContext["source"];
@@ -422,6 +424,7 @@ function githubToolsContext(input?: {
     request: Request;
   }> = [];
   return {
+    codeChanges: dbFixture.codeIndex.codeChanges,
     db,
     log: pluginLog,
     plugin: { name: "github" },
@@ -473,8 +476,12 @@ function githubToolsContext(input?: {
         })),
     },
     users: {
-      replaceSlackMentions: async (value) => value,
+      replaceSlackMentions:
+        input?.replaceSlackMentions ?? (async (value) => value),
       resolveActor: input?.resolveActor ?? (async () => undefined),
+      findLinkedHandle:
+        input?.findLinkedHandle ??
+        (async () => ({ status: "not_found" }) as const),
     },
     state: {
       async delete(key: string) {
@@ -1065,10 +1072,10 @@ describe("github plugin", () => {
     );
     expect(result).toMatchObject({
       target: "createIssue",
-      // A person started the Turn, so the result names the Review item that
+      // A person started the Turn, so the result names the Inbox item that
       // asks whether to implement the issue.
       note: expect.stringContaining(
-        '"github-issue-implement:getsentry/junior#660"',
+        '"Start a Thread to implement getsentry/junior#660?"',
       ),
       number: 660,
       subscribable: {
@@ -1128,9 +1135,7 @@ describe("github plugin", () => {
           kind: "object",
           objectType: "task",
           key: "getsentry/junior#660",
-          label: "getsentry/junior#660",
           title: "Typed issue",
-          status: "open",
           url: "https://github.com/getsentry/junior/issues/660",
         },
       ],
@@ -1275,7 +1280,7 @@ describe("github plugin", () => {
     );
 
     // No person started the run, so the issue gets no Watch, and no one
-    // could answer a Review item about implementing it.
+    // could answer an Inbox item about implementing it.
     expect(subscribe).not.toHaveBeenCalled();
     expect(result).not.toHaveProperty("subscription");
     expect(result).not.toHaveProperty("note");
@@ -1309,27 +1314,6 @@ describe("github plugin", () => {
       body: expect.stringContaining(
         "PR body\n\n<!-- junior-request-attribution:start -->\nvia [automation `evt_1`](https://junior.example.com/automations/evt_1) · Run ID `dispatch_1`.\n<!-- junior-request-attribution:end -->",
       ),
-    });
-  });
-
-  it("keeps issue annotation labels compact for long titles", async () => {
-    const ctx = githubToolsContext();
-    const tool = bindPluginTool(
-      githubPlugin().hooks?.tools?.()?.["createIssue"],
-      ctx as any,
-    );
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "x".repeat(256),
-        },
-        { toolCallId: "call-create-issue-long-title" },
-      ),
-    ).resolves.toMatchObject({
-      number: 660,
-      objectAnnotations: [{ label: "getsentry/junior#660" }],
     });
   });
 
@@ -1422,7 +1406,9 @@ Conversation: \`local:test:old-conversation\`
       target: "createIssue",
       number: 660,
       url: "https://github.com/getsentry/junior/issues/660",
-      objectAnnotations: [{ description: "Issue summary" }],
+      objectAnnotations: [
+        { key: "getsentry/junior#660", title: "Typed issue" },
+      ],
     };
 
     await expect(
@@ -1751,9 +1737,7 @@ Conversation: \`local:test:old-conversation\`
           kind: "object",
           objectType: "code_change",
           key: "getsentry/junior#691",
-          label: "getsentry/junior#691",
           title: "Typed PR",
-          status: "draft",
           url: "https://github.com/getsentry/junior/pull/691",
         },
       ],
@@ -1779,7 +1763,11 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.checks.recovered",
           "pull_request.comment.created",
           "pull_request.opened",
+          "pull_request.reopened",
           "pull_request.ready_for_review",
+          "pull_request.converted_to_draft",
+          "pull_request.synchronized",
+          "pull_request.review_requested",
           "pull_request.review.approved",
           "pull_request.review.changes_requested",
           "pull_request.review.commented",
@@ -1787,6 +1775,7 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.merge_conflict",
+          "pull_request.merge_conflict.resolved",
         ],
         type: "pull_request",
       },
@@ -1932,16 +1921,17 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-draft-pull-request-watch" },
     );
-    // Junior marks its draft ready when the required checks pass. A person
-    // can mark it ready first, so later Turns learn that quietly.
+    // Junior marks its draft ready when the required checks pass, or when
+    // the requester approves a draft that it held. A person can mark it
+    // ready first, so later Turns learn that quietly.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: expect.arrayContaining([
           "pull_request.checks.recovered",
+          "pull_request.review.approved",
           "pull_request.ready_for_review",
         ]),
         quietEvents: [
-          "pull_request.review.approved",
           "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.ready_for_review",
@@ -1949,6 +1939,9 @@ Conversation: \`local:test:old-conversation\`
         guidance: expect.objectContaining({
           "pull_request.checks.recovered": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
+          ),
+          "pull_request.review.approved": expect.stringContaining(
+            "Mark it ready with github_updatePullRequest and draft false",
           ),
         }),
       }),
@@ -2149,9 +2142,32 @@ Conversation: \`local:test:old-conversation\`
     },
   );
 
-  it("asks the named reviewers and keeps the requester as the assignee", async () => {
+  it.each([
+    {
+      name: "asks the named reviewers and keeps the requester as the assignee",
+      named: { reviewers: ["@octocat", "jane"] },
+      assignees: ["dcramer"],
+      reviewers: ["octocat", "jane"],
+    },
+    {
+      name: "assigns the named assignees and keeps the requester as the reviewer",
+      named: { assignees: ["@octocat", "jane"] },
+      assignees: ["octocat", "jane"],
+      reviewers: ["dcramer"],
+    },
+    {
+      name: "assigns the linked GitHub login of a person named by email",
+      named: { assignees: ["jane@example.com"] },
+      assignees: ["jane-gh"],
+      reviewers: ["dcramer"],
+    },
+  ])("$name", async ({ named, assignees, reviewers }) => {
     const ctx = githubToolsContext({
       actor: { platform: "slack", teamId: "T1", userId: "U1" },
+      findLinkedHandle: async (query, provider) =>
+        query === "jane@example.com" && provider === "github"
+          ? { status: "found", handle: "jane-gh" }
+          : { status: "not_found" },
       resolveActor: async () => ({
         identity: {
           id: "slack-id",
@@ -2192,7 +2208,7 @@ Conversation: \`local:test:old-conversation\`
         title: "Typed PR",
         head: "feature",
         base: "main",
-        reviewers: ["@octocat", "jane"],
+        ...named,
       },
       { toolCallId: "call-create-pull-request-reviewers" },
     );
@@ -2203,38 +2219,114 @@ Conversation: \`local:test:old-conversation\`
       "github.pull.request_reviewers",
     ]);
     await expect(ctx.egressRequests()[1].request.json()).resolves.toEqual({
-      assignees: ["dcramer"],
+      assignees,
     });
     const reviewRequest = ctx.egressRequests()[2].request;
     expect(reviewRequest.url).toBe(
       "https://api.github.com/repos/getsentry/junior/pulls/693/requested_reviewers",
     );
     await expect(reviewRequest.json()).resolves.toEqual({
-      reviewers: ["octocat", "jane"],
+      reviewers,
     });
   });
 
-  it("rejects an invalid reviewer before it opens the pull request", async () => {
-    const ctx = githubToolsContext();
-    const tool = bindPluginTool(
-      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
-      ctx as any,
-    );
+  it.each([
+    { role: "reviewer", named: { reviewers: ["not a login"] } },
+    { role: "assignee", named: { assignees: ["not a login"] } },
+  ])(
+    "rejects an invalid $role before it opens the pull request",
+    async ({ role, named }) => {
+      const ctx = githubToolsContext();
+      const tool = bindPluginTool(
+        githubPlugin().hooks?.tools?.()?.["createPullRequest"],
+        ctx as any,
+      );
+
+      await expect(
+        tool?.execute?.(
+          {
+            repo: "getsentry/junior",
+            title: "Typed PR",
+            head: "feature",
+            base: "main",
+            ...named,
+          },
+          { toolCallId: `call-create-pull-request-bad-${role}` },
+        ),
+      ).rejects.toThrow(
+        `No person matches ${role} not a login. Pass a GitHub login.`,
+      );
+      expect(ctx.egressRequests()).toEqual([]);
+    },
+  );
+
+  it("looks up a Slack mention before it rewrites Slack text", async () => {
+    const lookups: string[] = [];
+    const ctx = githubToolsContext({
+      findLinkedHandle: async (query) => {
+        lookups.push(query);
+        return { status: "unlinked" };
+      },
+      // An unlinked person's mention becomes their name, which is also a
+      // valid GitHub login.
+      replaceSlackMentions: async <T>(value: T) =>
+        JSON.parse(JSON.stringify(value).replaceAll("<@U2>", "jane")) as T,
+    });
+    const tool = githubPlugin().hooks?.tools?.()?.["createPullRequest"];
 
     await expect(
-      tool?.execute?.(
+      bindPluginTool(tool, ctx as any)?.execute?.(
         {
           repo: "getsentry/junior",
           title: "Typed PR",
           head: "feature",
           base: "main",
-          reviewers: ["not a login"],
+          assignees: ["<@U2>"],
         },
-        { toolCallId: "call-create-pull-request-bad-reviewer" },
+        { toolCallId: "call-create-pull-request-mention" },
       ),
-    ).rejects.toThrow("Invalid GitHub reviewer login: not a login");
+    ).rejects.toThrow("assignee <@U2> has no linked GitHub account.");
+    expect(lookups).toEqual(["<@U2>"]);
     expect(ctx.egressRequests()).toEqual([]);
   });
+
+  it.each([
+    {
+      status: "unlinked" as const,
+      error:
+        "reviewer jane@example.com has no linked GitHub account. Pass their GitHub login.",
+    },
+    {
+      status: "ambiguous" as const,
+      error:
+        "More than one person matches reviewer jane@example.com. Name one person.",
+    },
+  ])(
+    "rejects a $status person before it opens the pull request",
+    async ({ status, error }) => {
+      const ctx = githubToolsContext({
+        findLinkedHandle: async () => ({ status }),
+      });
+      const tool = bindPluginTool(
+        githubPlugin().hooks?.tools?.()?.["createPullRequest"],
+        ctx as any,
+      );
+
+      await expect(
+        tool?.execute?.(
+          {
+            repo: "getsentry/junior",
+            title: "Typed PR",
+            head: "feature",
+            base: "main",
+            reviewers: ["jane@example.com"],
+          },
+          { toolCallId: `call-create-pull-request-${status}-reviewer` },
+        ),
+      ).rejects.toThrow(error);
+      expect(ctx.egressRequests()).toEqual([]);
+    },
+  );
 
   it.each([
     {
@@ -2533,39 +2625,6 @@ Conversation: \`local:test:old-conversation\`
     expect(ctx.egressRequests()).toEqual([]);
   });
 
-  it("keeps pull request annotation labels compact for long titles", async () => {
-    const ctx = githubToolsContext({
-      actor: PULL_REQUEST_REQUESTER,
-      egressFetch: async () =>
-        new Response(
-          JSON.stringify({
-            number: 691,
-            html_url: "https://github.com/getsentry/junior/pull/691",
-          }),
-          { status: 201 },
-        ),
-    });
-    const tool = bindPluginTool(
-      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
-      ctx as any,
-    );
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "x".repeat(256),
-          head: "long-title",
-          base: "main",
-        },
-        { toolCallId: "call-create-pull-request-long-title" },
-      ),
-    ).resolves.toMatchObject({
-      number: 691,
-      objectAnnotations: [{ label: "getsentry/junior#691" }],
-    });
-  });
-
   it("omits pull request subscription hints when GitHub webhooks are not configured", async () => {
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
@@ -2724,17 +2783,7 @@ via **Pat Requester**.
       await expect(
         tool?.execute?.(input, { toolCallId: "call-idempotent-pr-create" }),
       ).resolves.toMatchObject({
-        objectAnnotations: [
-          {
-            description: `${"A".repeat(3999)}…`,
-            facts: {
-              type: "code_change",
-              author: "alex",
-              sourceBranch: "feature/cards",
-              targetBranch: "main",
-            },
-          },
-        ],
+        objectAnnotations: [{ key: "getsentry/junior#691", title: "Typed PR" }],
         number: 691,
         subscribable: {
           identifier: "getsentry/junior#691",
@@ -2753,17 +2802,7 @@ via **Pat Requester**.
           { toolCallId: "call-idempotent-pr-create" },
         ),
       ).resolves.toMatchObject({
-        objectAnnotations: [
-          {
-            description: `${"A".repeat(3999)}…`,
-            facts: {
-              type: "code_change",
-              author: "alex",
-              sourceBranch: "feature/cards",
-              targetBranch: "main",
-            },
-          },
-        ],
+        objectAnnotations: [{ key: "getsentry/junior#691", title: "Typed PR" }],
         number: 691,
         subscribable: {
           identifier: "getsentry/junior#691",
@@ -2899,7 +2938,7 @@ via **Pat Requester**.
     ).rejects.toMatchObject({
       name: "PluginToolInputError",
       message:
-        "GitHub pull request creation failed with HTTP 422: Validation Failed: resource=PullRequest field=base code=invalid",
+        "GitHub pull request creation failed with HTTP 422: Validation Failed: resource=PullRequest field=base code=invalid. Check repo, head, and base, and fix any field that GitHub names.",
     });
 
     await expect(

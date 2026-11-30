@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -5,7 +6,6 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { conversationWatchesReportSchema } from "@/api/schema";
-import { createAgentInvocation } from "@/chat/agent-invocations/create";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import {
   createTimerWatch,
@@ -18,14 +18,16 @@ import {
   parentConversationId,
   prepareParentConversation,
   prepareSlackParentConversation,
-  slackInvocationInput,
+  slackSpawnInput,
   slackParentConversationId,
-} from "../../../fixtures/agent-invocations";
+} from "../../../fixtures/child-agents";
+import { startChildAgent } from "../../../fixtures/child-agent-start";
+import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 
 const NOW_MS = Date.now();
 
 async function requestWatches(conversationId: string) {
-  return await createJuniorApi().request(
+  return await createJuniorApi({ app: getAppContext() }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
   );
 }
@@ -38,7 +40,7 @@ async function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 
@@ -72,15 +74,18 @@ describe("conversation watches API", () => {
   it("returns the watches of the Conversation and of its child agents", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await prepareSlackParentConversation();
-    const reviewer = await createAgentInvocation(
-      {
-        ...slackInvocationInput,
+    const { conversationStore } = await prepareSlackParentConversation();
+    const reviewer = {
+      childConversationId: await startChildAgent({
+        actor: slackSpawnInput.actor,
         agentName: "reviewer",
+        conversationStore,
         idempotencyKey: "watches-reviewer",
-      },
-      NOW_MS,
-    );
+        nowMs: NOW_MS,
+        parentConversationId: slackParentConversationId,
+        queue: createConversationWorkQueueTestAdapter(),
+      }),
+    };
     await createWatch(
       {
         conversationId: slackParentConversationId,
@@ -209,7 +214,9 @@ describe("conversation watches API", () => {
         namespace: "slack",
         resourceType: "channel",
       },
-      { nowMs: NOW_MS },
+      // The timer reads the test clock, which restarts for each test, so
+      // NOW_MS can be before or after it. Create the event Watch after it.
+      { nowMs: timer.createdAtMs + 1_000 },
     );
     const other = await createWatch(
       {

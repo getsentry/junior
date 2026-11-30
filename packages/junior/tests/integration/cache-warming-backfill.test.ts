@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,10 +38,10 @@ import {
   getDb,
 } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import { resolveGatewayModel } from "@/chat/pi/client";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { getStateAdapter } from "@/chat/state/adapter";
-import { juniorAgentInvocations, juniorConversationEvents } from "@/db/schema";
+import { juniorConversationEvents } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
 import { closeConversationFixture } from "../fixtures/conversation";
 import {
@@ -324,7 +325,7 @@ describe("cache warming savings re-fill", () => {
       c.set("viewer", viewer);
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
     return app;
   }
 
@@ -427,7 +428,7 @@ describe("cache warming savings re-fill", () => {
 
   async function savings(nowMs: number) {
     vi.setSystemTime(nowMs);
-    const response = await createJuniorApi().request(
+    const response = await createJuniorApi({ app: getAppContext() }).request(
       "http://localhost/api/cache-warming/savings?days=7",
     );
     return cacheWarmingSavingsReportSchema.parse(await response.json());
@@ -736,25 +737,23 @@ describe("cache warming savings re-fill", () => {
       activityAtMs: RUN,
       nowMs: RUN,
     });
-    await getDb()
-      .insert(juniorAgentInvocations)
-      .values({
-        invocationId: "agent-invocation:replay-automation-child",
-        parentConversationId: "local:test:replay-automation-child",
-        childConversationId: "local:test:replay-automation-child:task",
-        input: "Check the deploy.",
-        actor: { name: "automation", platform: "system" },
-        source: { kind: "agent_invocation" },
-        destination: {
-          conversationId: "local:test:replay-automation-child",
-          platform: "local",
+    // The parent's marker says its child agent still runs.
+    await getConversationEventStore().append(
+      "local:test:replay-automation-child",
+      [
+        {
+          createdAtMs: RUN - MINUTE,
+          data: {
+            type: "subagent_started",
+            subagentInvocationId: "replay-automation-child",
+            subagentKind: "agent",
+            childConversationId: "local:test:replay-automation-child:task",
+            parentToolCallId: "spawn-child",
+            task: "Check the deploy.",
+          },
         },
-        status: "running",
-        mailboxStatus: "pending",
-        createdAt: new Date(RUN - MINUTE),
-        updatedAt: new Date(RUN - MINUTE),
-        terminalAt: null,
-      });
+      ],
+    );
     // An Automation run with no child that never gets a later Turn.
     await storeCalls(
       "local:test:replay-automation-alone",

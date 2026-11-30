@@ -1,17 +1,19 @@
 import {
   calculateCost,
   completeSimple,
-  getModels,
   registerApiProvider,
   streamAnthropic,
   streamSimpleAnthropic,
   type CacheRetention,
-  type Api,
   type Message,
-  type Model,
   type ThinkingLevel,
   type Tool,
 } from "@/chat/pi/sdk";
+import {
+  findGatewayModel,
+  GATEWAY_PROVIDER,
+  resolveGatewayModel,
+} from "@/chat/pi/gateway-models";
 import { createGatewayProvider } from "@ai-sdk/gateway";
 import {
   getGatewayApiKey,
@@ -59,7 +61,6 @@ import {
 } from "@/chat/pi/object-completion";
 import {
   extractGenAiUsageAttributes,
-  normalizeGenAiFinishReason,
   serializeGenAiAttribute,
 } from "@/chat/logging";
 import {
@@ -83,124 +84,6 @@ import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 
-const GATEWAY_PROVIDER = "vercel-ai-gateway" as const;
-const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
-// Pi's bundled catalog can lag behind the gateway. Keep missing models and
-// metadata corrections here until the catalog includes them. Remove these
-// overrides when Pi supplies the same metadata or Junior uses a live catalog.
-const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
-  // Metadata from https://ai-gateway.vercel.sh/v1/models.
-  "anthropic/claude-opus-5.5": {
-    id: "anthropic/claude-opus-5.5",
-    name: "Claude Opus 5.5",
-    api: "anthropic-messages",
-    provider: GATEWAY_PROVIDER,
-    baseUrl: GATEWAY_BASE_URL,
-    reasoning: true,
-    input: ["text", "image"],
-    cost: {
-      input: 4,
-      output: 20,
-      cacheRead: 0.2,
-      cacheWrite: 5,
-    },
-    contextWindow: 1_000_000,
-    maxTokens: 128_000,
-    thinkingLevelMap: {
-      xhigh: "xhigh",
-      max: "max",
-    },
-    compat: {
-      forceAdaptiveThinking: true,
-      supportsMidConvoSystemMessages: true,
-      supportsTemperature: false,
-    },
-  },
-  "xai/grok-4.5": {
-    id: "xai/grok-4.5",
-    name: "Grok 4.5",
-    api: "anthropic-messages",
-    provider: GATEWAY_PROVIDER,
-    baseUrl: GATEWAY_BASE_URL,
-    reasoning: true,
-    input: ["text", "image"],
-    cost: {
-      input: 2,
-      output: 6,
-      cacheRead: 0.3,
-      cacheWrite: 0,
-    },
-    contextWindow: 500_000,
-    maxTokens: 500_000,
-  },
-  // Metadata from https://ai-gateway.vercel.sh/v1/models.
-  "openai/gpt-6-luna": {
-    id: "openai/gpt-6-luna",
-    name: "GPT-6 Luna",
-    api: "anthropic-messages",
-    provider: GATEWAY_PROVIDER,
-    baseUrl: GATEWAY_BASE_URL,
-    reasoning: true,
-    input: ["text", "image"],
-    cost: {
-      input: 0.1,
-      output: 0.5,
-      cacheRead: 0.01,
-      cacheWrite: 0.125,
-      tiers: [
-        {
-          inputTokensAbove: 272_000,
-          input: 0.2,
-          output: 0.75,
-          cacheRead: 0.02,
-          cacheWrite: 0.25,
-        },
-      ],
-    },
-    contextWindow: 1_050_000,
-    maxTokens: 128_000,
-    thinkingLevelMap: {
-      xhigh: "xhigh",
-      max: "max",
-    },
-    compat: {
-      supportsMidConvoSystemMessages: true,
-    },
-  },
-  "openai/gpt-6-astra": {
-    id: "openai/gpt-6-astra",
-    name: "GPT-6 Astra",
-    api: "anthropic-messages",
-    provider: GATEWAY_PROVIDER,
-    baseUrl: GATEWAY_BASE_URL,
-    reasoning: true,
-    input: ["text", "image"],
-    cost: {
-      input: 10,
-      output: 50,
-      cacheRead: 1,
-      cacheWrite: 12.5,
-      tiers: [
-        {
-          inputTokensAbove: 272_000,
-          input: 20,
-          output: 75,
-          cacheRead: 2,
-          cacheWrite: 25,
-        },
-      ],
-    },
-    contextWindow: 1_050_000,
-    maxTokens: 128_000,
-    thinkingLevelMap: {
-      xhigh: "xhigh",
-      max: "max",
-    },
-    compat: {
-      supportsTemperature: false,
-    },
-  },
-};
 export const GEN_AI_PROVIDER_NAME = GATEWAY_PROVIDER;
 export const GEN_AI_SERVER_ADDRESS = "ai-gateway.vercel.sh";
 export const GEN_AI_SERVER_PORT = 443;
@@ -266,29 +149,6 @@ function extractText(message: {
     .trim();
 }
 
-function findGatewayModel(modelId: string): Model<Api> | undefined {
-  return (
-    GATEWAY_MODEL_OVERRIDES[modelId] ??
-    getModels(GATEWAY_PROVIDER).find(
-      (model: Model<Api>) => model.id === modelId,
-    )
-  );
-}
-
-/** Resolve gateway models through local overrides, then Pi's bundled catalog. */
-export function resolveGatewayModel(modelId: string): Model<Api> {
-  const matched = findGatewayModel(modelId);
-  if (!matched) {
-    throw new Error(`Unknown AI Gateway model id: ${modelId}`);
-  }
-  // AI Gateway groups requests into a session by `x-session-affinity`. Pi
-  // sends it only for calls that pass a `sessionId`.
-  return {
-    ...matched,
-    compat: { ...matched.compat, sendSessionAffinityHeaders: true },
-  };
-}
-
 /** Execute a direct chat completion inside a dedicated `gen_ai.chat` span. */
 export async function completeText(params: {
   modelId: string;
@@ -314,47 +174,30 @@ export async function completeText(params: {
   const messageAttributeMode =
     params.messageAttributeMode ??
     (effectivePrivacy === "public" ? "content" : "metadata");
-  const requestMessagesAttribute =
-    messageAttributeMode === "content"
-      ? serializeGenAiAttribute(params.messages.map(toCanonicalInputMessage))
-      : undefined;
-  const systemInstructionsAttribute =
-    params.system && messageAttributeMode === "content"
-      ? serializeGenAiAttribute([{ type: "text", content: params.system }])
-      : undefined;
+  const recordContent = messageAttributeMode === "content";
   const baseAttributes = {
     "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
     "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
     "gen_ai.request.model": params.modelId,
-    "gen_ai.output.type": "text",
-    ...(params.promptName
-      ? { "gen_ai.prompt.name": params.promptName }
-      : undefined),
+    "gen_ai.prompt.name": params.promptName,
     "server.address": GEN_AI_SERVER_ADDRESS,
-    "server.port": GEN_AI_SERVER_PORT,
-    ...(hasCompactedConversationContext(params.messages)
-      ? { "gen_ai.conversation.compacted": true }
-      : undefined),
+    "gen_ai.conversation.compacted":
+      hasCompactedConversationContext(params.messages) || undefined,
     "app.conversation.privacy": effectivePrivacy,
-    ...(params.thinkingLevel
-      ? { "gen_ai.request.reasoning.level": params.thinkingLevel }
-      : undefined),
-    ...(params.maxTokens !== undefined
-      ? { "gen_ai.request.max_tokens": params.maxTokens }
-      : undefined),
+    "gen_ai.request.reasoning.level": params.thinkingLevel,
+    "gen_ai.request.max_tokens": params.maxTokens,
   };
   const startAttributes = {
     ...baseAttributes,
     ...toGenAiMessagesTraceAttributes("gen_ai.input", params.messages),
-    ...(params.system
-      ? { "gen_ai.system_instructions.content_chars": params.system.length }
-      : undefined),
-    ...(systemInstructionsAttribute
-      ? { "gen_ai.system_instructions": systemInstructionsAttribute }
-      : undefined),
-    ...(requestMessagesAttribute
-      ? { "gen_ai.input.messages": requestMessagesAttribute }
-      : undefined),
+    "gen_ai.system_instructions.content_chars": params.system?.length,
+    "gen_ai.system_instructions":
+      recordContent && params.system
+        ? serializeGenAiAttribute([{ type: "text", content: params.system }])
+        : undefined,
+    "gen_ai.input.messages": recordContent
+      ? serializeGenAiAttribute(params.messages.map(toCanonicalInputMessage))
+      : undefined,
     "gen_ai.provider.auth_mode": authMode,
   };
   return withSpan(
@@ -386,16 +229,12 @@ export async function completeText(params: {
             // The edge request id lets Vercel trace how the gateway routed
             // the call, for example when a cache warmup misses.
             onResponse: (response) => {
-              const vercelId = response.headers["x-vercel-id"];
-              if (vercelId) {
-                setSpanAttributes({ "app.ai.gateway.vercel_id": vercelId });
-              }
+              setSpanAttributes({
+                "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
+              });
             },
             onProviderStreamEvent: (event) => {
-              const routing = gatewayRoutingAttributes(event);
-              if (routing) {
-                setSpanAttributes(routing);
-              }
+              setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
             },
           },
         );
@@ -403,39 +242,21 @@ export async function completeText(params: {
         throw createProviderError(error, { modelId: params.modelId });
       }
       const outputText = extractText(message);
-      const outputMessagesAttribute = serializeGenAiAttribute(
-        messageAttributeMode === "content"
-          ? [toCanonicalOutputMessage(message)]
-          : undefined,
-      );
-      const usageAttributes = extractGenAiUsageAttributes(message);
-      const endAttributes = {
-        ...baseAttributes,
+      setSpanAttributes({
         ...toGenAiMessagesTraceAttributes("gen_ai.output", [
           {
             role: "assistant",
             content: outputText ? [{ type: "text", text: outputText }] : [],
           },
         ]),
-        ...(outputMessagesAttribute
-          ? { "gen_ai.output.messages": outputMessagesAttribute }
-          : undefined),
-        ...usageAttributes,
-        ...(message.stopReason
-          ? {
-              "gen_ai.response.finish_reasons": [
-                normalizeGenAiFinishReason(message.stopReason),
-              ],
-            }
-          : undefined),
-        ...(message.model
-          ? { "gen_ai.response.model": message.model }
-          : undefined),
-        ...(message.responseId
-          ? { "gen_ai.response.id": message.responseId }
-          : undefined),
-      };
-      setSpanAttributes(endAttributes);
+        "gen_ai.output.messages": recordContent
+          ? serializeGenAiAttribute([toCanonicalOutputMessage(message)])
+          : undefined,
+        ...extractGenAiUsageAttributes(message),
+        "gen_ai.response.finish_reasons": [message.stopReason],
+        "gen_ai.response.model": message.model,
+        "gen_ai.response.id": message.responseId,
+      });
       if (message.stopReason === "error") {
         const providerMessage =
           message.errorMessage?.trim() || "Unknown provider error";
@@ -594,19 +415,11 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
         "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
         "gen_ai.request.model": params.modelId,
-        "gen_ai.output.type": "json",
-        ...(params.promptName
-          ? { "gen_ai.prompt.name": params.promptName }
-          : undefined),
+        "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
-        "server.port": GEN_AI_SERVER_PORT,
         "gen_ai.provider.auth_mode": credential.mode,
-        ...(params.thinkingLevel
-          ? { "gen_ai.request.reasoning.level": params.thinkingLevel }
-          : undefined),
-        ...(maxOutputTokens !== undefined
-          ? { "gen_ai.request.max_tokens": maxOutputTokens }
-          : undefined),
+        "gen_ai.request.reasoning.level": params.thinkingLevel,
+        "gen_ai.request.max_tokens": maxOutputTokens,
       },
     );
   } catch (error) {
@@ -660,11 +473,8 @@ export async function completeDecision<
           result.usage.inputTokens,
         );
         setSpanAttributes(
-          extractGenAiUsageAttributes({
-            ...result.usage,
-            ...(costUsd !== undefined
-              ? { cost: { input: costUsd, total: costUsd } }
-              : undefined),
+          extractGenAiUsageAttributes(result.usage, {
+            cost: { input: costUsd, total: costUsd },
           }),
         );
         return { answers: result.answers, costUsd };
@@ -673,11 +483,8 @@ export async function completeDecision<
         "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
         "gen_ai.operation.name": GEN_AI_OPERATION_DECIDE,
         "gen_ai.request.model": params.modelId,
-        ...(params.promptName
-          ? { "gen_ai.prompt.name": params.promptName }
-          : undefined),
+        "gen_ai.prompt.name": params.promptName,
         "server.address": GEN_AI_SERVER_ADDRESS,
-        "server.port": GEN_AI_SERVER_PORT,
         "gen_ai.provider.auth_mode": credential.mode,
       },
     );
@@ -767,9 +574,7 @@ export async function embedTexts(params: {
           "gen_ai.embeddings.dimension.count": dimensions,
           ...extractGenAiUsageAttributes({
             inputTokens: result.usage.tokens,
-            ...(costUsd !== undefined
-              ? { cost: { input: costUsd, total: costUsd } }
-              : undefined),
+            cost: { input: costUsd, total: costUsd },
           }),
         });
         return { costUsd, dimensions, result };
@@ -779,7 +584,6 @@ export async function embedTexts(params: {
         "gen_ai.operation.name": GEN_AI_OPERATION_EMBEDDINGS,
         "gen_ai.request.model": params.modelId,
         "server.address": GEN_AI_SERVER_ADDRESS,
-        "server.port": GEN_AI_SERVER_PORT,
         "gen_ai.provider.auth_mode": credential.mode,
       },
     );
@@ -862,13 +666,9 @@ export async function rerankTexts(params: {
           );
         }
         const costUsd = gatewayCostUsd(result.providerMetadata);
-        if (costUsd !== undefined) {
-          setSpanAttributes(
-            extractGenAiUsageAttributes({
-              cost: { total: costUsd },
-            }),
-          );
-        }
+        setSpanAttributes(
+          extractGenAiUsageAttributes({ cost: { total: costUsd } }),
+        );
         return {
           ...(costUsd !== undefined ? { costUsd } : undefined),
           scores,
@@ -879,7 +679,6 @@ export async function rerankTexts(params: {
         "gen_ai.operation.name": GEN_AI_OPERATION_RERANK,
         "gen_ai.request.model": params.modelId,
         "server.address": GEN_AI_SERVER_ADDRESS,
-        "server.port": GEN_AI_SERVER_PORT,
         "gen_ai.provider.auth_mode": credential.mode,
         "app.rerank.document.count": params.documents.length,
       },
@@ -936,10 +735,9 @@ export async function searchWeb(params: {
       const costUsd = gatewayCostUsd(response.providerMetadata);
       setSpanAttributes({
         "gen_ai.response.finish_reasons": [response.finishReason],
-        ...extractGenAiUsageAttributes(
-          response.usage,
-          costUsd !== undefined ? { cost: { total: costUsd } } : undefined,
-        ),
+        ...extractGenAiUsageAttributes(response.usage, {
+          cost: { total: costUsd },
+        }),
       });
       return {
         ...(costUsd !== undefined ? { costUsd } : undefined),
@@ -952,11 +750,8 @@ export async function searchWeb(params: {
       "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
       "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
       "gen_ai.request.model": params.modelId,
-      ...(params.promptName
-        ? { "gen_ai.prompt.name": params.promptName }
-        : undefined),
+      "gen_ai.prompt.name": params.promptName,
       "server.address": GEN_AI_SERVER_ADDRESS,
-      "server.port": GEN_AI_SERVER_PORT,
       "gen_ai.provider.auth_mode": credential.mode,
     },
   );

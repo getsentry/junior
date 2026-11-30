@@ -3,7 +3,8 @@
  *
  * Junior asks for no review while a pull request is a draft. When GitHub
  * marks the draft ready for review, Junior asks the reviewers that the person
- * named, or else the requester's linked GitHub account.
+ * named, or else the requester's linked GitHub account. A person who already
+ * reviewed the draft is not asked again.
  */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -14,6 +15,7 @@ import {
   requestPullRequestReviewers,
   type GitHubInstallationEnv,
 } from "./installation-requests.js";
+import { loadPullRequestMergeState } from "./pull-request-merge-state.js";
 
 const readyForReviewSchema = z.object({
   action: z.literal("ready_for_review"),
@@ -59,7 +61,16 @@ export async function requestGitHubReviewersWhenReady(args: {
     const requester = named
       ? undefined
       : await args.loadGitHubLogin?.(opener.identityId);
-    const reviewers = named ?? (requester ? [requester] : []);
+    const candidates = named ?? (requester ? [requester] : []);
+    if (candidates.length === 0) return;
+    const { reviewedBy } = await loadPullRequestMergeState(
+      args.env,
+      target,
+      undefined,
+    );
+    const reviewers = candidates.filter(
+      (login) => !reviewedBy.includes(login.toLowerCase()),
+    );
     if (reviewers.length === 0) return;
     await requestPullRequestReviewers(args.env, { ...target, reviewers });
   } catch (error) {

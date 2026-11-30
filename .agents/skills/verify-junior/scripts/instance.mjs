@@ -9,14 +9,14 @@
 //       directory on the last line. `--mock` sets
 //       JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=true. DIR defaults to
 //       ${TMPDIR:-/tmp}/verify-junior/<UTC time>-<pid>. Every error, span,
-//       and log that Nitro and the queue worker send to Sentry Local goes
-//       to DIR/telemetry.ndjson.
+//       and log that Nitro sends goes to the run's Sentry Local receiver
+//       and DIR/telemetry.ndjson.
 //   node instance.mjs doctor RUN_DIR
 //       Read-only. Exit 0 only when the instance of RUN_DIR is safe to drive.
 //   node instance.mjs crash-worker RUN_DIR [--when FILE]
-//       SIGKILL the queue worker of this run, then start a new one the way a
-//       code change does, and print both pids. `--when` waits until FILE
-//       exists first, for example the snapshot of a running Turn.
+//       Make Nitro replace the app worker of this run, the way a code change
+//       does. This ends a running Turn as a crash does. `--when` waits until
+//       FILE exists first, for example the snapshot of a running Turn.
 //   node instance.mjs stop RUN_DIR
 //       Stop what launch started, and drop the run's databases. Keep RUN_DIR
 //       and its evidence.
@@ -44,9 +44,14 @@ const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
   encoding: "utf8",
 }).trim();
 const baseUrl = "http://localhost:3000";
-// `pnpm dev` binds 3000 (dashboard and API) and 8969 (Sentry Local UI).
-// Both are fixed, so only one instance can run on a machine.
-const sentryLocalPort = "8969";
+// `pnpm dev` binds 3000 (dashboard and API), and the run's Sentry Local
+// receiver binds 8970. Both are fixed, so only one instance can run on a
+// machine. 8970 keeps the receiver off 8969, where the Local daemon that a
+// plain `pnpm dev` uses can stay up after it exits.
+const sentryLocalPort = "8970";
+// Nitro sends here. The readiness probe uses the same host, so it resolves
+// `localhost` the way the SDK does, to IPv4 or IPv6.
+const sentryLocalUrl = `http://localhost:${sentryLocalPort}`;
 const ports = [3000, Number(sentryLocalPort)];
 const sentryCli = join(repoRoot, "node_modules/sentry/dist/bin.cjs");
 
@@ -93,15 +98,23 @@ const redis = (db, ...args) =>
     { cwd: repoRoot, encoding: "utf8" },
   ).trim();
 
-function portInUse(port) {
-  return new Promise((resolve) => {
-    const socket = connect(port, "127.0.0.1");
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
+// `localhost` can resolve to either loopback, so a listener on only one of
+// them still holds the port.
+async function portInUse(port) {
+  const open = await Promise.all(
+    ["127.0.0.1", "::1"].map(
+      (host) =>
+        new Promise((resolve) => {
+          const socket = connect(port, host);
+          socket.once("connect", () => {
+            socket.destroy();
+            resolve(true);
+          });
+          socket.once("error", () => resolve(false));
+        }),
+    ),
+  );
+  return open.includes(true);
 }
 
 async function status(path) {
@@ -180,6 +193,19 @@ function listenerOf(port) {
   return undefined;
 }
 
+/** Why `port` is not served by `pid` or a process that it started, if not. */
+function notOwnedBy(port, pid) {
+  const listener = listenerOf(port);
+  if (!listener) return `nothing listens on ${port}`;
+  const parentOf = parents();
+  let ancestor = listener;
+  while (ancestor && ancestor > 1 && ancestor !== pid)
+    ancestor = parentOf.get(ancestor);
+  return ancestor === pid
+    ? undefined
+    : `pid ${listener} listens on ${port} and does not descend from ${pid}`;
+}
+
 // Verification scaffolding: `pnpm dev` replaces the `dist` of each injected
 // workspace package with a symlink to the workspace build. Until the links go,
 // `pnpm build` (and so the next `pnpm dev` or `pnpm test:e2e:dashboard`) fails
@@ -251,13 +277,21 @@ async function launch(args) {
 
   const env = { ...process.env };
   env["DATABASE_URL"] = `postgres://junior:junior@localhost:54322/${database}`;
-  env["JUNIOR_QUEUE_REDIS_URL"] = `redis://localhost:6382/${redisDb}`;
-  env["REDIS_URL"] = env["JUNIOR_QUEUE_REDIS_URL"];
+  env["REDIS_URL"] = `redis://localhost:6382/${redisDb}`;
   env["JUNIOR_STATE_ADAPTER"] = "redis";
   // A disposable key for this run only. Never write it to a file.
   env["JUNIOR_ENCRYPTION_KEYS"] ||=
     `k1:${randomBytes(32).toString("base64url")}`;
   if (mock) env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] = "true";
+  const receiverProblem = await startTelemetry(runDir);
+  if (receiverProblem)
+    return failLaunch(
+      runDir,
+      `Sentry Local receiver: ${receiverProblem}; see ${join(runDir, "telemetry.log")}`,
+    );
+  // With `SENTRY_SPOTLIGHT` set, `pnpm dev` sends to the run's receiver and
+  // starts no Sentry Local of its own.
+  env["SENTRY_SPOTLIGHT"] = `${sentryLocalUrl}/stream`;
   const log = openSync(join(runDir, "dev.log"), "a");
   const child = spawn("pnpm", ["dev"], {
     cwd: repoRoot,
@@ -277,7 +311,6 @@ async function launch(args) {
         `pnpm dev exited; see ${join(runDir, "dev.log")}`,
       );
     if ((await status("/")) === 200 && (await status("/api/health")) === 200) {
-      startTelemetry(runDir);
       console.log(`ready: ${baseUrl} (mock=${mock})`);
       console.log(runDir);
       return 0;
@@ -290,9 +323,12 @@ async function launch(args) {
   );
 }
 
-// Tail the Sentry Local server of `pnpm dev` as NDJSON. A new consumer gets
-// the events that the server has kept, so a start after ready loses none.
-function startTelemetry(runDir) {
+// Start the run's own Sentry Local receiver, which writes every event that
+// Nitro sends as NDJSON. It starts before `pnpm dev`, so it misses none.
+// Resolves to the problem when the run's own receiver does not serve the port.
+// A receiver that finds another Local server on the port attaches to it as a
+// consumer and would copy that server's events, so readiness needs ownership.
+async function startTelemetry(runDir) {
   const out = openSync(join(runDir, "telemetry.ndjson"), "a");
   const err = openSync(join(runDir, "telemetry.log"), "a");
   const child = spawn(
@@ -311,6 +347,18 @@ function startTelemetry(runDir) {
   );
   writeFileSync(join(runDir, "telemetry.pid"), String(child.pid));
   child.unref();
+  for (let i = 0; i < 30 && alive(child.pid); i++) {
+    try {
+      const health = await fetch(`${sentryLocalUrl}/health`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (health.ok) return notOwnedBy(Number(sentryLocalPort), child.pid);
+    } catch {
+      // Not listening yet.
+    }
+    await sleep(500);
+  }
+  return `it did not answer on ${sentryLocalPort}`;
 }
 
 // A failed launch stops what it started, so that the ports are free again.
@@ -330,19 +378,7 @@ async function doctor(runDir) {
     alive(pid) ? undefined : "not running",
   );
 
-  const listener = listenerOf(3000);
-  const parentOf = parents();
-  let ancestor = listener;
-  while (ancestor && ancestor > 1 && ancestor !== pid)
-    ancestor = parentOf.get(ancestor);
-  check(
-    `port 3000 is owned by this run (pid ${listener})`,
-    !listener
-      ? "nothing listens on 3000"
-      : ancestor === pid
-        ? undefined
-        : `pid ${listener} does not descend from ${pid}`,
-  );
+  check("port 3000 is owned by this run", notOwnedBy(3000, pid));
 
   const telemetryPid = Number(
     readFileSync(join(runDir, "telemetry.pid"), "utf8"),
@@ -350,6 +386,10 @@ async function doctor(runDir) {
   check(
     `telemetry tail ${telemetryPid} writes telemetry.ndjson`,
     alive(telemetryPid) ? undefined : "not running",
+  );
+  check(
+    `port ${sentryLocalPort} is owned by the telemetry tail`,
+    notOwnedBy(Number(sentryLocalPort), telemetryPid),
   );
 
   const health = await status("/api/health");
@@ -365,7 +405,7 @@ async function doctor(runDir) {
   } catch {
     // Reported by the check below.
   }
-  const servesMock = versions.includes('"reviewItems":"mock"');
+  const servesMock = versions.includes('"inboxItems":"mock"');
   check(
     `dashboard serves ${mock ? "mock" : "live"} data`,
     servesMock === mock
@@ -406,8 +446,11 @@ async function doctor(runDir) {
 }
 
 async function stop(runDir, log = console.log) {
-  const pid = Number(readFileSync(join(runDir, "dev.pid"), "utf8"));
-  if (alive(pid)) {
+  // A launch whose receiver failed did not start `pnpm dev`.
+  const pid = existsSync(join(runDir, "dev.pid"))
+    ? Number(readFileSync(join(runDir, "dev.pid"), "utf8"))
+    : undefined;
+  if (pid && alive(pid)) {
     // `pnpm dev` puts some children in their own process groups, so a group
     // signal misses them. Signal the recorded tree only, never by name.
     const tree = [pid, ...descendants(pid)];
@@ -448,25 +491,6 @@ async function stop(runDir, log = console.log) {
   return 0;
 }
 
-/** The queue worker in the recorded `pnpm dev` tree, or undefined. */
-function queueWorkerOf(pid) {
-  return descendants(pid).find((child) => {
-    try {
-      // ps, not /proc: macOS has no /proc. -ww stops ps from cutting the
-      // command at the terminal width.
-      return execFileSync(
-        "ps",
-        ["-ww", "-o", "command=", "-p", String(child)],
-        {
-          encoding: "utf8",
-        },
-      ).includes("dev-queue-worker.mjs");
-    } catch {
-      return false;
-    }
-  });
-}
-
 async function crashWorker(runDir, args) {
   const at = args.indexOf("--when");
   if (at >= 0) {
@@ -476,24 +500,20 @@ async function crashWorker(runDir, args) {
       await sleep(500);
     }
   }
-  const pid = Number(readFileSync(join(runDir, "dev.pid"), "utf8"));
-  const worker = queueWorkerOf(pid);
-  if (!worker) throw new Error("this run has no queue worker");
-  process.kill(worker, "SIGKILL");
-  console.log(`killed queue worker ${worker}`);
-  // `pnpm dev` starts a new worker when an app entry file changes. A new
-  // mtime is enough, and it leaves no diff.
+  const devLog = join(runDir, "dev.log");
+  const logStart = readFileSync(devLog, "utf8").length;
+  // Nitro builds the app again and replaces its worker when an app file
+  // changes. A new mtime is enough, and it leaves no diff.
   const now = new Date();
   utimesSync(join(repoRoot, "apps/example/server.ts"), now, now);
   for (let i = 0; i < 60; i++) {
-    const next = queueWorkerOf(pid);
-    if (next && next !== worker) {
-      console.log(`started queue worker ${next}`);
+    if (readFileSync(devLog, "utf8").slice(logStart).includes("Server built")) {
+      console.log("Nitro replaced the app worker");
       return 0;
     }
     await sleep(1000);
   }
-  throw new Error("no new queue worker after 60 seconds");
+  throw new Error("Nitro did not rebuild the app in 60 seconds");
 }
 
 const [command, ...args] = process.argv.slice(2);

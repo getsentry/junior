@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -6,10 +7,11 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { tool, type AnyToolDefinition } from "@/chat/tools/definition";
+import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import {
@@ -49,17 +51,21 @@ const allowAll = createToolActionReview({
     source: createLocalSource(CONVERSATION_ID),
     userIntent: () => "Read the docs page.",
   },
-  onDecision: async () => undefined,
   onFatal: () => undefined,
-  reviewer: {
-    review: async () => ({
-      decision: "allow",
-      reason: "The user asked for this.",
-      riskLevel: "low",
-      rule: "none",
-      userAuthorization: "high",
-    }),
-  },
+  onDecision: async () => undefined,
+  guardian: (batch) =>
+    createCurrentGuardian(
+      {
+        review: async () => ({
+          decision: "allow",
+          reason: "The user asked for this.",
+          riskLevel: "low",
+          rule: "none",
+          userAuthorization: "high",
+        }),
+      },
+      batch,
+    ),
 });
 
 type SavedFile = { content: string | Uint8Array; path: string };
@@ -74,10 +80,14 @@ function agentTools(
 ) {
   const tools = createPiAgentTools(toolDefinitions, new SkillSandbox([], []), {
     spanContext: {},
-    searchToolsCost: { owner: "none" },
+    searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
     conversationPrivacy: "private",
     actionReview: allowAll,
-    codeMode: { countToolCall: () => 1, workspace: { writeFiles } },
+    codeMode: {
+      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+      countToolCall: () => 1,
+      workspace: { writeFiles },
+    },
   });
   return (name: string) => {
     const found = tools.find((candidate) => candidate.name === name);

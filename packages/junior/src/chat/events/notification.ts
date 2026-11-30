@@ -1,9 +1,6 @@
-import { objectTypeSchema, type ObjectType } from "@sentry/junior-plugin-api";
+import type { ObjectType } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { botConfig } from "@/chat/config";
-import { logInfo } from "@/chat/logging";
-import { admitAutomatedTurn } from "@/chat/services/automated-turn-limit";
-import { postAutomatedTurnLimitNoticeForConversation } from "@/chat/slack/automated-turn-limit-notice";
+import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import {
   renderTaskBatchInput,
   renderTaskInput,
@@ -16,11 +13,11 @@ import type {
 } from "@/chat/state/conversation";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { RuntimeInstructionInput } from "@/chat/agent/types";
-import {
-  appendAndEnqueueInboundMessage,
-  type AppendAndEnqueueInboundMessageResult,
-  type InboundMessage,
+import type {
+  AppendAndEnqueueInboundMessageResult,
+  InboundMessage,
 } from "@/chat/task-execution/store";
+import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
 import { eventGuidance } from "@/chat/events/catalog";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -33,6 +30,11 @@ import {
 } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { addConversationNote } from "@/chat/conversations/notes";
+import { eventInboundMessageId } from "@/chat/events/inbound-message-id";
+import {
+  isEventMailboxMetadata,
+  type EventMailboxMetadata,
+} from "@/chat/events/mailbox-metadata";
 
 export const EVENT_WAIT_MS = 30_000;
 
@@ -117,59 +119,6 @@ export function eventTaskFacts(
   };
 }
 
-/** Resource-event metadata stored on plain mailbox input. */
-export type EventMailboxMetadata = {
-  kind: "event";
-  event: {
-    eventKey: string;
-    eventType: string;
-    namespace: string;
-    identifier: string;
-    /** Watch that matched the Event. Core Events without a Watch omit it. */
-    subscriptionId?: string;
-    objectType?: ObjectType | undefined;
-    /** Omitted on mailbox input created before summaries were stored separately. */
-    trustedSummary?: string;
-  };
-  /** Signed timer creator subject. Verified before the Turn uses it. */
-  credentialSubject?: CredentialSubject;
-  /**
-   * Watch task facts. A batch of several Events uses them to write one
-   * message. Input without them keeps its own text.
-   */
-  task?: EventTaskFacts;
-} & Record<string, unknown>;
-
-/** Whether mailbox metadata is a plain event wake. */
-export function isEventMailboxMetadata(
-  value: unknown,
-): value is EventMailboxMetadata {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  if (record["kind"] !== "event") {
-    return false;
-  }
-  const event = record["event"];
-  if (!event || typeof event !== "object" || Array.isArray(event)) {
-    return false;
-  }
-  const fields = event as Record<string, unknown>;
-  return (
-    typeof fields["eventKey"] === "string" &&
-    typeof fields["eventType"] === "string" &&
-    typeof fields["namespace"] === "string" &&
-    typeof fields["identifier"] === "string" &&
-    (fields["subscriptionId"] === undefined ||
-      typeof fields["subscriptionId"] === "string") &&
-    (fields["objectType"] === undefined ||
-      objectTypeSchema.safeParse(fields["objectType"]).success) &&
-    (fields["trustedSummary"] === undefined ||
-      typeof fields["trustedSummary"] === "string")
-  );
-}
-
 /**
  * Return the timer creator subject when every event in the batch carries a
  * valid subject for its own Watch and the same user.
@@ -227,7 +176,7 @@ function readEventTaskFacts(
  * with one group per Watch, so shared instructions appear once. Entries
  * without task facts, such as child agent results, keep their own text as
  * their own inputs after the task. `rendered` replaces the input of an entry
- * by inbound message id, such as a person change to a Review item.
+ * by inbound message id, such as a person change to an Inbox item.
  */
 export function renderEventBatchInputs(
   messages: readonly InboundMessage[],
@@ -320,7 +269,7 @@ function messageEvent(message: InboundMessage): ConversationMessageEvent[] {
 /**
  * Return the saved Message fields for the Event inputs of one Turn.
  *
- * A person change to a Review item is not one of the Message's own Events:
+ * A person change to an Inbox item is not one of the Message's own Events:
  * its record goes to `reviewItemChanges`, and the dashboard shows it as a
  * change row. The Message's own Event is its first Watch Event, the
  * kind the task message counts, or else its first other input, such as an
@@ -332,9 +281,12 @@ export function eventBatchMessageMeta(
   messages: readonly InboundMessage[],
 ): Pick<
   ConversationMessageMeta,
+  | "eventIdentifier"
   | "eventNamespace"
   | "eventObjectType"
+  | "eventStatus"
   | "eventType"
+  | "eventWatchId"
   | "events"
   | "reviewItemChanges"
   | "trustedSummary"
@@ -356,7 +308,14 @@ export function eventBatchMessageMeta(
   return {
     eventType: metadata.event.eventType,
     eventNamespace: metadata.event.namespace,
+    eventIdentifier: metadata.event.identifier,
     eventObjectType: metadata.event.objectType,
+    ...(metadata.event.status
+      ? { eventStatus: metadata.event.status }
+      : undefined),
+    ...(metadata.event.subscriptionId
+      ? { eventWatchId: metadata.event.subscriptionId }
+      : undefined),
     ...(metadata.event.trustedSummary
       ? { trustedSummary: metadata.event.trustedSummary }
       : undefined),
@@ -392,6 +351,8 @@ export function createEventInboundMessage(input: {
   /** Core's decision for the Event author. */
   author?: AuthorTrust;
   receivedAtMs?: number;
+  /** What an agent update says happened. */
+  status?: string;
 }): InboundMessage {
   const metadata: EventMailboxMetadata = {
     kind: "event",
@@ -407,12 +368,16 @@ export function createEventInboundMessage(input: {
       subscriptionId: input.subscription.id,
       trustedSummary: input.event.trustedSummary,
       objectType: input.event.objectType,
+      ...(input.status ? { status: input.status } : undefined),
     },
   };
   return {
     conversationId: input.subscription.conversationId,
     createdAtMs: input.event.occurredAtMs,
-    inboundMessageId: `event:${input.subscription.id}:${input.event.eventKey}`,
+    inboundMessageId: eventInboundMessageId(
+      input.subscription.id,
+      input.event.eventKey,
+    ),
     delivery: "defer",
     source: "event",
     receivedAtMs: input.receivedAtMs ?? Date.now(),
@@ -447,8 +412,7 @@ export async function addQuietEventNote(args: {
  * Enqueue a event as normal conversation mailbox input.
  *
  * The watch only names the conversation. Destination stays on the conversation
- * and is applied when the worker runs. After too many automated Turns with no
- * user Turn, later wakes stay quiet until a user message clears the pause.
+ * and is applied when the worker runs. A stopped Conversation holds the Event.
  */
 export async function enqueueEventNotification(args: {
   /** Core's decision for the Event author. */
@@ -460,37 +424,8 @@ export async function enqueueEventNotification(args: {
   people?: readonly string[] | undefined;
   queue: ConversationWorkQueue;
   subscription: Watch;
-  state?: Parameters<typeof appendAndEnqueueInboundMessage>[0]["state"];
-}): Promise<AppendAndEnqueueInboundMessageResult | { status: "paused" }> {
-  const maxTurns = botConfig.maxConsecutiveAutomatedTurns;
-  const decision = await admitAutomatedTurn({
-    conversationId: args.subscription.conversationId,
-    maxTurns,
-    nowMs: args.event.occurredAtMs,
-    state: args.state,
-  });
-  if (decision.status === "paused") {
-    logInfo("events.automated_turn_limit.paused", {
-      conversationId: args.subscription.conversationId,
-      "app.automated_turn_limit.consecutive":
-        decision.consecutiveAutomatedTurns,
-      "app.automated_turn_limit.max": maxTurns,
-      "app.event.event_type": args.event.eventType,
-      "app.event.namespace": args.event.namespace,
-    });
-    if (decision.shouldPostNotice) {
-      // Safety net when the Turn that hit the limit could not post a notice.
-      await postAutomatedTurnLimitNoticeForConversation({
-        conversationId: args.subscription.conversationId,
-        maxTurns,
-        nowMs: args.event.occurredAtMs,
-        queue: args.queue,
-      });
-    }
-    // Do not enqueue a Turn. Terminal watches may still complete after this.
-    return { status: "paused" };
-  }
-
+  state?: StateAdapter | undefined;
+}): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   const task = eventTaskFacts(
     args.subscription,
     args.event,
@@ -498,7 +433,7 @@ export async function enqueueEventNotification(args: {
     args.doneBy,
     args.author,
   );
-  return await appendAndEnqueueInboundMessage({
+  return await enqueueAutomatedInput({
     message: createEventInboundMessage({
       author: args.author,
       event: args.event,

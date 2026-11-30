@@ -36,6 +36,7 @@ fixed behavior that code must control.
 | [Restream](/extend/restream-plugin/)           | Live stream events, chat, and recordings      |
 | [Sentry](/extend/sentry-plugin/)               | Sentry issues, telemetry, and issue webhooks  |
 | [Vercel](/extend/vercel-plugin/)               | Vercel projects and deployments               |
+| [Vimeo](/extend/vimeo-plugin/)                 | Private video uploads and processing status   |
 | [X](/extend/xdotcom-plugin/)                   | Public X posts and accounts (read-only)       |
 
 ## Install packaged plugins
@@ -83,7 +84,8 @@ Pass the same set to the app:
 import { createApp } from "@sentry/junior";
 import { plugins } from "./plugins.ts";
 
-export default await createApp({ plugins });
+const { app } = await createApp({ plugins });
+export default app;
 ```
 
 You can register a manifest-only plugin by package name. Plugins with runtime

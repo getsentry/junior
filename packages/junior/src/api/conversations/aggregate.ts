@@ -2,13 +2,13 @@ import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   conversationIsActiveSql,
-  conversationTurnFailedSql,
   type ConversationStatusColumns,
 } from "@/chat/conversations/sql/status";
 import { juniorConversations } from "@/db/schema";
 
 interface ConversationAggregateSource extends ConversationStatusColumns {
   durationMs: AnyPgColumn;
+  status: AnyPgColumn;
   usage: AnyPgColumn;
 }
 
@@ -92,7 +92,7 @@ export function conversationAggregateColumns(sources?: {
     costUsd: sql<number | null>`SUM(${costValue(metrics)})::double precision`,
     durationMs: sql<number>`COALESCE(SUM(${metrics.durationMs}), 0)::double precision`,
     failed: sql<number>`${conversationCount} FILTER (
-      WHERE ${conversationTurnFailedSql(roots)} AND ${roots.stoppedAt} IS NULL
+      WHERE ${roots.status} = 'failed'
     )::integer`,
     inputTokens: sql<
       number | null

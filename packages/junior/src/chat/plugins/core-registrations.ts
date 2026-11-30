@@ -4,26 +4,43 @@
  * app plugin cannot use their names.
  */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import {
-  isBriefsEnabled,
-  isEventEmbeddingsEnabled,
-} from "@/chat/briefs/registration";
-import { briefsTaskRegistration } from "@/chat/briefs/task";
 import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
-import { memoryRegistration } from "@/chat/memory/registration";
+import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
+import {
+  createMemoryRegistration,
+  memoryRegistration,
+} from "@/chat/memory/registration";
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
+import { relatedConversationsRegistration } from "@/chat/related-conversations/registration";
+import { todosRegistration } from "@/chat/todos/registration";
+
+// Every core registration, whatever the config enables. Read them at call
+// time: these modules import the plugin hooks, so their registrations are not
+// ready while this module loads.
+function allCoreRegistrations(): PluginRegistration[] {
+  return [
+    eventSearchTaskRegistration({ embeddingModelId: undefined }),
+    createMemoryRegistration(),
+    notificationsTaskRegistration,
+    relatedConversationsRegistration,
+    todosRegistration,
+  ];
+}
 
 /** Return whether a core feature owns this registration name. */
 export function isCoreRegistrationName(name: string): boolean {
-  // Read the names at call time: these modules import the plugin hooks, so
-  // their registrations are not ready while this module loads.
-  return [
-    briefsTaskRegistration,
-    eventSearchTaskRegistration({ embedEvents: false }),
-    memoryRegistration(),
-    notificationsTaskRegistration,
-  ].some((registration) => registration.manifest.name === name);
+  return allCoreRegistrations().some(
+    (registration) => registration.manifest.name === name,
+  );
+}
+
+/**
+ * Return the core registrations that add CLI commands. They read no config,
+ * so the CLI lists commands before a command builds its app context.
+ */
+export function coreCliRegistrations(): PluginRegistration[] {
+  return allCoreRegistrations().filter((registration) => registration.cli);
 }
 
 /**
@@ -35,15 +52,17 @@ export function apiRoutePrefix(name: string): string {
 }
 
 /**
- * Return enabled core registrations: Briefs, event search, Memory, and reply
- * notifications. Event search always stores lexemes, which cost no provider
- * call. It embeds events only when event embeddings are enabled.
+ * Return enabled core registrations: event search, Memory, related
+ * Conversations, To-dos, and reply notifications. Event search always stores
+ * lexemes, which cost no provider call. It embeds events only when event
+ * embeddings are enabled.
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
-    ...(isBriefsEnabled() ? [briefsTaskRegistration] : []),
-    eventSearchTaskRegistration({ embedEvents: isEventEmbeddingsEnabled() }),
+    eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
     memoryRegistration(),
+    relatedConversationsRegistration,
+    todosRegistration,
     ...(readWebPushConfig() ? [notificationsTaskRegistration] : []),
   ];
 }

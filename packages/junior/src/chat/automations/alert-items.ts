@@ -1,15 +1,13 @@
-import { createHash } from "node:crypto";
 import {
   and,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
   notExists,
-  notInArray,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { automationTaskDescription } from "@/chat/automations/task";
 import {
@@ -18,30 +16,29 @@ import {
 } from "@/chat/events/catalog";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import {
-  reviewItemRequestSchema,
-  type ReviewItemRequest,
-} from "@/chat/review-items/evidence";
-import { USER_INPUT_LIMITS } from "@/chat/tools/runtime/user-input-request";
+  inboxItemRequestSchema,
+  type InboxItemRequest,
+} from "@/chat/inbox-items/request";
+import { USER_INPUT_LIMITS } from "@/chat/inbox-items/user-input-request";
 import { eventAutomationTriggerSchema } from "@/chat/event-automations/types";
 import { mapBounded } from "@/chat/fan-out";
-import { AUTOMATION_REVIEW_ITEM_KEY_PREFIX } from "@/chat/review-items/access";
-import { automationCreatorUserId } from "@/chat/review-items/assignees";
 import {
-  dismissOpenReviewItems,
-  insertReviewItem,
-  updateReviewItemContent,
-  type ReviewItemContent,
-} from "@/chat/review-items/store";
+  dismissOpenInboxItems,
+  insertInboxItem,
+  updateInboxItemContent,
+  type InboxItemContent,
+} from "@/chat/inbox-items/store";
+import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
   juniorAutomations,
-  juniorDestinations,
-  juniorReviewItems,
+  juniorIdentities,
+  juniorInboxItems,
 } from "@/db/schema";
 
-// An Automation alert is a Review item that the Automation owns. It asks the
+// An Automation alert is an Inbox item that the Automation owns. It asks the
 // creator to fix an Automation that needs attention: blocked, a trigger that
 // the enabled plugins cannot serve, or a last run that failed or blocked.
 // These are the rules of the `attention` scope in `collection.ts`. Core adds,
@@ -55,6 +52,7 @@ import {
 
 type AutomationRow = {
   kind: "scheduled" | "event";
+  lastRunEndedAtMs: number | null;
   lastRunError: string | null;
   lastRunId: string | null;
   lastRunStatus: string | null;
@@ -95,8 +93,8 @@ type AutomationAlertStepLabel = keyof typeof AUTOMATION_ALERT_STEPS;
 function stepsRequest(
   body: string,
   steps: readonly AutomationAlertStepLabel[],
-): ReviewItemRequest {
-  return reviewItemRequestSchema.parse({
+): InboxItemRequest {
+  return inboxItemRequestSchema.parse({
     question: body.slice(0, USER_INPUT_LIMITS.maxQuestionChars),
     fields: [
       {
@@ -113,7 +111,11 @@ function stepsRequest(
 function automationAlert(row: AutomationRow):
   | {
       body: string;
-      identity: unknown[];
+      /**
+       * When the cause of the alert began, such as the end of the run that
+       * failed. A person who closed the same text since then saw this alert.
+       */
+      sinceMs?: number;
       steps?: AutomationAlertStepLabel[];
     }
   | undefined {
@@ -130,21 +132,24 @@ function automationAlert(row: AutomationRow):
       body: reason
         ? `Blocked: ${reason} Fix the problem, then resume it.`
         : "Blocked. Fix the problem, then resume it.",
-      identity: ["blocked", row.statusReason, row.lastRunId],
+      ...(row.lastRunEndedAtMs === null
+        ? undefined
+        : { sinceMs: row.lastRunEndedAtMs }),
     };
   }
   const problems = row.kind === "event" ? triggerProblems(row.record) : [];
   if (problems.length > 0) {
     return {
       body: `Trigger unavailable: ${problems.join(" ")} Update the trigger.`,
-      identity: ["trigger", ...problems],
     };
   }
   if (row.lastRunStatus === "failed" || row.lastRunStatus === "blocked") {
     const error = row.lastRunError ? oneLine(row.lastRunError) : undefined;
     return {
       body: `Last run ${row.lastRunStatus}${error ? `: ${error}` : "."}`,
-      identity: ["run", row.lastRunId],
+      ...(row.lastRunEndedAtMs === null
+        ? undefined
+        : { sinceMs: row.lastRunEndedAtMs }),
       // Only a scheduled Automation can run now. An event one runs when a
       // matching event arrives.
       steps: row.kind === "scheduled" ? ["Run again", "Pause"] : ["Pause"],
@@ -153,13 +158,188 @@ function automationAlert(row: AutomationRow):
   return undefined;
 }
 
-/** The dedupe key of one alert. The same alert keeps the same key. */
-function alertKey(automationId: string, identity: unknown[]): string {
-  const hash = createHash("sha256")
-    .update(JSON.stringify(identity))
-    .digest("hex")
-    .slice(0, 16);
-  return `${AUTOMATION_REVIEW_ITEM_KEY_PREFIX}${automationId}:${hash}`;
+/** An Automation with what its alert reads. */
+type AlertState = AutomationRow & {
+  alertRecoveredAtMs: number | null;
+  creatorId: string | null;
+  id: string;
+  /** Its open alerts, and the ones that a person closed since it recovered. */
+  items: Array<{
+    body: string | null;
+    closedAt: Date | null;
+    closedByUserId: string | null;
+    id: string;
+    status: typeof juniorInboxItems.$inferSelect.status;
+    title: string | null;
+  }>;
+  title: string | null;
+};
+
+/** The writes that make the alert of one Automation right. */
+type AlertPlan = {
+  dismissIds: string[];
+  recovered: boolean;
+  write?: { content: InboxItemContent; openId?: string };
+};
+
+// A person closed the item after the Automation last recovered.
+function closedSinceRecovery(): SQL | undefined {
+  return and(
+    isNotNull(juniorInboxItems.closedByUserId),
+    or(
+      isNull(juniorAutomations.alertRecoveredAtMs),
+      sql`${juniorInboxItems.closedAt} > to_timestamp(${juniorAutomations.alertRecoveredAtMs} / 1000.0)`,
+    ),
+  );
+}
+
+/**
+ * Read the alert state of Automations in two statements, however many there
+ * are. `lock` locks the Automation rows, so syncs of one Automation run one
+ * after another.
+ */
+async function readAlertStates(
+  db: JuniorDatabase,
+  automationIds: readonly string[],
+  options: { lock?: boolean } = {},
+): Promise<AlertState[]> {
+  if (automationIds.length === 0) return [];
+  const query = db
+    .select({
+      alertRecoveredAtMs: juniorAutomations.alertRecoveredAtMs,
+      creatorId: juniorIdentities.userId,
+      id: juniorAutomations.id,
+      kind: juniorAutomations.kind,
+      lastRunEndedAtMs: sql<
+        number | null
+      >`coalesce(${juniorAutomationRuns.completedAtMs}, ${juniorAutomationRuns.startedAtMs})`.mapWith(
+        (value: string | number | null) =>
+          value === null ? null : Number(value),
+      ),
+      lastRunError: juniorAutomationRuns.errorMessage,
+      lastRunId: juniorAutomations.lastRunId,
+      lastRunStatus: juniorAutomationRuns.status,
+      record: juniorAutomations.record,
+      status: juniorAutomations.status,
+      statusReason: juniorAutomations.statusReason,
+      title: juniorAutomations.title,
+    })
+    .from(juniorAutomations)
+    .leftJoin(
+      juniorAutomationRuns,
+      eq(juniorAutomationRuns.id, juniorAutomations.lastRunId),
+    )
+    .leftJoin(
+      juniorIdentities,
+      eq(juniorIdentities.id, juniorAutomations.creatorIdentityId),
+    )
+    .where(inArray(juniorAutomations.id, [...automationIds]));
+  const rows = options.lock
+    ? await query.for("update", { of: juniorAutomations })
+    : await query;
+  if (rows.length === 0) return [];
+  const items = await db
+    .select({
+      automationId: juniorInboxItems.subjectId,
+      body: juniorInboxItems.body,
+      closedAt: juniorInboxItems.closedAt,
+      closedByUserId: juniorInboxItems.closedByUserId,
+      id: juniorInboxItems.id,
+      status: juniorInboxItems.status,
+      title: juniorInboxItems.title,
+    })
+    .from(juniorInboxItems)
+    .innerJoin(
+      juniorAutomations,
+      eq(juniorAutomations.id, juniorInboxItems.subjectId),
+    )
+    .where(
+      and(
+        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.automation),
+        inArray(
+          juniorInboxItems.subjectId,
+          rows.map((row) => row.id),
+        ),
+        or(eq(juniorInboxItems.status, "open"), closedSinceRecovery()),
+      ),
+    );
+  return rows.map((row) => ({
+    ...row,
+    items: items.filter((item) => item.automationId === row.id),
+  }));
+}
+
+/** Decide the writes that make an Automation's alert match its state. */
+function planAlert(state: AlertState): AlertPlan {
+  const needed = automationAlert(state);
+  // Nobody can see an alert without a User, so it needs none.
+  const alert = state.creatorId ? needed : undefined;
+  const open = state.items.filter((item) => item.status === "open");
+  // Since the Automation last recovered, a person dismissed one of its
+  // alerts, so they stay hidden, or a person closed this same alert, such
+  // as with Run again, so it stays closed. The same alert has the same
+  // text, and the person closed it after its cause began. An alert that
+  // core closed hides nothing.
+  const hidden = state.items.some(
+    (item) =>
+      item.closedByUserId !== null &&
+      (item.status === "dismissed" ||
+        (alert !== undefined &&
+          item.body === alert.body &&
+          (alert.sinceMs === undefined ||
+            (item.closedAt !== null &&
+              item.closedAt.getTime() >= alert.sinceMs)))),
+  );
+  // An open alert that is not the one needed now is stale. A hidden
+  // alert shows nothing, so an open alert with other text closes too,
+  // such as a Blocked alert after the Automation is active again.
+  const dismissIds = !alert || hidden ? open.map((item) => item.id) : [];
+  // Recovered: active, its last run succeeded, and it needs no alert, so
+  // its trigger is available. A paused Automation needs no alert, but its
+  // problem can still be there, so a pause is no recovery.
+  const recovered =
+    !needed && state.status === "active" && state.lastRunStatus === "completed";
+  if (!alert || !state.creatorId || hidden) {
+    return { dismissIds, recovered: recovered && hidden };
+  }
+  // The Automation's Destination decides who can see its alerts
+  // (`inbox-items/owner.ts`).
+  const content: InboxItemContent = {
+    assignedToEveryone: false,
+    assigneeUserIds: [state.creatorId],
+    body: alert.body,
+    conversationIds: [],
+    kind: "action",
+    subject: { id: state.id, kind: INBOX_SUBJECT_KINDS.automation },
+    ...(alert.steps
+      ? { request: stepsRequest(alert.body, alert.steps) }
+      : undefined),
+    title:
+      state.title ??
+      fallbackShortTitle(
+        automationTaskDescription(state.record.task),
+        state.kind === "scheduled"
+          ? "Scheduled automation"
+          : "Event automation",
+      ),
+  };
+  // The Automation is the subject, so it has at most one open alert. A
+  // newer alert or a rename changes that item.
+  const [current] = open;
+  if (current?.title === content.title && current.body === content.body) {
+    return { dismissIds, recovered: false };
+  }
+  return {
+    dismissIds,
+    recovered: false,
+    write: { content, ...(current ? { openId: current.id } : undefined) },
+  };
+}
+
+function plansWrite(plan: AlertPlan): boolean {
+  return (
+    plan.dismissIds.length > 0 || plan.recovered || plan.write !== undefined
+  );
 }
 
 /**
@@ -176,158 +356,30 @@ export async function syncAutomationAlert(
   nowMs = Date.now(),
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        alertRecoveredAtMs: juniorAutomations.alertRecoveredAtMs,
-        channelId: juniorAutomations.channelId,
-        kind: juniorAutomations.kind,
-        lastRunError: juniorAutomationRuns.errorMessage,
-        lastRunId: juniorAutomations.lastRunId,
-        lastRunStatus: juniorAutomationRuns.status,
-        record: juniorAutomations.record,
-        status: juniorAutomations.status,
-        statusReason: juniorAutomations.statusReason,
-        teamId: juniorAutomations.teamId,
-        title: juniorAutomations.title,
-      })
-      .from(juniorAutomations)
-      .leftJoin(
-        juniorAutomationRuns,
-        eq(juniorAutomationRuns.id, juniorAutomations.lastRunId),
-      )
-      .where(eq(juniorAutomations.id, automationId))
-      .for("update", { of: juniorAutomations });
-    if (!row) return;
-    const creatorId = await automationCreatorUserId(tx, automationId);
-    const needed = automationAlert(row);
-    // Nobody can see an alert without a User, so it needs none.
-    const alert = creatorId ? needed : undefined;
-    const key = alert ? alertKey(automationId, alert.identity) : undefined;
-    const owned = and(
-      eq(juniorReviewItems.ownerKind, "automation"),
-      eq(juniorReviewItems.ownerId, automationId),
-    );
-    const stale = await tx
-      .select({ id: juniorReviewItems.id })
-      .from(juniorReviewItems)
-      .where(
-        and(
-          owned,
-          eq(juniorReviewItems.status, "open"),
-          key ? notInArray(juniorReviewItems.dedupeKey, [key]) : undefined,
-        ),
-      );
-    await dismissOpenReviewItems(tx, {
-      ids: stale.map((item) => item.id),
+    const [state] = await readAlertStates(tx, [automationId], { lock: true });
+    if (!state) return;
+    const plan = planAlert(state);
+    await dismissOpenInboxItems(tx, {
+      ids: plan.dismissIds,
       nowMs,
-      reason: alert
-        ? "A newer alert replaced it."
-        : "The Automation no longer needs attention.",
+      reason: "The Automation no longer needs attention.",
     });
-    // Since the Automation last recovered, a person dismissed one of its
-    // alerts, so they stay hidden, or a person closed this same alert, such
-    // as with Run again, so it stays closed. An alert that core closed
-    // hides nothing.
-    const [closedByPerson] = await tx
-      .select({ id: juniorReviewItems.id })
-      .from(juniorReviewItems)
-      .where(
-        and(
-          owned,
-          isNotNull(juniorReviewItems.closedByUserId),
-          row.alertRecoveredAtMs === null
-            ? undefined
-            : gt(juniorReviewItems.closedAt, new Date(row.alertRecoveredAtMs)),
-          or(
-            eq(juniorReviewItems.status, "dismissed"),
-            key ? eq(juniorReviewItems.dedupeKey, key) : undefined,
-          ),
-        ),
-      )
-      .limit(1);
-    const hidden = closedByPerson !== undefined;
-    // Recovered: active, its last run succeeded, and it needs no alert, so
-    // its trigger is available. A paused Automation needs no alert, but its
-    // problem can still be there, so a pause is no recovery.
-    const recovered =
-      !needed && row.status === "active" && row.lastRunStatus === "completed";
-    if (recovered && hidden) {
+    if (plan.recovered) {
       await tx
         .update(juniorAutomations)
         .set({ alertRecoveredAtMs: nowMs })
         .where(eq(juniorAutomations.id, automationId));
+    }
+    if (!plan.write) return;
+    const { content, openId } = plan.write;
+    if (openId) {
+      await updateInboxItemContent(tx, { ...content, id: openId, nowMs });
       return;
     }
-    if (!alert || !key || !creatorId || hidden) return;
-    const [open] = await tx
-      .select({
-        body: juniorReviewItems.body,
-        id: juniorReviewItems.id,
-        title: juniorReviewItems.title,
-        visibility: juniorReviewItems.visibility,
-      })
-      .from(juniorReviewItems)
-      .where(
-        and(
-          owned,
-          eq(juniorReviewItems.dedupeKey, key),
-          eq(juniorReviewItems.status, "open"),
-        ),
-      );
-    const [destination] = await tx
-      .select({ visibility: juniorDestinations.visibility })
-      .from(juniorDestinations)
-      .where(
-        and(
-          eq(juniorDestinations.provider, "slack"),
-          eq(juniorDestinations.providerTenantId, row.teamId),
-          eq(juniorDestinations.providerDestinationId, row.channelId),
-        ),
-      );
-    const content: ReviewItemContent = {
-      assignedToEveryone: false,
-      assigneeUserIds: [creatorId],
-      body: alert.body,
-      conversationIds: [],
-      kind: "action",
-      ...(alert.steps
-        ? { request: stepsRequest(alert.body, alert.steps) }
-        : undefined),
-      title:
-        row.title ??
-        fallbackShortTitle(
-          automationTaskDescription(row.record.task),
-          row.kind === "scheduled"
-            ? "Scheduled automation"
-            : "Event automation",
-        ),
-      // The Automation's Destination decides who can see its alerts.
-      visibility: destination?.visibility === "public" ? "public" : "private",
-    };
-    if (open) {
-      // A private alert stays private, as a private Conversation's items do
-      // when it becomes public.
-      if (open.visibility === "private") content.visibility = "private";
-      // A rename or a private Destination changes the open alert.
-      if (
-        open.title !== content.title ||
-        open.body !== content.body ||
-        open.visibility !== content.visibility
-      ) {
-        await updateReviewItemContent(tx, {
-          ...content,
-          id: open.id,
-          nowMs,
-        });
-      }
-      return;
-    }
-    await insertReviewItem(tx, {
+    await insertInboxItem(tx, {
       ...content,
-      dedupeKey: key,
       nowMs,
       owner: { id: automationId, kind: "automation" },
-      tenant: { provider: "slack", providerTenantId: row.teamId },
     });
   });
 }
@@ -336,7 +388,7 @@ export async function syncAutomationAlert(
  * Sync the alerts that no write to an Automation syncs. A plugin change can
  * make an event trigger unavailable, or available again, with no write to
  * the Automation. An Automation that needed attention before alerts were
- * Review items has never synced. The heartbeat calls this. It syncs each
+ * Inbox items has never synced. The heartbeat calls this. It syncs each
  * event Automation whose trigger cannot work, each one with an open alert,
  * and each blocked or failed Automation that has never had an alert.
  */
@@ -360,29 +412,25 @@ export async function syncAutomationAlerts(
       : [],
   );
   const alerted = await db
-    .selectDistinct({ id: juniorReviewItems.ownerId })
-    .from(juniorReviewItems)
+    .selectDistinct({ id: juniorInboxItems.subjectId })
+    .from(juniorInboxItems)
     .innerJoin(
       juniorAutomations,
-      eq(juniorAutomations.id, juniorReviewItems.ownerId),
+      eq(juniorAutomations.id, juniorInboxItems.subjectId),
     )
     .where(
       and(
-        eq(juniorReviewItems.ownerKind, "automation"),
+        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.automation),
         eq(juniorAutomations.kind, "event"),
         // An open alert, or a dismiss that hides alerts until a recovery
         // that a fixed trigger can bring without a run. Only an active
         // Automation can recover so; any other status waits for a write.
         or(
-          eq(juniorReviewItems.status, "open"),
+          eq(juniorInboxItems.status, "open"),
           and(
             eq(juniorAutomations.status, "active"),
-            eq(juniorReviewItems.status, "dismissed"),
-            isNotNull(juniorReviewItems.closedByUserId),
-            or(
-              isNull(juniorAutomations.alertRecoveredAtMs),
-              sql`${juniorReviewItems.closedAt} > to_timestamp(${juniorAutomations.alertRecoveredAtMs} / 1000.0)`,
-            ),
+            eq(juniorInboxItems.status, "dismissed"),
+            closedSinceRecovery(),
           ),
         ),
       ),
@@ -405,12 +453,15 @@ export async function syncAutomationAlerts(
         ),
         notExists(
           db
-            .select({ id: juniorReviewItems.id })
-            .from(juniorReviewItems)
+            .select({ id: juniorInboxItems.id })
+            .from(juniorInboxItems)
             .where(
               and(
-                eq(juniorReviewItems.ownerKind, "automation"),
-                eq(juniorReviewItems.ownerId, juniorAutomations.id),
+                eq(
+                  juniorInboxItems.subjectKind,
+                  INBOX_SUBJECT_KINDS.automation,
+                ),
+                eq(juniorInboxItems.subjectId, juniorAutomations.id),
               ),
             ),
         ),
@@ -423,5 +474,9 @@ export async function syncAutomationAlerts(
       ...neverAlerted.map((row) => row.id),
     ]),
   ];
-  await mapBounded(ids, (id) => syncAutomationAlert(db, id, nowMs));
+  // Only an Automation whose alert is wrong takes the lock and writes.
+  const due = (await readAlertStates(db, ids)).filter((state) =>
+    plansWrite(planAlert(state)),
+  );
+  await mapBounded(due, (state) => syncAutomationAlert(db, state.id, nowMs));
 }

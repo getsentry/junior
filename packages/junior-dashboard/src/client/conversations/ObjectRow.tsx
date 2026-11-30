@@ -9,11 +9,10 @@ import { ActorAvatar } from "../components/ActorAvatar";
 import { ChangeSize } from "../components/ChangeSize";
 import { ObjectIcon } from "../components/ObjectIcon";
 import { StatusChip } from "../components/StatusChip";
-import { SameTabLink } from "../components/SameTabLink";
-import { ObjectAttachAction } from "./ObjectAttach";
+import { MessageLink } from "../components/MessageLink";
 import { ObjectCard, webPageMeta } from "./ObjectCard";
 import { ObjectImage } from "./ObjectImage";
-import { useSavedObject } from "./savedObjects";
+import { useObjectPreviews } from "./objectPreviews";
 
 /**
  * Show an object inside a reply as a compact row, like a Thread card: icon,
@@ -21,12 +20,9 @@ import { useSavedObject } from "./savedObjects";
  * opens the source. A reply with several objects stays short; the link
  * preview of an object chip still shows the full card.
  */
-export function ObjectRow(props: {
-  card: OwnedObjectAnnotation;
-  live?: boolean;
-}) {
+export function ObjectRow(props: { card: OwnedObjectAnnotation }) {
   const { card } = props;
-  const previews = useSavedObject(card).previewImages;
+  const previews = useObjectPreviews(card);
   // An automation has its own card with its prompt and schedule, and a
   // chart, a trace, or a dashboard is only worth showing as its picture.
   if (
@@ -35,7 +31,7 @@ export function ObjectRow(props: {
     card.facts?.type === "trace" ||
     card.facts?.type === "dashboard"
   ) {
-    return <ObjectCard card={card} live={props.live} />;
+    return <ObjectCard card={card} />;
   }
   const presentation = objectPresentation(card);
   const type = card.displayType ?? presentation.label;
@@ -75,14 +71,14 @@ export function ObjectRow(props: {
       <div className="flex min-w-0 flex-1 flex-col">
         {card.url ? (
           // No outbound icon: the row itself reads as a link to the source.
-          <SameTabLink
+          <MessageLink
             // The link covers the row, so the whole row opens the source.
             className="min-w-0 truncate font-medium text-dashboard-text no-underline after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-dashboard-focus"
             href={card.url}
             title={card.title}
           >
             {card.title}
-          </SameTabLink>
+          </MessageLink>
         ) : (
           <span
             className="min-w-0 truncate font-medium text-dashboard-text"
@@ -129,12 +125,6 @@ export function ObjectRow(props: {
           srcSet={image.srcSet}
         />
       ))}
-      {props.live && card.objectType !== "person" ? (
-        // Above the row link, so the action does not open the source.
-        <span className="relative z-10 shrink-0">
-          <ObjectAttachAction card={card} />
-        </span>
-      ) : null}
     </section>
   );
 }

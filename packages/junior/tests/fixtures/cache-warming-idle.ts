@@ -10,15 +10,13 @@ import {
   sendCacheWarmup,
   type CacheWarmupMessage,
 } from "@/chat/cache-warming/queue";
-import {
-  createCacheWarmingRecorder,
-  runCacheWarmup,
-} from "@/chat/cache-warming/warmup";
-import { createAgentInvocation } from "@/chat/agent-invocations/create";
+import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
+import { runCacheWarmup } from "@/chat/cache-warming/warmup";
+import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { getConversationStore } from "@/chat/db";
-import { resolveGatewayModel } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { getStateAdapter } from "@/chat/state/adapter";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
@@ -75,11 +73,14 @@ export function turnOf(
       ? "automation"
       : mode === "child_agent"
         ? "task"
-        : "root";
+        : "thread";
   return {
     userActor,
-    idleNeedsPendingWork: turnBehavior({ kind, personInput: userActor })
-      .idleNeedsPendingWork,
+    idleNeedsPendingWork: turnBehavior({
+      kind,
+      hasParent: kind === "task",
+      personInput: userActor,
+    }).idleNeedsPendingWork,
   };
 }
 
@@ -142,14 +143,19 @@ export async function startChildAgent() {
     destination: parentDestination,
     source: "internal",
   });
-  await createAgentInvocation({
-    actor: { name: "parent-agent", platform: "system" },
-    destination: parentDestination,
-    idempotencyKey: "cache-warming-child",
-    input: "Summarize the durable task.",
-    parentConversationId,
-    reasoningLevel: "medium",
-  });
+  // The child's task waits in its mailbox, so the child still runs.
+  await spawnChildAgent(
+    {
+      actor: { name: "parent-agent", platform: "system" },
+      idempotencyKey: "cache-warming-child",
+      input: "Summarize the durable task.",
+      parentConversationId,
+      parentToolCallId: "cache-warming-child",
+      parentTurnId: "cache-warming-child",
+      reasoningLevel: "medium",
+    },
+    { queue: { send: async () => undefined } },
+  );
 }
 
 /** The last horizon message that the idle period sent. */

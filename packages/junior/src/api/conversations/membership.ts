@@ -6,6 +6,7 @@ import {
   isNotNull,
   not,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { getDb } from "@/chat/db";
@@ -13,27 +14,31 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
   juniorConversations,
-  juniorDestinations,
   juniorUsers,
 } from "@/db/schema";
+import { isPublicConversation } from "@/chat/conversations/sql/privacy";
 
 /** A person by User id, or by primary email when no User is known. */
 export type ConversationMember = { userId: string } | { email: string };
 
 /**
  * Select the person's participant row on the outer `juniorConversations`
- * root, with an optional extra condition.
+ * root, with an optional extra condition. `onRoot` matches the outer row's root
+ * when that row may be a child.
  */
-function memberParticipantRow(member: ConversationMember, condition?: SQL) {
+function memberParticipantRow(
+  member: ConversationMember,
+  condition?: SQL,
+  onRoot: SQL = eq(
+    juniorConversationParticipants.rootConversationId,
+    juniorConversations.conversationId,
+  ),
+) {
   const rows = getDb()
     .select({
       rootConversationId: juniorConversationParticipants.rootConversationId,
     })
     .from(juniorConversationParticipants);
-  const onRoot = eq(
-    juniorConversationParticipants.rootConversationId,
-    juniorConversations.conversationId,
-  );
   return "userId" in member
     ? rows.where(
         and(
@@ -56,27 +61,35 @@ function memberParticipantRow(member: ConversationMember, condition?: SQL) {
         );
 }
 
-/** True when the viewer is a materialized participant on this root conversation. */
-export function conversationHasParticipantUser(userId: string): SQL {
-  return exists(memberParticipantRow({ userId }));
-}
-
 /**
- * True when the viewer may find the outer root conversation by a link to
- * it: its Destination, joined as `juniorDestinations`, is public, or the
- * viewer is a Participant.
+ * True when the viewer may find the outer conversation by a link to it: it
+ * is public, or the viewer is a Participant of its root. A Space's Lead is
+ * the root of all of its work, so its Participants find all of it.
  */
 export function rootVisibleToViewer(viewerUserId: string | undefined): SQL {
   return or(
-    eq(juniorDestinations.visibility, "public"),
-    viewerUserId ? conversationHasParticipantUser(viewerUserId) : undefined,
+    isPublicConversation(juniorConversations),
+    viewerUserId ? inParticipantRoot(viewerUserId) : undefined,
   )!;
 }
 
 /**
- * True when the person is a Participant of the conversation. Feeds filter
- * with this id set instead of a per-row membership check, so Postgres reads
- * only that person's conversations, not every root.
+ * True when the person is a Participant of the outer conversation's root.
+ * The uncorrelated `array(...)` runs once as an InitPlan, which Postgres
+ * charges once, where a correlated check is charged on each row.
+ */
+function inParticipantRoot(userId: string): SQL {
+  const roots = getDb()
+    .select({ id: juniorConversationParticipants.rootConversationId })
+    .from(juniorConversationParticipants)
+    .where(eq(juniorConversationParticipants.userId, userId));
+  return sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId}) = any(array(${roots}))`;
+}
+
+/**
+ * True when the person is a Participant of the root conversation. Feeds
+ * filter with this id set instead of a per-row membership check, so Postgres
+ * reads only that person's conversations, not every root.
  */
 export function conversationIsMemberRoot(member: ConversationMember): SQL {
   const participating = getDb()
@@ -99,9 +112,10 @@ export function conversationIsMemberRoot(member: ConversationMember): SQL {
 }
 
 /**
- * True when the person has not unsubscribed from the conversation. The
- * active feed uses it, so a conversation that someone else carries on
- * leaves the feed of a person who left it.
+ * True when the person has not unsubscribed from the conversation's root.
+ * The active feed uses it, so a conversation that someone else carries on
+ * leaves the feed of a person who left it. A feed row can be a Lead's
+ * child, which has no subscription of its own, so it uses its root's.
  */
 export function conversationIsNotUnsubscribedRoot(
   member: ConversationMember,
@@ -114,6 +128,10 @@ export function conversationIsNotUnsubscribedRoot(
       memberParticipantRow(
         member,
         isNotNull(juniorConversationParticipants.unsubscribedAt),
+        eq(
+          juniorConversationParticipants.rootConversationId,
+          sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        ),
       ),
     ),
   );

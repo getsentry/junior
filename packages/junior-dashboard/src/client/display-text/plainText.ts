@@ -1,7 +1,12 @@
 import type { ActorIdentity } from "@sentry/junior/api/schema";
+import {
+  markdownNodes,
+  markdownPlainText,
+  parseMarkdown,
+} from "@sentry/junior-plugin-api";
 
 import { plainTextTokens } from "./mentions";
-import { SLACK_LINK_RE } from "./links";
+import { SLACK_LINK_RE, slackLinksToMarkdown } from "./links";
 
 /**
  * Return display text as one plain string for places that cannot hold
@@ -16,14 +21,22 @@ export function displayPlainText(
 }
 
 function stripMarkdown(text: string): string {
-  return text
-    .replace(SLACK_LINK_RE, (_, url: string, label?: string) =>
+  return markdownPlainText(
+    text.replace(SLACK_LINK_RE, (_, url: string, label?: string) =>
       label?.trim() ? label.trim() : url,
-    )
-    .replace(/\[([^\]]+)\]\([^\s)]+(?:\s+"[^"]*")?\)/g, "$1")
-    .replace(/(^|\s)([*_~`]{1,3})(?=\S)/g, "$1")
-    .replace(/([*_~`]{1,3})(?=\s|$|[.,!?;:])/g, "")
-    .replace(/^\s*(?:#{1,6}|[-+*]|\d+\.)\s+/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    ),
+  );
+}
+
+/**
+ * Return the web links that `DisplayText` shows for display text, once
+ * each, in text order: Slack links, Markdown links, and bare links.
+ */
+export function displayTextWebLinks(text: string): string[] {
+  const tree = parseMarkdown(slackLinksToMarkdown(text));
+  const links = markdownNodes(tree, ["link"]).flatMap(({ url }) => {
+    const protocol = URL.canParse(url) ? new URL(url).protocol : undefined;
+    return protocol === "http:" || protocol === "https:" ? [url] : [];
+  });
+  return [...new Set(links)];
 }

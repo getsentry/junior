@@ -1,3 +1,4 @@
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -9,7 +10,8 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import { saveHeldInput } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
@@ -24,6 +26,7 @@ import {
   ackMessages,
   beginConversationResume,
   checkInConversationWork,
+  claimConversationAttempt,
   clearConsumedConversationWake,
   completeConversationStop,
   completeConversationWork,
@@ -346,13 +349,13 @@ async function processConversationWorkInContext(
     }
     return { status: "no_work" };
   }
-  // Mailbox wakes may omit Destination. Read it from a root Conversation
-  // only. A child stores its root's Destination, but its work keeps none, so
-  // invocation and dispatch workers stay free of provider Destinations.
+  // Mailbox wakes may omit Destination. Read it only from a root. A child
+  // stores its root's Destination, but its work keeps none, so invocation
+  // and dispatch workers stay free of provider Destinations.
   let destination = initial.destination;
   if (!destination && options.conversationStore) {
     const stored = await options.conversationStore.get({ conversationId });
-    if (stored && !stored.parentConversationId) {
+    if (stored && isTopLevel(stored)) {
       destination = stored.destination;
     }
   }
@@ -566,6 +569,26 @@ async function processConversationWorkInContext(
       attemptMessageIds = attemptMessages.map(
         (message) => message.inboundMessageId,
       );
+      // A stop can take Event input between this read and the claim. Then
+      // select again, so the Turn never runs input that the stop held.
+      if (attemptMessageIds.length > 0) {
+        const claim = await claimConversationAttempt({
+          conversationId,
+          inboundMessageIds: attemptMessageIds,
+          leaseToken: lease.leaseToken,
+          nowMs: now(options),
+          state: options.state,
+        });
+        if (claim.status === "held") {
+          await saveHeldInput(conversationId, claim.messages);
+          if (claim.pendingCount === 0 && !resumePending) {
+            break;
+          }
+        }
+        if (claim.status !== "claimed") {
+          continue;
+        }
+      }
       attemptSelectedMessageIds = new Set(attemptMessageIds);
       const ack = async (): Promise<void> => {
         const acknowledged = await ackMessages({

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
@@ -5,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
-import { getPluginTools } from "@/chat/plugins/agent-hooks";
+import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
@@ -31,9 +32,13 @@ import {
   defineJuniorPlugin,
   PluginToolInputError,
 } from "@sentry/junior-plugin-api";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
@@ -84,6 +89,10 @@ vi.mock("@/chat/pi/client", () => ({
     vectors: texts.map(() => [1]),
   })),
   GEN_AI_PROVIDER_NAME: "test-provider",
+}));
+
+vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
   resolveGatewayModel: vi.fn((modelId: string) => modelId),
 }));
 
@@ -107,7 +116,7 @@ function githubMigrationsDir(): string {
 
 function githubMigrationFiles(): string[] {
   return readdirSync(githubMigrationsDir())
-    .filter((filename) => filename.endsWith(".sql"))
+    .filter((folder) => /^\d{14}_/.test(folder))
     .sort();
 }
 
@@ -172,6 +181,7 @@ function memoryToolsFor(args: {
     userId: args.userId,
   };
   return getPluginTools({
+    app: getAppContext(),
     turnTools: rootTurnTools,
     actor,
     conversationId: args.conversationId,
@@ -347,6 +357,7 @@ WHERE table_name = 'junior_github_pull_requests'
           },
         }),
       ]);
+      await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
 
       await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
       expect(lines).toEqual([
@@ -354,7 +365,15 @@ WHERE table_name = 'junior_github_pull_requests'
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,
         `  junior-github: applied ${githubMigrationCount} migrations (${githubMigrationCount} total)`,
         `Applied ${totalMigrationCount} migrations (${totalMigrationCount} total).`,
+        "Set jit_above_cost to 10000000 for the app's role.",
       ]);
+      const [roleSetting] = await fixture.sql.query<{ setconfig: string[] }>(`
+SELECT setconfig
+FROM pg_db_role_setting
+WHERE setdatabase = 0
+  AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+`);
+      expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
 
       lines.length = 0;
       await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
@@ -364,7 +383,18 @@ WHERE table_name = 'junior_github_pull_requests'
         `  junior-github: up to date (${githubMigrationCount} migrations)`,
         `Database is up to date (${totalMigrationCount} migrations).`,
       ]);
+
+      // A higher role default comes back down to the constant.
+      await fixture.sql.query(
+        "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
+      );
+      lines.length = 0;
+      await runUpgrade({ info: (line) => lines.push(line) }, { pluginSet });
+      expect(lines.at(-1)).toBe(
+        "Set jit_above_cost to 10000000 for the app's role.",
+      );
     } finally {
+      await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
       await fixture.close();
     }
   }, 15_000);
@@ -463,6 +493,7 @@ describe("memory host wiring", () => {
         user: { id: viewer.user.id },
       });
       const webTools = getPluginTools({
+        app: getAppContext(),
         turnTools: rootTurnTools,
         actor: webActor,
         conversationId: webConversationId,
@@ -551,7 +582,11 @@ describe("memory host wiring", () => {
         userText: "remember memory plugin facts",
         turnTools: rootTurnTools,
       };
-      const tools = getPluginTools({ ...turnContext, source });
+      const tools = getPluginTools({
+        app: getAppContext(),
+        ...turnContext,
+        source,
+      });
 
       expect(tools).toHaveProperty("memory_createMemory");
       await expect(
@@ -615,6 +650,7 @@ describe("memory host wiring", () => {
       // gets the same tool list, so the cached prompt stays valid, but it
       // cannot write memory.
       const eventTools = getPluginTools({
+        app: getAppContext(),
         ...turnContext,
         source: createEventSource({
           eventKey: "event-1",
@@ -626,8 +662,14 @@ describe("memory host wiring", () => {
       const agentToolsFor = (registry: typeof tools) =>
         createPiAgentTools(registry, new SkillSandbox([], []), {
           spanContext: {},
-          searchToolsCost: { owner: "none" },
-          codeMode: { countToolCall: () => 1 },
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
+          codeMode: {
+            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+            countToolCall: () => 1,
+          },
         });
       const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
         JSON.stringify(

@@ -4,12 +4,13 @@
  * This module owns Slack status, delivery, and state.
  * It calls `executeTurn` to run and finish the Turn.
  */
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
+import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import type { Message, Thread } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import {
@@ -27,11 +28,11 @@ import {
   getSlackErrorObservabilityAttributes,
   isRetryableSlackPostError,
 } from "@/chat/slack/errors";
-import { getMessageReviewItemChange } from "@/chat/review-items/message-change";
+import { getMessageInboxItemChange } from "@/chat/inbox-items/message-change";
 import {
-  loadReviewItemInput,
+  loadInboxItemInput,
   savedInputInstruction,
-} from "@/chat/review-items/prompt-input";
+} from "@/chat/inbox-items/prompt-input";
 import {
   buildSteeringPiMessage,
   withoutSavedSteeringMessages,
@@ -119,7 +120,7 @@ import {
 } from "@/chat/services/turn-failure-response";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
-import { maybePostAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
+import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import { maybeApplyProviderDefaultConfigRequest } from "@/chat/services/provider-default-config";
@@ -144,7 +145,8 @@ import { requireSlackDestination } from "@/chat/destination";
 import { persistConversationMessages } from "@/chat/conversations/messages";
 import { toConversationMessage } from "@/chat/runtime/conversation-message";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { buildTurnThreadContext } from "@/chat/conversations/thread-context";
+import { buildTurnThreadContext } from "@/chat/slack/thread-context";
+import { withHeldInput } from "@/chat/conversations/held-input";
 import {
   scheduleSessionCompletedPluginTasks,
   type SendPluginTask,
@@ -182,6 +184,8 @@ async function persistThreadRuntimeStateWithRetry(
 
 interface LoadedPiMessagesForTurn {
   piMessages?: PiMessage[];
+  /** Event seq of each loaded message. */
+  seqs: readonly number[];
 }
 
 /**
@@ -195,7 +199,7 @@ async function loadPiMessagesForTurn(args: {
   activeTurnId?: string | undefined;
 }): Promise<LoadedPiMessagesForTurn> {
   if (!args.conversationId) {
-    return {};
+    return { seqs: [] };
   }
 
   if (args.activeTurnId) {
@@ -204,8 +208,12 @@ async function loadPiMessagesForTurn(args: {
       args.activeTurnId,
     );
     if (sessionRecord?.piMessages.length) {
+      const piMessages = trimTrailingAssistantMessages(
+        sessionRecord.piMessages,
+      );
       return {
-        piMessages: trimTrailingAssistantMessages(sessionRecord.piMessages),
+        piMessages,
+        seqs: sessionRecord.piMessageSeqs.slice(0, piMessages.length),
       };
     }
   }
@@ -214,13 +222,14 @@ async function loadPiMessagesForTurn(args: {
     conversationId: args.conversationId,
   });
   if (projection.messages.length > 0) {
-    return { piMessages: projection.messages };
+    return { piMessages: projection.messages, seqs: projection.seqs };
   }
 
-  return {};
+  return { seqs: [] };
 }
 
 interface SlackTurnDeps {
+  app: AppContext;
   /** Keeps background work, such as title projection, alive after the turn. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
   executeTurn: ExecuteTurn;
@@ -252,6 +261,7 @@ interface SlackTurnDeps {
 /** Build the Slack caller that prepares input and delivers output for a Turn. */
 export function createSlackTurn(deps: SlackTurnDeps) {
   const turnLifecycle = getTurnLifecycle();
+  const { bot } = deps.app.config;
 
   return async function executeSlackTurn(
     thread: Thread,
@@ -339,8 +349,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         userId: message.author.userId,
         destinationName: channelId,
         runId,
-        assistantUserName: botConfig.userName,
-        modelId: botConfig.modelId,
+        assistantUserName: bot.userName,
+        modelId: bot.modelId,
       },
       async () => {
         // Save Location and visibility before the agent reads the Conversation.
@@ -358,6 +368,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           stripLeadingSteeringOverride(content.topLevelText),
           {
             botUserId: deps.getSlackAdapter().botUserId,
+            botUserName: bot.userName,
             stripLeadingSlackMentionToken:
               options.explicitMention || Boolean(message.isMention),
           },
@@ -470,18 +481,18 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         ): Promise<AgentSteeringMessage[]> => {
           return await mapBounded(queuedMessages, async (queued) => {
             const attachments = queued.message.attachments;
-            // An answer steers in as its Review item tag.
-            const reviewItemInput = await loadReviewItemInput(
-              getMessageReviewItemChange(queued.message),
+            // An answer steers in as its Inbox item tag.
+            const inboxItemInput = await loadInboxItemInput(
+              getMessageInboxItemChange(queued.message),
             );
             return {
               actor: inboundMessageActor(queued),
-              ...(reviewItemInput ? { kind: "runtime" as const } : undefined),
+              ...(inboxItemInput ? { kind: "runtime" as const } : undefined),
               provenance: inboundMessageProvenance(queued, teamId),
-              text: reviewItemInput?.text ?? queued.userText,
+              text: inboxItemInput?.text ?? queued.userText,
               timestampMs: queued.message.metadata.dateSent.getTime(),
               omittedImageAttachmentCount:
-                !canReadImages() && hasPotentialImageAttachment(attachments)
+                !canReadImages(bot) && hasPotentialImageAttachment(attachments)
                   ? countPotentialImageAttachments(attachments)
                   : 0,
               attachments: await deps.resolveUserAttachments(attachments, {
@@ -648,7 +659,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             text: normalizeConversationText(configReply.text),
             createdAtMs: Date.now(),
             author: {
-              userName: botConfig.userName,
+              userName: bot.userName,
               isBot: true,
             },
             meta: {
@@ -750,13 +761,14 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           },
         );
         const omittedImageAttachmentCount =
-          !canReadImages() && hasPotentialImageAttachment(turnAttachments)
+          !canReadImages(bot) && hasPotentialImageAttachment(turnAttachments)
             ? countPotentialImageAttachments(turnAttachments)
             : 0;
         const status = createSlackAdapterAssistantStatusSession({
           channelId: assistantThreadContext?.channelId,
           threadTs: assistantThreadContext?.threadTs,
           getSlackAdapter: deps.getSlackAdapter,
+          loadingMessages: bot.loadingMessages,
         });
         // `running`: an error fails the Turn. `settled`: the result is
         // delivered or chosen silent, so a later error only logs and never
@@ -891,6 +903,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           acceptedReply = { slackTs };
           options.onTurnDeliveryAccepted?.(slackTs);
           const recordedMessageId = recordDeliveredAssistantMessage({
+            assistantName: bot.userName,
             cards,
             conversation: preparedState.conversation,
             sessionId: turnId,
@@ -1031,6 +1044,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           const activeInstructionAuthorName =
             actor?.fullName ?? actor?.userName;
           const promptConversationContext = await buildTurnThreadContext({
+            assistantName: bot.userName,
             conversation: preparedState.conversation,
             conversationId,
             // Queued mentions steer in as history. Queued untagged Messages
@@ -1085,7 +1099,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           )?.location;
           const savedInput = await savedInputInstruction({
             runtime: Boolean(options.execution?.dispatch),
-            reviewItemChange: getMessageReviewItemChange(message),
+            reviewItemChange: getMessageInboxItemChange(message),
             text: effectiveUserText,
           });
           const run: AgentRun = {
@@ -1102,16 +1116,31 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   : undefined),
                 ...(slackMessageTs ? { slackTs: slackMessageTs } : undefined),
               },
-              ...savedInput,
+              ...(await withHeldInput(
+                {
+                  conversation: preparedState.conversation,
+                  conversationId,
+                  turnId,
+                },
+                savedInput,
+              )),
               context: promptConversationContext,
               inboundAttachmentCount: turnAttachments.length,
               omittedImageAttachmentCount,
               attachments: userAttachments,
             },
-            history: piMessages,
+            // Steering added after the load is not in `seqs`, so it belongs
+            // to this Turn.
+            history: piMessages
+              ? { messages: piMessages, seqs: loadedPiMessages.seqs }
+              : undefined,
             credentialContext,
             // Always set the execution Actor when known.
             actor: executionActor,
+            // A dispatch runs as its own Actor, whatever its message says.
+            ...(!options.execution && message.author.isBot === true
+              ? { actorIsApp: true }
+              : undefined),
             slackConversation,
             source,
             ...(location ? { location } : undefined),
@@ -1269,12 +1298,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               const automatedTurnLimit =
                 await recordFinishedTurnForAutomatedLimit({
                   conversationId,
-                  maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                  maxTurns: bot.maxConsecutiveAutomatedTurns,
                   source,
                 });
-              await maybePostAutomatedTurnLimitNotice({
+              await stopAtAutomatedTurnLimit({
                 conversationId,
-                maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                maxTurns: bot.maxConsecutiveAutomatedTurns,
                 source,
                 update: automatedTurnLimit,
               });
@@ -1347,6 +1376,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   failureCode: "agent_run_failed",
                   turnId,
                 });
+                await indexEndedTurnEvents({ conversationId, turnId });
               }
               runState = "released";
               return;
@@ -1433,6 +1463,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 "plugin.session.completed_task_schedule.failed",
               );
             }
+          } else if (conversationId) {
+            await indexEndedTurnEvents({ conversationId, turnId });
           }
         } catch (error) {
           if (runState === "settled") {
@@ -1504,6 +1536,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               outcome: "cancelled",
               turnId,
             });
+            await indexEndedTurnEvents({ conversationId, turnId });
             return;
           }
           const classifiedFailure =

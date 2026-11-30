@@ -25,6 +25,7 @@ import {
   applyCoreMigrations as applyCoreMigrationSlice,
   insertLegacyConversation,
   insertLegacyConversationEvent,
+  RETIRED_INBOX_ITEM_COLUMNS,
 } from "../fixtures/conversation-sql-migrations";
 
 const coreMigrations = readMigrationFiles({
@@ -489,6 +490,21 @@ ORDER BY table_name ASC, ordinal_position ASC
       );
 
       for (const columns of actual.values()) columns.sort();
+      // The schema drops these, and 0173 keeps them for one release.
+      // Remove this when the follow-up migration drops them.
+      actual.delete("junior_conversation_briefs");
+      actual.set(
+        "junior_conversation_embeddings",
+        (actual.get("junior_conversation_embeddings") ?? []).filter(
+          (column) => column !== "brief_version",
+        ),
+      );
+      actual.set(
+        "junior_inbox_items",
+        (actual.get("junior_inbox_items") ?? []).filter(
+          (column) => !RETIRED_INBOX_ITEM_COLUMNS.includes(column),
+        ),
+      );
       expect(actual).toEqual(expected);
       expect(actual.has("junior_conversation_inbound_messages")).toBe(false);
 

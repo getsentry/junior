@@ -1,5 +1,6 @@
 import * as Sentry from "@/chat/sentry";
 import { subscribeGatewayRequestTiming } from "@/chat/pi/gateway-request-timing";
+import { REDIS_STATE_VALUE_KEY_PREFIX } from "@/chat/state/redis-keys";
 import {
   scrubPrivateSentryEvent,
   scrubPrivateSentryLog,
@@ -15,15 +16,25 @@ export {
   routeNameMiddleware,
 } from "@/chat/sentry-route-name";
 
+const RATE_LIMIT_HEADERS = [
+  "x-ratelimit-limit",
+  "x-ratelimit-remaining",
+  "x-ratelimit-reset",
+  "x-ratelimit-resource",
+  "x-ratelimit-used",
+];
+
 // Junior records its own gen_ai spans with usage and cost. These SDK spans
-// would duplicate them, and Pi reads provider streams itself, so they have no
-// usage. Remove this filter after getsentry/sentry-javascript#25869.
+// would duplicate them, and the provider ones have no usage because Pi reads
+// provider streams itself. Remove this filter after
+// getsentry/sentry-javascript#25869.
 const MANUAL_GEN_AI_INTEGRATIONS = new Set([
   "Anthropic_AI",
   "Google_GenAI",
   "Groq",
   "Mistral",
   "OpenAI",
+  "PiAi",
   "TogetherAI",
   "VercelAI",
 ]);
@@ -76,7 +87,7 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
     baggage: trace.baggage,
     dsn,
     environment: getEnvironment(),
-    release: getDeploymentServiceVersion(),
+    release: getDeploymentServiceVersion(process.env),
     sentryTrace: trace["sentry-trace"],
     tracesSampleRate: getTracesSampleRate(),
   };
@@ -95,8 +106,10 @@ export function initSentry(): void {
     process.env["SENTRY_ENABLE_LOGS"],
     Boolean(dsn || process.env["SENTRY_SPOTLIGHT"]?.trim()),
   );
-  const serviceVersion = getDeploymentServiceVersion();
-  const deploymentSpanAttributes = getDeploymentTelemetryAttributes();
+  const serviceVersion = getDeploymentServiceVersion(process.env);
+  const deploymentSpanAttributes = getDeploymentTelemetryAttributes(
+    process.env,
+  );
 
   Sentry.init({
     dsn,
@@ -141,10 +154,30 @@ export function initSentry(): void {
     beforeSend: scrubPrivateSentryEvent,
     beforeSendLog: enableLogs ? scrubPrivateSentryLog : () => null,
     beforeSendSpan: scrubPrivateSentrySpan,
-    integrations: (defaultIntegrations) =>
-      defaultIntegrations.filter(
-        (integration) => !MANUAL_GEN_AI_INTEGRATIONS.has(integration.name),
+    integrations: (defaultIntegrations) => [
+      ...defaultIntegrations.filter(
+        (integration) =>
+          !MANUAL_GEN_AI_INTEGRATIONS.has(integration.name) &&
+          // Dedupe drops an error event that matches the previous one, after
+          // `captureException` has returned its id. A failed Turn shows that
+          // id to the person as its reference, so each capture must send its
+          // event. Sentry still groups the events into one issue.
+          integration.name !== "Dedupe" &&
+          integration.name !== "NodeFetch" &&
+          integration.name !== "Redis",
       ),
+      // As cache spans, state value commands stay out of the db issue
+      // detectors, which would open one issue per key.
+      Sentry.redisIntegration({
+        cachePrefixes: [REDIS_STATE_VALUE_KEY_PREFIX],
+      }),
+      // Providers report their remaining request budget in these headers.
+      // On each outgoing fetch span they show which caller spent a shared
+      // budget, such as the GitHub App installation's GraphQL points.
+      Sentry.nativeNodeFetchIntegration({
+        headersToSpanAttributes: { responseHeaders: RATE_LIMIT_HEADERS },
+      }),
+    ],
   });
 
   // Keep deployment identity centralized so every emitted span, log, and metric carries it.

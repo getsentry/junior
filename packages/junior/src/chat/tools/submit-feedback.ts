@@ -1,10 +1,9 @@
 import * as z from "zod";
-import { botConfig } from "@/chat/config";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import * as Sentry from "@/chat/sentry";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import type { ToolRuntimeContext } from "@/chat/tools/types";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
 const submitFeedbackInputSchema = z.object({
   message: z
@@ -41,14 +40,17 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
  * Sentry user feedback, next to the dashboard Reply ratings.
  */
 export function createSubmitFeedbackTool(
-  context: Pick<ToolRuntimeContext, "conversationId" | "conversationPrivacy">,
+  context: Pick<
+    ToolRuntimeContext,
+    "app" | "conversationId" | "conversationPrivacy"
+  >,
 ) {
   return zodTool({
     ...submitFeedbackToolDefinition,
     execute: async (input) => {
       const feedbackId = Sentry.captureFeedback({
         message: input.message,
-        name: `${botConfig.userName} agent`,
+        name: `${context.app.config.bot.userName} agent`,
         source: "junior_agent",
         tags: {
           "gen_ai.conversation.id": context.conversationId,

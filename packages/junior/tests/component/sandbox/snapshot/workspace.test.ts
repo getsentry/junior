@@ -16,7 +16,8 @@ vi.mock("@vercel/sandbox", () => ({
 }));
 
 import { closeDb, getDb } from "@/chat/db";
-import { FUNCTION_TIMEOUT_BUFFER_SECONDS, getChatConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
+import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
@@ -31,6 +32,9 @@ import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace } from "@/chat/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+useAppContext();
 
 const abortSignalTimeout = AbortSignal.timeout.bind(AbortSignal);
 
@@ -370,6 +374,7 @@ describe("Workspace snapshot completion", () => {
           return {
             currentSession: () => ({
               sessionId: "timed-out-session",
+              createdAt: new Date(),
               runCommand: vi.fn(
                 async ({ signal }: { signal?: AbortSignal }) => {
                   commandStarted();

@@ -1,8 +1,14 @@
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { Link } from "react-router";
-import type { ReviewItemPayload } from "@sentry/junior/api/schema";
+import {
+  inboxItemQuestion,
+  type InboxItemPayload,
+  userInputQuestionText,
+} from "@sentry/junior/api/schema";
 
 import { DisplayText } from "../display-text/DisplayText";
+import { ToggleSheet } from "../components/BottomSheet";
+import { useMobileLayout } from "../layoutMedia";
 import { cn } from "../styles";
 import {
   INBOX_ROW_DETAIL_CLASS,
@@ -11,52 +17,100 @@ import {
 } from "./inboxRowStyles";
 import { InboxSection } from "./InboxSection";
 import { doneSections } from "./inboxModel";
-import { ReviewItemActions } from "./ReviewItemActions";
-import { ReviewItemObjects } from "./ReviewItemObjects";
-import { ReviewItemSubjectPreview } from "./ReviewItemSubjectPreview";
+import { InboxItemActions } from "./InboxItemActions";
+import { InboxItemObjects } from "./InboxItemObjects";
+import { InboxItemSubjectPreview } from "./InboxItemSubjectPreview";
 import {
   answerLine,
   itemConversationId,
   itemOwnerLinkLabel,
+  itemConversationHidden,
   itemOwnerPath,
-  reviewItemText,
-} from "./reviewItemFormat";
+  inboxItemText,
+} from "./inboxItemFormat";
 import { formatRelativeTime } from "../time";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
-import { ReviewItemCloser, ReviewItemTitle } from "./ReviewItemPeople";
-import { reviewItemTitleText } from "./reviewItemFormat";
+import { InboxItemCloser, InboxItemTitle } from "./InboxItemPeople";
+import { inboxItemTitleText } from "./inboxItemFormat";
 
 /** The answer, or the reason that the item closed. */
-function outcomeOf(item: ReviewItemPayload): string | undefined {
-  if (item.request && item.answer) return answerLine(item.request, item.answer);
-  return item.closeReason;
+function outcomeOf(item: InboxItemPayload): string | undefined {
+  const question = inboxItemQuestion(item.request);
+  if (question && item.answer) return answerLine(question, item.answer);
+  return item.closeAction ?? item.closeReason;
 }
 
 function DoneRow(props: {
   expanded: boolean;
-  item: ReviewItemPayload;
+  item: InboxItemPayload;
   onToggle(): void;
   /** The Conversation title, when it is known. */
   title?: string;
 }) {
   const { item } = props;
+  // A phone opens the row in a sheet, and the row itself stays closed.
+  const mobile = useMobileLayout();
+  const expanded = props.expanded && !mobile;
   const dismissed = item.status === "dismissed";
   const outcome = outcomeOf(item);
+  const question = inboxItemQuestion(item.request);
   const text =
-    item.kind === "notice" || !item.request
-      ? reviewItemText(item)
-      : item.request.question;
+    item.kind === "notice" || !question
+      ? inboxItemText(item)
+      : userInputQuestionText(question);
   const regionId = `inbox-done-${item.id}`;
   const Icon = dismissed ? X : Check;
+  const detail = (
+    <div
+      aria-label={`${inboxItemTitleText(item)}: how it closed`}
+      className={cn(
+        // The sheet's header already rules it off.
+        mobile ? "grid min-w-0 p-4" : INBOX_ROW_DETAIL_CLASS,
+        "gap-4 font-sans text-sm",
+      )}
+      id={regionId}
+      role="region"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-dashboard-border pb-3">
+        <span
+          className={cn(fadeOverflowClass, "text-dashboard-text-muted")}
+          ref={fadeWhenOverflowing}
+        >
+          {props.title}
+        </span>
+        {/* A viewer who cannot see the Conversation gets no link to it. */}
+        {itemConversationHidden(item) ? null : (
+          <Link
+            className="ml-auto inline-flex items-center gap-1.5 font-medium text-dashboard-text no-underline hover:underline focus-visible:outline-dashboard-focus"
+            to={itemOwnerPath(item, { askItemId: item.id })}
+          >
+            {itemOwnerLinkLabel(item)}
+            <ArrowUpRight aria-hidden="true" size={14} />
+          </Link>
+        )}
+      </div>
+      <InboxItemObjects conversationId={itemConversationId(item)}>
+        <DisplayText mentions={item.mentions} text={text} />
+        {item.subject.url ? (
+          <InboxItemSubjectPreview
+            conversationId={itemConversationId(item)}
+            subject={item.subject}
+          />
+        ) : null}
+      </InboxItemObjects>
+      {/* A closed item shows who closed it, when, and the answer. */}
+      <InboxItemActions item={item} />
+    </div>
+  );
   return (
     <li
-      className={inboxCardClass(props.expanded)}
-      data-expanded={props.expanded || undefined}
+      className={inboxCardClass(expanded)}
+      data-expanded={expanded || undefined}
     >
       <button
         aria-controls={regionId}
-        aria-expanded={props.expanded}
-        className={inboxRowButtonClass(props.expanded)}
+        aria-expanded={expanded}
+        className={inboxRowButtonClass(expanded)}
         data-inbox-row={item.id}
         onClick={props.onToggle}
         type="button"
@@ -73,7 +127,7 @@ function DoneRow(props: {
             )}
             ref={fadeWhenOverflowing}
           >
-            <ReviewItemTitle item={item} />
+            <InboxItemTitle item={item} />
           </span>
           <span className="flex min-w-0 items-baseline gap-1.5 text-xs leading-tight text-dashboard-text-muted">
             {outcome ? (
@@ -87,7 +141,7 @@ function DoneRow(props: {
             <span className="shrink-0">
               {outcome ? "· " : ""}
               {/* The row is a button, which cannot hold a link. */}
-              <ReviewItemCloser card={false} item={item} />
+              <InboxItemCloser card={false} item={item} />
             </span>
           </span>
         </span>
@@ -100,54 +154,33 @@ function DoneRow(props: {
           {formatRelativeTime(item.closedAt ?? item.updatedAt)}
         </span>
       </button>
-      {props.expanded ? (
-        <div
-          aria-label={`${reviewItemTitleText(item)}: how it closed`}
-          className={cn(INBOX_ROW_DETAIL_CLASS, "gap-4 font-sans text-sm")}
-          id={regionId}
-          role="region"
+      {mobile ? (
+        <ToggleSheet
+          label={inboxItemTitleText(item)}
+          onDismiss={props.onToggle}
+          open={props.expanded}
+          size="content"
+          title={<InboxItemTitle item={item} />}
         >
-          <div className="flex flex-wrap items-center gap-2 border-b border-dashboard-border pb-3">
-            <span
-              className={cn(fadeOverflowClass, "text-dashboard-text-muted")}
-              ref={fadeWhenOverflowing}
-            >
-              {props.title}
-            </span>
-            <Link
-              className="ml-auto inline-flex items-center gap-1.5 font-medium text-dashboard-text no-underline hover:underline focus-visible:outline-dashboard-focus"
-              to={itemOwnerPath(item, { askItemId: item.id })}
-            >
-              {itemOwnerLinkLabel(item)}
-              <ArrowUpRight aria-hidden="true" size={14} />
-            </Link>
-          </div>
-          <ReviewItemObjects conversationId={itemConversationId(item)}>
-            <DisplayText mentions={item.mentions} text={text} />
-            {item.subject ? (
-              <ReviewItemSubjectPreview
-                conversationId={itemConversationId(item)}
-                subject={item.subject}
-              />
-            ) : null}
-          </ReviewItemObjects>
-          {/* A closed item shows who closed it, when, and the answer. */}
-          <ReviewItemActions item={item} />
-        </div>
+          {detail}
+        </ToggleSheet>
+      ) : expanded ? (
+        detail
       ) : null}
     </li>
   );
 }
 
 /**
- * Done: the closed Review items of the Inbox, newest closed first, in
- * Today, This week, and Earlier. It is read-only. A row expands in place;
- * only the link to its Conversation or Automation leaves the Inbox.
+ * Done: the closed Inbox items, newest closed first, in
+ * Today, This week, and Earlier. It is read-only. A row expands in place,
+ * or opens in a sheet on a phone; only the link to its Conversation or
+ * Automation leaves the Inbox.
  */
 export function InboxDoneView(props: {
   collapsed: ReadonlySet<string>;
   expandedKey?: string;
-  items: readonly ReviewItemPayload[];
+  items: readonly InboxItemPayload[];
   nowMs: number;
   onToggle(key: string): void;
   onToggleSection(key: string): void;

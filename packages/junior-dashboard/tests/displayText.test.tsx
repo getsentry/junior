@@ -173,6 +173,14 @@ describe("display text tokens", () => {
       "Done 😄 @Junior see the PR 👋🏼 :custom_parrot:",
     );
   });
+
+  it("reads Markdown syntax as a parser does for plain text", () => {
+    expect(
+      displayPlainText(
+        "## Fix ~~old~~ **new** [docs](https://example.com)\n\n- pass `**kwargs` and \\*stars\\*",
+      ),
+    ).toBe("Fix old new docs pass **kwargs and *stars*");
+  });
 });
 
 describe("display text object links", () => {
@@ -320,7 +328,6 @@ describe("display text object links", () => {
         }),
       ]);
       expect(html).not.toContain("· Open");
-      expect(html).not.toContain("Last fetched");
     }
   });
 
@@ -508,7 +515,6 @@ describe("display text object links", () => {
     );
     expect(html).not.toContain("acme/app#7");
     expect(html).not.toContain('aria-label="Pull request: ');
-    expect(html).not.toContain("Last fetched");
   });
 
   it("leaves links to unknown objects and other pages plain", () => {

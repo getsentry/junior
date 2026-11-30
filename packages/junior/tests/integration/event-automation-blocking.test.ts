@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
@@ -13,7 +14,6 @@ import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -175,7 +175,7 @@ describe("event automation blocking", () => {
     // The dashboard shows paused, so no second notice says blocked.
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
     await expect(setStatus("active")).resolves.toMatchObject({
-      objectCards: [{ status: "blocked", warning: reason }],
+      automation: { status: "blocked", status_reason: reason },
     });
     expect(await read()).toMatchObject({
       status: "blocked",
@@ -194,7 +194,7 @@ describe("event automation blocking", () => {
         },
       ]);
     try {
-      const create = (skill: string) =>
+      const create = (skill: string, fields: Record<string, string> = {}) =>
         execute(
           createAutomationTool(
             automationToolContext(context()),
@@ -202,6 +202,7 @@ describe("event automation blocking", () => {
           ),
           {
             skill,
+            ...fields,
             outcomes: [],
             trigger: {
               type: "event",
@@ -213,6 +214,15 @@ describe("event automation blocking", () => {
           },
           `skill-create-${skill}`,
         ) as Promise<{ automation: { id: string } }>;
+      // One rejection names every problem, so one more call can fix them.
+      await expect(
+        create("release-check", {
+          instruction: "Post the review summary in this channel.",
+          context: "Only check getsentry/junior.",
+        }),
+      ).rejects.toThrow(
+        'Set instruction or skill, not both. Context goes only with a skill: for an instruction, drop skill and context and put everything in the instruction. The run does not see this conversation, and its outcomes already set where it posts. Remove "this channel"',
+      );
       await expect(create("unknown-check")).rejects.toThrow(
         "The skill unknown-check is not installed.",
       );
@@ -299,7 +309,7 @@ describe("event automation blocking", () => {
         queue,
         teamId,
       });
-    const maxRuns = botConfig.maxEventAutomationRuns;
+    const maxRuns = getAppContext().config.bot.maxEventAutomationRuns;
     const fill = async (prefix: string, count: number, nowMs: number) => {
       for (let index = 0; index < count; index += 1) {
         expect(await ingest(`${prefix}-${index}`, nowMs)).toEqual({
@@ -320,7 +330,7 @@ describe("event automation blocking", () => {
 
     // Old runs leave the rolling window.
     const nextWindowMs =
-      firstWindowMs + botConfig.eventAutomationRunWindowMs + 1;
+      firstWindowMs + getAppContext().config.bot.eventAutomationRunWindowMs + 1;
     await fill("github:next", maxRuns, nextWindowMs);
 
     // A second automation on the same trigger has its own count.
@@ -418,7 +428,11 @@ describe("event automation blocking", () => {
       return dispatched;
     };
     const nowMs = Date.now();
-    for (let index = 0; index < botConfig.maxEventAutomationRuns; index += 1) {
+    for (
+      let index = 0;
+      index < getAppContext().config.bot.maxEventAutomationRuns;
+      index += 1
+    ) {
       expect(await occur(`github:deploy-${index}`, nowMs)).toBe(1);
     }
     const db = fixture.sql.db();

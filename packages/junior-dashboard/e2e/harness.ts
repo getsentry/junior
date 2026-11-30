@@ -4,15 +4,25 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
-import type { Page, Route } from "@playwright/test";
+import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Page, Request as PageRequest, Route } from "@playwright/test";
 import { NOW, NOW_MS } from "../src/mock-reporting/fixtures";
+import { mockSearchRows } from "./search-fixture";
 import type * as DashboardApp from "../src/app";
+import type * as Junior from "@sentry/junior";
 
 // The built dashboard. A plain string keeps the type check from needing a
 // build; `DashboardApp` gives it the source's types.
 const BUILT_APP = "../dist/app.js";
+// The built Junior package that the built dashboard imports. tsconfig paths
+// map `@sentry/junior` to source, which is a different module instance.
+const BUILT_JUNIOR = pathToFileURL(
+  createRequire(new URL(BUILT_APP, import.meta.url)).resolve("@sentry/junior"),
+).href;
 
 /**
  * Add the mailbox that a first detail read asks for, so a mocked detail report
@@ -61,11 +71,233 @@ export async function routeConversationVersion(
           ]),
         ),
         conversations: "mock",
-        reviewItems: "mock",
+        inboxItems: "mock",
         spend: "mock",
       },
     }),
   );
+}
+
+/**
+ * Wait for the next outline read of a Conversation. Each visit to its page
+ * reads the outline once, so a test that ends on the page waits for it.
+ */
+export function waitForOutlineRead(page: Page, conversationId: string) {
+  const path = `/api/conversations/${encodeURIComponent(conversationId)}/outline`;
+  return page.waitForResponse(
+    (response) => new URL(response.url()).pathname === path,
+  );
+}
+
+/**
+ * Wait for the page to save a read position past `afterSeq`. The page saves
+ * one shortly after the reader sees new rows, such as a message they sent, so
+ * a test that ends right after that waits for it.
+ */
+export function waitForReadPosition(page: Page, afterSeq: number) {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    return (
+      request.method() === "PUT" &&
+      new URL(response.url()).pathname.endsWith("/read-position") &&
+      request.postDataJSON().lastReadSeq > afterSeq
+    );
+  });
+}
+
+/**
+ * Wait for the reads that the Settings page makes when it opens. Call it
+ * before the navigation to Settings, and await it before the test ends or
+ * skips there.
+ */
+export function waitForSettingsReads(page: Page) {
+  return Promise.all(
+    [
+      "/api/notifications",
+      "/api/user-customization",
+      "/api/personal-tokens",
+      "/api/connections",
+    ].map((path) =>
+      page.waitForResponse(
+        (response) => new URL(response.url()).pathname === path,
+      ),
+    ),
+  );
+}
+
+/**
+ * Scroll the window to the top over a few frames with no input event, as a
+ * scrollbar drag does.
+ */
+export async function dragScrollbarToTop(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 10; frame++) {
+      window.scrollTo(0, 0);
+      await new Promise(requestAnimationFrame);
+    }
+  });
+}
+
+/** The requests that each page holds unanswered on purpose. */
+const heldRoutes = new WeakMap<Page, { released: boolean; routes: Route[] }>();
+
+/**
+ * Leave each request to `url` unanswered, such as a page that never loads.
+ * Teardown fails the held requests before the open-request check, so the
+ * check still sees every other request that the test caused.
+ */
+export async function holdRequests(
+  page: Page,
+  url: string | RegExp,
+): Promise<void> {
+  const held = heldRoutes.get(page) ?? { released: false, routes: [] };
+  heldRoutes.set(page, held);
+  await page.route(url, async (route) => {
+    if (held.released) await route.abort();
+    else held.routes.push(route);
+  });
+}
+
+/** Fail each request that a page holds, and each one that it starts after. */
+export async function releaseHeldRequests(page: Page): Promise<void> {
+  const held = heldRoutes.get(page);
+  if (!held) return;
+  held.released = true;
+  await Promise.all(held.routes.splice(0).map((route) => route.abort()));
+}
+
+// How long teardown waits for open requests to end. The requests that raced
+// teardown on CI ended 25 to 200 ms after it, so this leaves a wide margin
+// for a slow runner. A request still open after this is hung, or held by a
+// route that the test never released.
+const DRAIN_MS = 3_000;
+
+/**
+ * The open requests of each tracked page, of every kind, and a way to wait
+ * for one to end.
+ */
+const trackedPages = new WeakMap<
+  Page,
+  { loading: ReadonlySet<PageRequest>; nextEnd: () => Promise<void> }
+>();
+
+/**
+ * Track the API requests of a page so a test cannot end while one that it
+ * caused is open. Closing the page drops a write that the server has not
+ * seen, and fails a route handler that is still running.
+ */
+export function trackOpenRequests(page: Page): {
+  /**
+   * Wait for each open request to end, and fail with each one still open
+   * after `DRAIN_MS`.
+   */
+  expectNoneOpen: () => Promise<void>;
+} {
+  const open = new Set<PageRequest>();
+  const loading = new Set<PageRequest>();
+  const waiters = new Set<() => void>();
+  const nextEnd = () => new Promise<void>((resolve) => waiters.add(resolve));
+  const end = (request: PageRequest) => {
+    open.delete(request);
+    loading.delete(request);
+    for (const wake of waiters) wake();
+    waiters.clear();
+  };
+  page.on("request", (request) => {
+    loading.add(request);
+    // The app reads and writes with fetches. A page asset, such as an
+    // image, can still load when the test ends with no harm.
+    if (["fetch", "xhr"].includes(request.resourceType())) open.add(request);
+  });
+  page.on("requestfinished", end);
+  page.on("requestfailed", end);
+  trackedPages.set(page, { loading, nextEnd });
+  return {
+    expectNoneOpen: async () => {
+      // Wait until none is open, not only for those open now: a request can
+      // start another as it ends, such as a read that a write refreshes.
+      const drained = async () => {
+        while (open.size > 0) await nextEnd();
+      };
+      await Promise.race([
+        drained(),
+        delay(DRAIN_MS, undefined, { ref: false }),
+      ]);
+      if (open.size === 0) return;
+      throw new Error(
+        [
+          "The test ended while requests that it caused were open:",
+          ...requestLines(open),
+          "Wait for the response or the visible result of each request.",
+        ].join("\n"),
+      );
+    },
+  };
+}
+
+function requestLines(requests: Iterable<PageRequest>): string[] {
+  return [...requests].map((request) => {
+    const { pathname, search } = new URL(request.url());
+    return `  ${request.method()} ${pathname}${search}`;
+  });
+}
+
+/**
+ * Let the page run the work that a change queued, such as a render and its
+ * effects. It posts messages, not timers: a test that controls timers stops
+ * those, and React schedules its work with messages.
+ */
+export async function waitForRender(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let task = 0; task < 3; task++) {
+      await new Promise<void>((resolve) => {
+        // A window message, not a MessageChannel: the page can collect a
+        // channel that nothing holds before its message arrives.
+        const id = `junior-e2e-render-${task}-${Math.random()}`;
+        const onMessage = (event: MessageEvent) => {
+          if (event.data !== id) return;
+          window.removeEventListener("message", onMessage);
+          resolve();
+        };
+        window.addEventListener("message", onMessage);
+        window.postMessage(id, "*");
+      });
+    }
+  });
+}
+
+/**
+ * Wait until the page has no request open, such as a fetch or a lazy code
+ * chunk, and starts none as it renders the responses. Use it to assert that
+ * the page sent no more requests, or to count all of them. Fail with each
+ * one still open after `timeoutMs`.
+ */
+export async function waitForRequestsToEnd(
+  page: Page,
+  timeoutMs = DRAIN_MS,
+): Promise<void> {
+  const tracked = trackedPages.get(page);
+  if (!tracked) throw new Error("The page fixture does not track this page.");
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    while (tracked.loading.size > 0) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error(
+          [
+            `Requests were still open after ${timeoutMs}ms:`,
+            ...requestLines(tracked.loading),
+          ].join("\n"),
+        );
+      }
+      await Promise.race([
+        tracked.nextEnd(),
+        delay(remaining, undefined, { ref: false }),
+      ]);
+    }
+    await waitForRender(page);
+    if (tracked.loading.size === 0) return;
+  }
 }
 
 export type DashboardE2eServer = {
@@ -134,9 +366,14 @@ export async function startDashboardE2eServer(
   process.env["DATABASE_URL"] ??= "postgres://localhost/junior-dashboard-e2e";
   process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
     "e2e:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
+  // The real Junior API routes that the mocks do not replace read the app
+  // context, so build one the way an app does.
+  const { createApp }: typeof Junior = await import(BUILT_JUNIOR);
+  const { context } = await createApp({ allowedDomains: ["example.com"] });
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
   const app = createDashboardApp({
     agentName: "Junior",
+    app: context,
     allowedDomains: ["example.com"],
     auth: {
       async getSession() {
@@ -169,6 +406,11 @@ export async function startDashboardE2eServer(
         res.end(error instanceof Error ? error.stack : String(error));
       });
   });
+  // Keep idle connections open. page.request shares this worker's event loop
+  // and reuses a keep-alive connection. When it sends on one just as the
+  // idle timeout fires, the server closes it before it reads the request, and
+  // the request fails with ECONNRESET (getsentry/junior#4265).
+  server.keepAliveTimeout = 0;
 
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
@@ -180,15 +422,62 @@ export async function startDashboardE2eServer(
 
   return {
     baseURL,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: async () => {
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         // The page is still open and keeps reusing keep-alive connections.
         // Without this, close waits on them until the test times out.
         server.closeAllConnections();
-      }),
+      });
+      await context.close();
+    },
   };
 }
+
+/** The memories of the mocked Memories page. */
+const MEMORY_RECORDS = [
+  {
+    actions: [
+      {
+        confirmation: "Forget this memory?",
+        href: "/api/memory/memories/memory-1",
+        label: "Forget",
+        method: "DELETE",
+        tone: "danger",
+      },
+    ],
+    id: "memory-1",
+    title: "I prefer concise summaries.",
+    metadata: [
+      { label: "Type", value: "Preference" },
+      { label: "Learned", value: "Automatic" },
+      { label: "Source", value: "Slack" },
+      { label: "Remembered", value: "Jul 29, 2026, 9:14 AM" },
+    ],
+  },
+  {
+    actions: [],
+    id: "memory-2",
+    title: "Release notes should include migration risks.",
+    metadata: [
+      { label: "Type", value: "Knowledge" },
+      { label: "Learned", value: "Explicit" },
+      { label: "Source", value: "Slack" },
+      { label: "Remembered", value: "Jul 27, 2026, 4:42 PM" },
+    ],
+  },
+  {
+    actions: [],
+    id: "memory-3",
+    title: "Start incident reviews with the customer impact.",
+    metadata: [
+      { label: "Type", value: "Procedure" },
+      { label: "Learned", value: "Automatic" },
+      { label: "Source", value: "Slack" },
+      { label: "Remembered", value: "Jul 24, 2026, 11:08 AM" },
+    ],
+  },
+];
 
 /** Stub shared APIs and pin browser current time for dashboard page specs. */
 export async function mockDashboardApis(
@@ -313,57 +602,18 @@ export async function mockDashboardApis(
     await route.fulfill({ json: memory });
   });
   await page.route("**/api/user-pages/memory/memories*", async (route) => {
-    const records = [
-      {
-        actions: [
-          {
-            confirmation: "Forget this memory?",
-            href: "/api/memory/memories/memory-1",
-            label: "Forget",
-            method: "DELETE",
-            tone: "danger",
-          },
-        ],
-        id: "memory-1",
-        title: "I prefer concise summaries.",
-        metadata: [
-          { label: "Type", value: "Preference" },
-          { label: "Learned", value: "Automatic" },
-          { label: "Source", value: "Slack" },
-          { label: "Remembered", value: "Jul 29, 2026, 9:14 AM" },
-        ],
-      },
-      {
-        actions: [],
-        id: "memory-2",
-        title: "Release notes should include migration risks.",
-        metadata: [
-          { label: "Type", value: "Knowledge" },
-          { label: "Learned", value: "Explicit" },
-          { label: "Source", value: "Slack" },
-          { label: "Remembered", value: "Jul 27, 2026, 4:42 PM" },
-        ],
-      },
-      {
-        actions: [],
-        id: "memory-3",
-        title: "Start incident reviews with the customer impact.",
-        metadata: [
-          { label: "Type", value: "Procedure" },
-          { label: "Learned", value: "Automatic" },
-          { label: "Source", value: "Slack" },
-          { label: "Remembered", value: "Jul 24, 2026, 11:08 AM" },
-        ],
-      },
-    ];
     await route.fulfill({
       json: {
         type: "list",
         emptyText: "No memories yet.",
         searchPlaceholder: "Search memories",
-        records,
+        records: MEMORY_RECORDS,
       },
     });
+  });
+  // Typed text finds the same memories through `/api/search`.
+  await mockSearchRows(page, {
+    memories: () => MEMORY_RECORDS.map(({ id, title }) => ({ id, title })),
   });
   await mockAutomationApis(page);
   await page.route("**/api/automations/*/executions", async (route) => {

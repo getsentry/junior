@@ -1,8 +1,5 @@
-import { githubObjectFacts } from "../object-facts.js";
-import { githubObjectAnnotation } from "../annotations.js";
+import { githubAnnotatedObject } from "../annotations.js";
 import {
-  objectFactsSchema,
-  type ObjectAnnotation,
   definePluginTool,
   EgressAuthRequired,
   PluginToolInputError,
@@ -18,7 +15,7 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import * as z from "zod";
-import { appendGitHubFooter } from "./footer.js";
+import { appendGitHubFooter } from "../conversation-footer.js";
 import { watchGitHubIssue } from "../events/issue.js";
 import {
   appendGitHubRequesterAttribution,
@@ -86,8 +83,12 @@ const createIssueStateSchema = Type.Union([
   Type.Object(
     {
       createdAtMs: Type.Number(),
+      // Unset in a state saved before Junior recorded the id.
+      id: Type.Optional(Type.Number()),
       input: Type.Optional(createIssueInputSchema),
       number: Type.Number(),
+      // A state saved before Annotations stopped saving facts has these.
+      // Nothing reads them.
       facts: Type.Optional(Type.Unknown()),
       description: Type.Optional(Type.String({ maxLength: 4000 })),
       sourceUpdatedAt: Type.Optional(Type.String()),
@@ -113,9 +114,8 @@ const createIssueStateSchema = Type.Union([
 type CreateIssueState = Static<typeof createIssueStateSchema>;
 
 interface GitHubIssueResult {
-  facts?: ObjectAnnotation["facts"] | undefined;
-  description?: string | undefined;
-  sourceUpdatedAt?: string | undefined;
+  /** GitHub's id of the issue, which names its Inbox item. */
+  id?: number | undefined;
   number: number;
   url: string;
 }
@@ -146,11 +146,11 @@ const gitHubIssueOutputSchema = pluginToolOutputSchema.merge(
 
 /**
  * Next step after an issue is created. Whether Junior does the work is the
- * requester's decision, so the note asks for a Review item. Only a Turn that
+ * requester's decision, so the note asks for an Inbox item. Only a Turn that
  * a person started gets it: no one can answer the item in other runs.
  */
 function implementIssueNote(issue: string): string {
-  return `Unless the requester already asked you to fix ${issue}, ask whether to: the choice is theirs, even if they asked only for the issue. Use addReviewItem: question "Start a Thread to implement ${issue}?", choices "Start thread" (recommended) and "Not now", dedupe_key "github-issue-implement:${issue}". If they asked for the fix, start the Thread now. Skip both for issues owned by another team and for security, feedback, or tracking reports. Start the Thread with spawnAgent, kind thread, and this brief: read ${issue} with github_getIssue, follow the github-code workflow, and open a pull request that references it.`;
+  return `Unless the requester already asked you to fix ${issue}, ask whether to: the choice is theirs, even if they asked only for the issue. Use askUserQuestion: question "Start a Thread to implement ${issue}?", options "Start thread (Recommended)" and "Not now". If they asked for the fix, start the Thread now. Skip both for issues owned by another team and for security, feedback, or tracking reports. Start the Thread with startAgent, kind thread, and this brief: read ${issue} with github_getIssue, follow the github-code workflow, and open a pull request that references it.`;
 }
 
 async function gitHubIssueToolResult(
@@ -174,17 +174,17 @@ async function gitHubIssueToolResult(
   };
   return {
     objectAnnotations: [
-      githubObjectAnnotation({
-        facts: result.facts,
-        description: result.description,
-        sourceUpdatedAt: result.sourceUpdatedAt,
-        repo: input.repo,
-        number: result.number,
-        title: input.title,
-        url: result.url,
-        objectType: "task",
-        status: "open",
-      }),
+      {
+        action: "created",
+        ...githubAnnotatedObject({
+          repo: input.repo,
+          number: result.number,
+          id: result.id === undefined ? undefined : String(result.id),
+          title: input.title,
+          url: result.url,
+          objectType: "task",
+        }),
+      },
     ],
     target: "createIssue",
     ...data,
@@ -195,15 +195,29 @@ function parseCreateIssueInput(input: unknown): CreateGitHubIssueInput {
   try {
     return Value.Parse(createIssueInputSchema, input);
   } catch (error) {
-    throw new PluginToolInputError("Invalid GitHub createIssue input.", {
-      cause: error,
-    });
+    throw new PluginToolInputError(
+      "Invalid GitHub createIssue input. Check the arguments against the tool schema and call it again.",
+      {
+        cause: error,
+      },
+    );
   }
 }
 
 function nonEmptyString(value: string | undefined, name: string): string {
   if (!value?.trim()) {
-    throw new PluginToolInputError(`${name} is required`);
+    throw new PluginToolInputError(
+      `${name} must not be empty. Set it and call the tool again.`,
+    );
+  }
+  return value.trim();
+}
+
+function runtimeId(value: string | undefined, name: string): string {
+  if (!value?.trim()) {
+    throw new PluginToolInputError(
+      `${name} is missing in this Turn. No change to the call can fix this.`,
+    );
   }
   return value.trim();
 }
@@ -283,12 +297,16 @@ async function createGitHubIssue(
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("GitHub issue creation returned an invalid response.");
   }
-  const issue = parsed as { html_url?: unknown; number?: unknown };
+  const issue = parsed as {
+    html_url?: unknown;
+    id?: unknown;
+    number?: unknown;
+  };
   if (typeof issue.number !== "number" || typeof issue.html_url !== "string") {
     throw new Error("GitHub issue creation returned an invalid response.");
   }
   return {
-    ...githubObjectFacts("task", parsed),
+    ...(typeof issue.id === "number" ? { id: issue.id } : undefined),
     number: issue.number,
     url: issue.html_url,
   };
@@ -312,8 +330,8 @@ export const gitHubIssueTool = definePluginTool({
     ctx: ToolRegistrationHookContext,
   ) {
     const parsedInput = parseCreateIssueInput(input);
-    const conversationId = nonEmptyString(ctx.conversationId, "conversationId");
-    const toolCallId = nonEmptyString(options?.toolCallId, "toolCallId");
+    const conversationId = runtimeId(ctx.conversationId, "conversationId");
+    const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
     const key = `createIssue:${conversationId}:${toolCallId}`;
     const attempt = await ctx.state.withLock(
       `${key}:lock`,
@@ -323,12 +341,7 @@ export const gitHubIssueTool = definePluginTool({
         if (state?.status === "completed") {
           const completedInput = state.input ?? parsedInput;
           const completedResult = {
-            facts:
-              state.facts === undefined
-                ? undefined
-                : objectFactsSchema.parse(state.facts),
-            sourceUpdatedAt: state.sourceUpdatedAt,
-            description: state.description,
+            id: state.id,
             number: state.number,
             url: state.url,
           };

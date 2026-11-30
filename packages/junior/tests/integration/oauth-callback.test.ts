@@ -1,6 +1,8 @@
 import path from "node:path";
+import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import {
   getCapturedSlackApiCalls,
@@ -15,8 +17,7 @@ import {
   waitUntilCallbacks,
 } from "../fixtures/oauth-callback-after-harness";
 import { mswServer } from "../msw/server";
-
-const ORIGINAL_ENV = { ...process.env };
+import { resetTestEnv } from "../fixtures/stub-env";
 const EVAL_OAUTH_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/eval-oauth",
@@ -34,14 +35,14 @@ let pluginApp: PluginAppFixture | undefined;
 describe("oauth callback integration", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       JUNIOR_STATE_ADAPTER: "memory",
       JUNIOR_BASE_URL: "https://junior.example.com",
       JUNIOR_SECRET: "test-local-oauth-secret",
-    };
+    });
     pluginApp = await createPluginAppFixture([EVAL_OAUTH_PLUGIN_ROOT]);
     vi.resetModules();
+    await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
     oauthCallbackModule = await import("@/handlers/oauth-callback");
@@ -53,7 +54,7 @@ describe("oauth callback integration", () => {
     await stateAdapterModule?.disconnectStateAdapter();
     await pluginApp?.cleanup();
     pluginApp = undefined;
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   }, 45_000);
 
   it("publishes the App Home of the Slack person after the callback", async () => {
@@ -71,7 +72,10 @@ describe("oauth callback integration", () => {
       ),
       "eval-oauth",
       testWaitUntil,
-      {},
+      {
+        botName: getAppContext().config.bot.userName,
+        catalog: getAppContext().catalog,
+      },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
       await callback();
@@ -112,7 +116,7 @@ describe("oauth callback integration", () => {
       await import("@/chat/local/oauth-callback-server");
     const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
     const conversationId = "local:oauth:loopback";
-    const callback = await startLocalOAuthCallbackServer();
+    const callback = await startLocalOAuthCallbackServer(getAppContext());
 
     try {
       const state = await createLocalOAuthState(callback.port);

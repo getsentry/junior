@@ -15,22 +15,28 @@ import {
 } from "@/chat/conversations/web-input";
 import { webMessageId } from "@/chat/conversations/web-message-id";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import {
+  getConversationWorkState,
+  type InboundMessageDelivery,
+} from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { getProductionSlackAdapter } from "@/chat/app/production";
-import { closeReviewItemsAnsweredByReply } from "@/chat/review-items/actions";
-import { createSlackReviewItemShow } from "@/chat/slack/review-item-card-sync";
+import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
+import { markConversationRead } from "./read-position";
+import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { throwApiError } from "../http";
 import type {
   AcceptedConversationMessage,
   CreateConversationBody,
   CreateConversationMessageBody,
-} from "../schema/conversation";
+} from "../schema/conversation-create";
 import {
   canAddConversationMessages,
   readConversationAccessFromSql,
 } from "./access";
+import { getSpaceLead } from "@/chat/lead/conversation";
+import { requireSpaceForWork } from "./space";
 
 /** Check uploads before accepting work. A bad upload is a request error. */
 async function verifyUploads(
@@ -85,7 +91,7 @@ export async function requireWebMessageConversation(
   if (!canAddConversationMessages(access.get(conversationId))) {
     throwApiError(
       403,
-      "Only participants can add messages to a private conversation.",
+      "Only participants can add messages. Join the conversation first.",
     );
   }
   return conversationId;
@@ -110,6 +116,16 @@ export async function createConversationForViewer(
   body: CreateConversationBody,
   services: WebInputServices,
 ): Promise<AcceptedConversationMessage> {
+  // A Conversation in a Space has the Space's visibility.
+  const space = body.spaceId
+    ? await requireSpaceForWork(viewer, body.spaceId)
+    : undefined;
+  if (space && body.visibility && body.visibility !== space.visibility) {
+    throwApiError(400, `A conversation in this Space is ${space.visibility}.`);
+  }
+  const visibility = space?.visibility ?? body.visibility;
+  // Work in a Space starts as a child of its Lead.
+  const lead = space ? await getSpaceLead(space.id) : undefined;
   const uploads = await verifyUploads(
     {
       conversationId: await requireWebMessageConversation(
@@ -123,15 +139,17 @@ export async function createConversationForViewer(
     body.uploadIds,
     services.attachmentStorage,
   );
+  let accepted: AcceptedConversationMessage;
   try {
-    return await createAndEnqueueConversation(
+    accepted = await createAndEnqueueConversation(
       {
         actor: actorFromViewer(viewer),
         idempotencyKey: body.idempotencyKey,
         message: body.message,
         uploads,
         ...(body.title ? { title: body.title } : undefined),
-        ...(body.visibility ? { visibility: body.visibility } : undefined),
+        ...(visibility ? { visibility } : undefined),
+        ...(lead ? { leadConversationId: lead.conversationId } : undefined),
       },
       {
         conversationStore: getConversationStore(),
@@ -142,14 +160,16 @@ export async function createConversationForViewer(
   } catch (error) {
     throwApiError(500, "Unable to create conversation.", error);
   }
+  return accepted;
 }
 
-/** Append one dashboard message to an existing conversation. */
+/** Append one viewer message to an existing conversation. */
 export async function appendConversationMessageForViewer(
   viewer: User,
   conversationId: string,
   body: CreateConversationMessageBody,
   services: WebInputServices,
+  delivery: InboundMessageDelivery,
 ): Promise<AcceptedConversationMessage> {
   await requireWebMessageConversation(
     viewer,
@@ -167,6 +187,7 @@ export async function appendConversationMessageForViewer(
       {
         actor,
         conversationId,
+        delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
         uploads,
@@ -178,17 +199,24 @@ export async function appendConversationMessageForViewer(
       },
     );
   // A dashboard message answers the open questions that the agent asked in
-  // this Conversation, like a typed Slack reply.
-  const closeAnswered = () =>
-    closeReviewItemsAnsweredByReply({
+  // this Conversation, like a typed Slack reply. The viewer also saw the
+  // transcript so far. The message can wait as pending with no event, so
+  // move the read position here: it closes the reply notice, and a reply
+  // task that runs later sees the read and adds no notice.
+  const applyAccepted = async () => {
+    await closeInboxItemsAnsweredByReply({
       conversationId,
       delivery: {
         queue: services.queue,
-        show: createSlackReviewItemShow(getProductionSlackAdapter),
+        show: createInboxItemShow(getProductionSlackAdapter),
       },
       resolveUser: async () => viewer,
       text: body.message,
     });
+    await markConversationRead(viewer, conversationId, {
+      lastReadSeq: Number.MAX_SAFE_INTEGER,
+    });
+  };
   try {
     let accepted: AcceptedConversationMessage;
     try {
@@ -203,11 +231,11 @@ export async function appendConversationMessageForViewer(
         getConversationWorkState({ conversationId, state }),
       ]);
       if (work?.execution.inboundMessageIds.includes(messageId)) {
-        await closeAnswered();
+        await applyAccepted();
       }
       throw error;
     }
-    await closeAnswered();
+    await applyAccepted();
     return accepted;
   } catch (error) {
     throwApiError(500, "Unable to append message.", error);

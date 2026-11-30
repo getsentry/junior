@@ -5,11 +5,11 @@
  */
 import {
   encodeObjectImageRef,
-  type ConversationAnnotation,
+  type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
 import type * as z from "zod";
 import type { objectPreviewImageSchema } from "@/api/schema/object-preview-image";
-import { getPlugins } from "@/chat/plugins/agent-hooks";
+import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { imagePath } from "./ids";
 
 // Cards show at most a before and after pair in each of two rows. Each path
@@ -24,7 +24,7 @@ type ObjectPreviewImage = z.output<typeof objectPreviewImageSchema>;
  * annotations.
  */
 export function objectPreviewImages(
-  annotation: ConversationAnnotation,
+  annotation: LiveAnnotation,
 ): ObjectPreviewImage[] | undefined {
   if (annotation.kind !== "object") return undefined;
   const urls =

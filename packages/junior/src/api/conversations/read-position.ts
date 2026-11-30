@@ -1,9 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, max, sql } from "drizzle-orm";
 import { getDb } from "@/chat/db";
-import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
-import type { JuniorDatabase } from "@/db/db";
+import { closeReadReplyNotice } from "@/chat/inbox-items/reply-notice";
 import {
   juniorConversationEvents,
   juniorConversationReadPositions,
@@ -66,7 +64,8 @@ function latestViewerMessageSeq(viewer: User, conversationId: string) {
 }
 
 /**
- * Move the viewer's read position forward.
+ * Move the viewer's read position forward. A read that reaches the latest
+ * reply closes the viewer's reply notice of the Conversation.
  *
  * The stored value never goes back, so devices can report in any order. A
  * value past the last event is cut to the last event, so a bad client cannot
@@ -93,7 +92,6 @@ export async function markConversationRead(
   if (!conversation) throwApiError(404, "Conversation not found.");
 
   await db.transaction(async (tx) => {
-    const before = await readStatus(tx, conversationId);
     await tx
       .insert(juniorConversationReadPositions)
       .values({
@@ -112,22 +110,14 @@ export async function markConversationRead(
           updatedAt: sql`excluded.updated_at`,
         },
       });
-    // The detail version does not cover read positions, but a starter's
-    // read can end a `needs_input` wait. Then polls must reload the status.
-    if ((await readStatus(tx, conversationId)) !== before) {
-      await touchConversationDetail(tx, [conversationId]);
-    }
+    await closeReadReplyNotice(tx, {
+      conversationId,
+      nowMs: Date.now(),
+      userId: viewer.id,
+    });
   });
   // Return what detail reads, so the cached detail opens at the same place.
   return (await readConversationReadPosition(viewer, conversationId))!;
-}
-
-function readStatus(db: JuniorDatabase, conversationId: string) {
-  return db
-    .select({ status: conversationStatusSql(juniorConversations) })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId))
-    .then(([row]) => row?.status);
 }
 
 /**
