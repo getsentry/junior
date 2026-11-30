@@ -68,7 +68,7 @@ async function defaultAssignees(
 
 export const askUserQuestionToolDefinition = zodToolDefinition({
   description:
-    "Ask a person questions with choices, instead of asking in reply text. Use it only when you are blocked on a decision that is theirs, or on input that only they have, that you cannot resolve from the request, the context, or sensible defaults. Otherwise pick the obvious option, say which in your reply, and go on. The questions go in their Inbox and show as a card in Slack. They answer in a later Turn, not in this call. Returns the Inbox item and what to do until the answer comes.",
+    "Ask a person questions with choices. Use it only when you are blocked on a decision that is theirs, or on input only they have, that the request, the context, and sensible defaults do not settle. Otherwise pick the obvious option, say which in your reply, and go on. Do not use it to report a result, an error, or a refused action: say that in your reply. The questions go in their Inbox and show as a card in Slack. They answer in a later Turn. Returns the Inbox item and what to do until the answer comes.",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
