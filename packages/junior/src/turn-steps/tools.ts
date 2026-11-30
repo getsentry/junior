@@ -28,6 +28,7 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
+import { withAuthGate } from "./auth-gate";
 import type { TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
 import { turnToolHooks } from "./tool-hooks";
@@ -176,12 +177,17 @@ async function turnTools(
         ),
       ),
       ...sandboxTools.map(([name, tool]) =>
-        coreTool(name, tool, (input, context) =>
-          sandbox.tools.execute({
-            toolName: name,
-            input: sandboxInput(name, input, context),
-            signal: context.signal,
-          }),
+        withAuthGate(
+          deps,
+          turn,
+          requester,
+          coreTool(name, tool, (input, context) =>
+            sandbox.tools.execute({
+              toolName: name,
+              input: sandboxInput(name, input, context),
+              signal: context.signal,
+            }),
+          ),
         ),
       ),
     ],

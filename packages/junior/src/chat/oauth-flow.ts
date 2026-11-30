@@ -58,7 +58,8 @@ type OAuthFlowInput = {
   authorization?: OAuthAuthorization | undefined;
 };
 
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+/** How long a plugin authorization link works. */
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
 
