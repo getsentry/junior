@@ -146,6 +146,37 @@ function isCheckSuiteRepositoryPullRequest(
   return pullRequest.base.repo.id === repositoryId;
 }
 
+/**
+ * GitHub's merge queue runs a PR's checks on
+ * `gh-readonly-queue/<base>/pr-<N>-<sha>` and attaches no PR to that suite.
+ * A failed queue run blocks PR N, so it goes to PR N like a failed PR suite.
+ * A passing one needs nothing, so it stays a repository event.
+ */
+const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/;
+
+/** Same-repository PRs of a check suite, or the PR of a failed queue run. */
+function checkSuiteTargetPullRequests(
+  data: z.infer<typeof checkSuiteWebhookSchema>,
+): Array<{ headRef?: string | undefined; number: number }> {
+  const suite = data.check_suite;
+  const attached = suite.pull_requests
+    .filter((pullRequest) =>
+      isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id),
+    )
+    .map((pullRequest) => ({
+      headRef: pullRequest.head?.ref,
+      number: pullRequest.number,
+    }));
+  if (
+    attached.length > 0 ||
+    checkSuiteEventType(suite.conclusion) !== "pull_request.checks.failed"
+  ) {
+    return attached;
+  }
+  const queued = MERGE_QUEUE_BRANCH.exec(suite.head_branch ?? "")?.[1];
+  return queued ? [{ number: Number(queued) }] : [];
+}
+
 type CheckSuiteEventType =
   | "pull_request.checks.failed"
   | "pull_request.checks.passed"
@@ -527,11 +558,9 @@ export function normalizeCheckSuiteEvents(
     repo,
     suiteConclusion: conclusion,
   } as const;
-  const sameRepoPullRequests = suite.pull_requests.filter((pullRequest) =>
-    isCheckSuiteRepositoryPullRequest(pullRequest, repository.id),
-  );
+  const targetPullRequests = checkSuiteTargetPullRequests(parsed.data);
   // No same-repo PR (common on main): one repository event with headBranch.
-  if (sameRepoPullRequests.length === 0) {
+  if (targetPullRequests.length === 0) {
     return eventTypes.map((type) =>
       buildCheckSuiteEvent({
         ...shared,
@@ -541,10 +570,10 @@ export function normalizeCheckSuiteEvents(
     );
   }
   return eventTypes.flatMap((type) =>
-    sameRepoPullRequests.flatMap((pullRequest) => {
+    targetPullRequests.flatMap((pullRequest) => {
       const facts = options?.pullRequestFactsByNumber?.[pullRequest.number];
       const pullRequestHeadBranch =
-        checkSuiteHeadBranch(pullRequest.head?.ref) ?? headBranch;
+        checkSuiteHeadBranch(pullRequest.headRef) ?? headBranch;
       return pullRequestTargets(
         buildCheckSuiteEvent({
           ...shared,
@@ -603,9 +632,7 @@ export function parseCheckSuitePublishTargets(body: unknown):
   const identifiers = new Set<string>([
     gitHubRepositoryResource({ repo }).identifier,
   ]);
-  for (const pullRequest of parsed.data.check_suite.pull_requests) {
-    if (!isCheckSuiteRepositoryPullRequest(pullRequest, repository.id))
-      continue;
+  for (const pullRequest of checkSuiteTargetPullRequests(parsed.data)) {
     identifiers.add(
       gitHubPullRequestResource({ number: pullRequest.number, repo })
         .identifier,
@@ -680,11 +707,9 @@ export function parseCheckSuiteFactsTarget(
   const repository = parsed.data.repository;
   const pullRequestNumbers = [
     ...new Set(
-      parsed.data.check_suite.pull_requests
-        .filter((pullRequest) =>
-          isCheckSuiteRepositoryPullRequest(pullRequest, repository.id),
-        )
-        .map((pullRequest) => pullRequest.number),
+      checkSuiteTargetPullRequests(parsed.data).map(
+        (pullRequest) => pullRequest.number,
+      ),
     ),
   ];
   const loadFailingChecks =
