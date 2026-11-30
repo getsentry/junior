@@ -300,6 +300,10 @@ for, asks (`unrequested`).
   Guardian, in a Watch Turn, reads a comment from the creator's own linked
   GitHub account as the creator's line. Any other person's own comment is
   context, so the agent asks before it does what the comment says.
+- `untrusted_instruction`, `internal-disclosure`: Guardian sees neither tool
+  results nor where a value came from. So an action that planted text in
+  content directs asks instead of being denied, and seeded, mock or quoted
+  figures in a `world` write can ask.
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
   `git push` publishes, so a commit that carries internal detail to a
   public repo runs with no ask.
