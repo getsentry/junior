@@ -18,6 +18,7 @@ export async function unlinkProvider(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account && slackTeamId) {
     await deleteProviderIdentityForSlackUser(
+      app,
       app.sql,
       slackTeamId,
       userId,

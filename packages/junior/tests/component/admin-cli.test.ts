@@ -31,6 +31,7 @@ describe("junior admin CLI", () => {
       await expect(runAdmin(["grant", "Person@Example.com"])).resolves.toBe(0);
       await expect(
         resolveViewerUserFromSql(
+          getAppContext(),
           getAppContext().sql.db(),
           "person@example.com",
         ),
@@ -48,7 +49,7 @@ describe("junior admin CLI", () => {
         providerSubjectId: "U123",
         providerTenantId: "T123",
       });
-      await upsertLinkedIdentity(fixture.sql, slack.userId!, {
+      await upsertLinkedIdentity(getAppContext(), fixture.sql, slack.userId!, {
         kind: "user",
         provider: "github",
         providerSubjectId: "42",
@@ -68,6 +69,7 @@ describe("junior admin CLI", () => {
 
       await expect(runAdmin(["revoke", "person@example.com"])).resolves.toBe(0);
       const revoked = await resolveViewerUserFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "person@example.com",
       );

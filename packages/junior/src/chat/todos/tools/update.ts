@@ -147,7 +147,7 @@ function outputTodoWithAssignee(todo: Todo) {
  * To-do, as with `stopAgent`.
  */
 async function resolveTodoAssignee(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId">,
   value: string,
   findMentionedUserId: FindMentionedUserId,
@@ -171,7 +171,13 @@ async function resolveTodoAssignee(
     const tenant = (
       await readConversationAccessFromSql(db, [context.conversationId])
     ).get(context.conversationId)?.tenant;
-    const person = await resolveAssignee(db, text, tenant, findMentionedUserId);
+    const person = await resolveAssignee(
+      app,
+      db,
+      text,
+      tenant,
+      findMentionedUserId,
+    );
     if ("userId" in person) return { userId: person.userId };
   }
   throw new ToolInputError(

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -25,7 +26,11 @@ describe("viewer user", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const created = await resolveViewerUserFromSql(db, "Person@Example.com");
+      const created = await resolveViewerUserFromSql(
+        getAppContext(),
+        db,
+        "Person@Example.com",
+      );
       expect(created?.identities).toEqual([]);
       const now = new Date();
       await db.insert(juniorIdentities).values(
@@ -40,7 +45,11 @@ describe("viewer user", () => {
         })),
       );
 
-      const known = await resolveViewerUserFromSql(db, "person@example.com");
+      const known = await resolveViewerUserFromSql(
+        getAppContext(),
+        db,
+        "person@example.com",
+      );
 
       expect(known).toMatchObject({
         email: "Person@Example.com",
@@ -61,10 +70,15 @@ describe("viewer user", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const viewer = await resolveViewerUserFromSql(db, "person@example.com");
+      const viewer = await resolveViewerUserFromSql(
+        getAppContext(),
+        db,
+        "person@example.com",
+      );
       expect(viewer).toBeDefined();
 
       const updated = await updateViewerDisplayNameFromSql(
+        getAppContext(),
         db,
         viewer!.id,
         "Person Example",

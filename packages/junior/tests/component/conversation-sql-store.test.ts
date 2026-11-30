@@ -633,7 +633,7 @@ describe("conversation SQL store", () => {
       if (!first.userId || !second.userId) {
         throw new Error("test users were not linked");
       }
-      await upsertLinkedIdentity(fixture.sql, first.userId, {
+      await upsertLinkedIdentity(getAppContext(), fixture.sql, first.userId, {
         kind: "user",
         provider: "github",
         providerSubjectId: "12345",
@@ -641,7 +641,7 @@ describe("conversation SQL store", () => {
       });
 
       await expect(
-        upsertLinkedIdentity(fixture.sql, second.userId, {
+        upsertLinkedIdentity(getAppContext(), fixture.sql, second.userId, {
           kind: "user",
           provider: "github",
           providerSubjectId: "12345",

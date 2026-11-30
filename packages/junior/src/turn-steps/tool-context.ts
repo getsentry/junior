@@ -81,7 +81,11 @@ export async function buildTurnToolContext(
     },
     ...(authorIsBot ? { actorIsApp: true } : undefined),
     resolveActorIdentity: () =>
-      readIdentityByIdFromSql(deps.executor.db(), requester.actorIdentityId),
+      readIdentityByIdFromSql(
+        getAppContext(),
+        deps.executor.db(),
+        requester.actorIdentityId,
+      ),
     turnTools: behavior.tools,
     listedTools: promptModeTurnTools(behavior.promptMode),
     ...resolveToolRuntimeRoute({

@@ -61,7 +61,11 @@ async function conversation(
 async function person(
   email: string,
 ): Promise<{ identityId: string; user: User }> {
-  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
+  const user = await resolveViewerUserFromSql(
+    getAppContext(),
+    getAppContext().sql.db(),
+    email,
+  );
   if (!user) throw new Error(`no user for ${email}`);
   const identityId = `identity:${email}`;
   await getAppContext()

@@ -62,6 +62,7 @@ async function readTurnReply(
  * sign-in email, so read its user by that email.
  */
 async function starterUserId(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   run: PluginRunContext,
 ): Promise<string | undefined> {
@@ -77,7 +78,7 @@ async function starterUserId(
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
   if (run.actor?.platform !== "web" || !run.actor.email) return undefined;
-  return (await findUserByEmailFromSql(db, run.actor.email))?.id;
+  return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
 }
 
 async function readConversationTitle(
@@ -140,7 +141,7 @@ async function notifyReply(
   const reply = await readTurnReply(app, run);
   if (!reply) return skip("no_reply");
   const db = context.db as JuniorDatabase;
-  const userId = await starterUserId(db, run);
+  const userId = await starterUserId(app, db, run);
   if (!userId) return skip("no_user");
 
   // A starter who watched the reply arrive has read it already. Their read

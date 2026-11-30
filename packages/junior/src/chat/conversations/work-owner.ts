@@ -15,7 +15,7 @@ import { readIdentityById } from "@/chat/plugins/viewer";
  * that the system started has the system Identity, so it gives nothing.
  */
 async function readRootActorIdentity(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
   const root = await readConversationRoot(app, conversationId);
@@ -35,7 +35,7 @@ async function readRootActorIdentity(
  * A person who runs the Turn is never replaced by someone else.
  */
 export async function resolveWorkOwner(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   input: {
     actor?: Actor | undefined;
     conversationId: string;

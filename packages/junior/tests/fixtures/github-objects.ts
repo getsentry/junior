@@ -95,7 +95,7 @@ export function stubGitHubApp() {
 /** Link alice@example.com to the GitHub account that sees the repository. */
 export async function linkGitHubMember() {
   const alice = await linkSlackUser("alice@example.com", "UALICE");
-  await upsertLinkedIdentity(getAppContext().sql, alice.id, {
+  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, alice.id, {
     handle: "alice_acme",
     kind: "user",
     provider: "github",

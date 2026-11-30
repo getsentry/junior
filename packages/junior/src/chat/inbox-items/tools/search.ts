@@ -78,6 +78,7 @@ export function createSearchInboxItemsTool(
         ...(input.assignee
           ? {
               assignee: await resolveAssignee(
+                context.app,
                 db,
                 input.assignee,
                 scope.tenant,

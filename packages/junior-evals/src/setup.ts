@@ -42,16 +42,22 @@ beforeEach(async () => {
   // point the viewer at a User of an earlier test, which no longer exists,
   // so delete every key of the user cache. Do not flush Redis: tests share
   // the cached Sandbox snapshots in it.
-  const [{ getConnectedStateContext, redisStateKey }, cache, users] =
-    await Promise.all([
-      import("@/chat/state/adapter"),
-      import("@/chat/state/cache"),
-      import("@/chat/identities/user-cache"),
-    ]);
-  const { redisStateAdapter } = await getConnectedStateContext();
-  if (!redisStateAdapter) throw new Error("Evals need the Redis state adapter");
-  const redis = redisStateAdapter.getClient();
+  const [
+    { getAppContext },
+    { connectedRedisState, redisStateKey },
+    cache,
+    users,
+  ] = await Promise.all([
+    import("@/app/context"),
+    import("@/chat/state/adapter"),
+    import("@/chat/state/cache"),
+    import("@/chat/identities/user-cache"),
+  ]);
+  const redisState = await connectedRedisState(getAppContext().state);
+  if (!redisState) throw new Error("Evals need the Redis state adapter");
+  const redis = redisState.adapter.getClient();
   const prefix = redisStateKey(
+    redisState.keyPrefix,
     cache.cacheKeyPrefix(users.USER_CACHE_NAMESPACE),
   );
   for await (const keys of redis.scanIterator({ MATCH: `${prefix}*` })) {

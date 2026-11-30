@@ -32,12 +32,17 @@ describe("GitHub tool text", () => {
       email: "requester@example.com",
       emailVerified: true,
     });
-    await upsertLinkedIdentity(getAppContext().sql, linked.userId!, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "gh-requester",
-      handle: "Requester",
-    });
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      linked.userId!,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "gh-requester",
+        handle: "Requester",
+      },
+    );
     await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",

@@ -477,7 +477,12 @@ describe("cache warming savings re-fill", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     await resolveViewerUser(getAppContext(), ADMIN);
     await resolveViewerUser(getAppContext(), PERSON);
-    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
+    await setUserAdminFromSql(
+      getAppContext(),
+      getAppContext().sql.db(),
+      ADMIN,
+      true,
+    );
     const admin = authenticatedApi(ADMIN);
     const person = authenticatedApi(PERSON);
     // The first idle period ends with a read of the cache 7 minutes later,
@@ -697,7 +702,12 @@ describe("cache warming savings re-fill", () => {
   it("finishes a re-fill with no day before live recording", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     await resolveViewerUser(getAppContext(), ADMIN);
-    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
+    await setUserAdminFromSql(
+      getAppContext(),
+      getAppContext().sql.db(),
+      ADMIN,
+      true,
+    );
     const admin = authenticatedApi(ADMIN);
     await storeCalls("local:test:savings-refill-all-live", [
       { atMs: DAY_2, cacheRead: 60_000 },

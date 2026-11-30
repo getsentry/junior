@@ -33,6 +33,7 @@ describe("Automation last run", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
+        getAppContext(),
         fixture.sql.db(),
         "viewer@example.com",
       );

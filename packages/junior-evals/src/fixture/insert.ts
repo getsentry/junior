@@ -128,12 +128,17 @@ export async function insertLinkedGitHubIdentity(args: {
   if (!slack.userId) {
     throw new Error("Slack identity has no User to link");
   }
-  await upsertLinkedIdentity(getAppContext().sql, slack.userId, {
-    handle: args.login,
-    kind: "user",
-    provider: "github",
-    providerSubjectId: String(args.id),
-  });
+  await upsertLinkedIdentity(
+    getAppContext(),
+    getAppContext().sql,
+    slack.userId,
+    {
+      handle: args.login,
+      kind: "user",
+      provider: "github",
+      providerSubjectId: String(args.id),
+    },
+  );
 }
 
 /**
@@ -334,6 +339,7 @@ export async function insertWebInboxItem(args: {
   viewerEmail: string;
 }): Promise<{ id: string }> {
   const user = await resolveViewerUserFromSql(
+    getAppContext(),
     getAppContext().sql.db(),
     args.viewerEmail,
   );

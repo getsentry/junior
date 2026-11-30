@@ -240,6 +240,7 @@ describe("plugin user page API", () => {
       ).toBe(404);
 
       await setUserAdminFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "viewer@example.com",
         true,
@@ -271,6 +272,7 @@ describe("plugin user page API", () => {
 
       // Revoking takes effect on the next request.
       await setUserAdminFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "viewer@example.com",
         false,

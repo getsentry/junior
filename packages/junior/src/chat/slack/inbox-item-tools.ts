@@ -17,7 +17,7 @@ const SLACK_MENTION = /^<@([A-Z0-9]+)(?:\|[^>]*)?>$/;
  * workspace of `tenant`, so an agent assigns them by email instead.
  */
 export async function findSlackMentionedUserId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   text: string,
   tenant: ProviderTenant | undefined,
 ): Promise<string | undefined> {
@@ -27,6 +27,7 @@ export async function findSlackMentionedUserId(
     tenant?.provider === "slack"
       ? (
           await readActorIdentityFromSql(
+            app,
             app.sql.db(),
             createSlackActor(tenant.providerTenantId, slackUserId, undefined),
           )

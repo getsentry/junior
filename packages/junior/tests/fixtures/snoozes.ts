@@ -19,17 +19,22 @@ export const NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
 /** A dashboard User with one linked Slack identity. */
 export async function user(email: string): Promise<User> {
   const created = await resolveViewerUserFromSql(
+    getAppContext(),
     getAppContext().sql.db(),
     email,
   );
   if (!created) throw new Error(`no user for ${email}`);
-  await upsertLinkedIdentity(getAppContext().sql, created.id, {
+  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, created.id, {
     kind: "user",
     provider: "slack",
     providerSubjectId: `U-${email}`,
     providerTenantId: "T123",
   });
-  return (await resolveViewerUserFromSql(getAppContext().sql.db(), email))!;
+  return (await resolveViewerUserFromSql(
+    getAppContext(),
+    getAppContext().sql.db(),
+    email,
+  ))!;
 }
 
 /** Record a Slack root Conversation. */
@@ -101,13 +106,14 @@ export const MISSING_PULL_REQUEST_URL = `https://github.com/getsentry/junior/pul
 
 /** Link a GitHub login to a User, as account linking does. */
 export async function linkGitHub(viewer: User, login: string): Promise<User> {
-  await upsertLinkedIdentity(getAppContext().sql, viewer.id, {
+  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, viewer.id, {
     handle: login,
     kind: "user",
     provider: "github",
     providerSubjectId: `gh-${login}`,
   });
   return (await resolveViewerUserFromSql(
+    getAppContext(),
     getAppContext().sql.db(),
     viewer.email,
   ))!;

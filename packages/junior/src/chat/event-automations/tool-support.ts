@@ -217,7 +217,7 @@ export function compactEventAutomation(
 
 /** Return the standard successful event-automation tool result. */
 export async function eventAutomationToolResult(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,
