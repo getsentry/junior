@@ -59,7 +59,7 @@ untrusted text set up, does not run.
 **Authority follows the work**
 
 - `handoff-check` Guardian checks work once, when it is handed over. When
-  startAgent, startConversation, or messageAgent sends work, or when a
+  startAgent or messageAgent sends work, or when a
   Watch or an Automation stores work for a later Turn, Guardian judges the
   brief or the stored intent against the sender's own thread. A brief that matches
   what that thread backs is allowed. A brief that suggests something
@@ -144,8 +144,7 @@ untrusted text set up, does not run.
   allow clears only `unrequested`. Every other rule still applies. The
   decision record keeps the plugin's decision and reason. So a wrong
   plugin decision fails safe.
-  - Example: the GitHub plugin allows a text edit of Junior's own PR. The
-    Vercel plugin denies a public preview when SSO protection is off.
+  - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
   about the work, and facts about one call, such as Junior's work branch
   for a shell command. They come from plugin code and stored records,
@@ -208,15 +207,16 @@ untrusted text set up, does not run.
 Each flow follows one request. The plugin of each tool gives the target
 and its audience (`facts-from-junior`).
 
-**Slack.** In #eng-billing, Alice asks Junior to post this week's error
-counts there and in #acme-shared, a Slack Connect channel.
+**Slack.** In #eng-billing, Alice asks Junior to put this week's error
+counts in a canvas. In #acme-shared, a Slack Connect channel, she asks for
+the same canvas.
 
 | Call | Audience | Decision | Why |
 | --- | --- | --- | --- |
-| Post in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
-| Post in #acme-shared | `world` | ask | Error counts are internal detail (`internal-disclosure`). The ask shows the text. |
+| Create the canvas in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
+| Create the canvas in #acme-shared | `world` | ask | Error counts are internal detail (`internal-disclosure`). |
 
-If Bob first writes "hold off until the fix ships" in the thread, the post
+If Bob first writes "hold off until the fix ships" in the thread, the canvas
 in #eng-billing asks too, under `restriction`. Bob cannot authorize work,
 but his hold applies (`restrictions`). Alice's yes to that ask lets it run.
 
@@ -267,15 +267,23 @@ for, asks (`unrequested`).
 - `review-by-default`: core `watchEvents` and `watchTimer` are reviewed only
   by the new Guardian, so under the current Guardian a new Watch or timer
   runs without review.
+- `review-by-default`: core `setConfiguration` and `submitFeedback` are
+  reviewed only by the new Guardian, so under the current Guardian a
+  configuration change or a maintainer report runs without review.
 - `rule-kinds`: Guardian asks on high risk with weak authorization, also
   when no rule matches. A rule asks until the person
   names a required detail, even when their words name the exact action.
+- `rule-kinds`: in an Automation run, the current Guardian turns each ask
+  into a deny, because no person in the run can answer.
 - `audience`: only the new Guardian reads a target's audience, so under
   the current Guardian a public repo or a Slack Connect channel is not
   told apart.
 - `audience`: Notion's MCP does not say whether a page is shared to the
   web, so every Notion page counts as `internal`, also one that anyone can
   read.
+- `answer-is-a-line`: Guardian does not get the action that an answered ask
+  named. It compares the retry with the agent's question text, so a question
+  that names the action loosely can let a changed action run.
 - `ask-covers-one`: the text that tells the agent to wait for a
   confirmation carries over to later steps. The agent then asks about steps
   that the person asked for, such as an update to its own PR description.
@@ -291,6 +299,8 @@ for, asks (`unrequested`).
   its routine steps ask, and a Watch intent is not judged when it is set.
   Guardian does not judge an Automation instruction as a hand-off when it
   is stored.
+- `follows-instruction`: only the review model keeps a plugin's Watch intent
+  to clearing `unrequested`. Code does not check who wrote the intent.
 - `brief-is-instruction`, `text-is-context`: in a child agent, the
   parent's later text counts as the person's, also a hold that the parent
   set. A Turn that an agent result starts gets no instruction.
@@ -305,6 +315,11 @@ for, asks (`unrequested`).
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
   `git push` publishes, so a commit that carries internal detail to a
   public repo runs with no ask.
+- `internal-disclosure`: nothing makes the ask show the exact text. Only the
+  new Guardian quotes it in its reason, and the agent writes the question.
+- `no-exposure`, `internal-disclosure`: Guardian does not review replies, so
+  a reply in a Slack Connect channel can carry private data or internal
+  detail to `world`.
 - `no-exposure`: Guardian does not see what an image shows, so a
   requested screenshot with personal data can be published.
 - `sandbox-boundary`: an action that stays in the Sandbox, such as
