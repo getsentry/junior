@@ -19,6 +19,7 @@ import {
   type PromptLayout,
   type Skip,
 } from "@/core/prompt/layout";
+import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /**
  * One new message of a prompt, and where it came from: a message fragment,
@@ -39,9 +40,9 @@ export type PromptMessage =
  * fragments. A fragment whose `enabled` or `format` throws gives an error
  * that names it. When `signal` aborts, each load's signal aborts too, and
  * this throws the abort reason. `newMessages` are the new messages in layout
- * order, which go after `ctx.history` in `messages`. Core sets their
- * timestamps: an input's send time, or the step's time for a fragment
- * message.
+ * order, which go after `ctx.history` in `messages`. System messages before
+ * the first reply fold into `systemPrompt`. Core sets message timestamps: an
+ * input's send time, or the step's time for a fragment message.
  */
 export async function assemblePrompt(
   layout: PromptLayout,
@@ -132,8 +133,10 @@ export async function assemblePrompt(
     }
   }
   return {
-    systemPrompt: layout.systemPrompt.map(({ text }) => text).join("\n\n"),
-    messages: [...ctx.history, ...newMessages.map(({ message }) => message)],
+    ...foldLeadingSystemMessages(
+      layout.systemPrompt.map(({ text }) => text).join("\n\n"),
+      [...ctx.history, ...newMessages.map(({ message }) => message)],
+    ),
     newMessages,
     diagnostics: {
       systemPrompt: layout.systemPrompt.map(({ name, text }) => ({

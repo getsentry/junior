@@ -1,5 +1,5 @@
 import { objectPresentation, type ObjectType } from "@sentry/junior-plugin-api";
-import { useEffect } from "react";
+import { useEffect, type ReactElement } from "react";
 import type { ConversationDetailReport } from "@sentry/junior/api/schema";
 
 import { ObjectIcon } from "../components/ObjectIcon";
@@ -14,7 +14,7 @@ import {
 } from "../components/ui/tooltip";
 import { githubRepositoryFromUrl } from "./ConversationContextTags";
 import { objectSource } from "./objectSource";
-import { DetailsRow, DetailsSection } from "./DetailsList";
+import { DetailsGroups, DetailsRow, DetailsSection } from "./DetailsList";
 
 type ConversationAnnotation = NonNullable<
   ConversationDetailReport["annotations"]
@@ -110,6 +110,10 @@ export function conversationLinks(
  * `getsentry/payments#91`.
  */
 export function ConversationLinkedWork(props: {
+  /** List every link, grouped by kind. */
+  all?: boolean;
+  /** Open the full list. Overview links to it with a count. */
+  onShowAll?: () => void;
   links: ConversationLink[];
   /** The one GitHub repository that the Conversation works in. */
   repository?: string | undefined;
@@ -120,15 +124,47 @@ export function ConversationLinkedWork(props: {
     ) : (
       <LinkRow key={link.key} link={link} repository={props.repository} />
     );
+  if (props.all) {
+    return (
+      <MessageObjectsProvider>
+        <DetailsGroups groups={linkGroups(props.links, row)} />
+      </MessageObjectsProvider>
+    );
+  }
   return (
     <MessageObjectsProvider>
       <DetailsSection
-        more={props.links.filter((link) => !linkPending(link)).map(row)}
+        hidden={props.links.filter((link) => !linkPending(link)).length}
+        onShowAll={props.onShowAll}
         rows={props.links.filter(linkPending).map(row)}
         title="Linked work"
       />
     </MessageObjectsProvider>
   );
+}
+
+// Providers name states differently, so the full list groups by kind.
+const leadingKinds = ["Code change", "Ticket", "Conversation"];
+
+function linkGroups(
+  links: readonly ConversationLink[],
+  row: (link: ConversationLink) => ReactElement,
+) {
+  const byKind = new Map<string, ConversationLink[]>(
+    leadingKinds.map((kind) => [kind, []]),
+  );
+  for (const link of links) {
+    const kind = objectPresentation(link).label;
+    byKind.set(kind, [...(byKind.get(kind) ?? []), link]);
+  }
+  return [...byKind].map(([kind, kindLinks]) => ({
+    label: kind === "Person" ? "People" : `${kind}s`,
+    // Work that can need the reader leads each group.
+    rows: [
+      ...kindLinks.filter(linkPending),
+      ...kindLinks.filter((link) => !linkPending(link)),
+    ].map(row),
+  }));
 }
 
 /**

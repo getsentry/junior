@@ -695,13 +695,13 @@ test.describe("new UI", () => {
     });
   });
 
-  test("Linked work shows an attached link's title only to a viewer who can open it", async ({
+  test("Linked work shows a saved link's title only to a viewer who can open it", async ({
     page,
     dashboard,
   }) => {
     await page.setViewportSize(desktop);
     const now = new Date().toISOString();
-    // An attached link saves no title: its label is the link.
+    // A saved link has no title: its label is the link.
     await withAnnotations(page, [
       {
         kind: "resource_link",
@@ -718,11 +718,11 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
     );
     const linkedWork = page.getByTestId("conversation-side-panel");
-    // A Doc needs nobody, so it waits behind "Show more".
-    const showMore = linkedWork
+    // A Doc needs nobody, so only the full list shows it.
+    const showAll = linkedWork
       .getByRole("region", { name: "Linked work" })
-      .getByRole("button", { name: "Show more" });
-    await showMore.click();
+      .getByRole("button", { name: /^All \d+$/ });
+    await showAll.click();
     await expect(
       linkedWork.getByRole("link", { name: /Release 4\.2 checklist/ }),
     ).toBeVisible();
@@ -737,7 +737,7 @@ test.describe("new UI", () => {
       (route) => route.fulfill({ json: { objects: [] } }),
     );
     await page.reload();
-    await showMore.click();
+    await showAll.click();
     await expect(linkedWork.getByRole("link", { name: DOC_URL })).toBeVisible();
     await expect(linkedWork).not.toContainText("Release 4.2 checklist");
     await screenshot(page, "conversation-attached-linked-work-denied", {

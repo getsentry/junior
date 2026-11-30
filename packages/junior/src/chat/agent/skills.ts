@@ -2,6 +2,8 @@
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
+import { recordSkillLoaded } from "@/chat/conversations/projection";
+import { logWarn } from "@/chat/logging";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import {
   discoverSkills,
@@ -11,6 +13,7 @@ import {
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { PiMessage } from "@/chat/pi/messages";
 import { readTaskInstructions } from "@/chat/task-input";
+import { incrementStat } from "@/stats";
 
 let startupDiscoveryLogged = false;
 
@@ -43,6 +46,34 @@ export function loadableSkills(
     pending.push(...(skill.references ?? []));
   }
   return availableSkills.filter((skill) => unlocked.has(skill.name));
+}
+
+/**
+ * Record a skill that `loadSkill` loaded: a manual-only one stays loadable
+ * for the rest of the Conversation, and the load counts in the skill stats.
+ * A failed stat does not fail the load.
+ */
+export async function recordLoadedSkill(
+  conversationId: string,
+  skill: SkillMetadata,
+): Promise<void> {
+  if (skill.disableModelInvocation) {
+    await recordSkillLoaded({ conversationId, skillName: skill.name });
+  }
+  try {
+    await incrementStat({
+      namespace: skill.pluginProvider ?? "junior",
+      metric: "skill_load",
+      name: skill.name,
+    });
+  } catch (error) {
+    logWarn("skill.load.stat.failed", {
+      "app.skill.name": skill.name,
+      "app.plugin.name": skill.pluginProvider,
+      "exception.message":
+        error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */

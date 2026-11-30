@@ -1,0 +1,52 @@
+// The skills of a core Turn, from main's discovery and unlock rules. The
+// step's `loadSkill` tool and the prompt's `<available-skills>` section both
+// read discovery, so they list the same skills.
+import { discoverRunSkills, loadableSkills } from "@/chat/agent/skills";
+import { loadConversationSkillNames } from "@/chat/conversations/projection";
+import { parseSkillInvocations, type SkillMetadata } from "@/chat/skills";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { isInstructionInput, type TurnRequester } from "./requester";
+
+/** Every discovered skill, and the ones that `loadSkill` can load. */
+export type TurnSkills = {
+  available: SkillMetadata[];
+  loadable: SkillMetadata[];
+};
+
+// Main's invocation text: what people typed in this Turn. Text that nobody
+// typed, such as an Event's or a runtime input's, invokes no skill. Each step
+// reads the Turn's inputs again, so a `$name` in an input that arrives while
+// the Turn runs unlocks its skill from the next step on.
+function invocationText(inputs: TurnRequester["inputs"]): string {
+  return inputs
+    .filter(
+      ({ payload, source }) =>
+        isInstructionInput(source) &&
+        !payload.runtimeInput &&
+        payload.actor.platform !== "system",
+    )
+    .map(({ payload }) => payload.text)
+    .join("\n\n");
+}
+
+/**
+ * Finds the skills of one step of a core Turn: a manual-only skill is
+ * loadable when a person's input invokes it, or when `loadSkill` loaded it
+ * earlier in the Conversation.
+ */
+export async function findTurnSkills(
+  turn: Pick<ClaimedTurn, "conversationId">,
+  { inputs }: Pick<TurnRequester, "inputs">,
+): Promise<TurnSkills> {
+  const [available, conversationSkillNames] = await Promise.all([
+    discoverRunSkills({}),
+    loadConversationSkillNames(turn.conversationId),
+  ]);
+  return {
+    available,
+    loadable: loadableSkills(available, [
+      ...parseSkillInvocations(invocationText(inputs), available),
+      ...conversationSkillNames,
+    ]),
+  };
+}
