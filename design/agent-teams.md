@@ -2,8 +2,8 @@
 
 An agent starts other agents to do work for it: a Task for work that it
 delegates, or a Thread for one work item that people own, message, and
-steer. A Lead starts the work of its Space the same way. Each agent is a
-Conversation, and every kind uses one set of tools, one update, and one
+steer. A Space's root starts the work of its Space the same way. Each agent
+is a Conversation, and every kind uses one set of tools, one update, and one
 end-of-Turn contract. A person can see and steer each agent.
 
 ## Jobs
@@ -51,8 +51,8 @@ end-of-Turn contract. A person can see and steer each agent.
   in, or on which kind is the top of a person's work.
 - `limits` A parent has at most 8 active child agents.
   Only `limits.maxAgentDepth` levels of child agents can start their own.
-  The default is 2, so a Lead's child, or a root's grandchild, can start
-  children. With 0, only a root can.
+  The default is 2, so a root's grandchild, such as a Space Thread's child,
+  can start children. With 0, only a root can.
 
 **Authority**
 
@@ -79,9 +79,10 @@ end-of-Turn contract. A person can see and steer each agent.
   tool, because its reply goes to people in a channel. Stray text never
   posts.
 - `final-text` The final text of a Turn is part of the update that the
-  agent sends. Only a root delivers it to its Location, so a Lead delivers
-  it to its Space. Children show their Turns to people. Final text that was
-  cut off, such as by a length limit or an abort, is a failure, not a reply.
+  agent sends. Only a root delivers it to its Location, so a Space's root
+  delivers it to its Space. Children show their Turns to people. Final text
+  that was cut off, such as by a length limit or an abort, is a failure, not
+  a reply.
   `messageAgent` sends text to another agent at any time. It is not the
   reply, and it does not end the Turn.
 - `always-reports` A child agent always tells the agent that started it how
@@ -138,7 +139,7 @@ end-of-Turn contract. A person can see and steer each agent.
   panel, and new work takes it out.
 - `tree-auto-archive` Auto-archive treats every Conversation in a tree the
   same way. With the root's setting and grace period, it archives a done
-  child before its parent. It never archives a Lead.
+  child before its parent. It never archives a Space's root.
 - `auto-restore` New work from its parent, or a new ask for a person,
   restores an auto-archived child. Only a person restores a Conversation
   that a person or an agent archived.
