@@ -8,7 +8,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getSqlExecutor,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 
@@ -63,7 +62,7 @@ describe("conversation outline API", () => {
     // The mention starts before the cut and ends after it.
     const long = `${"a".repeat(195)} <@U123456789> rest`;
     const link = `https://example.com/${"b".repeat(300)}`;
-    const askerIdentityId = await resolveActorIdentityId(getSqlExecutor(), {
+    const askerIdentityId = await resolveActorIdentityId(getAppContext().sql, {
       platform: "slack",
       userId: "U-asker",
       teamId: "TOUTLINE",

@@ -4,7 +4,7 @@
  * call, whose input the results do not show, counts too.
  */
 import { getAppContext } from "@/app/context";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { listReplyActionItems } from "@/chat/inbox-items/store";
 import { listTodos } from "@/chat/todos/store";
 import type { Todo } from "@/chat/todos/types";
@@ -23,7 +23,7 @@ export async function readTodosForPeople(
   conversationId: string,
 ): Promise<Todo[]> {
   return (
-    await listTodos(getAppContext(), getSqlExecutor(), conversationId)
+    await listTodos(getAppContext(), getAppContext().sql, conversationId)
   ).filter(
     (todo) =>
       todo.assignee.kind === "user" &&

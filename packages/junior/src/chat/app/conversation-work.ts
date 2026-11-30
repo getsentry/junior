@@ -172,6 +172,7 @@ export function createConversationWork(
   ): Promise<ConversationWorkerResult> => {
     // A person's input ends a stop, on a root or a child.
     await resumeForPersonInput(
+      options.app,
       context.conversationId,
       context.attempt.messages,
     );

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
@@ -62,7 +62,10 @@ describe("advanceTurn with a Slack bot's input", () => {
       input: {
         ...built.input,
         // Slack intake binds an allowed bot's own Identity.
-        authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), bot),
+        authorIdentityId: await resolveActorIdentityId(
+          getAppContext().sql,
+          bot,
+        ),
       },
     };
 

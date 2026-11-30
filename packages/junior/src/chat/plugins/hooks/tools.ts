@@ -127,6 +127,7 @@ export function getPluginTools(
 ): Record<string, AnyToolDefinition> {
   const tools: Record<string, AnyToolDefinition> = {};
   const artifacts = createPluginArtifacts(
+    context.app,
     context.attachmentStorage,
     context.conversationId,
   );

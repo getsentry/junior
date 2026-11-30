@@ -32,7 +32,7 @@ describe("automated-turn limit notice", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseConversationDelivery(conversationId);
+    await pauseConversationDelivery(getAppContext(), conversationId);
 
     const reached = { consecutiveAutomatedTurns: 3, reached: true };
     await stopAtAutomatedTurnLimit(getAppContext(), {
@@ -40,12 +40,12 @@ describe("automated-turn limit notice", () => {
       maxTurns: 3,
       update: reached,
     });
-    await expect(getConversationStoppedAtMs(conversationId)).resolves.toEqual(
-      expect.any(Number),
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), conversationId),
+    ).resolves.toEqual(expect.any(Number));
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeConversationDelivery(conversationId);
+    await resumeConversationDelivery(getAppContext(), conversationId);
     await stopAtAutomatedTurnLimit(getAppContext(), {
       conversationId,
       maxTurns: 3,

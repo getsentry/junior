@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
@@ -142,7 +142,7 @@ export async function createSignInHarness(
 ): Promise<TurnHarness> {
   const harness = await createTurnHarness({
     tools: async (turn) => {
-      const deps = { executor: getSqlExecutor(), app: getAppContext() };
+      const deps = { executor: getAppContext().sql, app: getAppContext() };
       const requester = await findTurnRequester(deps, turn);
       const gated = withAuthGate(deps, turn, requester, tool(requester));
       return {
@@ -244,8 +244,8 @@ export function createSignInHelpers(current: () => TurnHarness) {
     return response;
   }
   async function conversationStatus() {
-    const [row] = await getSqlExecutor()
-      .db()
+    const [row] = await getAppContext()
+      .sql.db()
       .select({ status: juniorConversations.status })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, current().conversationId));

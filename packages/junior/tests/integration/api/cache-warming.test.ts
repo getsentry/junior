@@ -265,7 +265,7 @@ describe("cache warming API", () => {
       { hit: true, oracleUsd: 2, savedUsd: 3 },
     );
     addHistoryWarmupCost(history, "2031-05-08", 0.5);
-    await replaceHistorySavings(history, {
+    await replaceHistorySavings(getAppContext(), history, {
       start: "2031-05-08",
       end: "2031-05-09",
     });

@@ -106,7 +106,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .where(eq(juniorTurns.conversationId, created.conversationId));
     expect(turns.map((turn) => turn.state)).not.toContain("queued");
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBe(stoppedAtMs);
   });
 
@@ -354,7 +354,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toEqual([{ status: "no_work" }]);
 
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBeUndefined();
     const [input] = await getDb()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
@@ -414,7 +414,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).rejects.toThrow("after save");
 
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBe(cutoffMs);
   });
 

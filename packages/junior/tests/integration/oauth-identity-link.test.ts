@@ -6,7 +6,7 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { closeDb, getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationEventStore } from "@/chat/db";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { getStateAdapter } from "@/chat/state/adapter";
 import {
@@ -68,8 +68,8 @@ describe("oauth identity link", () => {
     );
 
     expect(response.status).toBe(200);
-    const identities = await getSqlExecutor()
-      .db()
+    const identities = await getAppContext()
+      .sql.db()
       .select({
         email: juniorIdentities.email,
         provider: juniorIdentities.provider,
@@ -123,8 +123,8 @@ describe("oauth identity link", () => {
       },
       user: { email: "web.person@example.com" },
     });
-    const [linked] = await getSqlExecutor()
-      .db()
+    const [linked] = await getAppContext()
+      .sql.db()
       .select({ userId: juniorIdentities.userId })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.provider, "eval-oauth"));
@@ -158,13 +158,13 @@ describe("oauth identity link", () => {
         idempotencyKey: "message:web-identity-link-message",
       },
     ]);
-    const [conversation] = await getSqlExecutor()
-      .db()
+    const [conversation] = await getAppContext()
+      .sql.db()
       .select({ actorIdentityId: juniorConversations.actorIdentityId })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));
-    const [event] = await getSqlExecutor()
-      .db()
+    const [event] = await getAppContext()
+      .sql.db()
       .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
       .from(juniorConversationEvents)
       .where(eq(juniorConversationEvents.conversationId, conversationId));
@@ -201,8 +201,8 @@ describe("oauth identity link", () => {
     );
 
     expect(response.status).toBe(200);
-    const providers = await getSqlExecutor()
-      .db()
+    const providers = await getAppContext()
+      .sql.db()
       .select({ provider: juniorIdentities.provider })
       .from(juniorIdentities);
     expect(providers).not.toContainEqual({ provider: "google" });

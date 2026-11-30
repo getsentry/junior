@@ -204,7 +204,7 @@ describe("Thread input stop", () => {
       await harness.processUntilRun(threadId);
       expect(harness.runs).toMatchObject([{ actor: webTestActor }]);
       await expect(
-        getConversationStoppedAtMs(threadId),
+        getConversationStoppedAtMs(getAppContext(), threadId),
       ).resolves.toBeUndefined();
     } finally {
       await harness.close();

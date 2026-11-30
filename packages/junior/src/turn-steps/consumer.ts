@@ -16,7 +16,7 @@ import {
 } from "@/core/turn/advance";
 import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__writeInputsRead } from "./compat__inputs-read";
-import { turnPlacementRules } from "./placement-rules";
+import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { stepTelemetry, withToolPayloadAttributes } from "./step-telemetry";
 import {
@@ -80,7 +80,7 @@ export async function turnWakeConsumer(
         deliveryCount: metadata.deliveryCount,
       },
       {
-        placement: turnPlacementRules,
+        placement: createTurnPlacementRules(app),
         client,
         prompt,
         modelSettings,

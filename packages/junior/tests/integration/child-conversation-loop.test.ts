@@ -904,9 +904,9 @@ describe("child Turns on the Conversation loop", () => {
         maxTurns,
         update: { consecutiveAutomatedTurns: maxTurns, reached: true },
       });
-      await expect(getConversationStoppedAtMs(childId)).resolves.toEqual(
-        Date.now(),
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toEqual(Date.now());
 
       for (const headSha of ["abc123", "def456"]) {
         await expect(

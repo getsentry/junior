@@ -199,7 +199,7 @@ describe("plugin background tasks", () => {
     ]);
     // The first two messages are an earlier Turn.
     const { commitMessages } = await import("@/chat/conversations/projection");
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId: runConversationId,
       messages: piMessages.slice(0, 2),
     });

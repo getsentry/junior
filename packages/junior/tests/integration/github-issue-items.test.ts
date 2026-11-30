@@ -13,7 +13,7 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { patchConfig } from "../fixtures/config";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -252,7 +252,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         inArray(juniorIdentities.providerSubjectId, [person.userId, "U_SAM"]),
       );
     for (const identity of people) {
-      await recordConversationParticipant(getSqlExecutor(), {
+      await recordConversationParticipant(getAppContext().sql, {
         actorIdentityId: identity.id,
         atMs: Date.now(),
         conversationId: slackParentConversationId,
@@ -302,7 +302,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       const body = await createIssue();
       // Another Conversation attached a link to the issue before the card
       // was saved. A link does not make that Conversation the item's owner.
-      await seedConversation(getSqlExecutor(), {
+      await seedConversation(getAppContext().sql, {
         conversationId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
@@ -525,7 +525,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(getAppContext().sql, {
       actorIdentityId: creator!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,

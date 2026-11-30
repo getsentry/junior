@@ -926,7 +926,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           }
           try {
             await persistWithRetry(() =>
-              commitAcceptedReply({
+              commitAcceptedReply(deps.app, {
                 ...(agentMessage ? { agentMessage } : undefined),
                 conversation: preparedState.conversation,
                 conversationMessageId: recordedMessageId,

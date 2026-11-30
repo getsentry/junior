@@ -324,7 +324,7 @@ export async function enqueueStarterUpdate(
       // stopped sender's reply is dropped here. The `stopped` result
       // reports that stop, so it stays.
       status !== "stopped" &&
-      (await getConversationStoppedAtMs(senderId)) !== undefined
+      (await getConversationStoppedAtMs(app, senderId)) !== undefined
         ? undefined
         : stillWorks
           ? text

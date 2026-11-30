@@ -7,7 +7,7 @@ import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
-import { closeDb, getSqlExecutor } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
@@ -40,8 +40,8 @@ function authenticatedApi(email: string) {
 }
 
 async function evalOAuthIdentities() {
-  return await getSqlExecutor()
-    .db()
+  return await getAppContext()
+    .sql.db()
     .select({
       email: juniorIdentities.email,
       emailVerified: juniorIdentities.emailVerified,

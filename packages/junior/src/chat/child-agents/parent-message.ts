@@ -103,7 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -132,7 +132,7 @@ export async function appendParentMessage(
     if (work?.execution.inboundMessageIds.includes(message.inboundMessageId)) {
       return;
     }
-    await endStopForParentMessage(message);
+    await endStopForParentMessage(app, message);
   }
   const { status } = await appendInboundMessage({
     message,
@@ -152,10 +152,20 @@ export async function appendParentMessage(
   }
 }
 
-async function endStopForParentMessage(message: InboundMessage): Promise<void> {
-  const stoppedAtMs = await getConversationStoppedAtMs(message.conversationId);
+async function endStopForParentMessage(
+  app: Pick<AppContext, "sql">,
+  message: InboundMessage,
+): Promise<void> {
+  const stoppedAtMs = await getConversationStoppedAtMs(
+    app,
+    message.conversationId,
+  );
   if (stoppedAtMs !== undefined && message.createdAtMs > stoppedAtMs) {
-    await resumeConversationTree(message.conversationId, message.createdAtMs);
+    await resumeConversationTree(
+      app,
+      message.conversationId,
+      message.createdAtMs,
+    );
   }
 }
 
@@ -238,10 +248,11 @@ export function parentTaskText(args: {
 
 /** Render a parent message as the child model reads it. */
 export async function parentMessageText(
+  app: Pick<AppContext, "sql">,
   message: InboundMessage,
   parentMessage: ParentMessage,
 ): Promise<string> {
-  const options = await readAgentConfig(message.conversationId);
+  const options = await readAgentConfig(app, message.conversationId);
   return parentTaskText({
     agentType: options?.agentType,
     fork: parentMessage.fork,
@@ -302,16 +313,19 @@ export async function commitParentMessageFork(
  * Actor (`fromChildAgent`): it is data, not that person's instruction, and
  * the person's earlier messages keep their authority.
  */
-export async function childAgentTurnOptions(args: {
-  actor: Actor;
-  conversationId: string;
-  fromChildAgent: boolean;
-  fromParent: boolean;
-}): Promise<{
+export async function childAgentTurnOptions(
+  app: Pick<AppContext, "sql">,
+  args: {
+    actor: Actor;
+    conversationId: string;
+    fromChildAgent: boolean;
+    fromParent: boolean;
+  },
+): Promise<{
   instruction: Pick<AgentInstruction, "provenance">;
   run: Pick<AgentRun, "reasoning">;
 }> {
-  const options = await readAgentConfig(args.conversationId);
+  const options = await readAgentConfig(app, args.conversationId);
   return {
     instruction: args.fromParent
       ? { provenance: agentInstructionProvenance }

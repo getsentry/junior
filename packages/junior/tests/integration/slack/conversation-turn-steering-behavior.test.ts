@@ -255,7 +255,7 @@ async function expectThreadWorkStopped(
   ]);
   await expectChildAgentStopped(child, state);
   await expect(
-    getConversationStoppedAtMs(CONVERSATION_ID),
+    getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
   ).resolves.toBeDefined();
   // A stop does not opt out: the next person message ends it.
   await expect(state.isSubscribed(CONVERSATION_ID)).resolves.toBe(true);
@@ -305,13 +305,20 @@ describe("Slack ingress: thread messages", () => {
     expect(stopAcks()).toHaveLength(0);
     // A person's later message ends the idle stop, so the next Turn can give
     // work to a child agent.
-    await resumeConversationTree(CONVERSATION_ID, 1_712_345_001);
+    await resumeConversationTree(
+      getAppContext(),
+      CONVERSATION_ID,
+      1_712_345_001,
+    );
 
     const child = await startThreadWork(harness);
     await expect(
       harness.sendSessionStop("1712345.000950"),
     ).resolves.toMatchObject({ status: 200 });
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      getAppContext(),
+      CONVERSATION_ID,
+    );
     // Slack's retry of the same press stops nothing more.
     await expect(
       harness.sendSessionStop("1712345.000950"),
@@ -321,9 +328,9 @@ describe("Slack ingress: thread messages", () => {
     await expectThreadWorkStopped(child, harness.state);
     // The press time is the stop time.
     expect(stoppedAtMs).toBe(1_712_345_000);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("stops the active Turn and its child agents from the `stop` keyword the same way, once per message", async () => {
@@ -341,7 +348,10 @@ describe("Slack ingress: thread messages", () => {
     await expect(
       harness.send({ ...stop, eventType: "message" }),
     ).resolves.toMatchObject({ status: 200 });
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      getAppContext(),
+      CONVERSATION_ID,
+    );
     // Slack sends a mention as both `message` and `app_mention`.
     await expect(
       harness.send({ ...stop, eventType: "app_mention" }),
@@ -350,9 +360,9 @@ describe("Slack ingress: thread messages", () => {
     // The failed stop and its retry each clear the status.
     expect(statusClears()).toHaveLength(2);
     await expectThreadWorkStopped(child, harness.state);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("keeps a mention sent after a `stop` that Slack retries", async () => {
@@ -426,7 +436,10 @@ describe("Slack ingress: thread messages", () => {
     harness.queue.rejectSends();
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 503 });
     harness.queue.allowSends();
-    const stoppedAtMs = await getConversationStoppedAtMs(CONVERSATION_ID);
+    const stoppedAtMs = await getConversationStoppedAtMs(
+      getAppContext(),
+      CONVERSATION_ID,
+    );
     expect(stoppedAtMs).toBeDefined();
     await expectChildAgentStopped(child, harness.state);
 
@@ -437,9 +450,9 @@ describe("Slack ingress: thread messages", () => {
     // The next redelivery is a duplicate, so it cannot stop newer work.
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 200 });
     expect(stopAcks()).toHaveLength(0);
-    await expect(getConversationStoppedAtMs(CONVERSATION_ID)).resolves.toBe(
-      stoppedAtMs,
-    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("attaches a detached Conversation again on the next mention", async () => {
@@ -449,26 +462,26 @@ describe("Slack ingress: thread messages", () => {
       text: `<@${SLACK_BOT_USER_ID}> watch the deploy`,
       ts: THREAD_TS,
     });
-    await expect(pauseConversationDelivery(CONVERSATION_ID)).resolves.toBe(
-      true,
-    );
+    await expect(
+      pauseConversationDelivery(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(true);
     // A message that does not mention Junior keeps it detached.
     await send({
       eventType: "message",
       text: "looks fine to me",
       ts: "1712345.000200",
     });
-    await expect(isConversationDeliveryPaused(CONVERSATION_ID)).resolves.toBe(
-      true,
-    );
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(true);
 
     await send({
       eventType: "app_mention",
       text: `<@${SLACK_BOT_USER_ID}> anything new?`,
       ts: "1712345.000300",
     });
-    await expect(isConversationDeliveryPaused(CONVERSATION_ID)).resolves.toBe(
-      false,
-    );
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), CONVERSATION_ID),
+    ).resolves.toBe(false);
   });
 });

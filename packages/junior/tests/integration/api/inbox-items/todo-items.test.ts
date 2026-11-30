@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -317,7 +317,7 @@ describe("To-dos for a person in the Inbox", () => {
     ]);
     // Done that Ana sent before the move does not close Bob's To-do.
     expect(
-      await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
+      await setTodoStatusByUser(getAppContext(), getAppContext().sql, {
         assignedOnly: true,
         conversationId: ROOT,
         id: Number(todo!.id.replace("TODO-", "")),

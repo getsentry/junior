@@ -15,7 +15,7 @@ export async function getChildAgentLabel(
 ) {
   const [sender, options] = await Promise.all([
     readChildConversationSender(app, childConversationId),
-    readAgentConfig(childConversationId),
+    readAgentConfig(app, childConversationId),
   ]);
   return sender && options
     ? {

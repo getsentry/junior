@@ -47,7 +47,6 @@ import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-ad
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
-import { getSqlExecutor } from "@/chat/db";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
 import { createSlackCanvasReadTool } from "@/chat/slack/tools/canvas/read";
@@ -284,7 +283,7 @@ const STATIC_TOOL_BINDERS = {
       ? createSwitchWorkspaceTool(app, { conversationId, workspaces })
       : undefined,
   runOperatorSql: (run) =>
-    isPublic(run) ? undefined : createRunOperatorSqlTool(),
+    isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
   updateUserCustomization: (run) =>
     createUpdateUserCustomizationTool(run.context),
   setConversationSubscription: (run) =>
@@ -366,7 +365,7 @@ const STATIC_TOOL_BINDERS = {
   slackThreadRead: (run) =>
     createSlackThreadReadTool(slackOf(run), {
       conversationId: run.context.conversationId,
-      db: getSqlExecutor(),
+      db: run.context.app.sql,
     }),
   slackChannelJoin: (run) => createSlackChannelJoinTool(slackOf(run)),
   searchConversationMessages: (run) =>
@@ -462,7 +461,7 @@ function attachmentStore(run: ToolRun) {
   return storage
     ? {
         conversationId: run.context.conversationId,
-        db: getSqlExecutor(),
+        db: run.context.app.sql,
         storage,
       }
     : undefined;
@@ -575,7 +574,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     run.context.attachmentStorage
       ? createUnpublishImageTool({
           conversationId: run.context.conversationId,
-          db: getSqlExecutor(),
+          db: run.context.app.sql,
         })
       : undefined,
   transcribeAudio: (run) => {
@@ -584,7 +583,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     return storage && createDownloadUrl
       ? createTranscribeAudioTool({
           conversationId: run.context.conversationId,
-          db: getSqlExecutor(),
+          db: run.context.app.sql,
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
@@ -615,6 +614,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     if (!resolveChannelCapabilities(run.slack.locationChannelId).canSendFiles)
       return undefined;
     return createSlackSendFilesTool(
+      run.context.app,
       run.slack,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),

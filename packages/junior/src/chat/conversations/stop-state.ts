@@ -1,8 +1,8 @@
 // The stop state of a Conversation: when it stopped, and the end of a stop.
 // It imports only the database, so code that reads the stop, such as core
 // intake, does not load the Turn and prompt modules.
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
-import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
@@ -14,9 +14,10 @@ import { juniorConversations } from "@/db/schema";
 
 /** Return when a Conversation stopped, or undefined when it is not stopped. */
 export async function getConversationStoppedAtMs(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<number | undefined> {
-  const [row] = await getSqlExecutor()
+  const [row] = await app.sql
     .db()
     .select({ stoppedAt: juniorConversations.stoppedAt })
     .from(juniorConversations)
@@ -33,11 +34,12 @@ export async function getConversationStoppedAtMs(
  * this Conversation change, so a later stop of one child agent stays.
  */
 export async function resumeConversationTree(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   sentAtMs: number,
 ): Promise<void> {
   const subtree = sql`(select ${conversationSubtreeColumns.conversationId} from ${conversationSubtree([conversationId])})`;
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   // The Conversation lock comes before the rows, as for every writer under
   // that lock, such as an Event append. Rows first could deadlock with them.
   await withConversationEventLock(executor, conversationId, () =>

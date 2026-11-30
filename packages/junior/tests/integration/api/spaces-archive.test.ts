@@ -66,9 +66,15 @@ describe("Space archive API", () => {
         .map((row) => row.conversationId)
         .sort(),
     ).toEqual([first, second, done].sort());
-    expect(await getConversationStoppedAtMs(first)).toBeDefined();
-    expect(await getConversationStoppedAtMs(second)).toBeDefined();
-    expect(await getConversationStoppedAtMs(outside)).toBeUndefined();
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), first),
+    ).toBeDefined();
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), second),
+    ).toBeDefined();
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), outside),
+    ).toBeUndefined();
     expect(
       (await getConversationStore().get({ conversationId: outside }))
         ?.archivedAtMs,
@@ -111,8 +117,10 @@ describe("Space archive API", () => {
 
     // A retry after a failed stop stops the tree again, though the stop
     // added activity after what the page saw.
-    await resumeConversationTree(first, Date.now());
-    expect(await getConversationStoppedAtMs(first)).toBeUndefined();
+    await resumeConversationTree(getAppContext(), first, Date.now());
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), first),
+    ).toBeUndefined();
     expect(
       (
         await request(
@@ -127,12 +135,16 @@ describe("Space archive API", () => {
         )
       ).status,
     ).toBe(200);
-    expect(await getConversationStoppedAtMs(first)).toBeDefined();
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), first),
+    ).toBeDefined();
 
     // A second Space archive stops the Space again too.
-    await resumeConversationTree(first, Date.now());
+    await resumeConversationTree(getAppContext(), first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(await getConversationStoppedAtMs(first)).toBeDefined();
+    expect(
+      await getConversationStoppedAtMs(getAppContext(), first),
+    ).toBeDefined();
 
     // A restore of the Lead as any root restores the Space row too.
     expect(

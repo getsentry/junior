@@ -57,11 +57,12 @@ export function resolveSlackReplyTarget(args: {
 
 /** Resolve known people for plugin formatting. Fails open, like the hooks. */
 async function resolveReplyMentions(
+  app: Pick<AppContext, "sql">,
   text: string,
   teamId: string,
 ): Promise<Map<string, string> | undefined> {
   try {
-    return await resolveHandleMentions(text, teamId);
+    return await resolveHandleMentions(app, text, teamId);
   } catch (error) {
     logWarn("slack.reply.mentions.failed", {
       "exception.message":
@@ -80,7 +81,7 @@ async function resolveReplyMentions(
  * defaults, such as a default repository, and mention known people.
  */
 export async function sendSlackReply(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   args: {
     cards?: MessageCard[] | undefined;
     channelId: string;
@@ -97,7 +98,11 @@ export async function sendSlackReply(
 ): Promise<string[]> {
   const format = args.formatting && {
     configuration: args.formatting.configuration,
-    mentions: await resolveReplyMentions(args.text, args.formatting.teamId),
+    mentions: await resolveReplyMentions(
+      app,
+      args.text,
+      args.formatting.teamId,
+    ),
   };
   const posts: Array<{ text: string; cards: SlackCard[] }> =
     splitSlackReplyText(app, args.text, format).map((text) => ({

@@ -11,7 +11,7 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
@@ -575,7 +575,7 @@ describe("the ask of a Junior pull request", () => {
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(getAppContext().sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,
@@ -783,7 +783,7 @@ describe("the ask of a Junior pull request", () => {
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(getAppContext().sql, {
       actorIdentityId: pat!.id,
       atMs: Date.now(),
       conversationId: slackParentConversationId,

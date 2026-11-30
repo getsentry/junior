@@ -9,7 +9,7 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -252,7 +252,7 @@ describe("conversation child agents API", () => {
     const etag = response.headers.get(CONVERSATION_DETAIL_VERSION_HEADER)!;
     expect((await requestDetail(helper, etag)).status).toBe(304);
     await setConversationTitle(
-      getSqlExecutor(),
+      getAppContext().sql,
       slackParentConversationId,
       "Renamed plan",
     );

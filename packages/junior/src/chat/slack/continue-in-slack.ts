@@ -9,7 +9,7 @@ import {
 import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -201,7 +201,7 @@ export async function alreadyContinuesInSlackMessage(
  * Slack installation of `channel.teamId`.
  */
 export async function continueConversationInSlack(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     actorName: string;
     channel: ContinueInSlackChannel;
@@ -219,7 +219,7 @@ export async function continueConversationInSlack(
   ) {
     return { status: "busy" };
   }
-  const executor = getSqlExecutor();
+  const executor = app.sql;
   const binding = (threadTs: string) => ({
     provider: "slack",
     providerDestinationId: channel.channelId,

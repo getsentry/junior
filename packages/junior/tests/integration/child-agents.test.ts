@@ -621,9 +621,9 @@ describe("child agents", () => {
       });
       await harness.processUntilRun(childId);
 
-      await expect(getConversationStoppedAtMs(helperId)).resolves.toBe(
-        1_800_000_000_500,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), helperId),
+      ).resolves.toBe(1_800_000_000_500);
     } finally {
       await harness.close();
     }

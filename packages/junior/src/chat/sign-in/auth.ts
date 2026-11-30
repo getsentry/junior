@@ -6,13 +6,13 @@
  * those domains can sign in. Each sign-in also saves the native Google
  * identity.
  */
+import type { AppContext } from "@/app/context-types";
 import { createAuthMiddleware } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { betterAuth } from "better-auth/minimal";
 import type { GoogleProfile } from "better-auth/social-providers";
 import { decodeJwt } from "jose";
 import * as z from "zod";
-import { getSqlExecutor } from "@/chat/db";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
 import {
   GOOGLE_IDENTITY_PROVIDER,
@@ -152,7 +152,10 @@ function required(value: string | undefined, name: string): string {
   return value.trim();
 }
 
-function createBetterAuth(config: SignInAuthConfig) {
+function createBetterAuth(
+  app: Pick<AppContext, "sql">,
+  config: SignInAuthConfig,
+) {
   const secret = required(
     config.secret ?? getChatConfig().signIn.secret,
     "JUNIOR_SECRET or BETTER_AUTH_SECRET",
@@ -256,7 +259,7 @@ function createBetterAuth(config: SignInAuthConfig) {
         }
         const nowMs = Date.now();
         const previousSignedInAtMs = await recordGoogleSignIn(
-          getSqlExecutor(),
+          app.sql,
           {
             email,
             subject: google.accountId,
@@ -285,9 +288,12 @@ function createBetterAuth(config: SignInAuthConfig) {
  * Create the Google sign-in session. Better Auth starts on first use, so apps
  * that never sign in need no Google credentials.
  */
-export function createSignInAuth(config: SignInAuthConfig): SignInAuth {
+export function createSignInAuth(
+  app: Pick<AppContext, "sql">,
+  config: SignInAuthConfig,
+): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;
-  const getAuth = () => (auth ??= createBetterAuth(config));
+  const getAuth = () => (auth ??= createBetterAuth(app, config));
   return {
     handler(request) {
       return getAuth().handler(request);

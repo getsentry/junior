@@ -324,9 +324,9 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   // and one of a watch set after the stop are saved to the transcript and
   // start no Turn. The watches stay as they are.
   await stopConversation(getAppContext(), { conversationId, queue });
-  await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
-    clock(),
-  );
+  await expect(
+    getConversationStoppedAtMs(getAppContext(), conversationId),
+  ).resolves.toBe(clock());
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
   await execute(
@@ -370,7 +370,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   expect(instruction).toContain("Keep watching.");
   await expect(fixture.status(conversationId)).resolves.toBe("idle");
   await expect(
-    getConversationStoppedAtMs(conversationId),
+    getConversationStoppedAtMs(getAppContext(), conversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 3_600_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
@@ -501,7 +501,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   await stopConversation(getAppContext(), { conversationId, queue });
   await drain();
   await expect(
-    getConversationStoppedAtMs(child.childConversationId),
+    getConversationStoppedAtMs(getAppContext(), child.childConversationId),
   ).resolves.toBe(clock());
   clock.mockReturnValue(clock() + 120_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
@@ -522,7 +522,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   });
   await drain();
   await expect(
-    getConversationStoppedAtMs(child.childConversationId),
+    getConversationStoppedAtMs(getAppContext(), child.childConversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
@@ -549,7 +549,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   });
   await drain();
   await expect(
-    getConversationStoppedAtMs(child.childConversationId),
+    getConversationStoppedAtMs(getAppContext(), child.childConversationId),
   ).resolves.toBeDefined();
   clock.mockReturnValue(clock() + 3_600_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
@@ -588,7 +588,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   );
   await drain();
   await expect(
-    getConversationStoppedAtMs(child.childConversationId),
+    getConversationStoppedAtMs(getAppContext(), child.childConversationId),
   ).resolves.toBeUndefined();
   clock.mockReturnValue(clock() + 600_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });

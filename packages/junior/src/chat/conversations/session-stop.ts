@@ -6,7 +6,7 @@ import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
 import { getChatConfig } from "@/chat/config";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
@@ -43,8 +43,11 @@ import { createEngineContext } from "@/turn-steps/engine-context";
  * The hold rule: a Conversation holds automated input only while it is
  * stopped. Status and failure do not hold input.
  */
-async function isHeld(conversationId: string): Promise<boolean> {
-  return (await getConversationStoppedAtMs(conversationId)) !== undefined;
+async function isHeld(
+  app: Pick<AppContext, "sql">,
+  conversationId: string,
+): Promise<boolean> {
+  return (await getConversationStoppedAtMs(app, conversationId)) !== undefined;
 }
 
 /**
@@ -68,7 +71,10 @@ export async function enqueueAutomatedInput(
       const text = args.renderText
         ? await args.renderText(inboundMessageIds, messageSenders)
         : args.message.input.text;
-      if (text === undefined || !(await isHeld(args.message.conversationId))) {
+      if (
+        text === undefined ||
+        !(await isHeld(app, args.message.conversationId))
+      ) {
         return text;
       }
       // Save before the mailbox records the id, so a retry after a failed
@@ -123,10 +129,10 @@ export async function stopConversationTree(
     return [];
   }
   const stoppedAt = new Date(options.stoppedAtMs);
-  const reported = await getSqlExecutor().transaction(async () => {
+  const reported = await app.sql.transaction(async () => {
     // The executor's transaction nests as a savepoint inside a caller's
     // lock. A Drizzle transaction would commit the caller's.
-    const tx = getDb();
+    const tx = app.sql.db();
     // Lock in id order, as `resumeConversationTree` does, so a stop and a
     // resume of overlapping trees cannot deadlock.
     const locked = await tx
@@ -249,6 +255,7 @@ async function stopCoreTurns(
   // found nothing else to cancel.
   if (returned.length > 0) {
     await resumeConversationTree(
+      app,
       conversationId,
       Math.max(...returned.map((input) => input.sentAt.getTime())),
     );
@@ -274,6 +281,7 @@ async function stopCoreTurns(
  * engine's placement rules drop that input (`turn-steps/placement-rules.ts`).
  */
 export async function resumeForPersonInput(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
@@ -286,6 +294,7 @@ export async function resumeForPersonInput(
   // A Slack stop takes its time from Slack, so this compares the time each
   // message was sent, not when Junior received it.
   await resumeConversationTree(
+    app,
     conversationId,
     Math.max(...personInput.map((message) => message.createdAtMs)),
   );

@@ -17,7 +17,6 @@ import {
   getDb,
   getConversationEventStore,
   getConversationStore,
-  getSqlExecutor,
 } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { readConversationDetail } from "@/api/conversations/detail";
@@ -228,7 +227,7 @@ describe("conversation detail API", () => {
     // has, so the poll gets the latest page again.
     await storeAttachment({
       conversationId,
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       file: {
         data: Buffer.from("notes"),
         filename: "notes.txt",

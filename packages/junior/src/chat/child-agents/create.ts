@@ -49,11 +49,12 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
  * agent config, so it always passes.
  */
 async function assertCanGiveChildWork(
+  app: Pick<AppContext, "sql">,
   parentConversationId: string,
 ): Promise<void> {
   if (
-    (await readAgentConfig(parentConversationId)) !== undefined &&
-    (await getConversationStoppedAtMs(parentConversationId)) !== undefined
+    (await readAgentConfig(app, parentConversationId)) !== undefined &&
+    (await getConversationStoppedAtMs(app, parentConversationId)) !== undefined
   ) {
     throw new AgentStoppedError();
   }
@@ -92,7 +93,7 @@ async function createChildAgentConversation(
   childConversationId: string,
   nowMs: number,
 ): Promise<void> {
-  await assertCanGiveChildWork(input.parentConversationId);
+  await assertCanGiveChildWork(app, input.parentConversationId);
   if (
     input.agentName &&
     (await getAgentBinding(app, {
@@ -226,7 +227,7 @@ async function isStoppedInTurn(
   if (runId && (await hasConversationStop({ conversationId, runId, state }))) {
     return true;
   }
-  const stoppedAtMs = await getConversationStoppedAtMs(conversationId);
+  const stoppedAtMs = await getConversationStoppedAtMs(app, conversationId);
   if (stoppedAtMs === undefined) {
     return false;
   }
@@ -247,7 +248,7 @@ async function assertSameSpawn(
 ): Promise<void> {
   const [sender, config] = await Promise.all([
     readChildConversationSender(app, child.conversationId),
-    readAgentConfig(child.conversationId),
+    readAgentConfig(app, child.conversationId),
   ]);
   const expected = spawnAgentConfig(input);
   if (
@@ -385,7 +386,7 @@ export async function messageChildAgent(
         });
         return { delivery: "noted", value: "noted" as const };
       }
-      await assertCanGiveChildWork(input.parentConversationId);
+      await assertCanGiveChildWork(app, input.parentConversationId);
       const active = await listOpenChildAgents(app, input.parentConversationId);
       assertChildAgentCapacity(active, input.childConversationId);
       const queued = active.includes(input.childConversationId);

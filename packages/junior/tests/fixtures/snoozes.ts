@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
 import type { InboxSnoozeSubjectBody } from "@/api/schema/inbox-snooze";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { insertInboxItem } from "@/chat/inbox-items/store";
@@ -21,7 +21,7 @@ export const NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
 export async function user(email: string): Promise<User> {
   const created = await resolveViewerUserFromSql(getDb(), email);
   if (!created) throw new Error(`no user for ${email}`);
-  await upsertLinkedIdentity(getSqlExecutor(), created.id, {
+  await upsertLinkedIdentity(getAppContext().sql, created.id, {
     kind: "user",
     provider: "slack",
     providerSubjectId: `U-${email}`,
@@ -99,7 +99,7 @@ export const MISSING_PULL_REQUEST_URL = `https://github.com/getsentry/junior/pul
 
 /** Link a GitHub login to a User, as account linking does. */
 export async function linkGitHub(viewer: User, login: string): Promise<User> {
-  await upsertLinkedIdentity(getSqlExecutor(), viewer.id, {
+  await upsertLinkedIdentity(getAppContext().sql, viewer.id, {
     handle: login,
     kind: "user",
     provider: "github",

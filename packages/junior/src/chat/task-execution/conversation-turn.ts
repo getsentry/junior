@@ -551,7 +551,7 @@ export function createConversationTurnWorker(
           // this Turn runs.
           if (
             (options?.reply ? postsToProvider : deliverToProvider) &&
-            !(await isConversationDeliveryPaused(context.conversationId))
+            !(await isConversationDeliveryPaused(app, context.conversationId))
           ) {
             if (!conversationLocation || !deliverMessage) {
               throw new Error(
@@ -565,7 +565,7 @@ export function createConversationTurnWorker(
               text: replyText,
             });
           }
-          await commitAssistantMessage({
+          await commitAssistantMessage(app, {
             assistantName: app.config.bot.userName,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
@@ -608,7 +608,7 @@ export function createConversationTurnWorker(
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();
           }
-          const childTurn = await childAgentTurnOptions({
+          const childTurn = await childAgentTurnOptions(app, {
             actor,
             conversationId: context.conversationId,
             fromChildAgent,

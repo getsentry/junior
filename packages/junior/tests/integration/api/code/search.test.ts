@@ -9,12 +9,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -184,7 +179,7 @@ describe("code change search API", () => {
           rootConversationId: `slack:C1:other-${index}`,
         })),
       );
-    await getSqlExecutor().query("analyze");
+    await getAppContext().sql.query("analyze");
     const { request, search } = await signedIn("ana@example.com");
 
     const shipped = await search("ship");

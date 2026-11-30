@@ -8,7 +8,7 @@ import { createJuniorRuntimeServices } from "@/chat/app/services";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
 import { juniorAttachments } from "@/db/schema";
 import {
@@ -356,8 +356,8 @@ describe("Slack behavior: mixed attachment media", () => {
       `attachment_id: ${first?.attachmentId}`,
     );
     expect(again?.attachmentId).toBe(first?.attachmentId);
-    const rows = await getSqlExecutor()
-      .db()
+    const rows = await getAppContext()
+      .sql.db()
       .select({
         bytes: juniorAttachments.bytes,
         providerId: juniorAttachments.providerId,

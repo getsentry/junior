@@ -19,7 +19,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
@@ -739,7 +738,7 @@ describe("conversation auto-archive API", () => {
       assignee: { conversationId: string } | { userId: string },
       status: "open" | "in_progress" | "done",
     ) =>
-      await changeTodos(getAppContext(), getSqlExecutor(), {
+      await changeTodos(getAppContext(), getAppContext().sql, {
         change: {
           add: [{ assignee, status, title: "Approve the rollout" }],
           remove: [],

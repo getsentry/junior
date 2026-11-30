@@ -21,7 +21,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getStateAdapter } from "@/chat/state/adapter";
@@ -163,7 +162,7 @@ describe("Lead API", () => {
     const nowMs = Date.now();
     await getConversationStore().recordExecution({
       actorIdentityId: await resolveActorIdentityId(
-        getSqlExecutor(),
+        getAppContext().sql,
         webActorFromUser(viewer),
       ),
       conversationId: leadId,

@@ -60,7 +60,6 @@ import {
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { getWorkspace } from "@/chat/workspaces/store";
-import { getSqlExecutor } from "@/chat/db";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { createArtifactSync } from "@/chat/artifacts/sync";
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
@@ -137,6 +136,7 @@ export interface RunSandbox {
 
 /** Create the run's sandbox handle without acquiring a sandbox. */
 export async function createRunSandbox(
+  app: Pick<AppContext, "sql">,
   args: RunSandboxArgs,
 ): Promise<RunSandbox> {
   const pluginHooks = createPluginHookRunner(args.app, {
@@ -153,7 +153,7 @@ export async function createRunSandbox(
       }),
     },
   });
-  const sqlExecutor = getSqlExecutor();
+  const sqlExecutor = args.app.sql;
   const workspace = args.state.sandboxRef?.workspaceId
     ? await getWorkspace(
         args.app,
@@ -176,7 +176,7 @@ export async function createRunSandbox(
     artifacts: attachmentStorage
       ? createArtifactSync({
           conversationId: args.run.conversationId,
-          db: sqlExecutor,
+          db: app.sql,
           storage: attachmentStorage,
         })
       : undefined,
@@ -483,7 +483,7 @@ export async function wireAgentTools(
   });
 
   const { app } = args;
-  const db = getSqlExecutor().db();
+  const db = app.sql.db();
   const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
   const mcpToolManager = new McpToolManager(
     app,

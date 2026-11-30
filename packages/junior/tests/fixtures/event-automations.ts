@@ -6,7 +6,6 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -48,7 +47,7 @@ export function context(
     actor,
     // Slack turns store the actor identity before tools run.
     resolveActorIdentity: async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: workspaceTeamId,

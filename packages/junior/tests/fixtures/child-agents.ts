@@ -305,7 +305,7 @@ export async function prepareSummarizedHistory(conversationId: string) {
       timestamp: 1,
     },
   ] as PiMessage[];
-  const marked = await commitMessages({
+  const marked = await commitMessages(getAppContext(), {
     conversationId,
     messages: summarized,
   });
@@ -322,7 +322,7 @@ export async function prepareSummarizedHistory(conversationId: string) {
       },
     },
   ]);
-  await commitMessages({
+  await commitMessages(getAppContext(), {
     conversationId,
     messages: [
       ...summarized,
@@ -341,7 +341,7 @@ export async function prepareSummarizedHistory(conversationId: string) {
  */
 export async function prepareForkParentHistory(): Promise<string> {
   const toolCallId = "spawn-fork";
-  await commitMessages({
+  await commitMessages(getAppContext(), {
     conversationId: parentConversationId,
     messages: [
       {

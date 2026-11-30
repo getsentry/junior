@@ -19,12 +19,7 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -390,7 +385,7 @@ describe("inbox item push", () => {
     });
     const ana = await anaWithPhone();
     const identityId = await resolveActorIdentityId(
-      getSqlExecutor(),
+      getAppContext().sql,
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );
     const { conversationId } = await turnTools(ana);
@@ -461,7 +456,7 @@ describe("inbox item push", () => {
       userId: ben.id,
     });
     const benIdentityId = await resolveActorIdentityId(
-      getSqlExecutor(),
+      getAppContext().sql,
       createSlackActor("T123", "U0BEN", { email: "ben@example.com" }),
     );
     await items.upsert({
@@ -560,7 +555,7 @@ describe("inbox item push", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const ana = await anaWithPhone();
     await resolveActorIdentityId(
-      getSqlExecutor(),
+      getAppContext().sql,
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );
     const tools = await turnTools(ana, "slack");

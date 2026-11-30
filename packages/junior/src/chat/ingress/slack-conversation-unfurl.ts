@@ -9,7 +9,7 @@ import { createSlackActor } from "@/chat/actor";
 import { getConversationIdByProviderConversation } from "@/chat/conversations/sql/bindings";
 import type { Conversation } from "@/chat/conversations/store";
 import { parseDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -134,19 +134,17 @@ async function readPublicConversation(
 
 /** Whether a thread in this channel can take a moved Conversation. */
 async function canReceiveConversation(
+  app: Pick<AppContext, "sql">,
   teamId: SlackTeamId,
   channelId: SlackChannelId,
   threadTs: string,
 ): Promise<boolean> {
-  const bound = await getConversationIdByProviderConversation(
-    getSqlExecutor(),
-    {
-      provider: "slack",
-      providerDestinationId: channelId,
-      providerTenantId: teamId,
-      providerConversationId: threadTs,
-    },
-  );
+  const bound = await getConversationIdByProviderConversation(app.sql, {
+    provider: "slack",
+    providerDestinationId: channelId,
+    providerTenantId: teamId,
+    providerConversationId: threadTs,
+  });
   return !bound && (await isPublicChannel(teamId, channelId));
 }
 
@@ -169,12 +167,15 @@ async function isPublicChannel(
  * not shared with other organizations. A public dashboard Conversation that
  * can still move gets a "Continue here" button when the channel is public.
  */
-export async function unfurlDashboardConversationLinks(args: {
-  event: unknown;
-  channelScope: SlackChannelScope;
-  state: StateAdapter;
-  teamId: string | undefined;
-}): Promise<void> {
+export async function unfurlDashboardConversationLinks(
+  app: Pick<AppContext, "sql">,
+  args: {
+    event: unknown;
+    channelScope: SlackChannelScope;
+    state: StateAdapter;
+    teamId: string | undefined;
+  },
+): Promise<void> {
   const parsed = linkSharedEventSchema.safeParse(args.event);
   const teamId = parseSlackTeamId(args.teamId);
   // Composer previews have no real channel yet. The posted message sends
@@ -206,6 +207,7 @@ export async function unfurlDashboardConversationLinks(args: {
     const movable =
       isMovableToSlack(conversation) &&
       (await (canReceive ??= canReceiveConversation(
+        app,
         teamId,
         channelId,
         threadTs,
@@ -299,7 +301,7 @@ async function showContinuesIn(
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   click: ContinueHereClick,
   user: User,
   deferred: boolean,
@@ -374,7 +376,7 @@ async function continueHere(
  * the Conversation, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
@@ -413,7 +415,7 @@ export async function handleSlackContinueHereClick(
  * the default bot token.
  */
 export async function continueDeferredSlackClick(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   value: unknown,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {

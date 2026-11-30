@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore, getDb } from "@/chat/db";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -26,7 +26,7 @@ export async function seedMcpConversation(args: {
   /** Public by default. */
   visibility?: "private" | "public";
 }): Promise<void> {
-  const sql = getSqlExecutor();
+  const sql = getAppContext().sql;
   await createSqlStore(sql).recordActivity({
     conversationId: args.conversationId,
     destination: DESTINATION,
@@ -117,7 +117,7 @@ export async function seedMcpAutomation(args: {
     ...DESTINATION,
     channelId: args.visibility === "public" ? "C123" : "CPRIVATE",
   };
-  await createSqlStore(getSqlExecutor()).recordActivity({
+  await createSqlStore(getAppContext().sql).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",

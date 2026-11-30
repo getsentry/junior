@@ -13,7 +13,7 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -62,7 +62,7 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
  */
 async function prepare() {
   await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-  await upsertIdentity(getSqlExecutor(), {
+  await upsertIdentity(getAppContext().sql, {
     displayName: "Pat Requester",
     kind: "user",
     provider: "slack",
@@ -245,7 +245,7 @@ describe("pull request attribution", () => {
       });
       // The run writer links the run to its Conversation before the run's
       // agent acts.
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerSubjectId: "U1",

@@ -17,7 +17,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
@@ -419,7 +418,7 @@ describe("versions API", () => {
     const threadEvent = await threadTurn("running", nowMs + 240_000);
     expect(changed(threadRunning, threadEvent)).toEqual(["conversation"]);
     // A live Turn can name its Thread, and the Thread row shows the name.
-    await setConversationTitle(getSqlExecutor(), threadId, "Deploy check");
+    await setConversationTitle(getAppContext().sql, threadId, "Deploy check");
     const threadTitled = await read();
     expect(feedMoved(threadEvent, threadTitled)).toEqual(["threads"]);
     const threadEnded = await threadTurn("idle", nowMs + 240_000);

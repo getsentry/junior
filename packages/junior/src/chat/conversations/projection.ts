@@ -5,6 +5,7 @@
  * providers. Storage and commit lifecycle stay in the conversations domain;
  * the Pi adapter owns event reduction and opaque-message validation.
  */
+import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import { piMessageSchema, type PiMessage } from "@/chat/pi/messages";
 import {
@@ -23,7 +24,7 @@ import {
   authenticationLinkedEvent,
   JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/chat/conversations/structured-events";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import {
@@ -321,25 +322,33 @@ function messageTimestamp(message: PiMessage): number {
  * In-place Pi mutations of already committed assistant envelopes
  * (usage/stopReason) do not block the suffix.
  */
-export async function commitMessages(args: {
-  conversationId: string;
-  messages: PiMessage[];
-  /** Explicit per-message provenance aligned one-to-one with `messages`. */
-  provenance?: ConversationMessageProvenance[];
-  /** Explicit provenance for the trailing newly committed messages. */
-  trailingMessageProvenance?: ConversationMessageProvenance[];
-  /** Default applied to the last new user message when no explicit array. */
-  newMessageProvenance?: ConversationMessageProvenance;
-  /** Structured plugin context committed atomically with this turn's input. */
-  turnContext?: {
-    contexts: PluginTurnContext[];
-    turnId: string;
-  };
-  /** SQL authority for the atomic commit; defaults to the process executor. */
-  executor?: JuniorSqlDatabase;
-  /** Projection read before the commit; the commit then reads only later events. */
-  storedProjection?: StoredProjection;
-}): Promise<{
+export async function commitMessages(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    messages: PiMessage[];
+    /** Explicit per-message provenance aligned one-to-one with `messages`. */
+    provenance?: ConversationMessageProvenance[];
+    /** Explicit provenance for the trailing newly committed messages. */
+    trailingMessageProvenance?: ConversationMessageProvenance[];
+    /** Default applied to the last new user message when no explicit array. */
+    newMessageProvenance?: ConversationMessageProvenance;
+    /**
+     * Structured plugin context committed atomically with this turn's input.
+     */
+    turnContext?: {
+      contexts: PluginTurnContext[];
+      turnId: string;
+    };
+    /** SQL authority for the atomic commit; defaults to `app.sql`. */
+    executor?: JuniorSqlDatabase;
+    /**
+     * Projection read before the commit; the commit then reads only later
+     * events.
+     */
+    storedProjection?: StoredProjection;
+  },
+): Promise<{
   committedSeq: number;
   historyVersion: number;
   /** Event sequence for every projected agent history item. */
@@ -348,7 +357,7 @@ export async function commitMessages(args: {
   messages: PiMessage[];
   provenance: ConversationMessageProvenance[];
 }> {
-  const executor = args.executor ?? getSqlExecutor();
+  const executor = args.executor ?? app.sql;
   return await withConversationEventLock(
     executor,
     args.conversationId,
@@ -366,15 +375,18 @@ export async function commitMessages(args: {
  * reporting from observing the visible reply before the agent message that
  * produced it.
  */
-export async function commitAcceptedReply(args: {
-  agentMessage?: AssistantMessage;
-  conversation: ThreadConversationState;
-  conversationMessageId: string;
-  conversationId: string;
-  providerConversationBindings?: ProviderConversationReference[] | undefined;
-  repliedAtMs?: number;
-}): Promise<void> {
-  const executor = getSqlExecutor();
+export async function commitAcceptedReply(
+  app: Pick<AppContext, "sql">,
+  args: {
+    agentMessage?: AssistantMessage;
+    conversation: ThreadConversationState;
+    conversationMessageId: string;
+    conversationId: string;
+    providerConversationBindings?: ProviderConversationReference[] | undefined;
+    repliedAtMs?: number;
+  },
+): Promise<void> {
+  const executor = app.sql;
   await withConversationEventLock(executor, args.conversationId, async () =>
     executor.transaction(async () => {
       if (args.agentMessage) {
@@ -448,7 +460,7 @@ async function loadCurrentProjection(
 }
 
 async function commitMessagesLocked(
-  args: Parameters<typeof commitMessages>[0],
+  args: Parameters<typeof commitMessages>[1],
   executor: JuniorSqlDatabase,
 ): ReturnType<typeof commitMessages> {
   const eventStore = createSqlConversationEventStore(executor);

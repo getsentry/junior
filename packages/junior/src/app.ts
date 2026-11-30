@@ -709,7 +709,7 @@ async function mountApp({
   });
   // The Google sign-in session of the dashboard.
   const signInAuth: SignInAuth | undefined = signInConfig
-    ? createSignInAuth(signInConfig)
+    ? createSignInAuth(context, signInConfig)
     : undefined;
   const slackWebhookServices = {
     ...createProductionSlackWebhookServices({

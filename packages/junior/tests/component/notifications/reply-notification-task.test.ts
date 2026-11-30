@@ -28,7 +28,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -446,9 +445,9 @@ describe("reply notification task", () => {
       conversationId,
     });
     // The starter takes part in the private Conversation, so they can read it.
-    await recordConversationParticipant(getSqlExecutor(), {
+    await recordConversationParticipant(getAppContext().sql, {
       actorIdentityId: (await resolveActorIdentityId(
-        getSqlExecutor(),
+        getAppContext().sql,
         webActorFromUser({ ...user!, displayName: "Alice Example" }),
       ))!,
       atMs: Date.now(),
@@ -723,7 +722,7 @@ describe("reply notification task", () => {
     const nextMinute = () => vi.setSystemTime(Date.now() + 60_000);
     const api = await viewerApi();
     await resolveActorIdentityId(
-      getSqlExecutor(),
+      getAppContext().sql,
       createSlackActor("T123", "U0ALICE", { email: EMAIL }),
     );
     await api(
