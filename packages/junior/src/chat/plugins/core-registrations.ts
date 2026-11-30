@@ -76,9 +76,9 @@ export function coreRegistrations(
 ): PluginRegistration[] {
   return [
     eventSearchTaskRegistration(app, {
-      embeddingModelId: eventEmbeddingModelId(),
+      embeddingModelId: eventEmbeddingModelId(app),
     }),
-    memoryRegistration(),
+    memoryRegistration(app),
     relatedConversationsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),

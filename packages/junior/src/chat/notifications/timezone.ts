@@ -35,5 +35,5 @@ export async function resolveNotificationTimezone(
     slack: await linkedSlackUser(args.db, args.userId),
     userId: args.userId,
   });
-  return found ?? { source: "default", timezone: defaultTimezone() };
+  return found ?? { source: "default", timezone: defaultTimezone(app) };
 }

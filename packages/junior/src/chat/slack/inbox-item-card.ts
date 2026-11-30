@@ -122,7 +122,7 @@ function relatedText(item: InboxItem): string | undefined {
  * limit, the body gets shorter, and the Inbox shows all of it.
  */
 function itemText(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
 ): string {
@@ -278,7 +278,7 @@ function closedNote(app: Pick<AppContext, "plugins">, item: InboxItem): string {
  * closed item shows a note instead, so nobody can act on it again.
  */
 export function buildSlackInboxItemCard(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
 ): {

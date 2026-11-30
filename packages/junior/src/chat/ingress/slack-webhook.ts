@@ -506,7 +506,7 @@ async function routeParsedMessage(
   // Keep non-mention thread messages as Conversation history without waking a
   // worker when passive routing is off. Later explicit mentions still need them.
   // Write to the Conversation that owns the thread, which mention Turns read.
-  if (isSubscribed && !isExperimentalFeatureEnabled("passive-routing")) {
+  if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
       conversationId,
       message,

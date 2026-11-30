@@ -81,7 +81,7 @@ export function createJuniorRuntimeServices(
         saveResult,
         getTurnLifecycle(app),
       ),
-    subscribedReplyPolicy: createSubscribedReplyPolicy({
+    subscribedReplyPolicy: createSubscribedReplyPolicy(app, {
       bot,
       completeDecision:
         overrides.subscribedReplyPolicy?.completeDecision ??

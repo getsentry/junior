@@ -4,7 +4,7 @@ import { wrapBareSlackUserIds } from "@/chat/slack/mrkdwn";
 import type { ConversationReportEvent } from "../schema/conversation";
 
 function format(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   provider?: string,
 ): string {
@@ -24,7 +24,7 @@ function format(
  * URL shows. Raw Event text shows as written.
  */
 export function formatConversationEventText(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   event: ConversationReportEvent,
 ): ConversationReportEvent {
   const { data } = event;

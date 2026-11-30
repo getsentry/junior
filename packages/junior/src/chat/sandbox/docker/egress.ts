@@ -114,8 +114,10 @@ interface Connection {
 let proxyPromise: Promise<Proxy> | undefined;
 
 /** Load the egress CA. Each sandbox trusts it. */
-export async function egressCaPem(): Promise<string> {
-  return (await loadEgressCa(dockerSandboxDir())).certPem;
+export async function egressCaPem(
+  app: Pick<AppContext, "config">,
+): Promise<string> {
+  return (await loadEgressCa(dockerSandboxDir(app))).certPem;
 }
 
 /**
@@ -496,10 +498,10 @@ async function handleConnection(
   server.emit("connection", target);
 }
 
-async function startProxy(): Promise<Proxy> {
+async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
   const proxy: Proxy = {
     port: 0,
-    ca: await loadEgressCa(dockerSandboxDir()),
+    ca: await loadEgressCa(dockerSandboxDir(app)),
     leafKey: createLeafKey(),
     contexts: new Map(),
     routes: new Map(),
@@ -543,8 +545,8 @@ async function startProxy(): Promise<Proxy> {
   return proxy;
 }
 
-function getProxy(): Promise<Proxy> {
-  proxyPromise ??= startProxy().catch((error: unknown) => {
+function getProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+  proxyPromise ??= startProxy(app).catch((error: unknown) => {
     proxyPromise = undefined;
     throw error;
   });
@@ -587,13 +589,13 @@ function hasDomains(policy: EgressPolicy): boolean {
  * traffic to this process's proxy. `allow-all` removes the redirect.
  */
 export async function applyEgressPolicy(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {
   let target: string | undefined;
   if (policy !== "allow-all" && hasDomains(policy)) {
-    const proxy = await getProxy();
+    const proxy = await getProxy(app);
     proxy.routes.set(container.ip, {
       app,
       egressId: container.id,

@@ -1074,7 +1074,7 @@ export function createSlackTurnRuntime<
           // the decision unsubscribes the thread (!stop).
           if (
             !turnIsExplicitMention &&
-            !isExperimentalFeatureEnabled("passive-routing")
+            !isExperimentalFeatureEnabled(deps.app, "passive-routing")
           ) {
             const decision = await deps.decideSubscribedReply({
               rawText: combinedText.rawText,

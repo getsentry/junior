@@ -23,7 +23,7 @@ export function createUserCustomizationRoutes(options: {
   app.use(
     "*",
     async function requireUserCustomizationExperiment(_context, next) {
-      if (!isExperimentalFeatureEnabled("user-customization")) {
+      if (!isExperimentalFeatureEnabled(options.app, "user-customization")) {
         throwApiError(404, "Resource not found.");
       }
       await next();

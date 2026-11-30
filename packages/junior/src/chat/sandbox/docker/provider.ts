@@ -33,13 +33,14 @@ import { mapBounded } from "@/chat/fan-out";
 
 /** Create a sandbox container and return a session for it. */
 async function createSession(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const image =
     input.snapshotId ??
     (await ensureRuntimeImage(input.runtime ?? SANDBOX_RUNTIME, input.signal));
   const container = await createContainer(
+    app,
     {
       name: input.name ?? newSandboxName(),
       image,
@@ -48,7 +49,7 @@ async function createSession(
       vcpus: input.resources?.vcpus,
       signal: input.signal,
     },
-    await egressCaPem(),
+    await egressCaPem(app),
   );
   try {
     if (input.networkPolicy) {
@@ -63,12 +64,13 @@ async function createSession(
 
 /** Return a session for a named sandbox container. Start it if it stopped. */
 async function getSession(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const container = await getContainer(
+    app,
     input.name,
-    await egressCaPem(),
+    await egressCaPem(app),
     input.scopeSignal,
   );
   return adaptSession(app, container, input);
@@ -76,9 +78,11 @@ async function getSession(
 
 /** Create the persistent container that runs one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
+  app: Pick<AppContext, "config">,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
   await createContainer(
+    app,
     {
       name: input.name,
       image: await ensureRuntimeImage(input.runtime, input.signal),
@@ -87,7 +91,7 @@ async function createWorkspaceSnapshotBuilder(
       vcpus: input.resources?.vcpus,
       signal: input.signal,
     },
-    await egressCaPem(),
+    await egressCaPem(app),
   );
 }
 
@@ -99,11 +103,16 @@ async function createWorkspaceSnapshotBuilder(
  * keeps the builder's name. Deleting the builder later removes that tag.
  */
 async function getWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
-  const container = await getContainer(name, await egressCaPem(), signal);
+  const container = await getContainer(
+    app,
+    name,
+    await egressCaPem(app),
+    signal,
+  );
   return {
     session: () => adaptSession(app, container),
     startDetachedCommand: (input) => startDetachedCommand(container.id, input),
@@ -197,13 +206,14 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
  * Its sandboxes send credentialed egress through `app`.
  */
 export function createDockerSandboxProvider(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
 ): SandboxProvider {
   return {
     errors: dockerSandboxErrors,
     createSession: (input) => createSession(app, input),
     getSession: (input) => getSession(app, input),
-    createWorkspaceSnapshotBuilder,
+    createWorkspaceSnapshotBuilder: (input) =>
+      createWorkspaceSnapshotBuilder(app, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>
       getWorkspaceSnapshotBuilder(app, name, signal),
     deleteWorkspaceSnapshotBuilders,

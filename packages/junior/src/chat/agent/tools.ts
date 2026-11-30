@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /**
  * Run tool wiring.
  *
@@ -486,7 +487,10 @@ export async function wireAgentTools(
 
   const { app } = args;
   const db = app.sql.db();
-  const agentGuardian = isExperimentalFeatureEnabled("guardian-agent");
+  const agentGuardian = isExperimentalFeatureEnabled(
+    getAppContext(),
+    "guardian-agent",
+  );
   const mcpToolManager = new McpToolManager(
     app,
     app.catalog.getMcpProviders(),
