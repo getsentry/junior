@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { Identity } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -43,6 +42,9 @@ import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function detail(app: Hono<JuniorApiEnv>, conversationId: string) {
   const response = await request(
@@ -154,10 +156,10 @@ function memoryStorage(): LocationConfigurationStorage {
 
 describe("Spaces API", () => {
   it("creates a public Space that others can find, join, and leave", async () => {
-    const ana = apiFor(getAppContext(), "spaces-api-ana@example.com");
-    const bo = apiFor(getAppContext(), "spaces-api-bo@example.com");
+    const ana = apiFor(testApp(), "spaces-api-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-api-bo@example.com");
 
-    expect((await send(apiFor(getAppContext()), "GET", "")).status).toBe(401);
+    expect((await send(apiFor(testApp()), "GET", "")).status).toBe(401);
 
     const created = await send(ana, "POST", "", {
       name: "  Billing migration ",
@@ -188,7 +190,7 @@ describe("Spaces API", () => {
     expect(read).toMatchObject({ memberCount: 1, viewerIsMember: false });
 
     // A mention in the Space's work adds nobody.
-    await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
+    await resolveActorIdentityId(testApp(), testApp().sql, {
       email: "spaces-api-bo@example.com",
       platform: "slack",
       teamId: "T1",
@@ -235,8 +237,8 @@ describe("Spaces API", () => {
   });
 
   it("lets only members rename or archive a Space", async () => {
-    const ana = apiFor(getAppContext(), "spaces-api-owner@example.com");
-    const bo = apiFor(getAppContext(), "spaces-api-visitor@example.com");
+    const ana = apiFor(testApp(), "spaces-api-owner@example.com");
+    const bo = apiFor(testApp(), "spaces-api-visitor@example.com");
     const space = spaceSchema.parse(
       await (await send(ana, "POST", "", { name: "Junior iOS" })).json(),
     );
@@ -261,7 +263,7 @@ describe("Spaces API", () => {
     });
 
     // A rename that fails keeps the old instructions too.
-    const sql = getAppContext().sql;
+    const sql = testApp().sql;
     await sql.query(
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
     );
@@ -304,7 +306,7 @@ describe("Spaces API", () => {
   });
 
   it("returns 404 for a Space that does not exist", async () => {
-    const ana = apiFor(getAppContext(), "spaces-api-missing@example.com");
+    const ana = apiFor(testApp(), "spaces-api-missing@example.com");
     expect(
       (await send(ana, "GET", "/00000000-0000-4000-8000-000000000000")).status,
     ).toBe(404);
@@ -312,8 +314,8 @@ describe("Spaces API", () => {
   });
 
   it("starts, lists, and moves Conversations in a Space", async () => {
-    const ana = apiFor(getAppContext(), "spaces-work-ana@example.com");
-    const bo = apiFor(getAppContext(), "spaces-work-bo@example.com");
+    const ana = apiFor(testApp(), "spaces-work-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-work-bo@example.com");
     const space = await createSpace(ana, "Ledger");
     const other = await createSpace(ana, "Payroll");
 
@@ -355,7 +357,7 @@ describe("Spaces API", () => {
     expect(await detailSpace(ana, oneOff)).toBeNull();
     // A child is in the Space of its root, and moves only with it.
     const thread = await startThread(
-      getAppContext(),
+      testApp(),
       inSpace,
       "local:spaces-work-thread",
     );
@@ -434,17 +436,17 @@ describe("Spaces API", () => {
   });
 
   it("finds and moves Conversations into, between, and out of Spaces with the agent tools", async () => {
-    const ana = apiFor(getAppContext(), "spaces-tool-ana@example.com");
-    const bo = apiFor(getAppContext(), "spaces-tool-bo@example.com");
+    const ana = apiFor(testApp(), "spaces-tool-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-tool-bo@example.com");
     const anaUser = await signedInViewer(
-      getAppContext(),
+      testApp(),
       "spaces-tool-ana@example.com",
     );
     const first = await createSpace(ana, "Tool first");
     const second = await createSpace(ana, "Tool second");
     const conversationId = await startConversation(ana, "tool-move");
     const thread = await startThread(
-      getAppContext(),
+      testApp(),
       conversationId,
       "local:spaces-tool-thread",
     );
@@ -454,7 +456,7 @@ describe("Spaces API", () => {
       spaceId?: string,
     ) =>
       createMoveConversationToSpaceTool({
-        app: getAppContext(),
+        app: testApp(),
         conversationId: from,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
@@ -492,7 +494,7 @@ describe("Spaces API", () => {
       move({ conversation_id: conversationId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
     // A Lead moves it into its own Space with no Space named.
-    const lead = await getSpaceRoot(getAppContext(), first.id);
+    const lead = await getSpaceRoot(testApp(), first.id);
     expect(
       await move(
         { conversation_id: conversationId },
@@ -523,7 +525,7 @@ describe("Spaces API", () => {
     // conversation in it.
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
       createListSpacesTool({
-        app: getAppContext(),
+        app: testApp(),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
@@ -550,9 +552,9 @@ describe("Spaces API", () => {
   });
 
   it("keeps a private Space and its Conversations with its members", async () => {
-    const ana = apiFor(getAppContext(), "spaces-private-ana@example.com");
-    const bo = apiFor(getAppContext(), "spaces-private-bo@example.com");
-    const cy = apiFor(getAppContext(), "spaces-private-cy@example.com");
+    const ana = apiFor(testApp(), "spaces-private-ana@example.com");
+    const bo = apiFor(testApp(), "spaces-private-bo@example.com");
+    const cy = apiFor(testApp(), "spaces-private-cy@example.com");
     const created = await send(ana, "POST", "", {
       name: "Payroll audit",
       visibility: "private",
@@ -641,14 +643,14 @@ describe("Spaces API", () => {
       spaceId: space.id,
     });
     expect(
-      await canReadConversation(getAppContext().sql.db(), sibling, inSpace),
+      await canReadConversation(testApp().sql.db(), sibling, inSpace),
     ).toBe(true);
-    expect(
-      await canReadConversation(getAppContext().sql.db(), oneOff, inSpace),
-    ).toBe(false);
-    expect(
-      await canReadConversation(getAppContext().sql.db(), inSpace, oneOff),
-    ).toBe(true);
+    expect(await canReadConversation(testApp().sql.db(), oneOff, inSpace)).toBe(
+      false,
+    );
+    expect(await canReadConversation(testApp().sql.db(), inSpace, oneOff)).toBe(
+      true,
+    );
     expect((await moveTo(ana, inSpace, null)).status).toBe(409);
 
     // A Space keeps the visibility it was created with.
@@ -666,12 +668,12 @@ describe("Spaces API", () => {
   });
 
   it("keeps a Slack Conversation out of a private Space and tells its thread once when it moves", async () => {
-    patchConfig(getAppContext(), {
+    const appContext = patchConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example.com" },
     });
-    const ana = apiFor(getAppContext(), "spaces-slack-ana@example.com");
+    const ana = apiFor(appContext, "spaces-slack-ana@example.com");
     const conversationId = "slack:CSPACES:1700000000.000100";
-    await getAppContext().stores.conversations.recordActivity({
+    await appContext.stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "CSPACES" },
       nowMs: 1_000,
@@ -685,14 +687,14 @@ describe("Spaces API", () => {
       source: "slack",
       visibility: "public",
     });
-    await getAppContext()
-      .sql.db()
+    await appContext.sql
+      .db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),
         rootConversationId: conversationId,
         userId: (
-          await signedInViewer(getAppContext(), "spaces-slack-ana@example.com")
+          await signedInViewer(appContext, "spaces-slack-ana@example.com")
         ).id,
       });
 
@@ -727,14 +729,15 @@ describe("Spaces API", () => {
   });
 
   it("lets members ask Junior to set the configuration that a Space's Conversations use", async () => {
-    const ana = apiFor(getAppContext(), "spaces-config-ana@example.com");
-    const bo = apiFor(getAppContext(), "spaces-config-bo@example.com");
+    let appContext = testApp();
+    const ana = apiFor(appContext, "spaces-config-ana@example.com");
+    const bo = apiFor(appContext, "spaces-config-bo@example.com");
     const space = await createSpace(ana, "Configured");
     const inSpace = await startConversation(ana, "configured-work", {
       spaceId: space.id,
     });
     const thread = await startThread(
-      getAppContext(),
+      appContext,
       inSpace,
       "local:spaces-config-thread",
     );
@@ -748,10 +751,10 @@ describe("Spaces API", () => {
         locationConfiguration?: LocationConfigurationService;
       } = {},
     ) => {
-      const user = await signedInViewer(getAppContext(), email);
+      const user = await signedInViewer(appContext, email);
       return await createSetConfigurationTool({
         ...extra,
-        app: getAppContext(),
+        app: appContext,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${user.id}` } as Identity,
           user,
@@ -806,7 +809,7 @@ describe("Spaces API", () => {
     // A Conversation in the Space resolves the Space's value over the
     // values below it, and keeps the keys that the Space does not set.
     expect(
-      await resolveConversationConfiguration(getAppContext(), {
+      await resolveConversationConfiguration(appContext, {
         configuration: { "github.repo": "a/run", "sentry.org": "run-org" },
         conversationId: inSpace,
       }),
@@ -815,7 +818,7 @@ describe("Spaces API", () => {
       "sentry.org": "run-org",
     });
     expect(
-      await resolveConversationConfiguration(getAppContext(), {
+      await resolveConversationConfiguration(appContext, {
         conversationId: thread,
       }),
     ).toMatchObject({ "github.repo": "getsentry/junior" });
@@ -830,11 +833,11 @@ describe("Spaces API", () => {
 
     // A move earlier in the Turn changes the Space that the tool writes.
     const anaUser = await signedInViewer(
-      getAppContext(),
+      appContext,
       "spaces-config-ana@example.com",
     );
     const setInTurn = createSetConfigurationTool({
-      app: getAppContext(),
+      app: appContext,
       conversationId: outside,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${anaUser.id}` } as Identity,
@@ -870,7 +873,7 @@ describe("Spaces API", () => {
     });
     expect(configuration).toEqual({ "sentry.org": "getsentry" });
     // Removing it brings back the install default for the rest of the Turn.
-    patchConfig(getAppContext(), {
+    appContext = patchConfig(appContext, {
       configDefaults: { "sentry.org": "install-org" },
     });
     await setting(
@@ -879,7 +882,7 @@ describe("Spaces API", () => {
       { key: "sentry.org", value: null },
       { configuration, locationConfiguration: channel },
     );
-    patchConfig(getAppContext(), { configDefaults: {} });
+    appContext = patchConfig(appContext, { configDefaults: {} });
     expect(configuration).toEqual({ "sentry.org": "install-org" });
     await setting(
       "spaces-config-ana@example.com",
@@ -889,7 +892,7 @@ describe("Spaces API", () => {
     );
     await channel.set({ key: "sentry.org", value: "channel-org" });
     const read_ = await maybeExecuteJrRpcCustomCommand(
-      getAppContext(),
+      appContext,
       "jr-rpc config get sentry.org",
       { conversationId: inSpace, locationConfiguration: channel },
     );

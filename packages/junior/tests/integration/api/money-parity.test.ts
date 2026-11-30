@@ -56,7 +56,11 @@ describe("money totals in micro-USD", () => {
     const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
-      const actorIdentityId = await turnActorIdentityId(fixture, ALICE);
+      const actorIdentityId = await turnActorIdentityId(
+        testApp(),
+        fixture,
+        ALICE,
+      );
       const costs = Array.from({ length: 60 }, (_, index) =>
         providerCost(index),
       );

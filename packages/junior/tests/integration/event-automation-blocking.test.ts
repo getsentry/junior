@@ -184,7 +184,7 @@ describe("event automation blocking", () => {
   });
 
   it("runs the chosen skill and blocks when it is no longer installed", async () => {
-    let removeSkills: (() => Promise<void>) | undefined =
+    let removeSkills: (() => Promise<void>) | undefined = (
       await installTestSkills(getAppContext(), [
         {
           name: "release-check",
@@ -192,7 +192,8 @@ describe("event automation blocking", () => {
           body: "Check the release.",
           disableModelInvocation: true,
         },
-      ]);
+      ])
+    ).remove;
     try {
       const create = (skill: string, fields: Record<string, string> = {}) =>
         execute(

@@ -14,11 +14,15 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 export const teamId = `TEVENT${Date.now()}`;
 /**
  * Enable the GitHub plugin, so the tools and ingest use the same event
- * catalog. Call `vi.unstubAllEnvs()` after the test.
+ * catalog, and return the app's context. Call `vi.unstubAllEnvs()` after
+ * the test.
  */
-export async function useGitHubEvents(): Promise<void> {
+export async function useGitHubEvents(): Promise<AppContext> {
   vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-  await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+  const { context } = await createApp({
+    plugins: defineJuniorPlugins([githubPlugin()]),
+  });
+  return context;
 }
 
 /** Build the source and actor for an Automation tool call. */

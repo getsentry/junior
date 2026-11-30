@@ -8,18 +8,35 @@ import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools"
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { leaveConversation } from "@/api/conversations/subscription";
-import { juniorConversationParticipants } from "@/db/schema";
-import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
+import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
+import {
+  getInboxItem,
+  insertInboxItem,
+  takeInboxItem,
+} from "@/chat/inbox-items/store";
+import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
+import { loadTurnConversationNotes } from "@/chat/conversations/notes";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { and, eq } from "drizzle-orm";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import {
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import { useAppContext } from "../../../fixtures/app-context";
+import {
+  REQUEST,
+  addItem,
+  inboxItemsApi,
+  pendingMessages,
+  savedChanges,
+  slackConversation,
+} from "./fixture";
 
 const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:CPUB:1.000001";
+const CLI_CONVERSATION_ID = "local:cli:inbox-items";
 
 function api(fixture: ConversationFixture, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -247,5 +264,238 @@ describe("inbox item in a private Space", () => {
     expect(await list(ana)).toEqual([created.id]);
     expect(await list(cy)).toEqual([created.id]);
     expect(await list(ben)).toEqual([]);
+  });
+});
+
+describe("inbox item for Everyone", () => {
+  it("lets anyone take an item assigned to Everyone", async () => {
+    const fixture = await createConversationFixture(testApp());
+    await slackConversation(testApp(), "slack:CPUB:1.000001");
+    const cal = await user(testApp(), "cal@example.com");
+    const id = await addItem(testApp(), {
+      kind: "action",
+      title: "Pull request needs review",
+      body: "It waits on a reviewer.",
+      assignees: ["everyone"],
+      request: REQUEST,
+    });
+
+    const list = await (
+      await inboxItemsApi(testApp(), fixture, cal).get("")
+    ).json();
+    expect(list.items).toMatchObject([{ id, canAct: true, canTake: true }]);
+    // An item for Everyone needs no one until a person takes it.
+    expect(
+      await (await inboxItemsApi(testApp(), fixture, cal).get("/count")).json(),
+    ).toEqual({
+      decisions: 0,
+      needsViewer: 0,
+      codeChanges: 0,
+      snoozed: 0,
+      todos: 0,
+    });
+    expect(
+      await (
+        await inboxItemsApi(testApp(), fixture, cal).get(
+          "/waiting-conversations",
+        )
+      ).json(),
+    ).toEqual({ conversations: [] });
+
+    // The next item is created later, so the list order is fixed.
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const otherId = await addItem(testApp(), {
+      kind: "notice",
+      title: "Another pull request needs review",
+      body: "It waits on a reviewer too.",
+      assignees: ["everyone"],
+    });
+
+    // The list pages the open items, oldest first. A cursor reads the next
+    // page of the same list only.
+    const first = await (
+      await inboxItemsApi(testApp(), fixture, cal).get("?limit=1")
+    ).json();
+    expect(first.items).toMatchObject([{ id, canAct: true, canTake: true }]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const cursor = encodeURIComponent(first.nextCursor);
+    const second = await (
+      await inboxItemsApi(testApp(), fixture, cal).get(
+        `?limit=1&cursor=${cursor}`,
+      )
+    ).json();
+    expect(second.items).toMatchObject([{ id: otherId }]);
+    expect(second.nextCursor).toBeUndefined();
+    expect(
+      (
+        await inboxItemsApi(testApp(), fixture, cal).get(
+          `?q=pull&limit=1&cursor=${cursor}`,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await inboxItemsApi(testApp(), fixture, cal).get(
+          `?for=viewer&limit=1&cursor=${cursor}`,
+        )
+      ).status,
+    ).toBe(400);
+    const malformed = await inboxItemsApi(testApp(), fixture, cal).get(
+      "?limit=1&cursor=not-json",
+    );
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({
+      error: "Invalid inbox item cursor.",
+    });
+    // A cursor that an open tab got before a deploy still reads its page.
+    const tabCursor = Buffer.from(
+      JSON.stringify({
+        createdAtMs: Date.parse(first.items[0].createdAt),
+        id,
+        version: 2,
+      }),
+    ).toString("base64url");
+    expect(
+      (
+        await (
+          await inboxItemsApi(testApp(), fixture, cal).get(
+            `?limit=1&cursor=${tabCursor}`,
+          )
+        ).json()
+      ).items,
+    ).toMatchObject([{ id: otherId }]);
+    // Items for Everyone stay in the inbox list.
+    expect(
+      (
+        await (
+          await inboxItemsApi(testApp(), fixture, cal).get("?for=viewer")
+        ).json()
+      ).items,
+    ).toMatchObject([{ id }, { id: otherId }]);
+
+    // The take committed, but its messages did not go out. A retry of the
+    // take sends them.
+    await takeInboxItem(testApp().sql.db(), {
+      id,
+      nowMs: Date.now(),
+      userId: cal.id,
+    });
+    await inboxItemsApi(testApp(), fixture, cal).act(id, { action: "take" });
+    const taken = await inboxItemsApi(testApp(), fixture, cal).act(id, {
+      action: "take",
+    });
+    expect(await taken.json()).toMatchObject({
+      assignedToEveryone: false,
+      assignees: [{ email: "cal@example.com" }],
+      canTake: false,
+      status: "open",
+    });
+    expect(
+      await (await inboxItemsApi(testApp(), fixture, cal).get("/count")).json(),
+    ).toEqual({
+      decisions: 1,
+      needsViewer: 1,
+      codeChanges: 0,
+      snoozed: 0,
+      todos: 0,
+    });
+    expect(
+      await (
+        await inboxItemsApi(testApp(), fixture, cal).get(
+          "/waiting-conversations",
+        )
+      ).json(),
+    ).toEqual({
+      conversations: [
+        {
+          conversationId: "slack:CPUB:1.000001",
+          items: [{ title: "Pull request needs review" }],
+          waitingSince: expect.any(String),
+        },
+      ],
+    });
+    // A take starts no Turn. The Conversation saves it as a handled
+    // Message with its record, so the dashboard still shows it, and a later
+    // answer does not change what it shows.
+    expect(await pendingMessages(testApp(), "slack:CPUB:1.000001")).toEqual([]);
+    expect(
+      await savedChanges(testApp(), "slack:CPUB:1.000001", "taken"),
+    ).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("cal@example.com took inbox item"),
+        meta: expect.objectContaining({
+          reviewItemChanges: [{ kind: "taken", reviewItemId: id }],
+        }),
+      }),
+    ]);
+    // A local CLI Conversation saves it the same way.
+    await testApp().stores.conversations.recordActivity({
+      conversationId: CLI_CONVERSATION_ID,
+      destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
+      nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+      source: "local",
+      visibility: "public",
+    });
+    const item = await getInboxItem(testApp().sql.db(), id);
+    await sendInboxItemMessages(testApp(), {
+      change: { kind: "taken", user: cal },
+      item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
+      nowMs: Date.now(),
+      queue: fixture.queue,
+    });
+    expect(await pendingMessages(testApp(), CLI_CONVERSATION_ID)).toEqual([]);
+    expect(
+      await savedChanges(testApp(), CLI_CONVERSATION_ID, "taken"),
+    ).toHaveLength(1);
+
+    // A dismiss also starts no Turn. It is saved the same way.
+    const dismissed = await inboxItemsApi(testApp(), fixture, cal).act(id, {
+      action: "dismiss",
+    });
+    expect(dismissed.status).toBe(200);
+    expect(await pendingMessages(testApp(), "slack:CPUB:1.000001")).toEqual([]);
+    // The Message names Cal's Identity, so the dashboard shows his photo.
+    const [calIdentity] = await testApp()
+      .sql.db()
+      .select({ id: juniorIdentities.id })
+      .from(juniorIdentities)
+      .where(
+        and(
+          eq(juniorIdentities.provider, "junior"),
+          eq(juniorIdentities.providerSubjectId, "cal@example.com"),
+        ),
+      );
+    expect(
+      await savedChanges(testApp(), "slack:CPUB:1.000001", "dismissed"),
+    ).toEqual([
+      expect.objectContaining({
+        authorIdentityId: calIdentity!.id,
+        text: expect.stringContaining("cal@example.com dismissed inbox item"),
+        meta: expect.objectContaining({
+          reviewItemChanges: [{ kind: "dismissed", reviewItemId: id }],
+        }),
+      }),
+    ]);
+    // The next Turn gets the dismiss as a note, so the agent does not keep
+    // treating the item as open.
+    await createTurnLifecycle(testApp()).start({
+      conversationId: "slack:CPUB:1.000001",
+      createdAtMs: Date.now(),
+      inputMessageIds: ["after-dismiss-message"],
+      surface: "internal",
+      turnId: "after-dismiss",
+    });
+    expect(
+      await loadTurnConversationNotes(testApp(), {
+        conversationId: "slack:CPUB:1.000001",
+        turnId: "after-dismiss",
+      }),
+    ).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^cal@example\\.com dismissed inbox item .*\\(${id}\\)\\. It is closed with no answer\\.`,
+        ),
+      ),
+    ]);
   });
 });

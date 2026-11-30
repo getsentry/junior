@@ -36,15 +36,15 @@ export async function writeTestSkill(
 
 /**
  * Install skills in a temporary skill root, set as the only configured skill
- * dir of the installed context. The returned function restores the
- * context and removes the root. A context that the test installed after
- * this one, such as with createApp, stays installed, so its owner still
- * finds and closes it.
+ * dir of the installed context. Returns that context, and a function that
+ * restores the previous context and removes the root. A context that the
+ * test installed after this one, such as with createApp, stays installed, so
+ * its owner still finds and closes it.
  */
 export async function installTestSkills(
   app: AppContext,
   skills: TestSkill[],
-): Promise<() => Promise<void>> {
+): Promise<{ app: AppContext; remove: () => Promise<void> }> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
   for (const skill of skills) {
     await writeTestSkill(root, skill);
@@ -57,9 +57,12 @@ export async function installTestSkills(
     close: async () => {},
   };
   installAppContext(configured);
-  return async () => {
-    const installed = installAppContext(undefined);
-    installAppContext(installed === configured ? previous : installed);
-    await fs.rm(root, { recursive: true, force: true });
+  return {
+    app: configured,
+    remove: async () => {
+      const installed = installAppContext(undefined);
+      installAppContext(installed === configured ? previous : installed);
+      await fs.rm(root, { recursive: true, force: true });
+    },
   };
 }

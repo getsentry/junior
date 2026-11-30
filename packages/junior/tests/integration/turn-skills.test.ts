@@ -43,7 +43,7 @@ const DEPLOY_CHECKLIST = {
 };
 
 async function useSkills(skills: Parameters<typeof installTestSkills>[1]) {
-  cleanups.push(await installTestSkills(getAppContext(), skills));
+  cleanups.push((await installTestSkills(getAppContext(), skills)).remove);
 }
 
 function loadSkillCall(skillName: string, id: string): AssistantMessage {

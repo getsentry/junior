@@ -74,14 +74,18 @@ describe("personal spend API", () => {
     const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       const alice = {
         email: "alice@example.com",
         platform: "slack",
         slackUserId: "U1",
         teamId: "T1",
       } satisfies StoredSlackActor;
-      const actorIdentityId = await turnActorIdentityId(fixture, alice);
+      const actorIdentityId = await turnActorIdentityId(
+        testApp(),
+        fixture,
+        alice,
+      );
       await store.recordActivity({
         actor: alice,
         conversationId: "slack:C1:older",
@@ -214,7 +218,7 @@ describe("personal spend API", () => {
     const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
-      await seedPeople(fixture);
+      await seedPeople(testApp(), fixture);
       const webConversationId = createConversationId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
