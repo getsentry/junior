@@ -91,6 +91,7 @@ async function readPersonActivity(
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       kind: juniorConversations.kind,
       lastActivityAt: juniorConversations.lastActivityAt,
+      location: juniorConversations.location,
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(
         juniorConversationMetrics.occurredAt,
       ),

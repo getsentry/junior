@@ -447,6 +447,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
       archivedAt: juniorConversations.archivedAt,
       handle: juniorIdentities.handle,
       lastActivityAt: juniorConversations.lastActivityAt,
+      location: juniorConversations.location,
       providerSubjectId: sql<string | null>`CASE
         WHEN ${juniorIdentities.provider} = 'slack'
           THEN ${juniorIdentities.providerSubjectId}

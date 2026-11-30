@@ -23,6 +23,7 @@ export type ReportingConversationRow = {
   handle: string | null;
   kind: (typeof juniorConversations.$inferSelect)["kind"];
   lastActivityAt: Date;
+  location: (typeof juniorConversations.$inferSelect)["location"];
   parentConversationId: string | null;
   providerSubjectId: string | null;
   source: (typeof juniorConversations.$inferSelect)["source"];
@@ -105,6 +106,7 @@ export function summaryFromRow(
     },
     ...(actor ? { actor } : undefined),
     ...(row.channelName ? { channelName: row.channelName } : undefined),
+    ...(row.location ? { location: row.location } : undefined),
     ...(row.parentConversationId
       ? { parentConversationId: row.parentConversationId }
       : undefined),

@@ -334,6 +334,7 @@ export async function recentActorRows(email: string) {
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.handle} END`,
       lastActivityAt: juniorConversations.lastActivityAt,
+      location: juniorConversations.location,
       providerSubjectId: sql<
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END`,
