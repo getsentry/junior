@@ -12,6 +12,7 @@ import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { mapBounded } from "@/chat/fan-out";
 import { logWarn } from "@/chat/logging";
 import {
   getConversationTurnBoundaryError,
@@ -580,12 +581,10 @@ export async function failStoppedDispatch(
     ...dispatchIdsInMessages(pendingMessages),
     ...activeTurnDispatchIds,
   ]);
-  await Promise.all(
-    [...dispatchIds].map((dispatchId) =>
-      markDispatchFailed(
-        dispatchId,
-        "Dispatch work stopped after repeated failed attempts.",
-      ),
+  await mapBounded([...dispatchIds], (dispatchId) =>
+    markDispatchFailed(
+      dispatchId,
+      "Dispatch work stopped after repeated failed attempts.",
     ),
   );
 }
