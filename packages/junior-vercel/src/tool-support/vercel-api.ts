@@ -6,10 +6,11 @@
 import {
   PluginToolInputError,
   pluginToolOutputSchema,
+  type AnnotatedObject,
   type PluginEgress,
-  type ObjectAnnotation,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { VERCEL_SUBJECT_KINDS } from "../inbox-subjects.js";
 
 /** Text with at least one character after trimming. */
 export const nonEmptyText = z.string().trim().min(1);
@@ -64,9 +65,25 @@ export const aliasOutputSchema = pluginToolOutputSchema.extend({
   redirect: nonEmptyText.nullable(),
 });
 
-/** Select the safe fields of a Vercel deployment for a tool result. */
-export function deploymentResult(data: unknown) {
+/**
+ * Select the safe fields of a Vercel deployment for a tool result. A tool
+ * that created or deleted the deployment passes its action, so the result
+ * saves its Annotation. A read adds none.
+ */
+export function deploymentResult(
+  data: unknown,
+  action?: AnnotatedObject["action"],
+) {
   const value = deploymentSchema.parse(data);
+  const annotation: AnnotatedObject | undefined = action && {
+    action,
+    kind: "object",
+    objectType: "deployment",
+    key: value.id,
+    subject: { id: value.id, kind: VERCEL_SUBJECT_KINDS.deployment },
+    title: value.url.slice(0, 512),
+    url: `https://${value.url}`,
+  };
   return {
     target: "deployment" as const,
     deployment_id: value.id,
@@ -76,32 +93,7 @@ export function deploymentResult(data: unknown) {
     project_id: value.projectId ?? null,
     commit_sha: value.gitSource?.sha ?? null,
     ref: value.gitSource?.ref ?? null,
-  };
-}
-
-/**
- * Link a deployment that a tool created or deleted to the Conversation. A
- * read-only tool, such as an inspect, returns none.
- */
-export function deploymentAnnotation(
-  result: ReturnType<typeof deploymentResult>,
-): ObjectAnnotation {
-  return {
-    kind: "object",
-    objectType: "deployment",
-    displayType: "Deployment",
-    key: result.deployment_id,
-    label: result.deployment_id,
-    title: new URL(result.url).host.slice(0, 512),
-    url: result.url,
-    status: result.state,
-    facts: {
-      type: "deployment",
-      project: result.project_id?.slice(0, 64),
-      environment: result.deployment_target?.slice(0, 64) ?? undefined,
-      revision: result.commit_sha?.slice(0, 64),
-      branch: result.ref?.slice(0, 64),
-    },
+    ...(annotation ? { objectAnnotations: [annotation] } : undefined),
   };
 }
 

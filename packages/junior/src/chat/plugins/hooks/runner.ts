@@ -1,4 +1,5 @@
 /** Plugin hooks around tool calls and Sandbox setup. */
+import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
   OwnedObjectAnnotation,
   PluginMcpContent,
@@ -88,7 +89,10 @@ export function createPluginHookRunner(
     /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
     actors?: (() => Actor[]) | undefined;
     /** The Run's Turn and sandbox. Without it, `afterToolExecute` hooks do not run. */
-    toolRun?: ToolHookTurn & { sandbox: () => ToolHookSandbox };
+    toolRun?: ToolHookTurn & {
+      models: PluginModelIds;
+      sandbox: () => ToolHookSandbox;
+    };
   } = {},
 ): PluginHookRunner {
   const loaded = getRegistrations();
@@ -96,8 +100,9 @@ export function createPluginHookRunner(
   return {
     async afterToolExecute(tool) {
       if (!input.toolRun) return [];
-      const { sandbox, ...turn } = input.toolRun;
+      const { models, sandbox, ...turn } = input.toolRun;
       return await runAfterToolExecuteHooks({
+        models,
         plugins: loaded,
         sandbox: sandbox(),
         tool,

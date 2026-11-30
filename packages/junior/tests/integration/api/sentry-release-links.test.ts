@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
@@ -116,7 +117,7 @@ async function readCards(viewer: User, urls: string[]) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
   const response = await app.request(`http://localhost/api/objects?${query}`);
   expect(response.status).toBe(200);

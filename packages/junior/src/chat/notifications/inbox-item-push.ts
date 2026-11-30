@@ -15,7 +15,8 @@ import {
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
 } from "@/chat/inbox-items/deliveries";
-import { REPLY_NOTICE_KEY_PREFIX } from "@/chat/inbox-items/access";
+import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
+import { cutInboxItemTitle } from "@/chat/inbox-items/tool-support";
 import {
   getInboxItem,
   isInboxItemOpen,
@@ -179,13 +180,16 @@ async function deliverPush(args: {
     return;
   }
   // The payload holds only a short plain-text preview. The tag replaces an
-  // earlier push of the item on the device.
+  // earlier push of the item on the device. An ask of one question has it as
+  // both title and body, or a long one as its body and the cut title, so the
+  // push shows it once.
+  const repeatsTitle = item.title === cutInboxItemTitle(item.body);
   await sendPushNotificationToUser({
     config: args.config,
     db,
     kind: args.kind,
     payload: {
-      body: notificationPreview(item.body),
+      body: repeatsTitle ? "" : notificationPreview(item.body),
       tag: item.id,
       title: item.title,
       url: args.url,
@@ -284,7 +288,7 @@ function wakePushUrl(item: InboxItem, userId: string): string | undefined {
   }
   if (item.kind === "action") return getDashboardInboxItemLink(item.id);
   const [conversationId] = item.conversationIds;
-  if (item.dedupeKey.startsWith(REPLY_NOTICE_KEY_PREFIX) && conversationId) {
+  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
     return getDashboardConversationLink(conversationId);
   }
   return undefined;

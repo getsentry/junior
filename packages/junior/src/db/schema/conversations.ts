@@ -20,6 +20,7 @@ import type { SessionSource } from "@/chat/source";
 import type { AgentTurnUsage } from "@/chat/usage";
 import type { AgentConfig } from "@/chat/conversations/agent-config";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
 import type {
   ConversationKind,
   ConversationSource,
@@ -124,8 +125,8 @@ export const juniorConversations = pgTable(
     // Who may read the Conversation (policies/conversation-access.md).
     // Public: anyone. Private: only its root's Participants. Every row of a
     // tree has the same value: a child copies its root's when it is created,
-    // and `setConversationVisibility` changes the whole tree at once. A root
-    // takes the first known visibility of its Destination or Space. Null
+    // and it never changes after that. A root takes the first known
+    // visibility of its Destination or Space. Null
     // reads as private: no known visibility yet, or a writer of an older
     // deploy left it null.
     visibility: text("visibility").$type<ConversationPrivacy>(),
@@ -141,6 +142,9 @@ export const juniorConversations = pgTable(
      * still stores them. A person's next mention in the Location clears it.
      */
     deliveryPausedAt: timestamptz("delivery_paused_at"),
+    // The Conversation status (`design/conversation-status.md`), written
+    // only by `setConversationStatus`.
+    status: text("status").$type<StoredConversationStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
     usage: jsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
@@ -172,6 +176,12 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
+    // Roots in feed order. A person's feed walks it and checks each root's
+    // participant row, so it stops at the page without reading child rows.
+    // `nullsFirst` matches a plain `desc` sort.
+    index("junior_conversations_root_activity_idx")
+      .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
+      .where(sql`${table.parentConversationId} is null`),
     index("junior_conversations_active_idx")
       .using(
         "btree",

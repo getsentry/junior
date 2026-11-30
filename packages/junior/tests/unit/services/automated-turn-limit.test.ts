@@ -8,6 +8,9 @@ import {
   resetAutomatedTurnLimit,
 } from "@/chat/services/automated-turn-limit";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("automated turn limit", () => {
   beforeEach(async () => {

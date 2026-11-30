@@ -32,7 +32,7 @@ import {
 import type { ActorIdentity } from "../schema/conversation";
 import { readConversationAccessFromSql } from "../conversations/access";
 import { readFirstHumanMessageTexts } from "../conversations/first-message";
-import { conversationStatusSql } from "@/chat/conversations/sql/status";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import { summaryFromRow } from "../conversations/reporting";
 import { readConversationTreeMetricsFromSql } from "../conversations/usage";
 import type {
@@ -453,7 +453,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
         ELSE NULL
       END`,
       source: juniorConversations.source,
-      status: conversationStatusSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
       usage: juniorConversations.usage,

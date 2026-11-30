@@ -1,6 +1,8 @@
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
+import { inboxItemQuestion } from "@/chat/inbox-items/request";
+import { userInputQuestionText } from "@/chat/inbox-items/user-input-request";
 
 const MATCH_CONFIDENCE_THRESHOLD = 0.7;
 /** A slow decision keeps the items open instead of delaying the close. */
@@ -13,7 +15,8 @@ export type ReplyMatchItem = Pick<
 >;
 
 function describeItem(item: ReplyMatchItem): string {
-  const fields = (item.request?.fields ?? []).map((field) =>
+  const request = inboxItemQuestion(item.request);
+  const fields = (request?.fields ?? []).map((field) =>
     "options" in field
       ? `- ${field.label}: ${field.options.map((option) => option.label).join(" / ")}`
       : `- ${field.label}: free text`,
@@ -21,7 +24,7 @@ function describeItem(item: ReplyMatchItem): string {
   return [
     `Title: ${item.title}`,
     `Details: ${item.body}`,
-    ...(item.request ? [`Question: ${item.request.question}`] : []),
+    ...(request ? [`Question: ${userInputQuestionText(request)}`] : []),
     ...(fields.length ? ["Fields:", ...fields] : []),
   ].join("\n");
 }
@@ -62,9 +65,9 @@ export async function matchReplyToInboxItems(args: {
   const result = await completeDecision({
     metadata: {
       conversationId: args.conversationId,
-      modelId: botConfig.decisionModelId,
+      modelId: getChatConfig().bot.decisionModelId,
     },
-    modelId: botConfig.decisionModelId,
+    modelId: getChatConfig().bot.decisionModelId,
     operation: "inbox_item_reply_match",
     cost: { conversationId: args.conversationId },
     questions: Object.fromEntries(

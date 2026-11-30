@@ -9,7 +9,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { getChatConfig } from "@/chat/config";
 import { logInfo, logWarn } from "@/chat/logging";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import { getAppContext } from "@/app/context";
 import {
   getSlackClient,
   isDmChannel,
@@ -58,7 +58,8 @@ type OAuthFlowInput = {
   authorization?: OAuthAuthorization | undefined;
 };
 
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+/** How long a plugin authorization link works. */
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
 
@@ -85,7 +86,7 @@ export function parseOAuthStatePayload(
 
 /** Return the manifest-owned display label for a provider. */
 export function formatProviderLabel(provider: string): string {
-  const displayName = pluginCatalogRuntime.getDisplayName(provider);
+  const displayName = getAppContext().catalog.getDisplayName(provider);
   if (!displayName) {
     throw new Error(`Unknown plugin provider display name: "${provider}"`);
   }
@@ -202,7 +203,7 @@ export async function startOAuthFlow(
 ): Promise<
   { ok: false; error: string } | { ok: true; delivery: PrivateDeliveryResult }
 > {
-  const providerConfig = pluginCatalogRuntime.getOAuthConfig(provider);
+  const providerConfig = getAppContext().catalog.getOAuthConfig(provider);
   if (!providerConfig) {
     return {
       ok: false,

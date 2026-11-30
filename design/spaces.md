@@ -20,7 +20,7 @@ Conversation. What the Lead does is in `./lead.md`.
   track of that work only, so a person can hand it a lot without mixing it
   with unrelated work.
 - Every Conversation knows its Space. A Conversation is in the Space of the
-  Lead at the root of its tree, or in none. Each surface can show which.
+  Lead at the root of its tree, or in none.
 - Work that a Space starts stays in the Space. Each Conversation that the
   Lead starts, and each child agent under it, is in the Space. The Lead
   reads and finds other Conversations by the usual access rules, so a
@@ -30,9 +30,8 @@ Conversation. What the Lead does is in `./lead.md`.
 - Spaces are shared. A Space is public by default, so anyone in the
   organization can find it, read it, and join it. Its members talk to the
   same Lead and see the same transcript.
-- Finished work leaves the lists. A person archives a Thread when its work
-  is done, and archives the Lead when all of its work is done. Archiving the
-  Lead archives the Space.
+- A person archives a Thread when its work is done, and archives the Lead
+  when all of its work is done. Archiving the Lead archives the Space.
 
 ## Rules
 
@@ -48,8 +47,9 @@ Conversation. What the Lead does is in `./lead.md`.
   person.
 - When a Conversation leaves a Space, it becomes a root. Its own child
   agents move with it in every move.
-- A Conversation that moves into a Space keeps its Location, so a Slack
-  thread still gets its replies.
+- A Conversation that moves into a Space follows the Space's rules. It
+  drops its own Destination and Location and uses its Lead's, so a Slack
+  thread no longer gets its replies in Slack.
 - The Lead's Participants are the Space's members, and each child inherits
   them for access.
 - Archive and snooze act on one child: they change that Thread and its own
@@ -70,49 +70,23 @@ Only these sit on top of the tree:
   defaults.
 - The Lead's prompt and tools, in `./lead.md`.
 - Moves: `moveConversationToSpace` and `listSpaces`.
-- Rendering: the sidebar, the Threads panel, and top-level lists.
 
 **Access**
 
 - A public Space is readable by anyone in the organization. Its
   Conversations follow the usual rules for public Conversations
   ([Conversation access](../policies/conversation-access.md)).
+- A person who is not a member can open a public Space and join it.
 - A private Space is readable only by its members, like a private Slack
   channel. Its Conversations are private and share one audience: the
   members. No data goes from it to a Conversation outside the Space.
 - A Space's visibility is its Lead's visibility. It is set when the Lead is
   created and never changes.
-  To make public work private, a person moves it into a private Space.
-  Private work never becomes public, so a private Conversation never joins a
-  public Space.
-
-**Rendering**
-
-- The dashboard calls each child of a Lead a Thread. Top-level lists show
-  each Thread as its own row, not nested under the Lead.
-- Members see the Space in their sidebar. A person who is not a member can
-  open a public Space and join it.
-- Each Space in the sidebar shows what its Threads need from the member, the
-  first that applies: a Thread needs them, one failed, or one works. A Space
-  with none of these shows nothing.
-- The Threads panel beside the Lead lists the Space's Threads in one list,
-  in order of what they need from the viewer: needs you, working, waiting,
-  done. It shows no group headings or counts.
+  Only public work moves, and only into a public Space. Private work never
+  becomes public.
 
 ## Gaps
 
-- A Space's Conversations are roots that store their Space, not children of
-  the Lead. So the Lead cannot stop or archive them, and its Participants do
-  not give access to them. This breaks the "Tree" rules.
-  getsentry/junior#4413 tracks it.
-- The Threads panel lists Threads by their newest Message, not by what they
-  need. getsentry/junior#4416 tracks it.
-- The public MCP server does not show a Conversation's Space, so the iOS app
-  cannot show it. This breaks "every Conversation knows its Space".
-- A Conversation in a private Space cannot move to another private Space,
-  and a private Conversation cannot join a private Space. So a person
-  cannot put private work in the Space they choose. This breaks "a
-  Conversation joins a Space only when a person puts it there".
-- The Space row stores its own visibility and archive state, apart from its
-  Lead. So archiving a Space is its own action, not archiving the Lead.
-  This breaks "a Space is its Lead".
+- No Conversation can move into a private Space, and private work cannot
+  move. So a person cannot put private work in the Space they choose. This
+  breaks "a Conversation joins a Space only when a person puts it there".

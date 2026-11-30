@@ -13,7 +13,7 @@
 // idempotency key drops a second send.
 //
 // It does not cover the real provider's wire format, signature expiry or
-// visibility timeouts. `tests/integration/turn-step-queue.test.ts` covers
+// visibility timeouts. `tests/integration/turn-wake-queue.test.ts` covers
 // those on the local Vercel Queues server.
 import { randomUUID } from "node:crypto";
 import type {

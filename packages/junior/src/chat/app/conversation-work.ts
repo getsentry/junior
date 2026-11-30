@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -19,7 +20,7 @@ import {
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { logException, withLogContext } from "@/chat/logging";
 import { resumeForPersonInput } from "@/chat/conversations/session-stop";
-import { ownsLocation } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { runConversation } from "@/chat/task-execution/run-conversation";
 import {
@@ -35,6 +36,7 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 
 interface ConversationWorkOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   conversationStore: ConversationStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ConversationWorkQueue;
@@ -68,6 +70,7 @@ export function createConversationWork(
     ...(options.state ? { state: options.state } : undefined),
   });
   const baseRuntime = createSlackRuntime({
+    app: options.app,
     getSlackAdapter: options.getSlackAdapter,
     pausedTurns,
     sendPluginTask: options.sendPluginTask,
@@ -85,6 +88,7 @@ export function createConversationWork(
         conversationId,
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           pausedTurns,
           sendPluginTask: options.sendPluginTask,
         },
@@ -99,6 +103,7 @@ export function createConversationWork(
         getDispatchConversationId(dispatch),
         {
           agentRunner: options.agentRunner,
+          app: options.app,
           inputMessageIds: [getDispatchInputMessageId(dispatch.id)],
           routingContext: buildDispatchRoutingContext(dispatch),
           pausedTurns,
@@ -110,6 +115,7 @@ export function createConversationWork(
     runTurn: runtime.runDispatchTurn,
   });
   const conversationTurnWorker = createConversationTurnWorker(
+    options.app,
     options.agentRunner,
     createSlackSystemTurnDelivery({
       getSlackAdapter: options.getSlackAdapter,
@@ -170,9 +176,7 @@ export function createConversationWork(
     const conversation = await options.conversationStore.get({
       conversationId: context.conversationId,
     });
-    // A Conversation with its own Location, such as a Slack Conversation
-    // that moved into a Space, runs as a root, so it still gets Slack work.
-    const topLevel = !conversation || ownsLocation(conversation);
+    const topLevel = !conversation || isTopLevel(conversation);
     // Bind the tree root once, so spans of child agents count by root.
     return await withLogContext(
       {

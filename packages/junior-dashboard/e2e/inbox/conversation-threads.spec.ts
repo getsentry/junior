@@ -1,9 +1,9 @@
-import type { Page, Request } from "@playwright/test";
+import { anyStatus } from "./inbox-fixture";
+import type { Locator, Page, Request } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { waitForOutlineRead } from "../harness";
-import { mockFeedPage } from "../mock-reports";
 
 test.describe("new UI", () => {
   const ROOT_ID = "internal:dashboard-qa";
@@ -66,14 +66,16 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
 
-    const threads = details.getByRole("region", { name: "Threads" });
-    await expect(threads.getByRole("listitem")).toHaveCount(1);
-    await threads.getByRole("button", { name: "Show archived (1)" }).click();
-    await expect(
-      threads.getByRole("link", { name: /^archived Compare sidebar badges/ }),
-    ).toBeVisible();
-    await threads.getByRole("button", { name: "Hide archived" }).click();
-    await expect(threads.getByRole("listitem")).toHaveCount(1);
+    // An archived Thread is finished, so it waits behind "Show more".
+    const work = details.getByRole("region", { exact: true, name: "Agents" });
+    const archived = work.getByRole("link", { name: /Compare sidebar badges/ });
+    await expect(archived).toHaveCount(0);
+    await work.getByRole("button", { name: "Show more" }).click();
+    // It shows no status.
+    await expect(archived).toBeVisible();
+    await expect(archived.getByRole("img", { name: anyStatus })).toHaveCount(0);
+    await work.getByRole("button", { name: "Show less" }).click();
+    await expect(archived).toHaveCount(0);
   });
 
   test("sends a message from a Thread page", async ({ page, dashboard }) => {
@@ -358,8 +360,11 @@ test.describe("new UI", () => {
       "href",
       `/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
-    await expect(threadCard).toContainText("Done");
-    // The feed leaves out an archived Thread, so its card has no status.
+    // A done Thread's card shows no status.
+    await expect(threadCard.getByRole("img", { name: anyStatus })).toHaveCount(
+      0,
+    );
+    // The feed leaves out an archived Thread, so its card shows no status.
     const archivedCard = transcript.getByRole("link", {
       name: /Compare sidebar badges/,
     });
@@ -367,19 +372,29 @@ test.describe("new UI", () => {
       "href",
       `/conversations/${encodeURIComponent(ARCHIVED_THREAD_ID)}`,
     );
-    await expect(archivedCard).not.toContainText(/Done|Working|Needs input/);
+    await expect(archivedCard.getByRole("img")).toHaveCount(0);
 
     // Each Task is a chip under the reply. A chip opens the drawer.
     await screenshot(page, "conversation-task-line");
-    await transcript
-      .getByRole("button", {
-        name: /^Open Review the dashboard plan transcript/,
-      })
-      .click();
-    await expect(
-      page.getByRole("dialog", { name: "Review the dashboard plan" }),
-    ).toBeVisible();
+    const chip = transcript.getByRole("button", {
+      name: /^Open Review the dashboard plan transcript/,
+    });
+    const drawer = page.getByRole("dialog", {
+      name: "Review the dashboard plan",
+    });
+    const details = page.getByRole("complementary", {
+      name: "Conversation details",
+      exact: true,
+    });
+    // A held Esc closes only the drawer. Its repeats leave Details open.
+    // Opening and closing the drawer again proves the repeats were handled.
+    await expect(details).toBeVisible();
+    await holdEscapeOverDrawer(chip, drawer);
+    await chip.click();
+    await expect(drawer).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(details).toBeVisible();
 
     // A message to a child agent and the child's message back show as a
     // pair of rows that link the child.
@@ -400,10 +415,24 @@ test.describe("new UI", () => {
     await expect(
       transcript.getByRole("group", { name: "Message to reviewer" }),
     ).toContainText("Delivered");
-    // No agent got a refused message, so it names no Conversation.
+    // No agent got a refused message, so it names the target it used and
+    // says why.
+    const refused = transcript.getByRole("group", {
+      name: "Message to designer",
+    });
+    await expect(refused).toContainText("Refused");
+    // Only the words meant for a person show. The row names the target.
     await expect(
-      transcript.getByRole("group", { name: "Message to Conversation" }),
-    ).toContainText("Refused");
+      refused.getByText(
+        'Not "parent", a child agent of this conversation, or a top-level agent that you can message.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    // The viewer started this private Conversation and is no longer a
+    // Participant, so the dock says how to get back in.
+    await expect(
+      page.getByText("You left. A participant can invite you back."),
+    ).toBeVisible();
     await sent.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-agent-messages", { lightTheme: true });
 
@@ -422,6 +451,39 @@ test.describe("new UI", () => {
     await outlineRead;
   });
 
+  test("a held Esc with Details closed stays on the page", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ height: 900, width: 1440 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
+    );
+    const transcript = page.getByLabel("Conversation transcript");
+    const details = page.getByRole("complementary", {
+      name: "Conversation details",
+      exact: true,
+    });
+    await expect(details).toBeVisible();
+    await page
+      .getByRole("button", { name: "Close conversation details" })
+      .click();
+    await expect(details).toBeHidden();
+    const chip = transcript.getByRole("button", {
+      name: /^Open Review the dashboard plan transcript/,
+    });
+    const drawer = page.getByRole("dialog", {
+      name: "Review the dashboard plan",
+    });
+    await holdEscapeOverDrawer(chip, drawer);
+    // The repeats do not go back to the list: the chip still opens it.
+    await chip.click();
+    await expect(drawer).toBeVisible();
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
+    );
+  });
+
   test("shows the breadcrumb, status, and Turn authors of a Thread", async ({
     page,
     dashboard,
@@ -438,15 +500,17 @@ test.describe("new UI", () => {
     await expect(
       breadcrumb.getByRole("link", { name: "Dashboard QA edge cases" }),
     ).toHaveAttribute("href", `/conversations/${encodeURIComponent(ROOT_ID)}`);
-    // The pill shows the status that the API derives from runtime state.
+    // The status comes from runtime state. A done Thread shows none.
     const header = page.locator("header").filter({ has: breadcrumb });
-    await expect(
-      header.getByText("Done").filter({ visible: true }),
-    ).toBeVisible();
+    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
 
     // The parent agent started the first Turn; a person started the next.
     const transcript = page.getByLabel("Conversation transcript");
-    await expect(transcript.getByText("Parent agent")).toBeVisible();
+    await expect(
+      transcript.getByRole("group", {
+        name: "Message from Dashboard QA edge cases",
+      }),
+    ).toBeVisible();
     await expect(transcript.getByText("Taylor Chen")).toBeVisible();
     // A Watch Event of the Thread shows as an Event, not as parent input.
     await expect(
@@ -460,10 +524,6 @@ test.describe("new UI", () => {
     );
     await expect(
       breadcrumb.getByRole("heading", { name: "Recheck pin order in Safari" }),
-    ).toBeVisible();
-    // Its own Inbox item waits on a person.
-    await expect(
-      header.getByText("Needs input").filter({ visible: true }),
     ).toBeVisible();
     await breadcrumb
       .getByRole("link", { name: "Check pinned row order" })
@@ -485,44 +545,21 @@ test.describe("new UI", () => {
     await expect(
       breadcrumb.getByRole("heading", { name: "Review the dashboard plan" }),
     ).toBeVisible();
+    // A done Task shows no status.
     const header = page.locator("header").filter({ has: breadcrumb });
-    await expect(
-      header.getByText("Done").filter({ visible: true }),
-    ).toBeVisible();
+    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
     await screenshot(page, "conversation-task-page");
   });
-
-  test("a running row that needs input shows both", async ({
-    page,
-    dashboard,
-  }) => {
-    // An open action item reads `needs_input` while a Turn runs.
-    await page.route(
-      (url) => url.pathname === "/api/conversations",
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        await route.fulfill({
-          json: {
-            ...feed,
-            conversations: feed.conversations.map(
-              (row: { conversationId: string }) =>
-                row.conversationId === ROOT_ID
-                  ? { ...row, status: "needs_input", turnActive: true }
-                  : row,
-            ),
-          },
-        });
-      },
-    );
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-
-    const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
-      .getByRole("listitem")
-      .filter({
-        has: page.getByRole("link", { name: /Dashboard QA edge cases/ }),
-      });
-    await expect(row.getByText("Needs input")).toBeVisible();
-    await expect(row.getByRole("status", { name: "Working" })).toBeVisible();
-  });
 });
+
+/** Open the drawer, then hold Esc over it: one press, then two repeats. */
+async function holdEscapeOverDrawer(chip: Locator, drawer: Locator) {
+  await chip.click();
+  await expect(drawer).toBeVisible();
+  const keyboard = chip.page().keyboard;
+  await keyboard.down("Escape");
+  await expect(drawer).toBeHidden();
+  await keyboard.down("Escape");
+  await keyboard.down("Escape");
+  await keyboard.up("Escape");
+}

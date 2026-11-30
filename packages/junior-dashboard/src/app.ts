@@ -14,6 +14,7 @@ import {
   updateUserSettings,
   updateViewerDisplayName,
   type UserSettings,
+  type AppContext,
   type ConversationWorkQueue,
   type JuniorApiVariables,
 } from "@sentry/junior/api";
@@ -54,7 +55,6 @@ import { isAuthPath, type AuthenticatedRoute } from "./authenticated-routes";
 import { resetMockConversationViewerState } from "./mock-reporting/fixtures";
 import { resetMockReadPositions } from "./mock-reporting/read-positions";
 import { resetMockTodos } from "./mock-reporting/todos";
-import { resetMockWatches } from "./mock-reporting/watches";
 import { resetMockSpaces } from "./mock-reporting/spaces";
 import { readMockCodeRepository } from "./mock-reporting/code-repository";
 import {
@@ -121,7 +121,6 @@ export function resetMockDashboardState(): void {
   resetMockTodos();
   resetMockInboxItems();
   resetMockSends();
-  resetMockWatches();
   resetMockSpaces();
 }
 
@@ -146,7 +145,7 @@ export const mockReports = {
 };
 
 export interface JuniorDashboardOptions {
-  /** The configured bot name. Core passes `botConfig.userName`. */
+  /** The configured bot name. Core passes `config.bot.userName`. */
   agentName: string;
   basePath?: string;
   baseURL?: string;
@@ -157,6 +156,8 @@ export interface JuniorDashboardOptions {
 }
 
 interface DashboardRuntimeOptions extends JuniorDashboardOptions {
+  /** The app context that core's API routes read config from. */
+  app: AppContext;
   /** The app's `allowedDomains`, from core. Auth requires at least one. */
   allowedDomains?: string[];
   authenticatedRoutes?: readonly AuthenticatedRoute[];
@@ -689,7 +690,10 @@ export function createDashboardApp(
   }
   app.route(
     "/",
-    createJuniorApi({ conversationWorkQueue: options.conversationWorkQueue }),
+    createJuniorApi({
+      app: options.app,
+      conversationWorkQueue: options.conversationWorkQueue,
+    }),
   );
   const dashboardConfig = (): DashboardConfig => ({
     allowedDomainCount: allowedDomains.length,

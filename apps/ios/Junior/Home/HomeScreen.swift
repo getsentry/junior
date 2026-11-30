@@ -264,11 +264,11 @@ struct ConversationCard: View {
     return parts.joined(separator: ", ")
   }
 
-  // Like the web's Conversation rows, a row shows the viewer state over its
-  // tree, so a working child agent also counts.
+  // Like the web's Conversation rows, a row shows the roll-up of its tree,
+  // so a working child agent also counts.
   private var stateLabel: String? {
     switch row.treeState {
-    case .needsYou: return "Waiting on you"
+    case .needsInput: return "Needs input"
     case .working: return "Working"
     default: return nil
     }

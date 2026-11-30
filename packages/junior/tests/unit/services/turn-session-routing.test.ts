@@ -12,6 +12,9 @@ import {
 } from "@/chat/services/turn-session-routing";
 import type { SessionSource } from "@/chat/source";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";

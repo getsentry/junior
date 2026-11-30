@@ -1,9 +1,10 @@
 /** Run a mailbox Turn and store its assistant Messages. */
+import type { AppContext } from "@/app/context-types";
 import { blockRunAutomation } from "@/chat/automations/block-run";
 import {
   isPersonInput,
   isTopLevel,
-  ownsLocation,
+  parentResultActor,
   turnBehavior,
 } from "@/chat/conversations/kind-behavior";
 import {
@@ -21,7 +22,6 @@ import {
   commitParentMessageFork,
   isParentMessageAuthor,
 } from "@/chat/child-agents/parent-message";
-import { parentResultActor } from "@/chat/child-agents/parent-result";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isChildAgentEvent } from "@/chat/child-agents/child-input";
 import {
@@ -39,7 +39,8 @@ import {
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
-import { buildTurnThreadContext } from "@/chat/conversations/thread-context";
+import { buildTurnThreadContext } from "@/chat/slack/thread-context";
+import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { getConversationEventStore, getConversationStore } from "@/chat/db";
@@ -51,6 +52,7 @@ import {
 } from "@/chat/task-execution/turn-telemetry";
 import type { AgentFeature } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
+import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { AgentRunError, executeTurn } from "@/chat/runtime/turn-execution";
 import { buildDeliveredTurnStatePatch } from "@/chat/runtime/delivered-turn-state";
 import {
@@ -67,7 +69,6 @@ import {
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
 import { getAssistantReplyText } from "@/chat/services/assistant-reply";
-import { botConfig } from "@/chat/config";
 import {
   latestConversationMessageSeq,
   normalizeConversationText,
@@ -174,6 +175,7 @@ function turnAnswerText(reply: AgentRunResult): TurnAnswerText | undefined {
  * to the Watches of any Conversation, by default the production queue.
  */
 export function createConversationTurnWorker(
+  app: AppContext,
   agentRunner: AgentRunner,
   deliverMessage?: DeliverMessage,
   updates?: { queue: ConversationWorkQueue; state?: StateAdapter | undefined },
@@ -378,14 +380,13 @@ export function createConversationTurnWorker(
     const disabledFeatures: AgentFeature[] = signInActor
       ? []
       : ["interactive-auth"];
-    // A child whose Location is its own, such as a Slack Conversation in a
-    // Space, still delivers to it. A gated Turn posts only its `reply`.
+    // A gated Turn posts only its `reply`.
     const deliverToProvider =
       postsToProvider &&
       (behavior.delivery === "location" ||
         (!behavior.gated &&
           storedConversation !== undefined &&
-          ownsLocation(storedConversation)));
+          isTopLevel(storedConversation)));
     // TODO(dcramer): Stop deriving surface from Delivery after active Turn
     // lookup and reporting read Source for web and Event Turns.
     const surface = postsToProvider ? ("slack" as const) : ("api" as const);
@@ -560,6 +561,7 @@ export function createConversationTurnWorker(
             });
           }
           await commitAssistantMessage({
+            assistantName: app.config.bot.userName,
             cards,
             ...(agentMessage ? { agentMessage } : undefined),
             conversation,
@@ -627,17 +629,29 @@ export function createConversationTurnWorker(
               turnId,
               runId: currentRunId,
               instruction: {
-                ...instructionInputs,
+                ...(await withHeldInput(
+                  {
+                    conversation,
+                    conversationId: context.conversationId,
+                    turnId,
+                  },
+                  instructionInputs,
+                )),
                 ...(instructionActor ? { actor: instructionActor } : undefined),
                 ...childTurn.instruction,
                 storedAttachments: attachments,
-                context: await buildTurnThreadContext({
-                  conversation,
-                  conversationId: context.conversationId,
-                  excludeMessageIds: inputMessageIds,
-                  hasHistory: history.messages.length > 0,
-                  turnId,
-                }),
+                // Only a Slack thread holds Messages that are not Turn input.
+                context:
+                  conversationLocation?.provider === "slack"
+                    ? await buildTurnThreadContext({
+                        assistantName: app.config.bot.userName,
+                        conversation,
+                        conversationId: context.conversationId,
+                        excludeMessageIds: inputMessageIds,
+                        hasHistory: history.messages.length > 0,
+                        turnId,
+                      })
+                    : undefined,
               },
               history,
               ...childTurn.run,
@@ -654,6 +668,8 @@ export function createConversationTurnWorker(
                 ? { location: conversationLocation }
                 : undefined),
               surface,
+              // Pause before the host kills this request.
+              deadlineAtMs: getTurnRequestDeadline()?.deadlineAtMs,
               ...(stopSignal ? { signal: stopSignal } : undefined),
               ...(signInActor
                 ? {
@@ -778,12 +794,12 @@ export function createConversationTurnWorker(
                 const automatedTurnLimit =
                   await recordFinishedTurnForAutomatedLimit({
                     conversationId: context.conversationId,
-                    maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                    maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                     source,
                   });
                 await stopAtAutomatedTurnLimit({
                   conversationId: context.conversationId,
-                  maxTurns: botConfig.maxConsecutiveAutomatedTurns,
+                  maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,
                   update: automatedTurnLimit,
                 });
@@ -837,6 +853,7 @@ export function createConversationTurnWorker(
             return { status: "paused" };
           }
           await runTurnEndTasks({
+            app,
             behavior,
             completed: completedSuccessfully,
             conversationId: context.conversationId,

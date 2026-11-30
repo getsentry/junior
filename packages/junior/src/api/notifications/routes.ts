@@ -27,7 +27,6 @@ import {
 } from "../schema/notification";
 import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
-import { botConfig } from "@/chat/config";
 
 async function readSettings(userId: string): Promise<NotificationSettings> {
   const db = getDb();
@@ -58,7 +57,9 @@ async function settingsResponse(userId: string): Promise<Response> {
  * Create authenticated routes for the viewer's push notifications: browser
  * subscriptions, notification hours, and a test notification.
  */
-export function createNotificationRoutes(): Hono<JuniorApiEnv> {
+export function createNotificationRoutes(
+  agentName: string,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async (context) =>
@@ -138,7 +139,7 @@ export function createNotificationRoutes(): Hono<JuniorApiEnv> {
       payload: {
         body: "Notifications work on this device.",
         tag: "junior-test",
-        title: botConfig.userName,
+        title: agentName,
         url: getDashboardSettingsLink() ?? "/",
       },
       userId: context.get("viewer").id,

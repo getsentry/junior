@@ -1,23 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const ORIGINAL_ENV = { ...process.env };
+import { installFreshAppContext } from "../fixtures/app-context";
+import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("sandbox egress signal route", () => {
-  beforeEach(() => {
-    process.env = {
-      ...ORIGINAL_ENV,
+  beforeEach(async () => {
+    resetTestEnv({
       JUNIOR_SECRET: "test-secret",
       JUNIOR_STATE_ADAPTER: "memory",
       NODE_ENV: "development",
-    };
+    });
     vi.resetModules();
+    await installFreshAppContext();
   });
 
   afterEach(async () => {
     const { disconnectStateAdapter } = await import("@/chat/state/adapter");
     await disconnectStateAdapter();
     vi.unstubAllGlobals();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   });
 
   it("returns and consumes broker signals", async () => {
@@ -119,7 +119,7 @@ describe("sandbox egress signal route", () => {
         )
         .then((result) => result.status),
     ).resolves.toBe(404);
-    process.env["NODE_ENV"] = "production";
+    await installFreshAppContext({ env: { NODE_ENV: "production" } });
     await expect(
       handler
         .GET(

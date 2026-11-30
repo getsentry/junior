@@ -66,15 +66,13 @@ describe("Vercel actions", () => {
       expect(result).toMatchObject({
         objectAnnotations: [
           {
+            action: "created",
             kind: "object",
+            key: deployment.id,
             objectType: "deployment",
-            displayType: "Deployment",
-            facts: {
-              type: "deployment",
-              project: "prj_example",
-              revision: sha,
-              branch: "feature/test",
-            },
+            subject: { id: deployment.id, kind: "deployment" },
+            title: "example.vercel.app",
+            url: "https://example.vercel.app",
           },
         ],
         deployment_id: deployment.id,
@@ -133,7 +131,7 @@ describe("Vercel actions", () => {
     await expect(
       tools["aliasInspect"].execute?.({ alias: "www.example.com" }, options),
     ).resolves.toMatchObject({ redirect: "example.com", deployment_id: null });
-    // The deleted deployment stays in Linked work with the deleted status.
+    // A delete keeps the deployment's Annotation.
     await expect(
       tools["deploymentDelete"].execute?.(
         { deployment_id: deployment.id, team: "team_other" },
@@ -144,9 +142,9 @@ describe("Vercel actions", () => {
       deployment_id: deployment.id,
       objectAnnotations: [
         {
+          action: "changed",
           key: deployment.id,
           objectType: "deployment",
-          status: "deleted",
           url: "https://example.vercel.app",
         },
       ],

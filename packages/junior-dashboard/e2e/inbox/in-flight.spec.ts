@@ -31,19 +31,17 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
-    // On hover, its `⋯` takes the place of its state on the right.
-    const pinnedState = inFlight
-      .getByRole("listitem")
-      .filter({
-        has: page.getByRole("link", { name: /Roll out payments-v42/ }),
-      })
-      .getByRole("img", { name: "Pinned" });
-    await expect(pinnedState).toBeVisible();
+    // On hover, its `⋯` shows on the right.
     // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
     await pinned.hover();
-    await expect(pinnedState).toBeHidden();
+    await expect(
+      inFlight.getByRole("button", {
+        name: /^Open menu for Roll out payments-v42/,
+      }),
+    ).toBeVisible();
     await screenshot(page, "inbox-in-flight-hover", {
+      hover: true,
       lightTheme: true,
       target: inFlight,
       view: "desktop",
@@ -92,7 +90,7 @@ test.describe("new UI", () => {
     await outlineRead;
   });
 
-  test("In flight shows every pin first, in the stored order, and Show all lists the rest", async ({
+  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Lead", async ({
     dashboard,
     page,
   }) => {
@@ -102,6 +100,8 @@ test.describe("new UI", () => {
         index: number,
         displayTitle: string,
         fields: {
+          kind?: "lead";
+          parentConversationId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
           status: string;
@@ -137,6 +137,24 @@ test.describe("new UI", () => {
               pinnedAt: "2026-08-07T10:00:00.000Z",
               pinPosition: 0,
               status: "done",
+            }),
+            // Only roots that are not a Lead show, so a Space's Threads
+            // show on its page, and the Space in the Spaces list.
+            conversation(8, "Running Space thread", {
+              parentConversationId: "lead:space-billing",
+              pinnedAt: null,
+              status: "working",
+            }),
+            conversation(9, "Pinned Space thread", {
+              parentConversationId: "lead:space-billing",
+              pinnedAt: "2026-08-07T10:00:00.000Z",
+              pinPosition: 2,
+              status: "working",
+            }),
+            conversation(10, "Running Lead", {
+              kind: "lead",
+              pinnedAt: null,
+              status: "working",
             }),
           ],
           nextCursor: undefined,

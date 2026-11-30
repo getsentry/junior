@@ -51,11 +51,12 @@ export function createDeleteAutomationTool(
         await requireToolCaller(context),
         automationId,
       );
-      // The card stays in Linked work with the deleted status.
+      // A delete keeps the Automation's Annotation.
       return await automationToolResult(
         context.conversationId,
         await deleteToolAutomation(current),
         catalog,
+        "changed",
       );
     },
   });

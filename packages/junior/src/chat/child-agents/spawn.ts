@@ -1,9 +1,7 @@
 import type { StateAdapter } from "chat";
-import { childrenAreTopLevel } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import { botConfig } from "@/chat/config";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { spawnChildAgent } from "./create";
@@ -12,18 +10,17 @@ import { AgentDepthLimitError } from "./errors";
 type SpawnOptions = {
   conversationStore?: ConversationStore;
   /**
-   * How many levels of child agents can start their own child agents. The
-   * default comes from `limits.maxAgentDepth`. 0 lets only the root start them.
+   * How many levels of child agents can start their own child agents, from
+   * `limits.maxAgentDepth`. 0 lets only the root start them.
    */
-  maxAgentDepth?: number;
+  maxAgentDepth: number;
   queue: ConversationWorkQueue | (() => ConversationWorkQueue);
   state?: StateAdapter;
 };
 
 /**
- * Count the parents of the Conversation that starts a child agent. A Lead's
- * children count as roots, so the Lead adds no level. A chain that does not
- * end at a root, such as a cycle, cannot start one.
+ * Count the parents of the Conversation that starts a child agent. A chain
+ * that does not end at a root, such as a cycle, cannot start one.
  */
 async function assertCanStartChildAgent(
   conversationId: string,
@@ -31,9 +28,11 @@ async function assertCanStartChildAgent(
 ): Promise<void> {
   const lineage = await readConversationLineage(conversationId);
   const root = lineage[0];
-  const levels =
-    lineage.length - (root && childrenAreTopLevel(root.kind) ? 2 : 1);
-  if (!root || root.parentConversationId || levels > maxAgentDepth) {
+  if (
+    !root ||
+    root.parentConversationId ||
+    lineage.length - 1 > maxAgentDepth
+  ) {
     throw new AgentDepthLimitError(maxAgentDepth);
   }
 }
@@ -52,10 +51,7 @@ export function bindSpawnAgent(
     call: { signal?: AbortSignal; toolCallId: string },
   ) => {
     call.signal?.throwIfAborted();
-    await assertCanStartChildAgent(
-      run.conversationId,
-      options.maxAgentDepth ?? botConfig.maxAgentDepth,
-    );
+    await assertCanStartChildAgent(run.conversationId, options.maxAgentDepth);
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     return await spawnChildAgent(

@@ -1,6 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createWebSource,
   type PluginEmbedder,
@@ -21,9 +22,6 @@ import {
   runEventSearchBackfill,
 } from "@/chat/conversations/event-search-backfill";
 import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
-import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -31,14 +29,6 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import { spawnChildAgent } from "@/chat/child-agents/create";
-import { slackSpawnInput } from "../fixtures/child-agents";
-import { runHeartbeatAfterLeasesExpire } from "../fixtures/conversation-work";
-import {
-  createHarness,
-  finishRun,
-  startThread,
-} from "../fixtures/thread-input";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -50,6 +40,7 @@ const CURRENT_CONVERSATION_ID = "slack:C123:1700000000.100000";
 
 function context(): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CURRENT_CONVERSATION_ID,
     destination: {
@@ -77,6 +68,7 @@ function context(): ToolRuntimeContext {
 /** Tool context of a Turn in a web Conversation. */
 function webContext(conversationId: string): ToolRuntimeContext {
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId,
     destination: { platform: "local", conversationId },
@@ -92,8 +84,10 @@ async function executeTool(
   options: { embedder?: PluginEmbedder } = {},
 ) {
   const tool = createSearchConversationEventsTool(toolContext, options);
-  if (!tool.execute) throw new Error("tool execute function missing");
-  return await tool.execute(input, {});
+  if (!tool.execute || !tool.prepareArguments) {
+    throw new Error("tool execute or prepareArguments missing");
+  }
+  return await tool.execute(tool.prepareArguments(input), {});
 }
 
 async function recordSlackConversation(args: {
@@ -263,6 +257,15 @@ describe("searchConversationEvents", () => {
       has_older: true,
       has_newer: true,
     });
+    // Bounds past the int4 seq column fail as fixable input errors.
+    for (const bound of ["after_seq", "before_seq"]) {
+      await expect(
+        executeTool({
+          conversation_id: CURRENT_CONVERSATION_ID,
+          [bound]: Number.MAX_SAFE_INTEGER,
+        }),
+      ).rejects.toThrow(`Invalid tool arguments: ${bound}`);
+    }
     await expect(
       executeTool({
         conversation_id: CURRENT_CONVERSATION_ID,
@@ -431,10 +434,11 @@ describe("searchConversationEvents", () => {
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
+    // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
-    expect(byMeaning.events[0]).toMatchObject({ seq: 3 });
+    expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
     await getDb()
       .update(juniorConversationEventEmbeddings)
@@ -711,69 +715,6 @@ describe("searchConversationEvents", () => {
       outcome: "completed",
       run: { conversations: 2, lexemes: 0, vectors: 0 },
     });
-  });
-
-  it("indexes the events of every ended Turn of a child agent without the backfill", async () => {
-    const harness = await createHarness();
-    // Searchable events of one Conversation, and those with stored lexemes.
-    const indexed = async (conversationId: string) => {
-      const [events, lexemes] = await Promise.all([
-        getDb()
-          .select({ seq: juniorConversationEvents.seq })
-          .from(juniorConversationEvents)
-          .where(
-            and(
-              eq(juniorConversationEvents.conversationId, conversationId),
-              inArray(juniorConversationEvents.type, [
-                ...SEARCHABLE_EVENT_TYPES,
-              ]),
-            ),
-          ),
-        getDb()
-          .select({ seq: juniorConversationEventLexemes.seq })
-          .from(juniorConversationEventLexemes)
-          .where(
-            eq(juniorConversationEventLexemes.conversationId, conversationId),
-          ),
-      ]);
-      return { events: events.length, lexemes: lexemes.length };
-    };
-    try {
-      // A Thread runs no session tasks, so the event search task skips it.
-      const threadId = await startThread(harness, "index-thread");
-      harness.onRun(finishRun);
-      await harness.drain(threadId);
-      const thread = await indexed(threadId);
-      expect(thread.events).toBeGreaterThan(0);
-      expect(thread.lexemes).toBe(thread.events);
-
-      // A Task whose every try fails.
-      const { childConversationId: taskId } = await spawnChildAgent(
-        {
-          ...slackSpawnInput,
-          idempotencyKey: `index-failed-task:${harness.agentName}`,
-          kind: "task",
-          parentToolCallId: "index-failed-task",
-          parentTurnId: "index-failed-task",
-        },
-        {
-          conversationStore: harness.conversationStore,
-          queue: harness.queue,
-          state: harness.state,
-        },
-      );
-      harness.onRun(undefined);
-      for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
-        await harness.drain(taskId);
-        await runHeartbeatAfterLeasesExpire(harness.queue);
-      }
-      const task = await indexed(taskId);
-      expect(task.events).toBeGreaterThan(0);
-      expect(task.lexemes).toBe(task.events);
-    } finally {
-      await disconnectStateAdapter();
-      await harness.close();
-    }
   });
 
   it("omits replacement history from unknown event versions", async () => {

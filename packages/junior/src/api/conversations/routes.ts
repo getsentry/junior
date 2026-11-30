@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { getDb } from "@/chat/db";
@@ -129,7 +130,7 @@ import { requireConversationTodos, setConversationTodoStatus } from "./todos";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createConversationRoutes(
-  options: WebInputServices & { waitUntil: WaitUntilFn },
+  options: WebInputServices & { app: AppContext; waitUntil: WaitUntilFn },
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   // Files go to attachment storage first, so a Message body holds only text
@@ -522,7 +523,12 @@ export function createConversationRoutes(
       const body = context.req.valid("json");
       return jsonResponse(
         conversationCatchUpSchema,
-        await catchUpOnConversation(viewer, conversationId, body),
+        await catchUpOnConversation(
+          viewer,
+          conversationId,
+          body,
+          options.app.config.bot.fastModelId,
+        ),
       );
     },
   );

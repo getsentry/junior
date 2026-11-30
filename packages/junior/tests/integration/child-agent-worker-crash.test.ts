@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
@@ -244,7 +245,12 @@ describe("child agent worker crash", () => {
             source: createLocalSource(parentConversationId),
             turnId: "parent-turn",
           },
-          { conversationStore, queue, state },
+          {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+            conversationStore,
+            queue,
+            state,
+          },
         )!({ kind, task: "Check the deploy." }, { toolCallId: "call-1" });
         for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
           // Injected fault: the worker of this try is killed mid-run.
@@ -358,6 +364,32 @@ describe("child agent worker crash", () => {
             turnId: killedTurnId,
           }),
         },
+      ]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  // The host kills a request at its deadline. A child's agent run must stop
+  // first, so it pauses instead of losing its worker.
+  it("ends a child's agent run when its host request ends", async () => {
+    const { conversationStore, fixture } = await prepareParentConversation();
+    const runner = readingAgentRunner();
+    const { processNearRequestDeadline, queue, state } =
+      await createConversationWorkHarness(runner.agentRunner);
+    try {
+      const childId = await spawnChild(
+        { conversationStore, queue, state },
+        "near-deadline",
+      );
+      // Injected fault: the host request has 2.5s left.
+      const { requestDeadlineAtMs } = await processNearRequestDeadline(
+        queue.takeMessageFor(childId),
+        2_500,
+      );
+
+      expect(runner.runs.map(({ run }) => run.deadlineAtMs)).toEqual([
+        requestDeadlineAtMs,
       ]);
     } finally {
       await fixture.close();

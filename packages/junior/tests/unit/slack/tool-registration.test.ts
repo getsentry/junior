@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
@@ -11,8 +12,8 @@ import {
 import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { createApp } from "@/app";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -57,6 +58,7 @@ function ctx(
 ): ToolRuntimeContext {
   if (!channelId) {
     return {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "local:test:tool-registration",
       destination: {
@@ -70,6 +72,7 @@ function ctx(
   }
 
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
@@ -100,38 +103,39 @@ function ctx(
 
 describe("Slack tool registration", () => {
   beforeEach(() => {
-    setPlugins([]);
+    installTestAppContext();
   });
 
   afterEach(() => {
-    setPlugins([]);
     vi.restoreAllMocks();
   });
 
   it("lists only plugins that can verify or search identity accounts", () => {
-    setPlugins([
-      eventPlugin(),
-      defineJuniorPlugin({
-        manifest: {
-          name: "identity-test",
-          displayName: "Identity test",
-          description: "Verifies test accounts",
-        },
-        hooks: {
-          resolveOAuthAccount: () => ({ id: "account-1" }),
-        },
-      }),
-      defineJuniorPlugin({
-        manifest: {
-          name: "search-test",
-          displayName: "Search test",
-          description: "Searches test accounts",
-        },
-        hooks: {
-          searchUsers: () => [],
-        },
-      }),
-    ]);
+    installTestAppContext({
+      plugins: [
+        eventPlugin(),
+        defineJuniorPlugin({
+          manifest: {
+            name: "identity-test",
+            displayName: "Identity test",
+            description: "Verifies test accounts",
+          },
+          hooks: {
+            resolveOAuthAccount: () => ({ id: "account-1" }),
+          },
+        }),
+        defineJuniorPlugin({
+          manifest: {
+            name: "search-test",
+            displayName: "Search test",
+            description: "Searches test accounts",
+          },
+          hooks: {
+            searchUsers: () => [],
+          },
+        }),
+      ],
+    });
 
     const tools = createTools([], {}, ctx("D12345"));
     expect(tools["userLookup"]?.inputSchema).toMatchObject({
@@ -243,7 +247,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers the same tools for every Turn origin in a Slack Conversation", () => {
-    setPlugins([eventPlugin()]);
+    installTestAppContext({ plugins: [eventPlugin()] });
     const slackActor = {
       platform: "slack" as const,
       teamId: "T123",
@@ -300,7 +304,7 @@ describe("Slack tool registration", () => {
       expect(modelView(tools)).toBe(modelView(messageTurn));
       expect(tools["createAutomation"]?.disabledReason).toBeDefined();
       expect(tools["addReaction"]?.disabledReason).toBeDefined();
-      expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+      expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
     }
     expect(messageTurn["createAutomation"]?.disabledReason).toBeUndefined();
     expect(messageTurn).toHaveProperty("loadSkill");
@@ -349,8 +353,8 @@ describe("Slack tool registration", () => {
 
   it("loads the tool that asks a person in every root Turn", () => {
     const tools = createTools([], {}, ctx());
-    expect(tools["addInboxItem"]?.exposure).not.toBe("deferred");
-    expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+    expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
+    expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
     // A child agent reports the need to its parent.
     const childTools = createTools(
@@ -366,7 +370,7 @@ describe("Slack tool registration", () => {
         }).tools,
       },
     );
-    expect(childTools["addInboxItem"]?.disabledReason).toContain(
+    expect(childTools["askUserQuestion"]?.disabledReason).toContain(
       "reportBlocked",
     );
   });
@@ -376,6 +380,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId: "local:test:run-test",
         destination: {
@@ -417,7 +422,7 @@ describe("Slack tool registration", () => {
 
 describe("agent tool binding", () => {
   afterEach(async () => {
-    // Restore the default maxAgentDepth, 1.
+    // Restore the default maxAgentDepth, 2.
     await createApp();
   });
 
@@ -445,39 +450,22 @@ describe("agent tool binding", () => {
     };
   }
 
-  // A root always spawns. A Lead's child counts as a root. Any other child
-  // spawns only when maxAgentDepth is above 0, and it can always message its
-  // parent. A root's messageAgent rejects `parent` when it is called, as the
-  // root has no parent agent.
+  // A root always spawns. A child spawns only when maxAgentDepth is above 0,
+  // and it can always message its parent. A root's messageAgent rejects
+  // `parent` when it is called, as the root has no parent agent.
   it.each([
-    { agents: "children", maxAgentDepth: 0, topLevelWork: true, spawns: true },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 0,
-      topLevelWork: false,
-      spawns: false,
-    },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 0,
-      topLevelWork: true,
-      spawns: true,
-    },
-    {
-      agents: "children_and_parent",
-      maxAgentDepth: 1,
-      topLevelWork: false,
-      spawns: true,
-    },
+    { agents: "children", maxAgentDepth: 0, spawns: true },
+    { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },
+    { agents: "children_and_parent", maxAgentDepth: 1, spawns: true },
   ] as const)(
-    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth, top-level $topLevelWork: $spawns",
-    async ({ agents, maxAgentDepth, topLevelWork, spawns }) => {
+    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns",
+    async ({ agents, maxAgentDepth, spawns }) => {
       await createApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
-      expect(bindAgentTools(run, agents, topLevelWork)).toEqual(
-        spawns ? { spawnAgent, messageAgent } : { messageAgent },
-      );
+      expect(
+        bindAgentTools(run, agents, getAppContext().config.bot.maxAgentDepth),
+      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
       expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
     },
   );

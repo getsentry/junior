@@ -41,6 +41,7 @@ import { CONVERSATION_EVENT_PAGE_LIMIT } from "../schema/conversation";
 import type { ConversationDetailReport } from "../schema/conversation";
 import { objectPreviewImages } from "@/chat/images/objects";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { readConversationSourceTask } from "@/chat/automations/read";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
 import { readConversationAuthors } from "./participants";
@@ -235,8 +236,17 @@ async function readConversationDetailFromSql(
       },
       readAccess,
     ),
-    listConversationAnnotations(getDb(), conversationId).then((saved) =>
-      saved.map((annotation) => {
+    // Only a viewer who can see private content gets the annotations, so
+    // only they read the objects. A page load reads only the caches.
+    (canExposePayload
+      ? listConversationAnnotations(getDb(), conversationId).then((saved) =>
+          readLiveAnnotations(options.viewer, saved, "title", {
+            cacheOnly: true,
+          }),
+        )
+      : Promise.resolve([])
+    ).then((live) =>
+      live.map((annotation) => {
         const previewImages = objectPreviewImages(annotation);
         return previewImages ? { ...annotation, previewImages } : annotation;
       }),
@@ -258,7 +268,7 @@ async function readConversationDetailFromSql(
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(getDb(), [conversationId], options.viewer?.id),
+    readConversationTreeStates(getDb(), [conversationId]),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from
@@ -356,6 +366,7 @@ async function readConversationDetailFromSql(
     { name: "Project conversation detail", op: "function" },
     () => projectConversationDetail(detail),
   );
+  const isRoot = access?.rootConversationId === conversationId;
   return {
     ...report,
     ...state.forks,
@@ -364,8 +375,13 @@ async function readConversationDetailFromSql(
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }
       : undefined),
-    ...(report.isParticipant && state.subscribed !== undefined
-      ? { subscribed: state.subscribed }
+    // Only a root is joined or left. A child follows its root. A person who
+    // is not a Participant of a public root can Join it.
+    ...(isRoot &&
+    (report.isParticipant
+      ? state.subscribed !== undefined
+      : access?.visibility === "public")
+      ? { subscribed: report.isParticipant && state.subscribed === true }
       : undefined),
     ...(canContinueInSlack(record.conversation, access)
       ? { canContinueInSlack: true as const }
@@ -373,7 +389,7 @@ async function readConversationDetailFromSql(
     ...(canInviteToConversation(access)
       ? { canInvite: true as const }
       : undefined),
-    ...(leaveEndsAccess(access)
+    ...(isRoot && leaveEndsAccess(access)
       ? { leaveEndsAccess: true as const }
       : undefined),
     ...(report.isParticipant &&

@@ -39,6 +39,8 @@ export function renderAgentResult(args: {
   source: AgentUpdateSource;
   title?: string | undefined;
   update: AgentUpdate;
+  /** How the reader should act on this update. */
+  use?: string | undefined;
   /** Child agents of the reader that did not report yet. */
   waitingOn?: string | undefined;
 }): string {
@@ -53,9 +55,8 @@ export function renderAgentResult(args: {
       title: args.title,
       waiting_on: args.waitingOn,
     },
-    // One sentence for every source: `source` and the system prompt say how
-    // the reader relates to the Conversation.
     "An agent",
     text || "(empty)",
+    args.use,
   );
 }

@@ -9,7 +9,7 @@ import {
 } from "@/chat/credentials/service-account";
 import { getChatConfig } from "@/chat/config";
 import { logInfo } from "@/chat/logging";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { escapeHtml } from "@/api/html";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
@@ -42,15 +42,21 @@ function callbackUrl(request: Request, provider: string): string {
 }
 
 function requirePlugin(provider: string): PluginDefinition {
-  const plugin = pluginCatalogRuntime.getDefinition(provider);
+  const plugin = getAppContext().catalog.getDefinition(provider);
   if (!plugin?.manifest.accounts?.serviceAccount) {
     throwApiError(404, "Service account not found.");
   }
   return plugin;
 }
 
-function callbackPage(title: string, message: string, status: number) {
+function callbackPage(
+  botName: string,
+  title: string,
+  message: string,
+  status: number,
+) {
   return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status, {
+    botName,
     footerMessage: "You can close this tab and return to the dashboard.",
   });
 }
@@ -63,13 +69,15 @@ function callbackPage(title: string, message: string, status: number) {
  * route, including the OAuth callback, requires a Junior admin. The callback
  * also accepts only a sign-in that the same Admin started.
  */
-export function createServiceAccountRoutes(): Hono<JuniorApiEnv> {
+export function createServiceAccountRoutes(
+  botName: string,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireAdmin, async () =>
     jsonResponse(serviceAccountListSchema, {
       serviceAccounts: await mapBounded(
-        serviceAccountPlugins(pluginCatalogRuntime.getProviders()),
+        serviceAccountPlugins(getAppContext().catalog.getProviders()),
         getServiceAccountStatus,
       ),
     }),
@@ -106,12 +114,13 @@ export function createServiceAccountRoutes(): Hono<JuniorApiEnv> {
         plugin,
       });
       if (!result.ok) {
-        return callbackPage("Connection failed", result.message, 400);
+        return callbackPage(botName, "Connection failed", result.message, 400);
       }
       logInfo("dashboard.service_account.connected", {
         "app.credential.provider": provider,
       });
       return callbackPage(
+        botName,
         `${plugin.manifest.displayName} service account connected`,
         `People who have not connected ${plugin.manifest.displayName} now use this account for what its policy allows.`,
         200,

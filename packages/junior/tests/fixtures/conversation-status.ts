@@ -1,5 +1,7 @@
 /** Shared setup for the Conversation status and tree state tests. */
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { getAppContext } from "@/app/context";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { ask } from "./questions";
 import { eq, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect } from "vitest";
@@ -57,11 +59,8 @@ export const REQUEST = {
 };
 
 export const ACTION_ITEM = {
-  kind: "action",
-  title: "Ship the release?",
-  body: "The release is ready.",
   assignees: [webTestActor.email],
-  request: REQUEST,
+  questions: ask("Ship the release?"),
 };
 
 // Injected fault: the agent runner throws on each delivery, so the final
@@ -124,7 +123,13 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: work.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: work.queue,
+    }),
+  );
   const conversationStore = getConversationStore();
   const services = { conversationStore, queue: work.queue, state: work.state };
   const request = async (path: string, init?: RequestInit) =>
@@ -159,14 +164,6 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     detail,
     status: async (conversationId: string) =>
       (await detail(conversationId)).status,
-    feedTurnActive: async (conversationId: string) => {
-      const response = await request("/api/conversations");
-      return conversationFeedSchema
-        .parse(await response.json())
-        .conversations.find(
-          (conversation) => conversation.conversationId === conversationId,
-        )?.turnActive;
-    },
     tree: async (conversationId: string) => {
       const response = await request(detailPath(conversationId));
       expect(response.status).toBe(200);
@@ -260,12 +257,12 @@ export async function recordAnswer(
   ]);
 }
 
-/** Add one Inbox item as the agent of `conversationId` does. */
+/** Ask one question as the agent of `conversationId` does. */
 export async function addItem(
   conversationId: string,
   input: Record<string, unknown>,
 ): Promise<string> {
-  const tool = createAddInboxItemTool(
+  const tool = createAskUserQuestionTool(
     {
       conversationId,
       resolveActorIdentity: async () => undefined,
@@ -294,5 +291,5 @@ export async function watchDeployment(conversationId: string) {
   });
 }
 
-/** The tree state of a tree that waits on nothing. */
-export const DONE = { treeState: "done", watching: false };
+/** The roll-up of a tree where nothing has happened yet. */
+export const IDLE = { treeState: "idle", watching: false };

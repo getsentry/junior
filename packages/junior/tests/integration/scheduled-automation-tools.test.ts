@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import type { EventCatalog } from "@/chat/events/catalog";
@@ -24,9 +25,8 @@ import {
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import * as dbModule from "@/chat/db";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
@@ -38,6 +38,7 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
+import { useConfig } from "../fixtures/config";
 import {
   createSlackSource,
   createWebSource,
@@ -53,6 +54,7 @@ import {
   conversationsInfoOk,
   usersInfoOk,
 } from "../fixtures/slack/factories/api";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -153,6 +155,7 @@ function createContext(
       visibility: channelId.startsWith("C") ? "public" : "private",
     });
   const runtime = {
+    app: getAppContext(),
     conversationId: "test:schedule-cards",
     source,
     destination: { platform: "slack", teamId, channelId },
@@ -289,7 +292,6 @@ describe("Scheduled automation tools", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    delete process.env["JUNIOR_TIMEZONE"];
     await cleanupSchedulerSqlStore();
     vi.restoreAllMocks();
     await disconnectStateAdapter();
@@ -431,11 +433,22 @@ describe("Scheduled automation tools", () => {
           objectType: "automation",
           plugin: "junior",
           key: created.automation.id,
-          label: "Weekly issue digest",
-          trigger: "Every week on Monday at 09:00 (America/Los_Angeles)",
+          title: "Weekly issue digest",
         },
       ],
     });
+    // The saved card names the Automation as its subject.
+    expect(
+      await listConversationAnnotations(
+        dbModule.getDb(),
+        "test:schedule-cards",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        key: created.automation.id,
+        subject: { id: created.automation.id, kind: "automation" },
+      }),
+    ]);
     expect(created).toMatchObject({
       automation: {
         conversation_access: {
@@ -792,11 +805,6 @@ describe("Scheduled automation tools", () => {
           instruction: "Wash hands reminder: Remind David to wash his hands.",
         },
       },
-      objectCards: [
-        {
-          trigger: "May 26, 2026, 5:25 PM · America/Los_Angeles",
-        },
-      ],
     });
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -967,14 +975,12 @@ describe("Scheduled automation tools", () => {
         id: taskId,
         status: "deleted",
       },
-      objectCards: [{ key: taskId, status: "deleted" }],
+      objectCards: [{ key: taskId, objectType: "automation" }],
     });
-    // A deleted Automation stays in Linked work with the deleted status.
+    // A delete keeps the Automation's Annotation.
     await expect(
       listConversationAnnotations(dbModule.getDb(), context.conversationId!),
-    ).resolves.toMatchObject([
-      { key: taskId, objectType: "automation", status: "deleted" },
-    ]);
+    ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
       createSearchAutomationsTool(context, NO_EVENTS),
@@ -1711,7 +1717,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("uses JUNIOR_TIMEZONE when the creator has no timezone", async () => {
-    process.env["JUNIOR_TIMEZONE"] = "America/New_York";
+    useConfig({ deployment: { timezone: "America/New_York" } });
     queueSlackTimezone("UNOZONE", "");
 
     const created = await createTask(
@@ -1737,7 +1743,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects invalid default timezones", async () => {
-    process.env["JUNIOR_TIMEZONE"] = "not/a-zone";
+    useConfig({ deployment: { timezone: "not/a-zone" } });
     queueSlackTimezone("UBADDEFAULT", "");
 
     await expect(
@@ -2274,7 +2280,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
   it("scheduler tools bind to the runtime-owned source", async () => {
     // Verifies that real getPluginTools wiring passes Source through to
     // the scheduler, which stores it as the task destination.
-    const previous = setPlugins([]);
+    installTestAppContext();
     const fixture = await useSchedulerSqlPlugin();
     try {
       const TEAM_ID = `TWIRING${Date.now()}`;
@@ -2297,6 +2303,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: `slack:DDM:1700000000.100000`,
           source: createSlackSource({
@@ -2361,7 +2368,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
     } finally {
       await fixture.close();
       vi.restoreAllMocks();
-      setPlugins(previous);
     }
   });
 
@@ -2411,6 +2417,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn("slack:DDM:1700000000.100000"),
           location: {
@@ -2458,6 +2465,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           ...webTurn(conversationId, "private"),
           destination: { platform: "local", conversationId },
@@ -2565,6 +2573,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: "slack:C123:1700000000.100000",
           location: {

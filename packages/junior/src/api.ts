@@ -1,3 +1,4 @@
+import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -16,8 +17,6 @@ import { createLocationRoutes } from "./api/locations/routes";
 import { createImageRoutes } from "./api/images/routes";
 import { createSpaceArchiveRoutes } from "./api/spaces/archive";
 import { createSpaceConfigurationRoutes } from "./api/spaces/configuration";
-import { createSpaceLeadRoutes } from "./api/spaces/lead";
-import { createSpaceMemberRoutes } from "./api/spaces/members";
 import { createSpaceRoutes } from "./api/spaces/space";
 import { createPeopleRoutes } from "./api/people/routes";
 import { createPersonalTokenRoutes } from "./api/personal-tokens/routes";
@@ -75,11 +74,13 @@ export {
   resolveViewerUser,
   updateViewerDisplayName,
 } from "./chat/plugins/viewer";
-export type { ConversationWorkQueue, JuniorApiVariables };
+export type { AppContext, ConversationWorkQueue, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 /** Options that `createApp()` passes through the dashboard. */
 export interface JuniorApiOptions {
+  /** The app context that `createApp()` built. Routes read config from it. */
+  app: AppContext;
   /** Queue for accepted web input. Defaults to Vercel Queues. */
   conversationWorkQueue?: ConversationWorkQueue | undefined;
   /** Keeps background work alive after a response. Defaults to Vercel's. */
@@ -87,9 +88,8 @@ export interface JuniorApiOptions {
 }
 
 /** Create Junior's production REST API for authenticated dashboard consumers. */
-export function createJuniorApi(
-  options: JuniorApiOptions = {},
-): Hono<JuniorApiEnv> {
+export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
+  const { bot } = options.app.config;
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/api/health", async () =>
@@ -140,6 +140,7 @@ export function createJuniorApi(
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: options.app,
       attachmentStorage: getAttachmentStorage(),
       queue,
       waitUntil,
@@ -157,11 +158,11 @@ export function createJuniorApi(
   app.route("/api/inbox/snoozes", createInboxSnoozeRoutes());
   app.route("/api/code", createCodeRoutes());
   app.route("/api/connections", createConnectionRoutes());
-  app.route("/api/notifications", createNotificationRoutes());
+  app.route("/api/notifications", createNotificationRoutes(bot.userName));
   app.route("/api/personal-tokens", createPersonalTokenRoutes());
-  app.route("/api/service-accounts", createServiceAccountRoutes());
-  app.route("/api/cache-warming", createCacheWarmingRoutes());
-  app.route("/api/gateway-providers", createGatewayProviderRoutes());
+  app.route("/api/service-accounts", createServiceAccountRoutes(bot.userName));
+  app.route("/api/cache-warming", createCacheWarmingRoutes(bot));
+  app.route("/api/gateway-providers", createGatewayProviderRoutes(bot));
   app.route("/api/images", createImageRoutes());
   app.route("/api/objects", createObjectRoutes());
   app.route("/api/people", createPeopleRoutes({ waitUntil }));
@@ -169,9 +170,7 @@ export function createJuniorApi(
   app.route("/api/search", createSearchRoutes());
   app.route("/api/spaces", createSpaceRoutes());
   app.route("/api/spaces", createSpaceArchiveRoutes({ queue }));
-  app.route("/api/spaces", createSpaceMemberRoutes());
   app.route("/api/spaces", createSpaceConfigurationRoutes());
-  app.route("/api/spaces", createSpaceLeadRoutes());
   app.route("/api/user-pages", createUserPageRoutes());
   app.route("/api/user-customization", createUserCustomizationRoutes());
   app.route("/api/automations", createAutomationRoutes());

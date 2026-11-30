@@ -2,7 +2,6 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
-import { botConfig } from "@/chat/config";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -29,7 +28,7 @@ import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -37,7 +36,6 @@ import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
-import { createSearchConversationsTool } from "@/chat/tools/search-conversations";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
@@ -219,7 +217,7 @@ const STATIC_TOOL_BINDERS = {
   writeFile: () => createWriteFileTool(),
   webSearch: (run) =>
     createWebSearchTool(
-      botConfig.webSearchModelId,
+      run.context.app.config.bot.webSearchModelId,
       run.modelCost,
       run.hooks.toolOverrides?.webSearch,
     ),
@@ -280,6 +278,7 @@ const STATIC_TOOL_BINDERS = {
       isEventEmbeddingsEnabled()
         ? {
             embedder: createConversationEmbedder({
+              modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
                 ...(run.context.turnId
@@ -292,29 +291,12 @@ const STATIC_TOOL_BINDERS = {
         : undefined,
     ),
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
-  searchConversations: (run) =>
-    createSearchConversationsTool({
-      ...(run.slack
-        ? {
-            channels: createSlackConversationSearchChannelPort(
-              run.slack.teamId,
-            ),
-          }
-        : undefined),
-      conversationId: run.context.conversationId,
-      embedder: createConversationEmbedder({
-        cost: {
-          conversationId: run.context.conversationId,
-          ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
-        },
-        operation: "conversation_search_embedding",
-      }),
-      resolveUserId: async () =>
-        (await run.context.resolveActorIdentity?.())?.user?.id,
-    }),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.spawnAgent, run.modelCost)
+      ? createStartAgentTool(run.context.spawnAgent, {
+          cost: run.modelCost,
+          modelId: run.context.app.config.bot.fastModelId,
+        })
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
@@ -328,8 +310,16 @@ const STATIC_TOOL_BINDERS = {
   // child agent that is too deep to start child agents.
   listAgents: (run) =>
     createListAgentsTool({
+      ...(run.slack
+        ? {
+            channels: createSlackConversationSearchChannelPort(
+              run.slack.teamId,
+            ),
+          }
+        : undefined),
       conversationId: run.context.conversationId,
       embedder: createConversationEmbedder({
+        modelId: run.context.app.config.bot.embeddingModelId,
         cost: {
           conversationId: run.context.conversationId,
           ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
@@ -386,10 +376,10 @@ const STATIC_TOOL_BINDERS = {
   slackChannelListMessages: (run) =>
     createSlackChannelListMessagesTool(slackOf(run)),
   // Inbox items link to root Conversations, where a person can see them.
-  // `addInboxItem` is how the agent asks a person anything, so it is loaded
-  // in every root Turn. A child agent asks its parent instead.
-  addInboxItem: (run) =>
-    createAddInboxItemTool(run.context, run.inboxItemServices()),
+  // `askUserQuestion` is how the agent asks a person anything, so it is
+  // loaded in every root Turn. A child agent asks its parent instead.
+  askUserQuestion: (run) =>
+    createAskUserQuestionTool(run.context, run.inboxItemServices()),
   searchInboxItems: (run) =>
     createSearchInboxItemsTool(run.context, run.inboxItemServices()),
   updateInboxItem: (run) =>
@@ -439,7 +429,7 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.settings
       ? undefined
       : "Only a person's request changes configuration.",
-  addInboxItem: INBOX_LIMIT,
+  askUserQuestion: INBOX_LIMIT,
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
@@ -512,7 +502,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createImageGenerateTool(
           { writeGeneratedFiles: run.hooks.writeGeneratedFiles },
           {
-            modelId: botConfig.imageGenerationModelId,
+            enrichmentModelId: run.context.app.config.bot.fastModelId,
+            modelId: run.context.app.config.bot.imageGenerationModelId,
             canSendFilesToActiveConversation:
               run.canSendFilesToActiveConversation,
             modelCost: run.modelCost,
@@ -566,7 +557,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           conversationId: run.context.conversationId,
           db: getSqlExecutor(),
           modelCost: run.modelCost,
-          modelId: botConfig.transcriptionModelId,
+          modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
             ? { readAttachmentSource: readSlackAttachmentSource }
             : undefined),

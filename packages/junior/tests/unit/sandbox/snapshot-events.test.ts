@@ -12,6 +12,9 @@ import {
   workspaceSnapshotFinishedEvent,
   workspaceSnapshotEvents,
 } from "@/chat/sandbox/snapshot/events";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("Workspace snapshot events", () => {
   it("creates a failed event before a build row exists", () => {

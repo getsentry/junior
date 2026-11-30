@@ -134,7 +134,7 @@ describe("event automation management", () => {
         { automation_id: created.automation.id, ...input },
       );
     await expect(update({ status: "paused" })).resolves.toMatchObject({
-      objectCards: [{ status: "paused", warning: undefined }],
+      automation: { status: "paused" },
     });
     // The paused task still uses the creator's credentials.
     await expect(update({ status: "active" })).rejects.toThrow(
@@ -375,11 +375,9 @@ describe("event automation management", () => {
         },
       },
     ]);
-    // The reply shows the card once, with the deleted status.
+    // A delete keeps the Automation's card in the reply.
     const cards = await loadPendingMessageCards(conversationId);
-    expect(cards).toMatchObject([
-      { key: created.automation.id, status: "deleted" },
-    ]);
+    expect(cards).toMatchObject([{ key: created.automation.id }]);
     await expect(
       execute(
         createUpdateAutomationTool(

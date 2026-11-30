@@ -4,7 +4,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
-  deploymentAnnotation,
   deploymentOutputSchema,
   deploymentResult,
   nonEmptyText,
@@ -74,7 +73,7 @@ export const vercelDeploymentCreateTool = definePluginTool({
       ref: input.ref,
       sha: input.commit_sha?.toLowerCase(),
     };
-    const result = deploymentResult(
+    return deploymentResult(
       await vercelRequest(
         ctx.egress,
         "vercel.deployment.create",
@@ -89,7 +88,7 @@ export const vercelDeploymentCreateTool = definePluginTool({
           gitSource,
         },
       ),
+      "created",
     );
-    return { ...result, objectAnnotations: [deploymentAnnotation(result)] };
   },
 });

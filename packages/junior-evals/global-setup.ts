@@ -9,9 +9,13 @@ import {
   resetTestEvalOAuthHttpFixtures,
   resetTestGitHubHttpFixtures,
 } from "@sentry/junior-testing/http";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
+import { resolveAppPaths } from "@/chat/discovery";
+import { loadConfig } from "@/config";
+import {
+  createAppContext,
+  installAppContext,
+  type AppContext,
+} from "@/app/context";
 import { warmSandboxSnapshot } from "./src/snapshot-warmup";
 import setupPostgres from "./postgres-global-setup";
 import { startEvalEgress } from "./src/eval-egress";
@@ -43,10 +47,10 @@ export default async function setup(
   const teardownPostgres = await setupPostgres(project);
   process.stdout.write("[evals] Postgres template ready\n");
   const restoreAiGatewayDispatcher = installEvalAiGatewayDispatcher();
-  let previousCatalogConfig: ReturnType<typeof pluginCatalogRuntime.setConfig>;
   let egress: Awaited<ReturnType<typeof startEvalEgress>> | undefined;
   let mswListening = false;
-  let previousPlugins: ReturnType<typeof setPlugins> | undefined;
+  let appContext: AppContext | undefined;
+  let previousAppContext: AppContext | undefined;
   const fixtureEnv = {
     ...evalGitHubEnv(),
     SENTRY_CLIENT_ID: "eval-sentry-client-id",
@@ -69,10 +73,9 @@ export default async function setup(
       async () => {
         if (mswListening) mswServer.close();
       },
-      async () => await disconnectStateAdapter(),
+      async () => await appContext?.close(),
       async () => {
-        pluginCatalogRuntime.setConfig(previousCatalogConfig);
-        if (previousPlugins) setPlugins(previousPlugins);
+        installAppContext(previousAppContext);
         for (const [key, value] of previousEnv) {
           if (value === undefined) delete process.env[key];
           else process.env[key] = value;
@@ -111,9 +114,15 @@ export default async function setup(
         ...authSuitePlugins,
       ]),
     );
-    previousPlugins = setPlugins(runtimePlugins);
+    appContext = createAppContext({
+      config: loadConfig({ env: process.env }),
+      env: process.env,
+      paths: resolveAppPaths(),
+      plugins: runtimePlugins,
+      pluginConfig,
+    });
+    previousAppContext = installAppContext(appContext);
     Object.assign(process.env, fixtureEnv);
-    previousCatalogConfig = pluginCatalogRuntime.setConfig(pluginConfig);
     mswServer.listen({ onUnhandledRequest: "bypass" });
     mswListening = true;
     // The Vercel Sandbox client gives `fetch` its own agent.

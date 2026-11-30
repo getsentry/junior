@@ -5,24 +5,42 @@
  */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
-import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
-import { memoryRegistration } from "@/chat/memory/registration";
+import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
+import {
+  createMemoryRegistration,
+  memoryRegistration,
+} from "@/chat/memory/registration";
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import { relatedConversationsRegistration } from "@/chat/related-conversations/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 
-/** Return whether a core feature owns this registration name. */
-export function isCoreRegistrationName(name: string): boolean {
-  // Read the names at call time: these modules import the plugin hooks, so
-  // their registrations are not ready while this module loads.
+// Every core registration, whatever the config enables. Read them at call
+// time: these modules import the plugin hooks, so their registrations are not
+// ready while this module loads.
+function allCoreRegistrations(): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration({ embedEvents: false }),
-    memoryRegistration(),
+    eventSearchTaskRegistration({ embeddingModelId: undefined }),
+    createMemoryRegistration(),
     notificationsTaskRegistration,
     relatedConversationsRegistration,
     todosRegistration,
-  ].some((registration) => registration.manifest.name === name);
+  ];
+}
+
+/** Return whether a core feature owns this registration name. */
+export function isCoreRegistrationName(name: string): boolean {
+  return allCoreRegistrations().some(
+    (registration) => registration.manifest.name === name,
+  );
+}
+
+/**
+ * Return the core registrations that add CLI commands. They read no config,
+ * so the CLI lists commands before a command builds its app context.
+ */
+export function coreCliRegistrations(): PluginRegistration[] {
+  return allCoreRegistrations().filter((registration) => registration.cli);
 }
 
 /**
@@ -41,7 +59,7 @@ export function apiRoutePrefix(name: string): string {
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
-    eventSearchTaskRegistration({ embedEvents: isEventEmbeddingsEnabled() }),
+    eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
     memoryRegistration(),
     relatedConversationsRegistration,
     todosRegistration,

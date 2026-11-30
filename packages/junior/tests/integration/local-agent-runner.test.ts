@@ -1,4 +1,5 @@
 import path from "node:path";
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
   defineJuniorPlugin,
@@ -26,7 +27,6 @@ import {
 } from "@/chat/conversations/projection";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { setPlugins } from "@/chat/plugins/hooks/registry";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
@@ -43,6 +43,7 @@ import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness
 import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
 import { getConversationEventStore, getConversationStore } from "@/chat/db";
+import { installTestAppContext } from "../fixtures/app-context";
 
 const EVAL_MCP_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
@@ -112,6 +113,7 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
+        app: getAppContext(),
         deliverReply: async (reply) => {
           delivered.push(reply);
         },
@@ -240,7 +242,7 @@ describe("local agent runner", () => {
           { type: "text", text: "Eval Auth is connected." },
         ]);
       });
-      oauthCallback = await startLocalOAuthCallbackServer();
+      oauthCallback = await startLocalOAuthCallbackServer(getAppContext());
       const completeAuthorization = async (authorizationUrl: string) => {
         const providerResponse = await fetch(authorizationUrl, {
           redirect: "manual",
@@ -275,6 +277,7 @@ describe("local agent runner", () => {
           message: "connect eval-auth",
         },
         {
+          app: getAppContext(),
           agentRunner,
           authorization: {
             cancel: oauthCallback.cancelAuthorization,
@@ -349,6 +352,7 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "react only" },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunnerForRun(() =>
           createModelStream([
             { type: "toolCall", name: "noReply", arguments: {} },
@@ -393,6 +397,7 @@ describe("local agent runner", () => {
     await runLocalAgentTurn(
       { conversationId: conversationId!, message: "please try" },
       {
+        app: getAppContext(),
         agentRunner: createModelAgentRunnerForRun(() =>
           createModelStream([{ type: "error", errorMessage: rawError }]),
         ),
@@ -445,6 +450,7 @@ describe("local agent runner", () => {
       runLocalAgentTurn(
         { conversationId: conversationId!, message: "please try" },
         {
+          app: getAppContext(),
           authorization: {
             cancel: cancelAuthorization,
             createState: vi.fn(async () => "local-oauth-state"),
@@ -490,6 +496,7 @@ describe("local agent runner", () => {
         message: "check the current time",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
         onToolInvocation: async (invocation) => {
@@ -531,40 +538,38 @@ describe("local agent runner", () => {
     expect(conversationId).toBeDefined();
 
     const loadedRuns: PluginRunContext[] = [];
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "local-task-demo",
-          displayName: "Local Task Demo",
-          description: "Local task demo",
-        },
-        tasks: {
-          captureSession: {
-            async run(ctx) {
-              loadedRuns.push(await ctx.run.load());
+    installTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "local-task-demo",
+            displayName: "Local Task Demo",
+            description: "Local task demo",
+          },
+          tasks: {
+            captureSession: {
+              async run(ctx) {
+                loadedRuns.push(await ctx.run.load());
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
-    try {
-      await runLocalAgentTurn(
-        {
-          conversationId: conversationId!,
-          message: "capture this local turn",
-        },
-        {
-          deliverReply: async () => undefined,
-          agentRunner: createModelAgentRunnerForRun(() =>
-            createModelStream([{ type: "text", text: "captured" }]),
-          ),
-        },
-      );
-    } finally {
-      setPlugins([]);
-    }
+    await runLocalAgentTurn(
+      {
+        conversationId: conversationId!,
+        message: "capture this local turn",
+      },
+      {
+        app: getAppContext(),
+        deliverReply: async () => undefined,
+        agentRunner: createModelAgentRunnerForRun(() =>
+          createModelStream([{ type: "text", text: "captured" }]),
+        ),
+      },
+    );
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
@@ -634,6 +639,7 @@ describe("local agent runner", () => {
         message: "first question",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -644,6 +650,7 @@ describe("local agent runner", () => {
         message: "second question",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -679,6 +686,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
+          app: getAppContext(),
           deliverReply: async () => undefined,
           agentRunner: neverRunAgentRunner(),
         },
@@ -703,6 +711,7 @@ describe("local agent runner", () => {
         message: "hello",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner: firstAgentRunner,
       },
@@ -742,6 +751,7 @@ describe("local agent runner", () => {
         message: "follow up",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner: followUpAgentRunner,
       },
@@ -759,47 +769,46 @@ describe("local agent runner", () => {
 
     const delivered: LocalAgentReply[] = [];
     let taskRuns = 0;
-    setPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "local-task-failure",
-          displayName: "Local Task Failure",
-          description: "Local task failure fixture",
-        },
-        tasks: {
-          processSession: {
-            run() {
-              taskRuns += 1;
-              throw new Error("background task failed");
+    installTestAppContext({
+      plugins: [
+        defineJuniorPlugin({
+          manifest: {
+            name: "local-task-failure",
+            displayName: "Local Task Failure",
+            description: "Local task failure fixture",
+          },
+          tasks: {
+            processSession: {
+              run() {
+                taskRuns += 1;
+                throw new Error("background task failed");
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ],
+    });
 
-    try {
-      await expect(
-        runLocalAgentTurn(
-          {
-            conversationId: conversationId!,
-            message: "hello",
+    await expect(
+      runLocalAgentTurn(
+        {
+          conversationId: conversationId!,
+          message: "hello",
+        },
+        {
+          app: getAppContext(),
+          deliverReply: async (reply) => {
+            delivered.push(reply);
           },
-          {
-            deliverReply: async (reply) => {
-              delivered.push(reply);
-            },
-            agentRunner: createModelAgentRunnerForRun(() =>
-              createModelStream([{ type: "text", text: "visible reply" }]),
-            ),
-          },
-        ),
-      ).resolves.toEqual({
-        conversationId,
-        outcome: "success",
-      });
-    } finally {
-      setPlugins([]);
-    }
+          agentRunner: createModelAgentRunnerForRun(() =>
+            createModelStream([{ type: "text", text: "visible reply" }]),
+          ),
+        },
+      ),
+    ).resolves.toEqual({
+      conversationId,
+      outcome: "success",
+    });
 
     expect(delivered).toEqual([{ text: "visible reply" }]);
     expect(taskRuns).toBe(1);
@@ -833,6 +842,7 @@ describe("local agent runner", () => {
         message: "follow up",
       },
       {
+        app: getAppContext(),
         deliverReply: async () => undefined,
         agentRunner,
       },
@@ -869,6 +879,7 @@ describe("local agent runner", () => {
           message: "hello",
         },
         {
+          app: getAppContext(),
           deliverReply: async () => {
             throw new Error(rawDeliveryError);
           },

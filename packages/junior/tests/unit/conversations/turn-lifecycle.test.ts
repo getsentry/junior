@@ -11,6 +11,9 @@ import type {
   NewConversationEvent,
 } from "@/chat/conversations/history";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 class MemoryConversationEventStore implements ConversationEventStore {
   readonly history: ConversationEvent[] = [];
