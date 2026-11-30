@@ -67,9 +67,17 @@ const nextActionSchema = z.object({
         headRefOid: z.string(),
         isDraft: z.boolean(),
         isInMergeQueue: z.boolean(),
-        mergeQueueRemovals: z.object({
+        // A force push can move the head to a commit older than the removal.
+        queueRemovalOrForcePush: z.object({
           nodes: nodesSchema(
-            z.object({ createdAt: timestampSchema, reason: z.string() }),
+            z.discriminatedUnion("__typename", [
+              z.object({
+                __typename: z.literal("RemovedFromMergeQueueEvent"),
+                createdAt: timestampSchema,
+                reason: z.string(),
+              }),
+              z.object({ __typename: z.literal("HeadRefForcePushedEvent") }),
+            ]),
           ),
         }),
         mergeStateStatus: z.string(),
@@ -314,7 +322,7 @@ export async function loadPullRequestMergeState(
     ? undefined
     : pull.mergeStateStatus.toLowerCase();
   const headCommittedAt = pull.commits.nodes[0]?.commit.committedDate;
-  const queueRemoval = pull.mergeQueueRemovals.nodes[0];
+  const queueRemoval = pull.queueRemovalOrForcePush.nodes[0];
   const state: GitHubPullRequestMergeState = {
     activity,
     autoMerge: Boolean(pull.autoMergeRequest),
@@ -328,7 +336,8 @@ export async function loadPullRequestMergeState(
     headSha: pull.headRefOid,
     inMergeQueue: pull.isInMergeQueue,
     mergeQueueFailed:
-      queueRemoval?.reason === "failed_checks" &&
+      queueRemoval?.__typename === "RemovedFromMergeQueueEvent" &&
+      queueRemoval.reason === "failed_checks" &&
       Date.parse(queueRemoval.createdAt) >=
         (headCommittedAt ? Date.parse(headCommittedAt) : 0),
     ...(mergeableState ? { mergeableState } : undefined),
