@@ -78,7 +78,9 @@ describe("agent dispatch recovery", () => {
     });
     // A failed Automation run posts no internal error to its outcomes.
     expect(slackApiOutbox.messages()).toEqual([]);
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "pending",
     });
     await expect(
@@ -117,7 +119,7 @@ describe("agent dispatch recovery", () => {
     runAgent.mockRejectedValueOnce(new Error("Sandbox setup failed"));
 
     for (const replayed of [dispatch, unresumable, interrupted]) {
-      await enqueueAgentDispatch(replayed, { queue, state });
+      await enqueueAgentDispatch(getAppContext(), replayed, { queue, state });
     }
     let deliveries = 0;
     while (queue.hasQueuedMessages()) {
@@ -138,14 +140,20 @@ describe("agent dispatch recovery", () => {
 
     expect(deliveries).toBe(4);
     expect(runAgent).toHaveBeenCalledTimes(3);
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       errorMessage: "Model provider quota exhausted",
       status: "failed",
     });
-    await expect(getDispatchRecord(unresumable.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), unresumable.id),
+    ).resolves.toMatchObject({
       status: "failed",
     });
-    await expect(getDispatchRecord(interrupted.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), interrupted.id),
+    ).resolves.toMatchObject({
       status: "completed",
     });
   });
@@ -204,7 +212,7 @@ describe("agent dispatch recovery", () => {
         FUNCTION_TIMEOUT_BUFFER_SECONDS) *
       1000;
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     let deliveries = 0;
     while (queue.hasQueuedMessages()) {
       deliveries += 1;
@@ -246,7 +254,9 @@ describe("agent dispatch recovery", () => {
       resultMessageId: expect.any(String),
       state: "completed",
     });
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       resultMessageTs: expect.any(String),
       status: "completed",
     });
@@ -283,7 +293,7 @@ describe("agent dispatch recovery", () => {
       neverRunAgentRunner(),
     );
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
       // Injected fault: the worker of this try is killed mid-run.
       await killWorker(
@@ -292,7 +302,9 @@ describe("agent dispatch recovery", () => {
       await runHeartbeatAfterLeasesExpire(queue);
     }
 
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       errorMessage: "Dispatch work stopped after repeated failed attempts.",
       status: "failed",
     });
@@ -302,9 +314,9 @@ describe("agent dispatch recovery", () => {
     const dispatch = await createDispatch("mailbox-append-repair");
     const queue = createConversationWorkQueueTestAdapter();
     const nowMs = Date.now();
-    await expect(listPendingDispatchMailboxAppends()).resolves.toContain(
-      dispatch.id,
-    );
+    await expect(
+      listPendingDispatchMailboxAppends(getAppContext()),
+    ).resolves.toContain(dispatch.id);
 
     await recoverPendingDispatchMailboxAppends(getAppContext(), {
       conversationWorkQueue: queue,
@@ -317,10 +329,12 @@ describe("agent dispatch recovery", () => {
         idempotencyKey: `agent-dispatch:${dispatch.id}`,
       },
     ]);
-    await expect(listPendingDispatchMailboxAppends()).resolves.not.toContain(
-      dispatch.id,
-    );
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      listPendingDispatchMailboxAppends(getAppContext()),
+    ).resolves.not.toContain(dispatch.id);
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "pending",
     });
   });

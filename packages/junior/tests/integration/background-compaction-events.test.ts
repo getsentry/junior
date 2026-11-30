@@ -280,7 +280,7 @@ async function completeTurn(
   agent: Agent,
 ): Promise<BackgroundCompactionMessage[]> {
   const sent: BackgroundCompactionMessage[] = [];
-  await requestBackgroundCompaction({
+  await requestBackgroundCompaction(getAppContext(), {
     contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
     agent,
     conversationId: CONVERSATION_ID,
@@ -350,7 +350,9 @@ describe("background compaction job", () => {
     await expect(completeTurn(liveAgent(mark, history))).resolves.toEqual([]);
 
     const model = replies(["<summary>The person picked blue.</summary>"]);
-    await processBackgroundCompaction(sent[0]!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(getAppContext(), sent[0]!, {
+      streamFn: model.streamFn,
+    });
 
     // The provider reads the same system prompt and tools, so it can read
     // the cached prefix. Only the summary instruction is added.
@@ -382,7 +384,9 @@ describe("background compaction job", () => {
     // A ready summary waits for the compaction threshold.
     await expect(completeTurn(liveAgent(mark))).resolves.toEqual([]);
     // A repeated delivery writes nothing.
-    await processBackgroundCompaction(sent[0]!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(getAppContext(), sent[0]!, {
+      streamFn: model.streamFn,
+    });
     expect(model.calls).toHaveLength(1);
   });
 
@@ -397,14 +401,14 @@ describe("background compaction job", () => {
     );
 
     const [firstJob] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(firstJob!, {
+    await processBackgroundCompaction(getAppContext(), firstJob!, {
       streamFn: replies(["No tags.", "Still no tags."]).streamFn,
     });
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 2, data: userMessage("Second question.", 2) },
     ]);
     const [secondJob] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(secondJob!, {
+    await processBackgroundCompaction(getAppContext(), secondJob!, {
       streamFn: replies(["No tags.", { error: "Internal server error" }])
         .streamFn,
     });
@@ -437,7 +441,7 @@ describe("background compaction job", () => {
       getAppContext().config.bot.contextWindowTokens,
     );
     const [job] = await completeTurn(liveAgent(mark));
-    await processBackgroundCompaction(job!, {
+    await processBackgroundCompaction(getAppContext(), job!, {
       streamFn: replies(["<summary>Earlier work.</summary>"]).streamFn,
     });
 
@@ -475,7 +479,9 @@ describe("background compaction job", () => {
     await events.replaceHistory(CONVERSATION_ID, compaction("Foreground."));
 
     const model = replies(["<summary>Late.</summary>"]);
-    await processBackgroundCompaction(job!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(getAppContext(), job!, {
+      streamFn: model.streamFn,
+    });
 
     expect(model.calls).toHaveLength(0);
     await expect(bookkeeping()).resolves.toEqual([]);
@@ -500,7 +506,7 @@ describe("background compaction job", () => {
       return await model.streamFn(...args);
     };
 
-    await processBackgroundCompaction(job!, { streamFn });
+    await processBackgroundCompaction(getAppContext(), job!, { streamFn });
 
     expect(model.calls).toHaveLength(1);
     await expect(bookkeeping()).resolves.toEqual([]);
@@ -542,7 +548,9 @@ describe("background compaction job", () => {
       markSeq: replacement!.seq,
     });
     const model = replies(["<summary>The person picked blue.</summary>"]);
-    await processBackgroundCompaction(job!, { streamFn: model.streamFn });
+    await processBackgroundCompaction(getAppContext(), job!, {
+      streamFn: model.streamFn,
+    });
 
     expect(model.calls[0]!.messages[0]).toMatchObject({
       role: "user",

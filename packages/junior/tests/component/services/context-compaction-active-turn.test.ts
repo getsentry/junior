@@ -157,7 +157,7 @@ describe("active-turn context compaction", () => {
     const self = { conversationId };
     const {
       todos: [edit, test],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getSqlExecutor(), {
       conversationId,
       nowMs: 1,
       change: {

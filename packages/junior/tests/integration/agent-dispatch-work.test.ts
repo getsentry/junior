@@ -103,7 +103,7 @@ describe("agent dispatch conversation work", () => {
 
     // The title model returns no title, so run title generation fails.
     mockTitleModel("");
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     const titleWork: Promise<unknown>[] = [];
     await processConversationQueueMessage(
       getAppContext(),
@@ -160,7 +160,7 @@ describe("agent dispatch conversation work", () => {
       source: "slack",
       visibility: "private",
     });
-    const { record: dispatch } = await createOrGetDispatch({
+    const { record: dispatch } = await createOrGetDispatch(getAppContext(), {
       nowMs: Date.now(),
       options: {
         destination,
@@ -190,7 +190,7 @@ describe("agent dispatch conversation work", () => {
     const titleWork: Promise<unknown>[] = [];
     const waitUntil = (work: Promise<unknown>) => titleWork.push(work);
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     const queueMessage = queue.takeMessage();
     await processConversationQueueMessage(getAppContext(), queueMessage, {
       queue,
@@ -218,7 +218,9 @@ describe("agent dispatch conversation work", () => {
       channel: destination.channelId,
       text: "Scheduled digest\n\nScheduled automation · Weekly",
     });
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       resultMessageTs: expect.any(String),
       status: "completed",
     });
@@ -339,7 +341,7 @@ describe("agent dispatch conversation work", () => {
         )
         .map((message) => message.params["text"]);
     const watchEvent = async (eventKey: string, eventType: string) => {
-      await appendAndEnqueueInboundMessage({
+      await appendAndEnqueueInboundMessage(getAppContext(), {
         message: createEventInboundMessage({
           event: {
             eventKey,
@@ -368,7 +370,7 @@ describe("agent dispatch conversation work", () => {
     });
     const personThreadState = await getPersistedThreadState(slackThreadId);
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     await processNext();
 
     expect(slackApiOutbox.messages()).toHaveLength(1);
@@ -501,7 +503,7 @@ describe("agent dispatch conversation work", () => {
       createModelAgentRunner(createModelStream([sendMessage("Work complete")])),
     );
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     await processConversationQueueMessage(
       getAppContext(),
       queue.takeMessage(),
@@ -595,11 +597,13 @@ describe("agent dispatch conversation work", () => {
         },
       );
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     await processNext();
 
     expect(slackApiOutbox.messages()).toEqual([]);
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "completed",
       outcomes: [],
     });
@@ -611,7 +615,7 @@ describe("agent dispatch conversation work", () => {
       blockedDispatch,
       unansweredDispatch,
     ]) {
-      await enqueueAgentDispatch(answered, { queue, state });
+      await enqueueAgentDispatch(getAppContext(), answered, { queue, state });
       await processNext();
     }
 
@@ -634,15 +638,19 @@ describe("agent dispatch conversation work", () => {
       });
       expect(stored.messages.filter((m) => m.role === "user")).toHaveLength(1);
     }
-    await expect(getDispatchRecord(quietDispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), quietDispatch.id),
+    ).resolves.toMatchObject({
       status: "completed",
     });
-    await expect(getDispatchRecord(blockedDispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), blockedDispatch.id),
+    ).resolves.toMatchObject({
       errorMessage: "The digest repository was archived.",
       status: "blocked",
     });
     await expect(
-      getDispatchRecord(unansweredDispatch.id),
+      getDispatchRecord(getAppContext(), unansweredDispatch.id),
     ).resolves.toMatchObject({
       errorMessage: "Automation run ended without an answer.",
       status: "failed",
@@ -650,7 +658,7 @@ describe("agent dispatch conversation work", () => {
 
     // The second run pauses, and its resumed worker dies before it saves.
     // Recovery fails the run, and the failure still posts nothing.
-    await enqueueAgentDispatch(lostDispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), lostDispatch, { queue, state });
     await processNext(0);
     const conversationId = getDispatchConversationId(lostDispatch);
     const turnId = getDispatchTurnId(lostDispatch.id);
@@ -675,7 +683,9 @@ describe("agent dispatch conversation work", () => {
     ).resolves.toMatchObject({
       state: "failed",
     });
-    await expect(getDispatchRecord(lostDispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), lostDispatch.id),
+    ).resolves.toMatchObject({
       status: "failed",
     });
     expect(slackApiOutbox.messages()).toEqual([]);
@@ -712,7 +722,7 @@ describe("agent dispatch conversation work", () => {
       neverRunAgentRunner(),
     );
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    await enqueueAgentDispatch(getAppContext(), dispatch, { queue, state });
     await processConversationQueueMessage(
       getAppContext(),
       queue.takeMessage(),
@@ -724,7 +734,9 @@ describe("agent dispatch conversation work", () => {
     );
 
     expect(queue.hasQueuedMessages()).toBe(false);
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       resultMessageTs: "1700000000.000009",
       status: "completed",
     });

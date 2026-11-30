@@ -32,7 +32,7 @@ export type IdentityDispatcher = (
  * Slack Destination.
  */
 export function createIdentityDispatcher(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   args: {
     conversationWorkQueue: () => ConversationWorkQueue;
   },
@@ -57,6 +57,7 @@ export function createIdentityDispatcher(
     if (trust.status === "untrusted") return notLinked(plugin, trust.reason);
 
     const accepted = await createAndEnqueueConversation(
+      app,
       {
         actor: webActorFromUser(trust.user),
         // Two plugins can send the same key for different work.

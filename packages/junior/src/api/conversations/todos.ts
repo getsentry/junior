@@ -61,7 +61,7 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {
@@ -74,7 +74,7 @@ export async function requireConversationTodos(
       [conversationId],
       options.viewer,
     ),
-    listTodos(app.sql, conversationId),
+    listTodos(app, app.sql, conversationId),
   ]);
   const canViewPrivateContent =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;

@@ -63,7 +63,7 @@ export async function getPluginConversationTitleContext(
             egress,
             log: createPluginLogger(plugin.manifest.name),
             plugin: { name: plugin.manifest.name },
-            cache: createPluginCache(plugin.manifest.name),
+            cache: createPluginCache(app, plugin.manifest.name),
             signal,
             text: args.text,
           }),

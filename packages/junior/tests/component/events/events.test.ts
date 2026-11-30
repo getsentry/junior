@@ -341,6 +341,7 @@ describe("event delivery", () => {
       expect(dispatchRecord).toBeDefined();
       const dispatch = dispatchRecord
         ? await getDispatchRecord(
+            getAppContext(),
             dispatchRecord.conversationId.replace(/^agent-dispatch:/, ""),
           )
         : undefined;

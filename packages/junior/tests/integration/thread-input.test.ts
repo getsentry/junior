@@ -269,6 +269,7 @@ describe("Thread input", () => {
       const viewer = await resolveViewerUser(webTestActor.email);
       if (!viewer) throw new Error("Expected a web test viewer");
       const root = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor: webActorFromUser(viewer),
           idempotencyKey: "web-root",

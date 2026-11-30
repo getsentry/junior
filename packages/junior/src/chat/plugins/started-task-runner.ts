@@ -55,7 +55,7 @@ function startedTaskContext(
       db: () => app.sql.db(),
       plugin: pluginName,
     }),
-    cache: createPluginCache(pluginName),
+    cache: createPluginCache(app, pluginName),
     codeChanges: createPluginCodeChanges(pluginName),
     conversationChanges: createPluginConversationChanges({
       plugin: pluginName,
@@ -76,7 +76,7 @@ function startedTaskContext(
     name,
     payload,
     plugin: { name: pluginName },
-    state: createPluginState(pluginName),
+    state: createPluginState(app, pluginName),
     tasks: createPluginTaskStarter({
       plugin: pluginName,
       send: options.sendPluginTask,

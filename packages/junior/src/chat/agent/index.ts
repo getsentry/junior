@@ -980,7 +980,7 @@ async function executeAgentRunInPrivacyContext(
      * summary before it reaches the compaction threshold.
      */
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
-      await requestBackgroundCompaction({
+      await requestBackgroundCompaction(app, {
         agent: agent!,
         conversationId,
         conversationPrivacy,

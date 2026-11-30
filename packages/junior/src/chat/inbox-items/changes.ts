@@ -26,7 +26,7 @@ export interface InboxItemDelivery {
  * because each message has an idempotency key.
  */
 export async function deliverInboxItemChange(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     change?: InboxItemChange;
     delivery: InboxItemDelivery;

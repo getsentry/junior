@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getAppContext } from "@/app/context";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
@@ -328,12 +329,13 @@ async function eventFacts(
 // gated run's input gets no Destination. Its `reply` goes to each outcome,
 // or to the dispatch's Destination for a record from before outcomes.
 async function dispatchFacts(
+  app: Pick<AppContext, "state">,
   message: InboundMessage,
   { conversationStore }: IngressContext,
 ): Promise<InputFacts> {
   const dispatchId = getDispatchIdForConversation(message.conversationId);
   const [dispatch, conversation] = await Promise.all([
-    dispatchId ? getDispatchRecord(dispatchId) : undefined,
+    dispatchId ? getDispatchRecord(app, dispatchId) : undefined,
     conversationStore.get({ conversationId: message.conversationId }),
   ]);
   if (!dispatch) {
@@ -366,6 +368,7 @@ async function dispatchFacts(
 }
 
 async function inputFacts(
+  app: Pick<AppContext, "state">,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -377,7 +380,7 @@ async function inputFacts(
     case "event":
       return await eventFacts(message, context);
     case "plugin":
-      return await dispatchFacts(message, context);
+      return await dispatchFacts(app, message, context);
     default:
       throw new Error(`Core has no input for ${message.source} messages`);
   }
@@ -401,12 +404,13 @@ async function answerInput(message: InboundMessage) {
  * window. Call it outside a transaction, as `appendInput` requires.
  */
 export async function appendCoreInboundMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
   const config = getChatConfig();
   const engine = createEngineContext(config);
-  const facts = await inputFacts(message, {
+  const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: config.bot.userName,
     engine,

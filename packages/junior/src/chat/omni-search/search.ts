@@ -43,7 +43,7 @@ export type OmniSearchResults = {
  * or digits matches nothing and reads nothing.
  */
 export async function omniSearch(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: {
     sources: readonly OmniSearchSource[];
     text: string;
@@ -69,7 +69,7 @@ export async function omniSearch(
         )
       : [],
     query && wants("memories")
-      ? searchPublicMemories(input.text, OMNI_SEARCH_SOURCE_LIMIT)
+      ? searchPublicMemories(app, input.text, OMNI_SEARCH_SOURCE_LIMIT)
       : [],
     query && wants("todos")
       ? searchTodosForViewer(app, input.viewer, query, OMNI_SEARCH_SOURCE_LIMIT)

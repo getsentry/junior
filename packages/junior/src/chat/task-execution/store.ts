@@ -355,21 +355,24 @@ async function enqueueAfterAppend(args: {
  * Persist inbound work and ensure a worker wake-up. On the core Turn engine,
  * append it as a core input instead.
  */
-export async function appendAndEnqueueInboundMessage(args: {
-  message: InboundMessage;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  queueDelayMs?: number;
-  /** Render the message text under the mailbox lock. */
-  renderText?: workState.RenderInboundText;
-  replaceExistingWake?: true;
-  /** The bot's Slack user id, which core strips from a mention's text. */
-  slackBotUserId?: string | undefined;
-  state?: StateAdapter | undefined;
-}): Promise<AppendAndEnqueueInboundMessageResult> {
+export async function appendAndEnqueueInboundMessage(
+  app: Pick<AppContext, "plugins" | "state">,
+  args: {
+    message: InboundMessage;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    queueDelayMs?: number;
+    /** Render the message text under the mailbox lock. */
+    renderText?: workState.RenderInboundText;
+    replaceExistingWake?: true;
+    /** The bot's Slack user id, which core strips from a mention's text. */
+    slackBotUserId?: string | undefined;
+    state?: StateAdapter | undefined;
+  },
+): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message, {
+    return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(args),
       slackBotUserId: args.slackBotUserId,
       state: args.state,
@@ -396,17 +399,20 @@ export async function appendAndEnqueueInboundMessage(args: {
  * Persist exclusive inbound work and wake its worker when admitted. On the
  * core Turn engine, append it as a core input instead.
  */
-export async function appendAndEnqueueExclusiveInboundMessage(args: {
-  message: InboundMessage;
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  replaceExistingWake?: true;
-  state?: StateAdapter;
-}): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
+export async function appendAndEnqueueExclusiveInboundMessage(
+  app: Pick<AppContext, "plugins" | "state">,
+  args: {
+    message: InboundMessage;
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    replaceExistingWake?: true;
+    state?: StateAdapter;
+  },
+): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
-    return await appendCoreInboundMessage(args.message, {
+    return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(args),
       state: args.state,
     });

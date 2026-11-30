@@ -1,8 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { linkedSlackUser } from "@/chat/identities/sql";
 import { isSlackDndActive } from "@/chat/slack/dnd";
 import { isSlackUserActive } from "@/chat/slack/presence";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { CACHE_LOAD_TIMEOUT_MS } from "@sentry/junior-plugin-api";
 import { createCache } from "@/chat/state/cache";
 
@@ -17,12 +17,13 @@ const SLACK_PAUSE_BUCKET_MS = 60_000;
  * cannot answer.
  */
 export async function isPausedBySlack(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,
 ): Promise<boolean | undefined> {
   const bucket = Math.floor(nowMs / SLACK_PAUSE_BUCKET_MS);
-  const paused = await createCache(getStateAdapter(), "core").getOrLoad(
+  const paused = await createCache(app.state, "core").getOrLoad(
     `notifications:slack-paused:${userId}:${bucket}`,
     async () => {
       const slack = await linkedSlackUser(db, userId);

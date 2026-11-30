@@ -321,7 +321,7 @@ export async function actOnInboxItem(
  * the provider's webhook closed it first and this dismiss took that over.
  */
 async function leavePluginItemOnDismiss(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -380,7 +380,7 @@ async function leavePluginItemOnDismiss(
  * after the item closed the same way by the same person succeeds.
  */
 async function closeTodoItem(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -394,7 +394,7 @@ async function closeTodoItem(
         "Only an assignee can act on this item.",
       );
     }
-    await setTodoStatusByUser(app.sql, {
+    await setTodoStatusByUser(app, app.sql, {
       assignedOnly: true,
       conversationId: todo.conversationId,
       id: todo.id,
@@ -449,7 +449,7 @@ function messageAnswer(
  * that closes first wins. Only other linked Conversations get a keyed message.
  */
 export async function closeInboxItemsAnsweredByReply(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   args: {
     /**
      * Return false when the replier may not answer, such as a Slack author

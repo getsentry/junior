@@ -30,7 +30,7 @@ export function getUserSearchProviders(
  * search that fails or returns invalid accounts is logged and left out.
  */
 export async function searchPluginUsers(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   input: {
     egress: PluginEgress;
     providers: string[];
@@ -44,7 +44,7 @@ export async function searchPluginUsers(
       : [];
   });
   return await mapBounded(searches, async ({ plugin, search }) => {
-    const context = basePluginContext(plugin);
+    const context = basePluginContext(app, plugin);
     const provider = plugin.manifest.name;
     try {
       const result = searchResultSchema.safeParse(

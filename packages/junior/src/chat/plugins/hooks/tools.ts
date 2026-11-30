@@ -178,7 +178,7 @@ export function getPluginTools(
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     });
     const common = {
-      ...basePluginContext(plugin),
+      ...basePluginContext(context.app, plugin),
       annotations,
       codeChanges: createPluginCodeChanges(pluginName),
       resolveWorkOwner: async () =>
@@ -218,7 +218,7 @@ export function getPluginTools(
       ),
       events,
       sandbox,
-      state: createPluginState(pluginName),
+      state: createPluginState(context.app, pluginName),
       users: {
         resolveActor,
         async resolveTimezone() {

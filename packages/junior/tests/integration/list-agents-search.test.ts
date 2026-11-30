@@ -369,8 +369,8 @@ describe("listAgents query", () => {
       },
     };
 
-    await runConversationEmbeddingBackfill(embedder);
-    await runConversationEmbeddingBackfill(embedder);
+    await runConversationEmbeddingBackfill(getAppContext(), embedder);
+    await runConversationEmbeddingBackfill(getAppContext(), embedder);
 
     // One batch for both summaries. The second run finds the model done.
     expect(requests).toEqual([

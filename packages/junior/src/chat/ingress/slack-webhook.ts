@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
@@ -293,18 +294,21 @@ async function buildSlackInput(args: {
   };
 }
 
-async function persistSlackMessage(args: {
-  adapter: SlackAdapter;
-  facts?: SlackInteractionInputFacts | undefined;
-  installation: SlackInstallationContext;
-  message: Message;
-  conversationStore?: ConversationStore | undefined;
-  queue: ConversationWorkQueue;
-  receivedAtMs: number;
-  route: SlackConversationRoute;
-  state: StateAdapter;
-  conversationId?: string;
-}): Promise<void> {
+async function persistSlackMessage(
+  app: Pick<AppContext, "plugins" | "state">,
+  args: {
+    adapter: SlackAdapter;
+    facts?: SlackInteractionInputFacts | undefined;
+    installation: SlackInstallationContext;
+    message: Message;
+    conversationStore?: ConversationStore | undefined;
+    queue: ConversationWorkQueue;
+    receivedAtMs: number;
+    route: SlackConversationRoute;
+    state: StateAdapter;
+    conversationId?: string;
+  },
+): Promise<void> {
   const canonicalThreadId = normalizeIncomingSlackThreadId(
     args.message.threadId,
     args.message,
@@ -340,7 +344,7 @@ async function persistSlackMessage(args: {
       timeoutMs: 1_000,
     });
   }
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
     message: inbound,
     conversationStore: args.conversationStore,
     queue: args.queue,
@@ -478,7 +482,7 @@ async function routeParsedMessage(
     route === "mention" &&
     (await resumeConversationDelivery(conversationId))
   ) {
-    await pushConversationInboxItemsNow(conversationId);
+    await pushConversationInboxItemsNow(app, conversationId);
   }
 
   // Keep non-mention thread messages as Conversation history without waking a
@@ -494,7 +498,7 @@ async function routeParsedMessage(
   }
 
   const persist = () =>
-    persistSlackMessage({
+    persistSlackMessage(app, {
       adapter: args.adapter,
       installation: args.installation,
       message,
@@ -552,7 +556,7 @@ async function routeParsedMessage(
  * thread reply.
  */
 async function ingestChannelMessage(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
@@ -801,14 +805,17 @@ async function handleSlackEvent(args: {
  * Slack does not retry interactions. Saved input still runs through heartbeat
  * recovery, so a failed queue send after the append does not reject it.
  */
-async function persistSlackMentionWithLock(args: {
-  adapter: SlackAdapter;
-  facts?: SlackInteractionInputFacts | undefined;
-  installation: SlackInstallationContext;
-  message: Message;
-  services: SlackWebhookServices;
-  state: StateAdapter;
-}): Promise<void> {
+async function persistSlackMentionWithLock(
+  app: Pick<AppContext, "plugins" | "state">,
+  args: {
+    adapter: SlackAdapter;
+    facts?: SlackInteractionInputFacts | undefined;
+    installation: SlackInstallationContext;
+    message: Message;
+    services: SlackWebhookServices;
+    state: StateAdapter;
+  },
+): Promise<void> {
   const { message, threadId } = normalizeMessageThreadId(args.message);
   await bindSlackAuthorIdentity(
     message,
@@ -820,7 +827,7 @@ async function persistSlackMentionWithLock(args: {
       args.state,
       `slack:ingress:${threadId}`,
       () =>
-        persistSlackMessage({
+        persistSlackMessage(app, {
           adapter: args.adapter,
           facts: args.facts,
           installation: args.installation,
@@ -875,7 +882,7 @@ export async function handleSlackWebhook(args: {
           user: userId,
         }),
       persistMessage: (message, installation, facts) =>
-        persistSlackMentionWithLock({
+        persistSlackMentionWithLock(getAppContext(), {
           adapter,
           facts,
           installation,

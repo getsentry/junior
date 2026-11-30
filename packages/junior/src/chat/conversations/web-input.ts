@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /** Store web input in a Conversation mailbox. */
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -310,6 +311,7 @@ export async function recordWebConversationActivity(args: {
 
 /** Create a Conversation from web input and enqueue its first Message. */
 export async function createAndEnqueueConversation(
+  app: Pick<AppContext, "plugins" | "state">,
   input: CreateConversationInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted> {
@@ -321,6 +323,7 @@ export async function createAndEnqueueConversation(
     idempotencyKey: input.idempotencyKey,
   });
   return await appendAndEnqueueWebMessage(
+    app,
     {
       actor: input.actor,
       conversationId,
@@ -339,14 +342,17 @@ export async function createAndEnqueueConversation(
 
 /** Append one web Message and optionally require an idle Conversation. */
 export function appendAndEnqueueWebMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive: true },
 ): Promise<WebMessageResult>;
 export function appendAndEnqueueWebMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted>;
 export async function appendAndEnqueueWebMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {
@@ -395,7 +401,7 @@ export async function appendAndEnqueueWebMessage(
     input.actor,
   );
   const enqueueTo = (destination: Destination | undefined) =>
-    enqueue({
+    enqueue(app, {
       message: buildWebInboundMessage({
         actor: input.actor,
         authorIdentityId,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
   PluginSandbox,
@@ -17,11 +18,14 @@ import type {
 } from "@/chat/sandbox/workspace";
 
 /** Build the context fields that every plugin hook receives. */
-export function basePluginContext(plugin: PluginRegistration) {
+export function basePluginContext(
+  app: Pick<AppContext, "state">,
+  plugin: PluginRegistration,
+) {
   const name = plugin.manifest.name;
   return {
     plugin: { name },
-    cache: createPluginCache(name),
+    cache: createPluginCache(app, name),
     log: createPluginLogger(name),
     db: getDb(),
   };

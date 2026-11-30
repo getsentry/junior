@@ -82,6 +82,7 @@ describe("conversation messages API", () => {
       );
 
     const shared = await createAndEnqueueConversation(
+      getAppContext(),
       { actor, idempotencyKey: "join-public-root", message: "first" },
       { conversationStore, queue, state },
     );
@@ -111,6 +112,7 @@ describe("conversation messages API", () => {
     );
 
     const secret = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "join-private-root",
@@ -249,6 +251,7 @@ describe("conversation messages on the core Turn engine", () => {
       await createConversationFixture();
     const sourceOf = async (visibility: "private" | "public") => {
       const { conversationId } = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor,
           idempotencyKey: `core-${visibility}`,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type {
@@ -123,7 +124,7 @@ describe("resolveTurnResumeRouting", () => {
   });
 
   it("rejects a dispatch that belongs to another conversation", async () => {
-    const { record: dispatch } = await createOrGetDispatch({
+    const { record: dispatch } = await createOrGetDispatch(getAppContext(), {
       nowMs: Date.now(),
       options: {
         destination: DESTINATION,
@@ -136,7 +137,7 @@ describe("resolveTurnResumeRouting", () => {
     });
 
     await expect(
-      resolveTurnResumeRouting({
+      resolveTurnResumeRouting(getAppContext(), {
         conversationId: "agent-dispatch:other",
         conversationStore: conversationStore(),
         dispatchId: dispatch.id,

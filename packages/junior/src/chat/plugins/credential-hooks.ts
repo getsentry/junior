@@ -75,11 +75,14 @@ function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
   return app.plugins.find((candidate) => candidate.manifest.name === provider);
 }
 
-function basePluginContext(plugin: NonNullable<ReturnType<typeof pluginFor>>) {
+function basePluginContext(
+  app: Pick<AppContext, "state">,
+  plugin: NonNullable<ReturnType<typeof pluginFor>>,
+) {
   const pluginName = plugin.manifest.name;
   return {
     plugin: { name: pluginName },
-    cache: createPluginCache(pluginName),
+    cache: createPluginCache(app, pluginName),
     log: createPluginLogger(pluginName),
     db: getDb(),
   };
@@ -119,7 +122,7 @@ export interface EgressGrantInput {
 
 /** Ask a plugin which grant an outbound request needs. */
 export async function selectPluginGrant(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   input: EgressGrantInput,
 ): Promise<PluginGrant | undefined> {
   const plugin = pluginFor(app, input.provider);
@@ -128,7 +131,7 @@ export async function selectPluginGrant(
     return undefined;
   }
   const result = await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     request: {
       ...(input.bodyText !== undefined
         ? { bodyText: input.bodyText }
@@ -171,7 +174,7 @@ export interface EgressResponseEffects {
 
 /** Let the owning plugin inspect an upstream response without changing pass-through behavior. */
 export async function onPluginEgressResponse(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   input: EgressResponseInput,
 ): Promise<EgressResponseEffects> {
   const plugin = pluginFor(app, input.provider);
@@ -181,7 +184,7 @@ export async function onPluginEgressResponse(
   }
   let permissionDenied: { message: string } | undefined;
   await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     grant: input.grant,
     permissionDenied(message) {
       const trimmed = message.trim();
@@ -236,7 +239,7 @@ export function getOAuthAccountProviders(
 
 /** Ask a plugin which provider account belongs to an OAuth token. */
 export async function resolvePluginOAuthAccount(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   input: {
     provider: string;
     tokenResponse: Record<string, unknown>;
@@ -249,7 +252,7 @@ export async function resolvePluginOAuthAccount(
     return undefined;
   }
   const account = await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     tokenResponse: input.tokenResponse,
     tokens: input.tokens,
   });
@@ -264,7 +267,7 @@ export async function resolvePluginOAuthAccount(
 
 /** Ask a plugin to issue headers or describe why the selected grant is unavailable. */
 export async function issuePluginCredential(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   input: IssueCredentialInput,
 ): Promise<PluginCredentialResult> {
   const plugin = pluginFor(app, input.provider);
@@ -275,7 +278,7 @@ export async function issuePluginCredential(
   const currentUserId = "type" in input.actor ? input.actor.userId : undefined;
   const credentialSubjectUserId = input.credentialSubject?.userId;
   const result = await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     actor: input.actor,
     grant: input.grant,
     ...(input.credentialSubject

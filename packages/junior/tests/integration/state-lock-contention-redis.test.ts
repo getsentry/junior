@@ -75,16 +75,20 @@ describe("Redis lock contention", () => {
 
     // Duplicate Conversation work deliveries mark the same dispatch running.
     await Promise.all(
-      Array.from({ length: 6 }, () => markDispatchRunning(dispatch.id)),
+      Array.from({ length: 6 }, () =>
+        markDispatchRunning(getAppContext(), dispatch.id),
+      ),
     );
 
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "running",
     });
   });
 
   it("reports a held plugin state lock as not acquired", async () => {
-    const state = createPluginState("briefs");
+    const state = createPluginState(getAppContext(), "briefs");
     const key = `brief:${randomUUID()}`;
     let entered!: () => void;
     let release!: () => void;

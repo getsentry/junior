@@ -211,6 +211,7 @@ describe("event automations with no identifier", () => {
       ).toBe(0);
       const [sent] = queue.sentRecords();
       const dispatch = await getDispatchRecord(
+        getAppContext(),
         sent!.conversationId.replace(/^agent-dispatch:/, ""),
       );
       // Guidance belongs to the event, so a trigger with no resource type

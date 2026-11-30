@@ -70,6 +70,7 @@ async function startParentTurn(
 ) {
   const { actor, conversationStore, queue, state } = fixture;
   const created = await createAndEnqueueConversation(
+    getAppContext(),
     { actor, idempotencyKey, message: "Start a long Turn." },
     { conversationStore, queue, state },
   );
@@ -133,6 +134,7 @@ describe("conversation stop API", () => {
       state,
     });
     const queued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -143,6 +145,7 @@ describe("conversation stop API", () => {
     );
     // Input queued before web Actors used the User id stores the legacy id.
     const legacyQueued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
         conversationId: created.conversationId,
@@ -155,6 +158,7 @@ describe("conversation stop API", () => {
       await signedInViewer("bob@example.com"),
     );
     const otherQueued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: otherActor,
         conversationId: created.conversationId,
@@ -558,6 +562,7 @@ describe("conversation stop API", () => {
     };
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "late-root-spawn",

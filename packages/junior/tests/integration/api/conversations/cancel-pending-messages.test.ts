@@ -67,6 +67,7 @@ describe("conversation cancel pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "cancel-root",
@@ -75,6 +76,7 @@ describe("conversation cancel pending messages API", () => {
       { conversationStore, queue, state },
     );
     const continued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -154,6 +156,7 @@ describe("conversation cancel pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "cancel-snapshot-root",
@@ -162,6 +165,7 @@ describe("conversation cancel pending messages API", () => {
       { conversationStore, nowMs: 1_000, queue, state },
     );
     const later = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -211,6 +215,7 @@ describe("conversation cancel pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "cancel-forbidden",
@@ -248,6 +253,7 @@ describe("conversation cancel pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "cancel-keep-internal-root",

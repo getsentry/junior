@@ -326,7 +326,7 @@ describe("child Turns on the Conversation loop", () => {
       );
       await sendPersonMessage(harness, threadId, "person-message");
       // The Event is in its debounce window, so no worker has taken it.
-      await appendAndEnqueueInboundMessage({
+      await appendAndEnqueueInboundMessage(getAppContext(), {
         message: createEventInboundMessage({
           event: {
             eventKey: "deploy-1",
@@ -392,7 +392,7 @@ describe("child Turns on the Conversation loop", () => {
           await createDeployWatch(harness, childId);
         }
         const sendEvent = (eventKey: string) =>
-          appendAndEnqueueInboundMessage({
+          appendAndEnqueueInboundMessage(getAppContext(), {
             message: createEventInboundMessage({
               event: {
                 eventKey,

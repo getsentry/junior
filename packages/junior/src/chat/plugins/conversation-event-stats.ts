@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   isPluginModelCostEventName,
   type PluginConversationEventCostDay,
@@ -7,11 +8,7 @@ import {
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import * as z from "zod";
 import { getDb } from "@/chat/db";
-import {
-  getStateAdapter,
-  getStateValues,
-  setStateValues,
-} from "@/chat/state/adapter";
+import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 
 const HOUR_MS = 60 * 60 * 1_000;
@@ -103,14 +100,17 @@ async function queryCostBuckets(args: {
   );
 }
 
-async function readCostBuckets(args: {
-  count: number;
-  eventName: string;
-  namespace: string;
-  nowMs: number;
-  start: Date;
-  unit: BucketUnit;
-}): Promise<PluginConversationEventCostDay[]> {
+async function readCostBuckets(
+  app: Pick<AppContext, "state">,
+  args: {
+    count: number;
+    eventName: string;
+    namespace: string;
+    nowMs: number;
+    start: Date;
+    unit: BucketUnit;
+  },
+): Promise<PluginConversationEventCostDay[]> {
   const { count, eventName, namespace, unit } = args;
   const startMs = args.start.getTime();
   const buckets = Array.from({ length: count }, (_, index) =>
@@ -123,7 +123,7 @@ async function readCostBuckets(args: {
       Math.floor((args.nowMs - BUCKET_SETTLE_MS - startMs) / unit.ms),
     ),
   );
-  const state = getStateAdapter();
+  const state = app.state;
   const cached = (
     await getStateValues(
       state,
@@ -185,6 +185,7 @@ function registeredEventName(
 
 /** Create aggregate event-cost reads bound to one plugin's registered namespace. */
 export function createPluginConversationEventStats(
+  app: Pick<AppContext, "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
 ): PluginConversationEventStats {
@@ -194,7 +195,7 @@ export function createPluginConversationEventStats(
       const count = input.hours ?? 24;
       const end = new Date(nowMs);
       end.setUTCMinutes(0, 0, 0);
-      return await readCostBuckets({
+      return await readCostBuckets(app, {
         count,
         eventName: registeredEventName(plugin, input.eventName),
         namespace: plugin.manifest.name,
@@ -207,7 +208,7 @@ export function createPluginConversationEventStats(
       const nowMs = now();
       const end = new Date(nowMs);
       end.setUTCHours(0, 0, 0, 0);
-      return await readCostBuckets({
+      return await readCostBuckets(app, {
         count: input.days,
         eventName: registeredEventName(plugin, input.eventName),
         namespace: plugin.manifest.name,

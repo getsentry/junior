@@ -33,6 +33,7 @@ describe("conversation pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "pending-web-1",
@@ -222,6 +223,7 @@ describe("conversation pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "pending-private-1",
@@ -281,6 +283,7 @@ describe("conversation pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "pending-continue-root",
@@ -289,6 +292,7 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
     const continued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,

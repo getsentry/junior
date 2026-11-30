@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq, or } from "drizzle-orm";
 import * as z from "zod";
 import {
@@ -27,7 +28,6 @@ import {
   type SettledInboxSnooze,
 } from "@/chat/inbox-snoozes/store";
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversations,
@@ -64,10 +64,11 @@ function pushTimerId(itemId: string, userId: string): string {
 }
 
 async function scheduleInboxItemPushTimer(
+  app: Pick<AppContext, "state">,
   id: string,
   atMs: number,
 ): Promise<void> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await updateTimerIndex(state, INBOX_ITEM_PUSH_TIMER_INDEX, {
     atMs,
@@ -83,6 +84,7 @@ async function scheduleInboxItemPushTimer(
  * is due already fires at the next heartbeat.
  */
 async function scheduleSlackCardPushes(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   item: InboxItem,
 ): Promise<void> {
@@ -96,6 +98,7 @@ async function scheduleSlackCardPushes(
   for (const [userId, cardedAtMs] of carded) {
     if (pushed.has(userId)) continue;
     await scheduleInboxItemPushTimer(
+      app,
       pushTimerId(item.id, userId),
       cardedAtMs + SLACK_CARD_PUSH_DELAY_MS,
     );
@@ -122,13 +125,14 @@ async function isSnoozedBy(db: JuniorDatabase, itemId: string, userId: string) {
 }
 
 async function skipReason(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   itemId: string,
   userId: string,
   nowMs: number,
 ): Promise<InboxItemDeliverySkipReason | undefined> {
   if (await isSnoozedBy(db, itemId, userId)) return "snoozed";
-  return await readNotificationPause(db, userId, nowMs);
+  return await readNotificationPause(app, db, userId, nowMs);
 }
 
 /**
@@ -138,25 +142,28 @@ async function skipReason(
  * while ago, so a User active in Slack got Slack's own notification and
  * needs no push.
  */
-async function deliverPush(args: {
-  afterSlackCard?: boolean;
-  config: WebPushConfig;
-  db: JuniorDatabase;
-  item: InboxItem;
-  kind: PushNotificationKind;
-  record: (input: {
-    itemId: string;
-    nowMs: number;
-    skipReason: InboxItemDeliverySkipReason | undefined;
+async function deliverPush(
+  app: Pick<AppContext, "state">,
+  args: {
+    afterSlackCard?: boolean;
+    config: WebPushConfig;
+    db: JuniorDatabase;
+    item: InboxItem;
+    kind: PushNotificationKind;
+    record: (input: {
+      itemId: string;
+      nowMs: number;
+      skipReason: InboxItemDeliverySkipReason | undefined;
+      userId: string;
+    }) => Promise<boolean>;
+    url: string;
     userId: string;
-  }) => Promise<boolean>;
-  url: string;
-  userId: string;
-}): Promise<void> {
+  },
+): Promise<void> {
   const { db, item, userId } = args;
   const nowMs = Date.now();
   const reason =
-    (await skipReason(db, item.id, userId, nowMs)) ??
+    (await skipReason(app, db, item.id, userId, nowMs)) ??
     (args.afterSlackCard && (await isActiveInSlack(db, userId))
       ? "slack_active"
       : undefined);
@@ -222,6 +229,7 @@ function pushesToAssignees(item: InboxItem) {
  * it.
  */
 export async function syncInboxItemPush(
+  app: Pick<AppContext, "plugins" | "state">,
   itemId: string,
   options: { slackWaited?: boolean } = {},
 ): Promise<void> {
@@ -243,7 +251,7 @@ export async function syncInboxItemPush(
       if (!url) return;
       const userIds = item.assignees.map((assignee) => assignee.userId);
       if (!options.slackWaited && (await hasSlackCard(db, item.id))) {
-        await scheduleSlackCardPushes(db, item);
+        await scheduleSlackCardPushes(app, db, item);
         return;
       }
       await withSpan(
@@ -256,7 +264,7 @@ export async function syncInboxItemPush(
           await mapBounded(
             userIds.filter((userId) => !pushed.has(userId)),
             (userId) =>
-              deliverPush({
+              deliverPush(app, {
                 config,
                 db,
                 item,
@@ -301,6 +309,7 @@ function wakePushUrl(item: InboxItem, userId: string): string | undefined {
  * optional UI: a failure is logged, and nothing retries it.
  */
 export async function pushInboxSnoozeWakes(
+  app: Pick<AppContext, "plugins" | "state">,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
   const config = readWebPushConfig();
@@ -317,7 +326,7 @@ export async function pushInboxSnoozeWakes(
           "notification.inbox_item.push",
           {},
           () =>
-            deliverPush({
+            deliverPush(app, {
               config,
               db,
               item,
@@ -349,6 +358,7 @@ export async function pushInboxSnoozeWakes(
  * second push.
  */
 export async function pushConversationInboxItemsNow(
+  app: Pick<AppContext, "plugins" | "state">,
   rootConversationId: string,
 ): Promise<void> {
   if (!readWebPushConfig()) return;
@@ -378,7 +388,7 @@ export async function pushConversationInboxItemsNow(
           ),
         );
       await mapBounded(rows, (row) =>
-        syncInboxItemPush(row.itemId, { slackWaited: true }),
+        syncInboxItemPush(app, row.itemId, { slackWaited: true }),
       );
     },
     "notification.inbox_item.push_failed",
@@ -392,6 +402,7 @@ export async function pushConversationInboxItemsNow(
  * nothing. An item whose User is not assigned goes in `unassigned`.
  */
 async function pushAfterSlackCard(
+  app: Pick<AppContext, "plugins" | "state">,
   db: JuniorDatabase,
   config: WebPushConfig,
   timerId: string,
@@ -413,7 +424,7 @@ async function pushAfterSlackCard(
         "notification.inbox_item.push",
         {},
         () =>
-          deliverPush({
+          deliverPush(app, {
             afterSlackCard: true,
             config,
             db,
@@ -440,10 +451,11 @@ async function pushAfterSlackCard(
  * adds back the timers of each item with a User who was not assigned.
  */
 export async function runInboxItemPushTimers(
+  app: Pick<AppContext, "plugins" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const timerIds = await updateTimerIndex(state, INBOX_ITEM_PUSH_TIMER_INDEX, {
     kind: "claim",
@@ -454,7 +466,7 @@ export async function runInboxItemPushTimers(
   const unassigned = new Set<string>();
   if (config) {
     await mapBounded(timerIds, (id) =>
-      pushAfterSlackCard(db, config, id, unassigned),
+      pushAfterSlackCard(app, db, config, id, unassigned),
     );
   }
   /* oxlint-disable no-await-in-loop -- The timer index lock does not wait. */
@@ -473,7 +485,7 @@ export async function runInboxItemPushTimers(
           pushesToAssignees(item) &&
           (await hasSlackCard(db, item.id))
         ) {
-          await scheduleSlackCardPushes(db, item);
+          await scheduleSlackCardPushes(app, db, item);
         }
       },
       "notification.inbox_item.push_failed",

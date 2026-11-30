@@ -23,7 +23,7 @@ export function guardianContext(args: {
 }): GuardianContext {
   const codeChanges = createPluginCodeChanges(args.plugin);
   return {
-    cache: createPluginCache(args.plugin),
+    cache: createPluginCache(getAppContext(), args.plugin),
     egress: createPluginEgress(getAppContext(), {
       credentialContext: credentialContextForActor(GUARDIAN_FACTS_ACTOR),
       pluginAuth: { async handleAuthRequired() {} },

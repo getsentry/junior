@@ -22,7 +22,8 @@ export async function appendPluginCompactionContext(
     (plugin) => {
       const hook = plugin.hooks?.compactionContext;
       return (
-        hook && (() => hook({ ...basePluginContext(plugin), conversationId }))
+        hook &&
+        (() => hook({ ...basePluginContext(app, plugin), conversationId }))
       );
     },
   );

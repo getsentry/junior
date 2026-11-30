@@ -204,6 +204,7 @@ describe("inbox item prompt inputs", () => {
       user: alice,
     });
     await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: fixture.actor,
         conversationId: WEB_CONVERSATION_ID,

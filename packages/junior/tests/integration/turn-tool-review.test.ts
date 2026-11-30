@@ -414,7 +414,7 @@ describe("core Turn tool review", () => {
 
     // The run's mailbox send. The harness made its Conversation.
     await harness.withAppQueue(() =>
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: buildAgentDispatchInboundMessage(dispatch),
         queue: createConversationWorkQueueTestAdapter(),
       }),

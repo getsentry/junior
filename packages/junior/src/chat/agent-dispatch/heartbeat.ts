@@ -126,22 +126,22 @@ async function runPluginHeartbeats(args: {
  * leases, retries, and continuation after the mailbox append succeeds.
  */
 export async function recoverPendingDispatchMailboxAppends(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;
   },
 ): Promise<void> {
-  const ids = (await listPendingDispatchMailboxAppends()).slice(
+  const ids = (await listPendingDispatchMailboxAppends(app)).slice(
     0,
     DISPATCH_MAILBOX_APPEND_LIMIT,
   );
   /* oxlint-disable no-await-in-loop -- Each confirm takes the shared pending-append index lock, which does not wait. */
   for (const id of ids) {
     try {
-      const dispatch = await getDispatchRecord(id);
+      const dispatch = await getDispatchRecord(app, id);
       if (!dispatch || isTerminalDispatchStatus(dispatch.status)) {
-        await confirmDispatchMailboxAppend(id);
+        await confirmDispatchMailboxAppend(app, id);
         continue;
       }
       if (args.nowMs - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
@@ -150,10 +150,10 @@ export async function recoverPendingDispatchMailboxAppends(
           id,
           "Dispatch expired before its conversation mailbox append completed",
         );
-        await confirmDispatchMailboxAppend(id);
+        await confirmDispatchMailboxAppend(app, id);
         continue;
       }
-      await enqueueAgentDispatch(dispatch, {
+      await enqueueAgentDispatch(app, dispatch, {
         nowMs: args.nowMs,
         queue: args.conversationWorkQueue,
       });
@@ -217,7 +217,7 @@ export async function runHeartbeat(args: {
     logException(error, "inbox_snoozes.heartbeat.failed");
   }
   try {
-    await runInboxItemPushTimers(args.app.sql.db(), args.nowMs);
+    await runInboxItemPushTimers(args.app, args.app.sql.db(), args.nowMs);
   } catch (error) {
     logException(error, "inbox_item_push.heartbeat.failed");
   }
@@ -249,6 +249,7 @@ export async function runHeartbeat(args: {
   }
   try {
     await runConversationEmbeddingBackfill(
+      args.app,
       createConversationEmbedder({
         // One batch embeds the metadata of many Conversations, so no one
         // Conversation pays. The cost stays on the span.
@@ -262,7 +263,7 @@ export async function runHeartbeat(args: {
     logException(error, "conversation_embeddings.backfill.failed");
   }
   try {
-    await runEventSearchBackfill({
+    await runEventSearchBackfill(args.app, {
       ...(isEventEmbeddingsEnabled()
         ? {
             embedder: createConversationEmbedder({

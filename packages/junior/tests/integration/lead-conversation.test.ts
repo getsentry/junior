@@ -243,6 +243,7 @@ describe("Lead", () => {
     const { lead, space } = await spaceLead(ana);
 
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-direct-bo",
@@ -284,6 +285,7 @@ describe("Lead", () => {
     const first = await spaceLead(ana, "Deploys");
     const second = await spaceLead(ana, "Billing");
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: webActorFromUser(ana),
         idempotencyKey: "lead-move",
@@ -388,6 +390,7 @@ describe("Lead", () => {
 
     // A move never makes private work public.
     const { conversationId: secret } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: webActorFromUser(ana),
         idempotencyKey: "lead-move-private",
@@ -565,6 +568,7 @@ describe("Lead", () => {
     ).toMatchObject({ spaceId: space.id, visibility: "private" });
 
     const { conversationId: outside } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-private-outside",
@@ -603,6 +607,7 @@ describe("Lead", () => {
     const start = async (person: User, key: string, leadId?: string) =>
       (
         await createAndEnqueueConversation(
+          getAppContext(),
           {
             actor: webActorFromUser(person),
             idempotencyKey: key,

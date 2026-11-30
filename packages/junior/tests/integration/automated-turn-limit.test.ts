@@ -49,6 +49,7 @@ describe("automated-turn limit", () => {
       const viewer = await signedInViewer(webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
       const { conversationId } = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor,
           idempotencyKey: `root-at-limit:${harness.agentName}`,
@@ -76,8 +77,13 @@ describe("automated-turn limit", () => {
       const maxTurns = getAppContext().config.bot.maxConsecutiveAutomatedTurns;
       // Earlier automated Turns leave the root one Turn below the limit.
       while (
-        (await countAutomatedTurn({ conversationId, maxTurns, state }))
-          .consecutiveAutomatedTurns <
+        (
+          await countAutomatedTurn(getAppContext(), {
+            conversationId,
+            maxTurns,
+            state,
+          })
+        ).consecutiveAutomatedTurns <
         maxTurns - 1
       );
       const readDetail = async (id: string) =>
@@ -135,6 +141,7 @@ describe("automated-turn limit", () => {
       // A person's message ends the hold. Its Turn reads the held input,
       // and the count starts again.
       await appendAndEnqueueWebMessage(
+        getAppContext(),
         {
           actor,
           conversationId,
@@ -151,7 +158,7 @@ describe("automated-turn limit", () => {
       );
       expect((await readDetail(conversationId)).status).not.toBe("needs_input");
       await expect(
-        getAutomatedTurnLimitState({ conversationId, state }),
+        getAutomatedTurnLimitState(getAppContext(), { conversationId, state }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });
     } finally {
       await harness.close();

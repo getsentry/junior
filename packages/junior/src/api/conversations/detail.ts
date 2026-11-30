@@ -270,7 +270,7 @@ async function readConversationDetailFromSql(
       : readConversationModelUsageFromSql(app, executor, subtree),
     readConversationTreeMetricsFromSql(db, subtree),
     readConversationAuthors(db, conversationId),
-    readConversationSourceTask({
+    readConversationSourceTask(app, {
       conversationId,
       ...(options.viewer ? { viewer: options.viewer } : undefined),
     }),

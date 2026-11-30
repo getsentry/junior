@@ -62,9 +62,9 @@ export async function setConversationDeliveryForViewer(
         { "app.conversation.id": conversationId },
       );
     }
-    if (detached) await pushConversationInboxItemsNow(conversationId);
+    if (detached) await pushConversationInboxItemsNow(app, conversationId);
   } else if (await resumeConversationDelivery(conversationId)) {
-    await pushConversationInboxItemsNow(conversationId);
+    await pushConversationInboxItemsNow(app, conversationId);
   }
   return { paused: body.paused };
 }

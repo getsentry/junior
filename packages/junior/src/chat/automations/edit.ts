@@ -325,7 +325,7 @@ export async function activateViewerAutomationVersion(
 
 /** Pause or resume future triggers from the dashboard. */
 export async function changeViewerAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
@@ -343,7 +343,7 @@ export async function changeViewerAutomationLifecycle(
  * non-creator cannot resume work that uses creator credentials.
  */
 export async function changeAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -447,7 +447,7 @@ export async function runAutomationNow(
  * Pause. The person must be able to manage the Automation.
  */
 export async function takeViewerAutomationAlertStep(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   user: User,
   id: string,
   step: "pause" | "run",

@@ -41,7 +41,7 @@ export async function loadParentAgentFields(
     // oxlint-disable-next-line junior/bounded-fan-out -- One call for each registered plugin.
     [...parentAgentFields(app)].map(async ([name, { field, plugin }]) => {
       const value = await field.load({
-        ...basePluginContext(plugin),
+        ...basePluginContext(app, plugin),
         conversationId: args.conversationId,
         parentConversationId: args.parentConversationId,
       });

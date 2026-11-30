@@ -513,7 +513,7 @@ describe("child agent identity and concurrency", () => {
       ).toHaveLength(1);
       // The timer Turn counts toward the automated-turn limit, as on a root.
       await expect(
-        getAutomatedTurnLimitState({
+        getAutomatedTurnLimitState(getAppContext(), {
           conversationId: child.childConversationId,
         }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
@@ -578,7 +578,7 @@ describe("child agent identity and concurrency", () => {
       });
       await harness.drainQueuedWork();
       await expect(
-        getAutomatedTurnLimitState({
+        getAutomatedTurnLimitState(getAppContext(), {
           conversationId: child.childConversationId,
         }),
       ).resolves.toMatchObject({ consecutiveAutomatedTurns: 0 });

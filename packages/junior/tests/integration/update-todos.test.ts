@@ -197,7 +197,7 @@ describe("updateTodos", () => {
 
       // A person's status that the agent replaces shows in the result, since
       // no later To-do delta can show it.
-      await setTodoStatusByUser(getSqlExecutor(), {
+      await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
         conversationId: parentConversationId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
@@ -271,9 +271,13 @@ describe("updateTodos", () => {
       await expect(harness.updateTodos({ add: big })).rejects.toThrow(
         /^The open To-dos would take \d+ characters, over the limit of 8000\. Close, remove, or shorten To-dos, then try again\.$/,
       );
-      expect(await listTodos(getSqlExecutor(), parentConversationId)).toEqual(
-        [],
-      );
+      expect(
+        await listTodos(
+          getAppContext(),
+          getSqlExecutor(),
+          parentConversationId,
+        ),
+      ).toEqual([]);
 
       const { todos } = await harness.updateTodos({ add: big.slice(0, 4) });
       await expect(
@@ -299,9 +303,13 @@ describe("updateTodos", () => {
       });
       const [draft, tests, brief] = todos;
       const seen = Math.max(
-        ...(await listTodos(getSqlExecutor(), parentConversationId)).map(
-          (todo) => todo.version,
-        ),
+        ...(
+          await listTodos(
+            getAppContext(),
+            getSqlExecutor(),
+            parentConversationId,
+          )
+        ).map((todo) => todo.version),
       );
 
       await expect(
@@ -330,6 +338,7 @@ describe("updateTodos", () => {
 
       // The parent sees the child's change in its next To-do delta.
       const parentTodos = await listTodos(
+        getAppContext(),
         getSqlExecutor(),
         parentConversationId,
       );
@@ -401,6 +410,7 @@ describe("updateTodos", () => {
       });
 
       const parentTodos = await listTodos(
+        getAppContext(),
         getSqlExecutor(),
         parentConversationId,
       );

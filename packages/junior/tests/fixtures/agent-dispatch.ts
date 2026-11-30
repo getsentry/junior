@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type {
   ReplyAttribution,
   SlackDestination,
@@ -24,7 +25,7 @@ export async function createAgentDispatchTestRecord(
   destination: SlackDestination = agentDispatchTestDestination,
 ) {
   return (
-    await createOrGetDispatch({
+    await createOrGetDispatch(getAppContext(), {
       nowMs: Date.now(),
       options: {
         destination,

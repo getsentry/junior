@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /** Receive background compaction jobs from the queue. */
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -18,12 +19,12 @@ function logRejected(reason: string, metadata: QueueMessageMetadata): void {
   });
 }
 
-function backgroundCompactionCallback() {
+function backgroundCompactionCallback(app: Pick<AppContext, "state">) {
   return queueCallback({
     maxDeliveries: BACKGROUND_COMPACTION_MAX_DELIVERIES,
     onRejected: logRejected,
     run: async (message, metadata) =>
-      await processBackgroundCompaction(message, {
+      await processBackgroundCompaction(app, message, {
         enqueuedAtMs: metadata.createdAt.getTime(),
       }),
     verify: verifyBackgroundCompactionMessage,
@@ -31,8 +32,8 @@ function backgroundCompactionCallback() {
 }
 
 /** Create the HTTP route for background compaction jobs. */
-export function createVercelBackgroundCompactionCallback(): (
-  request: Request,
-) => Promise<Response> {
-  return backgroundCompactionCallback().create();
+export function createVercelBackgroundCompactionCallback(
+  app: Pick<AppContext, "state">,
+): (request: Request) => Promise<Response> {
+  return backgroundCompactionCallback(app).create();
 }

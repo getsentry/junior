@@ -323,10 +323,16 @@ export async function getPluginOperationalReports(
         hook &&
         (() =>
           hook({
-            ...basePluginContext(plugin),
-            eventStats: createPluginConversationEventStats(plugin, () => nowMs),
+            ...basePluginContext(app, plugin),
+            eventStats: createPluginConversationEventStats(
+              app,
+              plugin,
+              () => nowMs,
+            ),
             nowMs,
-            state: pluginReadState(createPluginState(plugin.manifest.name)),
+            state: pluginReadState(
+              createPluginState(app, plugin.manifest.name),
+            ),
           }))
       );
     },
@@ -374,9 +380,11 @@ export async function getPluginProfileReports(
         hook &&
         (() =>
           hook({
-            ...basePluginContext(plugin),
+            ...basePluginContext(app, plugin),
             nowMs: args.nowMs,
-            state: pluginReadState(createPluginState(plugin.manifest.name)),
+            state: pluginReadState(
+              createPluginState(app, plugin.manifest.name),
+            ),
             subject: args.subject,
             viewer: args.viewer,
           }))

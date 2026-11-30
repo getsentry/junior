@@ -27,7 +27,7 @@ function buildAutomatedTurnLimitResponse(
  * detached from get no post. The dashboard still shows the notice.
  */
 export async function postAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     conversationId: string;
     notice: AutomatedTurnLimitNotice;
