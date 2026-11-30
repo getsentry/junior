@@ -231,6 +231,7 @@ function mockInvalidJsonFetch(): CapturedTokenRequest[] {
 describe("oauth callback handler", () => {
   it("returns styled HTML 404 for unknown provider", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/unknown?code=abc&state=xyz",
       ),
@@ -247,6 +248,7 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 when code or state is missing", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
@@ -261,6 +263,7 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 for expired state", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=nonexistent",
       ),
@@ -286,6 +289,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-123",
       ),
@@ -315,6 +319,7 @@ describe("oauth callback handler", () => {
     });
 
     await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=auth-code&state=test-state-456",
       ),
@@ -343,6 +348,7 @@ describe("oauth callback handler", () => {
     await getStateAdapter().disconnect();
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=auth-code&state=cold-start",
       ),
@@ -367,6 +373,7 @@ describe("oauth callback handler", () => {
     delete process.env["SENTRY_CLIENT_SECRET"];
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-789",
       ),
@@ -398,6 +405,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=exchange-test",
       ),
@@ -444,6 +452,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/example?code=valid-code&state=example-exchange",
       ),
@@ -502,6 +511,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-exchange",
       ),
@@ -562,6 +572,7 @@ describe("oauth callback handler", () => {
     queueSlackApiError("users.info", { error: "user_not_found" });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-identity-link-failure",
       ),
@@ -595,6 +606,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=missing-scope",
       ),
@@ -621,6 +633,7 @@ describe("oauth callback handler", () => {
     mockFailedFetch(400);
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=fail-exchange",
       ),
@@ -646,6 +659,7 @@ describe("oauth callback handler", () => {
     mockInvalidJsonFetch();
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=invalid-token-json",
       ),
@@ -669,6 +683,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=access_denied&state=deny-test",
       ),
@@ -690,6 +705,7 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 for provider-returned errors", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=server_error&state=some-state",
       ),
@@ -706,6 +722,7 @@ describe("oauth callback handler", () => {
 
   it("escapes HTML in provider error parameter to prevent XSS", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cscript%3Ealert(1)%3C/script%3E&state=xss-test",
       ),
@@ -722,6 +739,7 @@ describe("oauth callback handler", () => {
 
   it("escapes HTML in error message content to prevent XSS", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&state=xss-msg-test",
       ),
@@ -762,6 +780,7 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=code&state=pending-test",
       ),

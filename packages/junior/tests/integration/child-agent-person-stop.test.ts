@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
@@ -49,7 +50,7 @@ describe("a person's stop of a child agent", () => {
       try {
         const threadId = await spawn(harness, "call-1", { kind: "thread" });
         vi.setSystemTime(1_800_000_001_000);
-        await stopConversation({
+        await stopConversation(getAppContext(), {
           conversationId: threadId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -106,7 +107,7 @@ describe("a person's stop of a child agent", () => {
         const stopTask = async () => {
           for (const nowMs of [1_800_000_001_000, 1_800_000_002_000]) {
             vi.setSystemTime(nowMs);
-            await stopConversation({
+            await stopConversation(getAppContext(), {
               conversationId: taskId,
               conversationStore: harness.conversationStore,
               queue: harness.queue,
@@ -169,7 +170,7 @@ describe("a person's stop of a child agent", () => {
         // The person's Turn has a saved record with the person's Actor.
         await commitRunInput(run);
         vi.setSystemTime(1_800_000_002_000);
-        await stopConversation({
+        await stopConversation(getAppContext(), {
           conversationId: threadId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -210,7 +211,7 @@ describe("a person's stop of a child agent", () => {
     try {
       const taskId = await spawn(harness, "call-report");
       vi.setSystemTime(1_800_000_001_000);
-      await stopConversation({
+      await stopConversation(getAppContext(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         queue: harness.queue,
@@ -258,7 +259,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation({
+        stopConversation(getAppContext(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -314,7 +315,7 @@ describe("a person's stop of a child agent", () => {
         },
       });
       const stop = (state: StateAdapter) =>
-        stopConversation({
+        stopConversation(getAppContext(), {
           conversationId: taskId,
           conversationStore: harness.conversationStore,
           message: {

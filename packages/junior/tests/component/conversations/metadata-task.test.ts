@@ -160,7 +160,7 @@ async function recordCompletedTurn(args: {
   ]);
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord({
+  await upsertTurnRecord(getAppContext(), {
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     actor: {
@@ -275,7 +275,11 @@ describe("Conversation metadata task", () => {
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
       await import("@/chat/plugins/task-runner");
     const send = vi.fn();
-    await scheduleSessionCompletedPluginTasks(task("turn-1").params, send);
+    await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
+      task("turn-1").params,
+      send,
+    );
     expect(send).toHaveBeenCalledWith(task("turn-1"));
     await processPluginTask(task("turn-1"), { app: getAppContext() });
 

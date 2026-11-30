@@ -106,7 +106,7 @@ describe("conversation status", () => {
     });
     if (work.status !== "acquired") throw new Error("Expected the lease");
     await recordTurnStart(conversationId, "stored-check-in");
-    await recordTurnSummary({
+    await recordTurnSummary(getAppContext(), {
       conversationId,
       sliceId: 1,
       state: "completed",
@@ -129,7 +129,7 @@ describe("conversation status", () => {
     );
     await recordTurnStart(conversationId, "stored-paused");
     // A timeout pause of the first slice has no resume metadata.
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       turnId: "stored-paused",
@@ -141,7 +141,7 @@ describe("conversation status", () => {
     await runNextPausedTurn(conversationId, {
       agentRunner: neverRunAgentRunner(),
       app: getAppContext(),
-      pausedTurns: createPausedTurns({ queue: fixture.queue }),
+      pausedTurns: createPausedTurns(getAppContext(), { queue: fixture.queue }),
       sendPluginTask: sendVercelPluginTask,
     });
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
@@ -173,7 +173,7 @@ describe("conversation status", () => {
     await expect(fixture.status(conversationId)).resolves.toBe("done");
 
     await recordTurnStart(conversationId, "stored-blocked");
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       outcome: "blocked",
@@ -183,7 +183,7 @@ describe("conversation status", () => {
 
     // Input that replaces a Turn cancels it, and its queued work stays.
     await recordTurnStart(conversationId, "stored-cancelled");
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
@@ -218,7 +218,7 @@ describe("conversation status", () => {
     );
     await recordTurnStart(conversationId, "stored-asked");
     const question = await addItem(conversationId, ACTION_ITEM);
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(getAppContext()).complete({
       awaitingAnswer: true,
       conversationId,
       createdAtMs: Date.now(),
@@ -260,7 +260,7 @@ describe("conversation status", () => {
       "1700000000.000180",
     );
     await recordTurnStart(conversationId, "stored-watch");
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(getAppContext()).complete({
       conversationId,
       createdAtMs: Date.now(),
       liveWatch: true,

@@ -18,6 +18,7 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
+import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -58,9 +59,11 @@ export function createJuniorRuntimeServices(
     createAgentRunner(executeAgentRunImpl, {
       app,
       bindMessageAgent: (request) =>
-        bindMessageAgent(request, { queue: getVercelConversationWorkQueue }),
+        bindMessageAgent(app, request, {
+          queue: getVercelConversationWorkQueue,
+        }),
       bindSpawnAgent: (request) =>
-        bindSpawnAgent(request, {
+        bindSpawnAgent(app, request, {
           maxAgentDepth: bot.maxAgentDepth,
           queue: getVercelConversationWorkQueue,
         }),
@@ -69,7 +72,7 @@ export function createJuniorRuntimeServices(
 
   return {
     executeTurn: async (run, saveResult) =>
-      await executeTurn(agentRunner, run, saveResult),
+      await executeTurn(agentRunner, run, saveResult, getTurnLifecycle(app)),
     subscribedReplyPolicy: createSubscribedReplyPolicy({
       bot,
       completeDecision:

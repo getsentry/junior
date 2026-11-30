@@ -214,11 +214,16 @@ function runTranscriptEntry(
  * surviving message keeps the exact provenance recorded for it.
  */
 async function turnMessagesWithProvenance(
+  app: Pick<AppContext, "sql" | "stores">,
   record: TurnRecord,
 ): Promise<
   Array<{ message: PiMessage; provenance: ConversationMessageProvenance }>
 > {
-  const turnStart = await loadTurnStart(record.conversationId, record.turnId);
+  const turnStart = await loadTurnStart(
+    app,
+    record.conversationId,
+    record.turnId,
+  );
   return savedTurnMessages(record, turnStart).flatMap(
     ({ message, provenance }) =>
       stripRuntimeTurnContext([message]).map((stripped) => ({
@@ -351,9 +356,14 @@ async function withPluginTaskLock<T>(
 
 /** Load the bounded completed-run projection exposed to plugin tasks. */
 async function loadPluginRun(
+  app: Pick<AppContext, "sql" | "stores">,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
-  const record = await getTurnRecord(params.conversationId, params.sessionId);
+  const record = await getTurnRecord(
+    app,
+    params.conversationId,
+    params.sessionId,
+  );
   if (!record) {
     throw new Error("Completed plugin task session record is unavailable");
   }
@@ -391,7 +401,7 @@ async function loadPluginRun(
   const actorUser = runActor
     ? (await readActorIdentity(runActor))?.user
     : undefined;
-  const runEntries = (await turnMessagesWithProvenance(record))
+  const runEntries = (await turnMessagesWithProvenance(app, record))
     .map(({ message, provenance }) =>
       runTranscriptEntry(message, provenance, runActor),
     )
@@ -464,7 +474,7 @@ function taskPluginContext(
     cache: createPluginCache(pluginName),
     run: {
       async load() {
-        return await loadPluginRun(sessionParams);
+        return await loadPluginRun(options.app, sessionParams);
       },
     },
     state: createPluginState(pluginName),
@@ -502,6 +512,7 @@ function findPluginTask(message: SessionPluginTaskMessage) {
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(
+  app: Pick<AppContext, "sql" | "stores">,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
@@ -515,6 +526,7 @@ export async function scheduleSessionCompletedPluginTasks(
     CONVERSATION_METADATA_TASK,
   ];
   const record = await getTurnRecord(
+    app,
     coreParams.conversationId,
     coreParams.sessionId,
   );
@@ -566,7 +578,7 @@ export async function processPluginTask(
     () =>
       withPluginTaskLock(pluginTaskId(message), async () => {
         if (isConversationMetadataTask(message)) {
-          await updateConversationMetadata({
+          await updateConversationMetadata(options.app, {
             conversationId: params.conversationId,
             models: options.app.config.bot,
             turnId: params.sessionId,

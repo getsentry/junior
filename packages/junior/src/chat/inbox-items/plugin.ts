@@ -218,7 +218,7 @@ export async function closePluginInboxItem(
  * each item, and its Destination sets who can see the item.
  */
 export function createPluginInboxItems(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     conversationId: string;
     plugin: string;
@@ -380,6 +380,7 @@ export function createPluginInboxItems(
       const { waitText } = changed;
       if (waitText !== undefined) {
         await publishAgentUpdate(
+          app,
           conversationId,
           { type: "waiting", inboxItemId: changed.itemId },
           {

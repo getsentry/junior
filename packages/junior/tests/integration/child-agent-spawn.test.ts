@@ -55,6 +55,7 @@ async function prepareSlackParent() {
   const spawn = async (idempotencyKey: string, agentName?: string) =>
     (
       await spawnChild(
+        getAppContext(),
         {
           ...slackSpawnInput,
           ...(agentName ? { agentName } : undefined),
@@ -101,6 +102,7 @@ describe("child agent spawn and result delivery", () => {
     const spawn = async (idempotencyKey: string, agentName?: string) =>
       (
         await bindSpawnAgent(
+          getAppContext(),
           {
             actor: slackSpawnInput.actor,
             conversationId: slackParentConversationId,
@@ -175,6 +177,7 @@ describe("child agent spawn and result delivery", () => {
       });
       const spawnFrom = (conversationId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
+          getAppContext(),
           {
             conversationId,
             turnId: "parent-turn",
@@ -237,6 +240,7 @@ describe("child agent spawn and result delivery", () => {
     const { fixture, queue, spawn, state } = await prepareSlackParent();
     const events = getConversationEventStore();
     const lifecycle = new ConversationTurnLifecycleService(events, {
+      app: getAppContext(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
     const change = (key: string): SavedObjectAnnotation => ({
@@ -361,6 +365,7 @@ describe("child agent spawn and result delivery", () => {
       const { queue, state } = harness;
       try {
         const replied = await spawnChild(
+          getAppContext(),
           {
             ...slackSpawnInput,
             agentName: "analyst",
@@ -394,7 +399,7 @@ describe("child agent spawn and result delivery", () => {
           const history = (
             await openConversationProjection({ conversationId: repliedId })
           ).messages;
-          await saveTurnCheckpoint({
+          await saveTurnCheckpoint(getAppContext(), {
             actor: EVENT_SYSTEM_ACTOR,
             conversationId: repliedId,
             destination: slackDestination,
@@ -448,6 +453,7 @@ describe("child agent spawn and result delivery", () => {
         // The other child fails later, while the replied child still runs.
         vi.setSystemTime(Date.now() + 1_000);
         const other = await spawnChild(
+          getAppContext(),
           {
             ...slackSpawnInput,
             idempotencyKey: "fan-out-other",

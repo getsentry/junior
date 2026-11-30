@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY, mapBounded } from "@/chat/fan-out";
 import {
@@ -146,6 +147,7 @@ function hasEventActor(actors: readonly Actor[] | undefined): boolean {
 
 /** Return the active web Turn for one Conversation, if it has one. */
 async function getActiveConversationTurnId(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
   const summaries = await listTurnSummaries(conversationId);
@@ -165,7 +167,7 @@ async function getActiveConversationTurnId(
   }
   const turnId = active[0]?.turnId;
   if (!turnId) return undefined;
-  const record = await getTurnRecord(conversationId, turnId);
+  const record = await getTurnRecord(app, conversationId, turnId);
   return record &&
     (record.source?.kind === "web" ||
       (!record.source && record.surface === "api")) &&
@@ -177,6 +179,7 @@ async function getActiveConversationTurnId(
 
 /** Return the web and event mailbox Turns that are paused or running. */
 export async function listActiveMailboxTurns(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<TurnRecord[]> {
   const summaries = (await listTurnSummaries(conversationId)).filter(
@@ -196,7 +199,7 @@ export async function listActiveMailboxTurns(
   });
   return (
     await mapBounded(candidates, (summary) =>
-      getTurnRecord(conversationId, summary.turnId),
+      getTurnRecord(app, conversationId, summary.turnId),
     )
   ).filter(
     (record): record is TurnRecord =>
@@ -210,6 +213,7 @@ export async function listActiveMailboxTurns(
  * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
  */
 export async function listActiveMailboxTurnSources(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationIds: readonly string[],
 ): Promise<Map<string, Array<Source | undefined>>> {
   const limit = pLimit(FAN_OUT_CONCURRENCY);
@@ -232,7 +236,7 @@ export async function listActiveMailboxTurnSources(
         // from Turn history.
         const turn =
           fields && !fields.source && fields.surface !== "api"
-            ? await getTurnRecord(summary.conversationId, summary.turnId)
+            ? await getTurnRecord(app, summary.conversationId, summary.turnId)
             : fields;
         if (turn && isActiveMailboxTurn(turn)) {
           sources.get(summary.conversationId)?.push(turn.source);
@@ -268,9 +272,10 @@ function isActiveMailboxTurn(
 
 /** Return the active web or event mailbox Turn. */
 async function getActiveMailboxTurnId(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
-  const active = await listActiveMailboxTurns(conversationId);
+  const active = await listActiveMailboxTurns(app, conversationId);
   if (active.length > 1) {
     throw new Error(
       `Conversation ${conversationId} has multiple active mailbox Turns`,
@@ -281,11 +286,12 @@ async function getActiveMailboxTurnId(
 
 /** Return the idle auth-paused web Turn for one Conversation. */
 export async function getAuthPausedConversationTurnId(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
-  const turnId = await getActiveConversationTurnId(conversationId);
+  const turnId = await getActiveConversationTurnId(app, conversationId);
   if (!turnId) return undefined;
-  const record = await getTurnRecord(conversationId, turnId);
+  const record = await getTurnRecord(app, conversationId, turnId);
   return record?.state === "paused" && record.resumeReason === "auth"
     ? turnId
     : undefined;
@@ -444,6 +450,7 @@ export type MailboxTurnWork =
  * Saved Actor data identifies a resumed event Turn.
  */
 export async function resolveMailboxTurnWork(
+  app: Pick<AppContext, "sql" | "stores">,
   context: ConversationWorkerContext,
 ): Promise<MailboxTurnWork | undefined> {
   const batch = parseWebMessages(context.attempt.messages);
@@ -462,6 +469,6 @@ export async function resolveMailboxTurnWork(
     return undefined;
   }
 
-  const turnId = await getActiveMailboxTurnId(context.conversationId);
+  const turnId = await getActiveMailboxTurnId(app, context.conversationId);
   return turnId ? { kind: "resume", turnId } : undefined;
 }

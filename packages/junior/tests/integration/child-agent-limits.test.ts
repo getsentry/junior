@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ChildAgentLimitError,
@@ -26,6 +27,7 @@ async function spawn(
   input: { agentName?: string; parentConversationId?: string } = {},
 ) {
   const { childConversationId } = await spawnChildAgent(
+    getAppContext(),
     {
       ...slackSpawnInput,
       ...input,
@@ -50,6 +52,7 @@ async function message(
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
+    getAppContext(),
     {
       actor: slackSpawnInput.actor,
       childConversationId,

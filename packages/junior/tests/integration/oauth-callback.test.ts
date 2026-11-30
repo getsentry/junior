@@ -67,6 +67,7 @@ describe("oauth callback integration", () => {
 
     waitUntilCallbacks.length = 0;
     const response = await oauthCallbackModule.GET(
+      getAppContext(),
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-state&code=eval-oauth-code",
       ),

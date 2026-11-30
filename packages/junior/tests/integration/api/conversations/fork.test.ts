@@ -87,7 +87,7 @@ async function storeAnsweredTurn(
     });
   }
   const events = getConversationEventStore();
-  const lifecycle = getTurnLifecycle();
+  const lifecycle = getTurnLifecycle(getAppContext());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
   await events.append(conversationId, [

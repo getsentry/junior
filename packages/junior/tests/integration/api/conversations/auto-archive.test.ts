@@ -700,8 +700,12 @@ describe("conversation auto-archive API", () => {
       request: REQUEST,
       title: "Linked release",
     });
-    await stopConversationTree([stoppedId], { stoppedAtMs: quietMs });
-    await stopConversationTree([stoppedRecentlyId], { stoppedAtMs: nowMs });
+    await stopConversationTree(getAppContext(), [stoppedId], {
+      stoppedAtMs: quietMs,
+    });
+    await stopConversationTree(getAppContext(), [stoppedRecentlyId], {
+      stoppedAtMs: nowMs,
+    });
     for (const conversationId of [stoppedId, stoppedRecentlyId]) {
       const inboundMessageId = `${conversationId}:watch-event`;
       await saveHeldInput(conversationId, [

@@ -111,7 +111,7 @@ describe("Event Turn delivery to a Location", () => {
       messageId: "msg_child_event",
       queue,
       run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(context);
+        const resolved = await resolveMailboxTurnWork(getAppContext(), context);
         if (!resolved) throw new Error("Expected Conversation mailbox work");
         return await worker(context, resolved);
       },

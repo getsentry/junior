@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
@@ -39,6 +40,7 @@ async function assertCanStartChildAgent(
 
 /** Bind a Run's Actor and credentials to new child agents. */
 export function bindSpawnAgent(
+  app: Pick<AppContext, "sql" | "stores">,
   run: AgentRun,
   options: SpawnOptions,
 ): SpawnAgent | undefined {
@@ -55,6 +57,7 @@ export function bindSpawnAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     return await spawnChildAgent(
+      app,
       {
         actor,
         ...(input.name ? { agentName: input.name } : undefined),

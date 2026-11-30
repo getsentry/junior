@@ -339,7 +339,11 @@ describe("paused turn composition", () => {
       resumeVersion: expect.any(Number),
     });
 
-    const sessionRecord = await getTurnRecord("conversation-1", "turn-1");
+    const sessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-1",
+      "turn-1",
+    );
     expect(sessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "timeout",
@@ -366,7 +370,7 @@ describe("paused turn composition", () => {
         timestamp: 1,
       } as PiMessage,
     ];
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource("conversation-timeout-cap"),
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
@@ -398,6 +402,7 @@ describe("paused turn composition", () => {
     expect(error.message).toContain("execution limit");
 
     const sessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-timeout-cap",
       "turn-timeout-cap",
     );
@@ -430,6 +435,7 @@ describe("paused turn composition", () => {
     expect(promptAborted.value).toBe(true);
     expect(outcome.status).toBe("suspended");
     const sessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-short-deadline",
       "turn-short-deadline",
     );
@@ -455,7 +461,11 @@ describe("paused turn composition", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await replyPromise;
 
-    const sessionRecord = await getTurnRecord("conversation-2", "turn-2");
+    const sessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-2",
+      "turn-2",
+    );
     const userMessage = sessionRecord?.piMessages.find((message) =>
       JSON.stringify(message).includes("<omitted-image-attachments>"),
     ) as
@@ -501,7 +511,11 @@ describe("paused turn composition", () => {
       resumeVersion: expect.any(Number),
     });
 
-    const sessionRecord = await getTurnRecord("conversation-hung", "turn-hung");
+    const sessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-hung",
+      "turn-hung",
+    );
     expect(sessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "timeout",
@@ -557,6 +571,7 @@ describe("paused turn composition", () => {
     expect(promptAborted.value).toBe(true);
     expect(outcome.status).toBe("suspended");
     const sessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-retry",
       "turn-retry",
     );

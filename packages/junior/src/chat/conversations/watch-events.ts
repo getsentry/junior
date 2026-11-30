@@ -12,6 +12,7 @@
  * Delivery checks again and fails closed before any text from the target
  * reaches that watcher, because visibility can change.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Actor, SubscribableResource } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
@@ -131,6 +132,7 @@ async function findUpdateWatches(
  * once.
  */
 export async function publishAgentUpdate(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   key: UpdateKey,
   options: {
@@ -156,7 +158,7 @@ export async function publishAgentUpdate(
   const delivery = () => import("./agent-update-delivery");
   if (options.starter !== false) {
     const { deliverToStarter } = await delivery();
-    await deliverToStarter({
+    await deliverToStarter(app, {
       actor: options.starter,
       conversationId,
       key,

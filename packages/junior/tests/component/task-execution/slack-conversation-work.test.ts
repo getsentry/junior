@@ -75,7 +75,7 @@ useDatabase();
 
 useAppContext();
 
-type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[0];
+type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[1];
 
 interface ProcessQueuedSlackWorkArgs {
   getSlackAdapter: SlackWorkerOptions["getSlackAdapter"];
@@ -92,7 +92,7 @@ interface ProcessQueuedSlackWorkArgs {
 }
 
 function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
-  const slackWorker = createSlackConversationWorker({
+  const slackWorker = createSlackConversationWorker(getAppContext(), {
     getSlackAdapter: args.getSlackAdapter,
     runNextPausedTurn: args.runNextPausedTurn ?? (async () => false),
     runtime: args.runtime,
@@ -349,7 +349,7 @@ describe("Slack conversation work execution", () => {
       createdAtMs: 1_000,
       receivedAtMs: 1_100,
     };
-    const worker = createSlackConversationWorker({
+    const worker = createSlackConversationWorker(getAppContext(), {
       getSlackAdapter: () => slackAdapter,
       runNextPausedTurn: async () => false,
       runtime: {
@@ -1290,7 +1290,7 @@ describe("Slack conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    const sessionRecord = await upsertTurnRecord({
+    const sessionRecord = await upsertTurnRecord(getAppContext(), {
       source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: "turn-invalid-timeout",
@@ -1305,10 +1305,10 @@ describe("Slack conversation work execution", () => {
       processConversationWork(conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker({
+        run: createSlackConversationWorker(getAppContext(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            await failTurnRecord({
+            await failTurnRecord(getAppContext(), {
               conversationId: CONVERSATION_ID,
               expectedVersion: sessionRecord.version,
               turnId: "turn-invalid-timeout",
@@ -1338,7 +1338,7 @@ describe("Slack conversation work execution", () => {
     expect(recovered?.needsRun).toBe(false);
     expect(recovered?.messages).toEqual([]);
     await expect(
-      getTurnRecord(CONVERSATION_ID, "turn-invalid-timeout"),
+      getTurnRecord(getAppContext(), CONVERSATION_ID, "turn-invalid-timeout"),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused-turn metadata could not be materialized",
@@ -1373,7 +1373,7 @@ describe("Slack conversation work execution", () => {
       processConversationWork(conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker({
+        run: createSlackConversationWorker(getAppContext(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             observedToken = getSlackClient().token;
@@ -1407,7 +1407,7 @@ describe("Slack conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    const turn = await upsertTurnRecord({
+    const turn = await upsertTurnRecord(getAppContext(), {
       source: createSlackSource({
         channelId: SLACK_DESTINATION.channelId,
         teamId: SLACK_DESTINATION.teamId,
@@ -1444,7 +1444,7 @@ describe("Slack conversation work execution", () => {
     await processConversationWork(conversationQueueMessage(), {
       queue,
       state,
-      run: createSlackConversationWorker({
+      run: createSlackConversationWorker(getAppContext(), {
         getSlackAdapter: () => slackAdapter,
         runNextPausedTurn: async (_conversationId, runOptions) => {
           const drain = runOptions.drainSteeringMessages(turn);
@@ -1482,7 +1482,7 @@ describe("Slack conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    const sessionRecord = await upsertTurnRecord({
+    const sessionRecord = await upsertTurnRecord(getAppContext(), {
       source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: sessionId,
@@ -1525,10 +1525,10 @@ describe("Slack conversation work execution", () => {
       processConversationWork(conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker({
+        run: createSlackConversationWorker(getAppContext(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            await failTurnRecord({
+            await failTurnRecord(getAppContext(), {
               conversationId: CONVERSATION_ID,
               expectedVersion: sessionRecord.version,
               turnId: sessionId,
@@ -1558,7 +1558,7 @@ describe("Slack conversation work execution", () => {
     expect(recovered?.needsRun).toBe(false);
     expect(recovered?.messages).toEqual([]);
     await expect(
-      getTurnRecord(CONVERSATION_ID, sessionId),
+      getTurnRecord(getAppContext(), CONVERSATION_ID, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused turn was stale before it could run",
@@ -2090,6 +2090,7 @@ describe("Slack conversation work execution", () => {
     const conversation = coerceThreadConversationState(persistedState);
     expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(
+      getAppContext(),
       CONVERSATION_ID,
       yieldedSessionId ?? "",
     );

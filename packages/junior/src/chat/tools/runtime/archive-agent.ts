@@ -47,7 +47,7 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 
 /** Create the tool that archives one child agent of one conversation. */
 export function createArchiveAgentTool(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ) {
   return zodTool({
@@ -75,7 +75,7 @@ export function createArchiveAgentTool(
           // Archived work is done, so nothing in the archived tree runs. A
           // retry after a failed stop stops what still runs. A person's
           // message sent after the archive keeps running.
-          await stopChildAgent({
+          await stopChildAgent(app, {
             childConversationId,
             parentConversationId: conversationId,
             sentAtMs: Date.parse(result.archivedAt),

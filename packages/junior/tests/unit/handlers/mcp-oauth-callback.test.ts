@@ -114,6 +114,7 @@ describe("mcp oauth callback handler", () => {
 
   it("returns HTML 400 when the state parameter is missing", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest("https://example.com/api/oauth/callback/mcp/demo?code=abc"),
       "demo",
       waitUntil.fn,
@@ -134,6 +135,7 @@ describe("mcp oauth callback handler", () => {
 
   it("does not reflect provider error text in the HTML response", async () => {
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
       ),
@@ -160,6 +162,7 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
       ),
@@ -209,6 +212,7 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?state=state-123&error=access_denied",
       ),
@@ -235,6 +239,7 @@ describe("mcp oauth callback handler", () => {
     );
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
@@ -278,6 +283,7 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
@@ -306,6 +312,7 @@ describe("mcp oauth callback handler", () => {
     );
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
@@ -358,6 +365,7 @@ describe("mcp oauth callback handler", () => {
     );
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
@@ -388,6 +396,7 @@ describe("mcp oauth callback handler", () => {
     finalizeMcpAuthorizationMock.mockResolvedValueOnce(localSession);
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),
@@ -443,6 +452,7 @@ describe("mcp oauth callback handler", () => {
     });
 
     const response = await GET(
+      getAppContext(),
       makeRequest(
         "https://example.com/api/oauth/callback/mcp/demo?code=auth-code&state=state-123",
       ),

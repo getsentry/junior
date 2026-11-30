@@ -364,7 +364,7 @@ async function persistSlackMessage(args: {
 }
 
 async function routeParsedMessage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     adapter: SlackAdapter;
     allowedBotUserIds: readonly string[];
@@ -455,7 +455,7 @@ async function routeParsedMessage(
       route,
       state: args.state,
     });
-    await handleSlackStop({
+    await handleSlackStop(app, {
       adapter: args.adapter,
       canonicalThreadId,
       conversationId,
@@ -698,7 +698,7 @@ async function handleSlackEvent(args: {
                 conversationStore: args.services.conversationStore,
                 installation,
               });
-              await handleSlackStop({
+              await handleSlackStop(args.services.app, {
                 adapter,
                 canonicalThreadId,
                 conversationId,

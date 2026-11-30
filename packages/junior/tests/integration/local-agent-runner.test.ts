@@ -320,7 +320,7 @@ describe("local agent runner", () => {
         tokens: expect.objectContaining({ access_token: expect.any(String) }),
       });
       await expect(
-        getTurnRecord(conversationId!, requests[0]!.turnId),
+        getTurnRecord(getAppContext(), conversationId!, requests[0]!.turnId),
       ).resolves.toMatchObject({
         state: "completed",
         sliceId: 2,
@@ -420,7 +420,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain("provider.invalid");
 
     // The next turn gets a note that this one failed, without the raw error.
-    await getTurnLifecycle().start({
+    await getTurnLifecycle(getAppContext()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
@@ -927,7 +927,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain(rawDeliveryError);
 
     // The next turn learns that the person never saw the lost reply.
-    await getTurnLifecycle().start({
+    await getTurnLifecycle(getAppContext()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],

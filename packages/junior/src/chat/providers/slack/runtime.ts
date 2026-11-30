@@ -6,6 +6,7 @@
  * normalize text/queued context and decide reply vs silence while keeping
  * Pi/MCP internals and durable session storage behind injected services.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Message, MessageContext, Thread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
@@ -138,6 +139,8 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
+  /** Records Turn starts and ends in the Conversation events. */
+  app: Pick<AppContext, "sql" | "stores">;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
@@ -376,7 +379,7 @@ export function createSlackTurnRuntime<
 >(
   deps: SlackTurnRuntimeDependencies<TPreparedState>,
 ): SlackTurnRuntime<TPreparedState, TAssistantEvent> {
-  const turnLifecycle = getTurnLifecycle();
+  const turnLifecycle = getTurnLifecycle(deps.app);
   const logContext = (args: {
     channelId?: string | undefined;
     actorId?: string | undefined;

@@ -177,7 +177,7 @@ export async function runHeartbeat(args: {
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
   const queue = args.conversationWorkQueue ?? getVercelConversationWorkQueue();
-  const endStoppedChildWork = createEndStoppedChildWork({ queue });
+  const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
   await recoverConversationWork({
     beforeWorkStops: async (conversationId, inboundMessageIds) => {
       await endStoppedChildWork(conversationId, inboundMessageIds);

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
@@ -31,7 +32,7 @@ import {
 /** Stop the Thread from its parent with the stopAgent tool. */
 async function stopThread(threadId: string) {
   await expect(
-    createStopAgentTool(slackParentConversationId).execute!(
+    createStopAgentTool(getAppContext(), slackParentConversationId).execute!(
       { conversation_id: threadId },
       {},
     ),
@@ -57,7 +58,11 @@ describe("Thread input stop", () => {
           signInPrompt: true,
           withoutMessage,
         });
-        const paused = await getTurnRecord(threadId, personTurnId);
+        const paused = await getTurnRecord(
+          getAppContext(),
+          threadId,
+          personTurnId,
+        );
         // The stop wake takes queued input before the paused Turn.
         if (queued) await sendPersonMessage(harness, threadId, "person-queued");
         const runCount = harness.runs.length;
@@ -66,7 +71,7 @@ describe("Thread input stop", () => {
         await harness.processUntilRun(threadId);
         expect(harness.runs).toHaveLength(runCount);
         await expect(
-          getAuthPausedConversationTurnId(threadId),
+          getAuthPausedConversationTurnId(getAppContext(), threadId),
         ).resolves.toBeUndefined();
         // The stop cancels the paused Turn like a stopped resume does.
         await expect(loadTurnEvents(threadId)).resolves.toContainEqual(
@@ -160,15 +165,18 @@ describe("Thread input stop", () => {
     try {
       const threadId = await startThread(harness, "thread-spawn");
       const turnId = await savePersonTurn(threadId);
-      const paused = (await getTurnRecord(threadId, turnId))!;
+      const paused = (await getTurnRecord(getAppContext(), threadId, turnId))!;
       // The worker's first safe boundary lands after the stop read the pause.
-      await saveTurnCheckpoint({
+      await saveTurnCheckpoint(getAppContext(), {
         ...paused,
         messages: personPausedPrompt,
         mode: "running",
         sliceId: 2,
       });
-      await cancelSignInPausedTurn({ conversationId: threadId, turnId });
+      await cancelSignInPausedTurn(getAppContext(), {
+        conversationId: threadId,
+        turnId,
+      });
 
       expect(
         (await loadTurnEvents(threadId)).filter(

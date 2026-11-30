@@ -450,7 +450,7 @@ describe("Slack webhook Turn engine switch", () => {
       async () => {
         locked.resolve();
         await stopping.promise;
-        await stopConversationTree([conversationId], {
+        await stopConversationTree(getAppContext(), [conversationId], {
           sentAtOrBeforeMs: 1_712_345_002,
           stoppedAtMs: 1_712_345_002,
         });
@@ -505,7 +505,7 @@ describe("Slack webhook Turn engine switch", () => {
       queue,
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const stopping = stopConversationTree([conversationId], {
+    const stopping = stopConversationTree(getAppContext(), [conversationId], {
       stoppedAtMs: 1_712_345_002,
     });
     await vi.waitFor(async () => {

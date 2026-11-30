@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
@@ -31,16 +32,19 @@ import { getChildAgentLockName } from "./ids";
  *
  * Returns undefined when the child does not belong to the parent.
  */
-export async function stopChildAgent(args: {
-  childConversationId: string;
-  parentConversationId: string;
-  state?: StateAdapter;
-  /**
-   * When the stop was asked for, such as an archive. Person input sent after
-   * it keeps running. Without it, the stop is now and drops all person input.
-   */
-  sentAtMs?: number;
-}): Promise<{ stopped: boolean } | undefined> {
+export async function stopChildAgent(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    childConversationId: string;
+    parentConversationId: string;
+    state?: StateAdapter;
+    /**
+     * When the stop was asked for, such as an archive. Person input sent after
+     * it keeps running. Without it, the stop is now and drops all person input.
+     */
+    sentAtMs?: number;
+  },
+): Promise<{ stopped: boolean } | undefined> {
   // A child is stopped until new input clears its stop.
   const wasStopped =
     (await getConversationStoppedAtMs(args.childConversationId)) !== undefined;
@@ -48,7 +52,7 @@ export async function stopChildAgent(args: {
   if (!conversationIds) {
     return undefined;
   }
-  await finishStoppedTree(conversationIds, {
+  await finishStoppedTree(app, conversationIds, {
     sentAtOrBeforeMs: args.sentAtMs,
     stoppedAtMs: args.sentAtMs ?? Date.now(),
     state: args.state,
@@ -78,6 +82,7 @@ export async function stopChildAgent(args: {
  * Conversation first under its lock, so it cannot spawn more.
  */
 export async function stopChildAgentsOf(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -92,7 +97,7 @@ export async function stopChildAgentsOf(
   // They take the stop of this Conversation, so input that ends it ends
   // theirs too.
   const stoppedIds = conversationIds.filter((id) => id !== conversationId);
-  await finishStoppedTree(stoppedIds, {
+  await finishStoppedTree(app, stoppedIds, {
     nowMs,
     stoppedAtMs,
     state,
@@ -112,6 +117,7 @@ export async function stopChildAgentsOf(
  * input that ends this stop ends theirs too.
  */
 export async function stopChildAgentsBelow(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   options: {
     nowMs: number;
@@ -126,7 +132,7 @@ export async function stopChildAgentsBelow(
   const { nowMs, queue, sentAtOrBeforeMs, stoppedAtMs, state } = options;
   const conversationIds = await lockChildAgentTree(conversationId);
   const stoppedIds = conversationIds.filter((id) => id !== conversationId);
-  await finishStoppedTree(stoppedIds, {
+  await finishStoppedTree(app, stoppedIds, {
     nowMs,
     queue,
     sentAtOrBeforeMs,
@@ -201,8 +207,9 @@ export async function dropOwnUnreadLoopReplies(
  * parent messages, then stop it through `stopConversationTree`.
  */
 async function finishStoppedTree(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationIdsToStop: string[],
-  options: Omit<Parameters<typeof stopConversationTree>[1], "onStopSaved">,
+  options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
 ): Promise<void> {
   await mapBounded(conversationIdsToStop, (conversationId) =>
     cancelWaitingParentMessages(conversationId, {
@@ -210,7 +217,7 @@ async function finishStoppedTree(
       state: options.state,
     }),
   );
-  await stopConversationTree(conversationIdsToStop, options);
+  await stopConversationTree(app, conversationIdsToStop, options);
 }
 
 /**
@@ -240,6 +247,7 @@ export async function cancelWaitingParentMessages(
  * nothing even when a worker took the waiting work in between.
  */
 export async function reportPersonStopToParent(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   options: {
     queue: ConversationWorkQueue;
@@ -269,11 +277,12 @@ export async function reportPersonStopToParent(
     const parentMessage = readParentMessage(message);
     return parentMessage ? [parentMessage] : [];
   });
-  const [turn] = runId ? await listActiveMailboxTurns(conversationId) : [];
+  const [turn] = runId ? await listActiveMailboxTurns(app, conversationId) : [];
   if (!runId && !work?.messages.length) {
     return;
   }
   await publishAgentUpdate(
+    app,
     conversationId,
     { type: "stopped", stoppedAtMs: options.stoppedAtMs },
     {

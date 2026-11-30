@@ -337,7 +337,6 @@
     "packages/junior/src/chat/slack/tool-support/channel-access.ts": 1,
     "packages/junior/src/chat/slack/tools/canvas/read.ts": 1,
     "packages/junior/src/chat/task-execution/checkpoint.ts": 3,
-    "packages/junior/src/chat/task-execution/paused-turn.ts": 2,
     "packages/junior/src/chat/task-execution/state.ts": 6,
     "packages/junior/src/chat/task-execution/turn-cursor.ts": 1,
     "packages/junior/src/chat/task-execution/turn-membership.ts": 2,

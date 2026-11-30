@@ -83,6 +83,7 @@ describe("agent dispatch recovery", () => {
     });
     await expect(
       getTurnRecord(
+        getAppContext(),
         getDispatchConversationId(dispatch),
         getDispatchTurnId(dispatch.id),
       ),
@@ -93,7 +94,7 @@ describe("agent dispatch recovery", () => {
 
     // A paused run whose resume fails ends the dispatch on that delivery.
     const unresumable = await createDispatch("resume-failure");
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId: getDispatchConversationId(unresumable),
       dispatchId: unresumable.id,
@@ -227,7 +228,11 @@ describe("agent dispatch recovery", () => {
       thread_ts: "1700000000.000300",
     });
     await expect(
-      getTurnRecord(`agent-dispatch:${dispatch.id}`, `dispatch:${dispatch.id}`),
+      getTurnRecord(
+        getAppContext(),
+        `agent-dispatch:${dispatch.id}`,
+        `dispatch:${dispatch.id}`,
+      ),
     ).resolves.toMatchObject({
       dispatchOutcome: "completed",
       resultMessageId: expect.any(String),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -121,7 +122,7 @@ describe("nested child agents", () => {
       parentConversationId: string,
       text: string,
     ) =>
-      await enqueueStarterUpdate({
+      await enqueueStarterUpdate(getAppContext(), {
         actor,
         update: { status: "done", text },
         messageKey: text,

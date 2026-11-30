@@ -392,6 +392,7 @@ describe("cache warming gap segments", () => {
       const warmup = scheduledWarmup();
       // The person replies. The warmup comes due before the model call ends.
       const reply = createCacheWarmingRecorder(
+        getAppContext(),
         conversationId,
         turnOf(true),
         definitionsKey,
@@ -483,6 +484,7 @@ describe("cache warming gap segments", () => {
     try {
       // The Turn sends its request to the model service, like a run does.
       const recorder = createCacheWarmingRecorder(
+        getAppContext(),
         conversationId,
         turnOf(true),
         definitionsKey,
@@ -561,6 +563,7 @@ describe("cache warming gap segments", () => {
       vi.setSystemTime(Date.now() + minutes * MINUTE);
     const endTurnWith = async (cacheRead: number, turnContext = context) => {
       const recorder = createCacheWarmingRecorder(
+        getAppContext(),
         conversationId,
         turnOf(true),
         definitionsKey,
@@ -640,6 +643,7 @@ describe("cache warming gap segments", () => {
       );
       const base = vi.fn();
       const recorder = createCacheWarmingRecorder(
+        getAppContext(),
         conversationId,
         turnOf(true),
         definitionsKey,

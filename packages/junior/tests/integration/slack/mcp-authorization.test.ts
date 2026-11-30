@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -233,7 +234,7 @@ describe("Slack MCP authorization", () => {
     {
       name: "a dashboard stop",
       stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
-        await stopConversation({
+        await stopConversation(getAppContext(), {
           conversationId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,

@@ -68,7 +68,7 @@ describe("reporting support", () => {
     const { getConversationStore } = await import("@/chat/db");
     const conversationId = "local:reporting-support:run";
 
-    await recordTurnSummary({
+    await recordTurnSummary(getAppContext(), {
       conversationId,
       destination: { platform: "local", conversationId },
       turnId: "reporting-support-local-turn",

@@ -55,6 +55,7 @@ describe("oauth identity link", () => {
     });
 
     const response = await handleOAuthCallback(
+      getAppContext(),
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-email-link&code=eval-oauth-code",
       ),
@@ -101,6 +102,7 @@ describe("oauth identity link", () => {
     });
 
     const response = await handleOAuthCallback(
+      getAppContext(),
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-web-link&code=eval-oauth-code",
       ),
@@ -186,6 +188,7 @@ describe("oauth identity link", () => {
     });
 
     const response = await handleOAuthCallback(
+      getAppContext(),
       new Request(
         "https://junior.example.com/api/oauth/callback/google?state=google-plugin-link&code=eval-oauth-code",
       ),

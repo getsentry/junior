@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { AgentDurability } from "@/chat/agent/types";
 import {
@@ -287,6 +288,7 @@ function getPendingRecords(
 
 /** Build the worker run function for queued Slack conversation work. */
 export function createSlackConversationWorker(
+  app: Pick<AppContext, "sql" | "stores">,
   options: CreateSlackConversationWorkerOptions,
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
   return async (context) => {
@@ -360,7 +362,7 @@ export function createSlackConversationWorker(
     if (!(await context.checkIn())) {
       return { status: "lost_lease" };
     }
-    await supersedeTurnForInput({
+    await supersedeTurnForInput(app, {
       conversationId: context.conversationId,
       message: latestRecord,
     });

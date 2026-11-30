@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
@@ -271,7 +272,7 @@ describe("the sign-in gate of a core Turn", () => {
     // A person's stop runs core's stop only on a core deployment.
     patchConfig({ turnEngine: "core" });
     await harness.withAppQueue(() =>
-      stopConversationTree([harness.conversationId], {
+      stopConversationTree(getAppContext(), [harness.conversationId], {
         stoppedAtMs: Date.now(),
       }),
     );

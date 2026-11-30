@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readAgentConfig } from "@/chat/conversations/agent-config";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
@@ -30,9 +31,10 @@ export async function getChildAgentLabel(childConversationId: string) {
  * parent as a message, not as the child's result.
  */
 export async function childAgentStillWorks(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<boolean> {
-  if ((await listOpenChildAgents(conversationId)).length > 0) {
+  if ((await listOpenChildAgents(app, conversationId)).length > 0) {
     return true;
   }
   const work = await getConversationWorkState({ conversationId });

@@ -708,6 +708,7 @@ describe("SQL conversation storage", () => {
       await seedConversation(fixture, CONVERSATION_ID);
       const store = createSqlConversationEventStore(fixture.sql);
       const lifecycle = new ConversationTurnLifecycleService(store, {
+        app: getAppContext(),
         watchQueue: createConversationWorkQueueTestAdapter,
       });
       await lifecycle.start({

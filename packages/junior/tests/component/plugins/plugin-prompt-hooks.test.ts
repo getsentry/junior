@@ -455,7 +455,7 @@ describe("plugin prompt hook composition", () => {
   });
 
   it("runs user prompt hooks when a resumed record has no prompt checkpoint", async () => {
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
@@ -487,7 +487,7 @@ describe("plugin prompt hook composition", () => {
       LOCAL_DESTINATION.conversationId,
       "turn-plugin-prompt-resume-after-prompt",
     );
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(LOCAL_DESTINATION.conversationId),
       conversationId: LOCAL_DESTINATION.conversationId,
       turnId: "turn-plugin-prompt-resume-after-prompt",

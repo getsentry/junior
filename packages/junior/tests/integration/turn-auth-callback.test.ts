@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
@@ -440,6 +441,7 @@ describe("the sign-in callback of a core Turn", () => {
 
     await expect(
       oauthCallback(
+        getAppContext(),
         signInRequest(await linkState()),
         PROVIDER,
         testWaitUntil,

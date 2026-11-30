@@ -508,7 +508,7 @@ export async function loadHistory(args: {
   );
   const tick = () => (clockMs += 1);
   if (!args.started) await recordRoot(conversation, tick(), turns[0]?.input);
-  const lifecycle = getTurnLifecycle();
+  const lifecycle = getTurnLifecycle(getAppContext());
   const state = coerceThreadConversationState({});
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ConversationMessageProvenance[] = [

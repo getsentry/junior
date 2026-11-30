@@ -42,7 +42,7 @@ export async function stopConversationTurnForViewer(
   }
 
   try {
-    const result = await stopConversation({
+    const result = await stopConversation(app, {
       conversationId,
       conversationStore,
       queue: services.queue,

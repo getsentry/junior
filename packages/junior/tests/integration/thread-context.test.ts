@@ -53,7 +53,7 @@ async function startTurn(
   conversation: ThreadConversationState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
-  await getTurnLifecycle().start({
+  await getTurnLifecycle(getAppContext()).start({
     conversationId: CONVERSATION_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
@@ -95,7 +95,7 @@ describe("Turn thread context", () => {
     });
     expect(first).toContain("chatter before the first mention");
     expect(first).not.toContain("first request");
-    await getTurnLifecycle().complete({
+    await getTurnLifecycle(getAppContext()).complete({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       outcome: "success",
@@ -136,7 +136,7 @@ describe("Turn thread context", () => {
 
     // A failed Turn may not have its prompt in agent history, so the next
     // Turn still shows the Messages that the failed Turn covered.
-    await getTurnLifecycle().fail({
+    await getTurnLifecycle(getAppContext()).fail({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",
