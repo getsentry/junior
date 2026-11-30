@@ -62,10 +62,16 @@ async function control(path: string, init: RequestInit = {}) {
 export function emulatedModelClient(): ModelClient {
   return modelClient({
     apiKey: () => Promise.resolve("test-gateway-key"),
-    resolveModel: (id) => ({
-      ...resolveGatewayModel(id),
-      baseUrl: emulator.url,
-    }),
+    resolveModel: (id) => {
+      const model = resolveGatewayModel(id);
+      return {
+        ...model,
+        baseUrl: emulator.url,
+        // The emulator takes no system message after the first message, as
+        // main's test model, so pi-ai folds them into the system prompt.
+        compat: { ...model.compat, supportsMidConvoSystemMessages: false },
+      };
+    },
     send: streamSimple,
   });
 }

@@ -7105,7 +7105,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts:turnTools (systemTime + bash/readFile/writeFile/editFile, skills: []). loadSkill and $name unlocking are tools-guardian."
+    "note": "core builds <available-skills> with main's buildCapabilitySections (src/turn-steps/capability-sections.ts). Core case: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once' (a manual-only skill is not listed)."
   },
   {
     "id": "model-prompt:background-job-stale-history",
@@ -7308,7 +7308,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/prompt.ts:platformPromptLayout (systemPrompt = buildDeploymentSystemPrompt(platform, \"conversation\"); messages = [inputs({format: formatInput})] only); packages/junior/src/turn-steps/tools.ts:turnTools (systemTime + bash/readFile/writeFile/editFile, skills: [])."
+    "note": "core adds main's systemSectionsUpdate as a fragment first after the history (src/turn-steps/capability-sections.ts, src/turn-steps/prompt.ts), and core assembly folds the leading system messages into the system prompt (src/core/prompt/system-messages.ts). Only <available-skills> is filled; MCP catalogs, script tools, tool guidance and workspaces come with their tools. Core cases: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once'; tests/unit/core/prompt/assemble.test.ts 'folds the system messages before the first reply into the system prompt'."
   },
   {
     "id": "model-prompt:compacted-detail-recoverable",
@@ -11900,7 +11900,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core has no slice resume; no skills"
+    "note": "core does not restore an active skill, and this changes no core behavior: main's restoreActiveSkill (src/chat/agent/skills.ts) only sets SkillSandbox's active skill, which only SkillSandbox.filterToolNames reads (src/chat/sandbox/skill-sandbox.ts:124), and nothing in src calls filterToolNames. Classification is parity-harness's decision."
   },
   {
     "id": "tools-guardian:after-mcp-tool-cards",
@@ -12042,7 +12042,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core gives the model main's <available-skills> section and loadSkill (src/turn-steps/capability-sections.ts, src/turn-steps/tools.ts). Model choice needs an eval."
   },
   {
     "id": "tools-guardian:automation-follows-instruction",
@@ -12354,7 +12354,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core uses main's loadableSkills with the Conversation's loaded skills (src/turn-steps/skills.ts:findTurnSkills). No core case for a chained skill yet."
   },
   {
     "id": "tools-guardian:codemode-auth-pause",
@@ -12968,7 +12968,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core lists no loadSkill and passes skills: [] (src/turn-steps/tools.ts); #4622 also lists dispatch skill as unmapped"
+    "note": "core unlocks with main's parseSkillInvocations and loadableSkills (src/turn-steps/skills.ts:findTurnSkills). Intended difference: core reads a Turn's inputs at each step, so a $name in an input that arrives while the Turn runs unlocks its skill from the next step on. Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation'."
   },
   {
     "id": "tools-guardian:egress-tool-routing-denial",
@@ -13516,7 +13516,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core runs main's loadSkill on the host and starts no sandbox (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' asserts no stored sandboxRef."
   },
   {
     "id": "tools-guardian:load-skill-result",
@@ -13537,7 +13537,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core wraps main's createLoadSkillTool (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/turn-skills.test.ts 'loads a skill that the request fits from the host, with no sandbox' and 'fails an unknown skill with an error that names the loadable skills'."
   },
   {
     "id": "tools-guardian:loaded-manual-skill-persists",
@@ -13561,7 +13561,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "weak coverage: no case asserts a later Turn without $name can still load it"
+    "note": "core records the load with main's recordLoadedSkill and reads loadConversationSkillNames (src/turn-steps/tools.ts, src/turn-steps/skills.ts). Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation' (a later Turn without $name loads it)."
   },
   {
     "id": "tools-guardian:manual-only-hidden",
@@ -13586,7 +13586,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no eval for the openai.yaml path or for 'Use the <name> skill' plain words (skills.md#plain-words-no-unlock)"
+    "note": "core lists skills with main's buildCapabilitySections (src/turn-steps/capability-sections.ts). Core cases: tests/integration/turn-skills.test.ts 'fails an unknown skill with an error that names the loadable skills' and 'lists the model's skills in the system prompt, and sends a changed list once'. No eval for the openai.yaml path."
   },
   {
     "id": "tools-guardian:mcp-allowed-tools-filter",
@@ -13899,7 +13899,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core reads $name only from instruction inputs with no runtimeInput and a non-system actor (src/turn-steps/skills.ts:invocationText). Core case: tests/integration/turn-skills.test.ts 'does not unlock a manual-only skill from text that no person typed'."
   },
   {
     "id": "tools-guardian:operation-key-dedupe",
@@ -14104,7 +14104,7 @@
     "entryPoints": ["loadSkill"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Proving case: eval with 'Use the verify-skill-alpha skill' asserts no loadSkill call for it."
+    "note": "core uses main's parseSkillInvocations (src/turn-steps/skills.ts:findTurnSkills). Core case: tests/integration/turn-skills.test.ts 'loads a manual-only skill only after a person invokes it, then for the rest of the Conversation' (plain words fail first). Proving case: eval with 'Use the verify-skill-alpha skill' asserts no loadSkill call for it."
   },
   {
     "id": "tools-guardian:plugin-disabled-tools",
@@ -14677,7 +14677,7 @@
     "entryPoints": ["bash", "readFile"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core createAgentSandbox is called with skills: [] (src/turn-steps/tools.ts), so core sandboxes get no skill files. Proving case: read /vercel/sandbox/skills/<name>/SKILL.md via readFile on both engines."
+    "note": "core passes every discovered skill to main's createAgentSandbox (src/turn-steps/tools.ts:turnTools, skills: skills.available). No core case yet: core integration tests have no real sandbox. Proving case: read /vercel/sandbox/skills/<name>/SKILL.md via readFile on both engines."
   },
   {
     "id": "tools-guardian:sandbox-lazy-boot",
@@ -14990,7 +14990,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core discovers skills at each step (src/turn-steps/skills.ts:findTurnSkills). Core case: tests/integration/turn-skills.test.ts 'lists the model's skills in the system prompt, and sends a changed list once' (a skill added after the first Turn loads)."
   },
   {
     "id": "tools-guardian:slack-send-files",
@@ -15310,7 +15310,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "no loadSkill on core"
+    "note": "core uses main's parseSkillInvocations, which finds every $name in the text (src/turn-steps/skills.ts:findTurnSkills). No core case for two skills yet."
   },
   {
     "id": "tools-guardian:unlink-reprompts",
@@ -15435,7 +15435,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: [])"
+    "note": "core wraps main's createWebFetchTool, which writes large results to the sandbox (src/turn-steps/tools.ts:turnTools). Core Turns have no sendFiles yet, so the result says files cannot be sent. No core case for fetched content yet."
   },
   {
     "id": "tools-guardian:web-fetch-public-only",
@@ -15449,7 +15449,7 @@
     "entryPoints": ["webFetch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "unit tests only (tests/unit/network-url-guards.test.ts). Proving case: model calls webFetch on http://127.0.0.1; assert error result."
+    "note": "core wraps main's createWebFetchTool (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query'."
   },
   {
     "id": "tools-guardian:web-search",
@@ -15462,7 +15462,7 @@
     "entryPoints": ["webSearch"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []). Proving case: deterministic integration eval with a fixture search override."
+    "note": "core wraps main's createWebSearchTool, billed to the Conversation and Turn (src/turn-steps/tools.ts:turnTools). Core case: tests/integration/advance-turn-tools.test.ts 'runs the host's web tools, which refuse a non-public URL and an empty query' (wiring only; test-architecture forbids faking the gateway in integration tests). Proving case: deterministic integration eval with a fixture search override."
   },
   {
     "id": "tools-guardian:web-send-files",

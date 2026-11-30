@@ -13,6 +13,7 @@ import {
   waitTool,
 } from "../fixtures/turn-engine";
 import {
+  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
@@ -76,6 +77,7 @@ describe("a waiting Turn", () => {
     });
     await expect(modelCalls()).resolves.toHaveLength(2);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("Open my PRs."),
       storedReply(call),
@@ -177,6 +179,7 @@ describe("a waiting Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("Open my PRs."),
       storedReply(call),
