@@ -80,6 +80,7 @@ function failingConversationStore(): ConversationStore {
       throw new Error("conversation metadata unavailable");
     }),
     recordExecution: vi.fn(),
+    failLostExecution: vi.fn(),
     listByActivity: vi.fn(),
   };
 }
@@ -605,6 +606,7 @@ describe("turn checkpoint", () => {
       findSlackDestinationByName: vi.fn(async () => undefined),
       recordActivity: vi.fn(async () => undefined),
       recordExecution: vi.fn(async () => undefined),
+      failLostExecution: vi.fn(),
       listByActivity: vi.fn(),
     };
 

@@ -27,7 +27,6 @@ export {
   isFinalAttempt,
   isInvalidConversationRecordError,
   moveIdleConversationDestination,
-  pruneActiveConversation,
   releaseInboundMessage,
   withIdleConversation,
   type AgentInput,
@@ -753,6 +752,24 @@ export async function clearExpiredConversationLease(args: {
   const result = await workState.clearExpiredConversationLease(args);
   await recordExecutionMetadata(args);
   return result;
+}
+
+/**
+ * Remove a stale active index entry. Stored work whose record is missing or
+ * invalid can never run, so it fails unless a worker wrote it within a lease.
+ */
+export async function pruneActiveConversation(args: {
+  conversationId: string;
+  conversationStore?: ConversationStore | undefined;
+  nowMs: number;
+  state?: StateAdapter | undefined;
+}): Promise<void> {
+  if (await workState.pruneActiveConversation(args)) {
+    await metadataStore(args).failLostExecution({
+      conversationId: args.conversationId,
+      staleBeforeMs: args.nowMs - workState.CONVERSATION_WORK_LEASE_TTL_MS,
+    });
+  }
 }
 
 /** List active conversation ids by oldest execution update first. */

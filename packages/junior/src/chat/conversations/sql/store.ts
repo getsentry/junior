@@ -1,5 +1,5 @@
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
 import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -543,6 +543,32 @@ export class SqlStore implements ConversationStore {
         }
       }
     });
+  }
+  async failLostExecution(args: {
+    conversationId: string;
+    staleBeforeMs: number;
+  }): Promise<void> {
+    const conversation = juniorConversations;
+    const db = this.executor.db();
+    const failed = await db
+      .update(conversation)
+      .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
+      .where(
+        and(
+          eq(conversation.conversationId, args.conversationId),
+          conversationIsActiveSql(conversation),
+          lt(
+            sql`coalesce(${conversation.executionUpdatedAt}, ${conversation.updatedAt})`,
+            dateFromMs(args.staleBeforeMs),
+          ),
+        ),
+      )
+      .returning({ conversationId: conversation.conversationId });
+    await setConversationStatus(
+      db,
+      failed.map((row) => row.conversationId),
+      { status: "failed", replaces: "working" },
+    );
   }
   async listByActivity(
     args: {

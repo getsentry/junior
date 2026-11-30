@@ -65,6 +65,19 @@ describe("conversation status", () => {
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });
 
+  it("is failed when the heartbeat finds its work record gone", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-lost-record");
+    // The record expired. Its active index entry outlives it.
+    await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
+    await recoverConversationWork({
+      nowMs: Date.now() + CONVERSATION_WORK_LEASE_TTL_MS + 1,
+      queue: fixture.queue,
+      state: fixture.state,
+    });
+    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
   it("is failed when a paused Turn cannot resume", async () => {
     const fixture = await createStatusFixture();
     const conversationId = await recordSlackRoot(
