@@ -592,14 +592,26 @@ describe("the sign-in gate of a core Turn", () => {
 
   it("keeps each person's sign-in wait when two people need the same sign-in", async () => {
     await startHarness();
-    await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
+    await setModelReplies([
+      bashCallReply(),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
     const first = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
+    const firstLink = await linkState();
 
+    const other = "U456";
+    const otherReason = `auth:plugin:${PROVIDER}:${other}`;
     const second = await harness.send({
       text: "List mine too.",
-      actor: { ...ACTOR, userId: "U456" },
-      actorIdentityId: await harness.addActor(),
+      actor: { platform: "web", userId: other },
+      source: {
+        kind: "web",
+        visibility: "private",
+        conversationId: harness.conversationId,
+      },
+      destination: null,
     });
     await harness.runUntilIdle();
 
@@ -609,8 +621,34 @@ describe("the sign-in gate of a core Turn", () => {
     });
     await expect(harness.turn(second.turnId)).resolves.toMatchObject({
       state: "waiting",
-      waitReasons: [`auth:plugin:${PROVIDER}:U456`],
+      waitReasons: [otherReason],
     });
+
+    // The first person's sign-in continues only their Turn.
+    await completeSignIn(firstLink);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(first.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(harness.turn(second.turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [otherReason],
+    });
+    await expect(
+      authorizationEvents("authorization_completed"),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        actorId: ACTOR.userId,
+        authorizationId: `${first.turnId}:plugin:${PROVIDER}`,
+      }),
+    ]);
+    await expect(
+      getWebAuthorization({
+        actorId: other,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toBeDefined();
   });
 
   it("continues the person's newer waiting Turn when they use the older Turn's link", async () => {
