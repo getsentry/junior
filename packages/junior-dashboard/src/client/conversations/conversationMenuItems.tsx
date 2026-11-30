@@ -77,12 +77,12 @@ export type ConversationMenu = {
 
 /**
  * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
- * always in the pane, so its Lead has neither.
+ * always in the pane, so its root has neither.
  */
 export function canPinConversation(
-  conversation: Pick<Conversation, "kind"> | undefined,
+  conversation: Pick<Conversation, "spaceRoot"> | undefined,
 ): boolean {
-  return conversation?.kind !== "lead";
+  return !conversation?.spaceRoot;
 }
 
 /** The API takes pins, renames, and other changes only from participants. */
@@ -170,13 +170,14 @@ export function useConversationMenuItems(
     label: "Rename",
     onClick: actions.rename,
   });
-  // A child is in the Space of its root, and a Lead never moves. Only a
-  // public Conversation can join a Space. A Conversation in a private Space
-  // is private, so it never moves out.
+  // A child is in the Space of its root, and a Space's root never moves. Only a
+  // public Conversation can join a Space. A Conversation in a private Space is
+  // private, so it never moves out.
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&
     !conversation.parentConversationId &&
+    !conversation.spaceRoot &&
     conversation.visibility === "public"
   ) {
     actItems.push({

@@ -18,8 +18,8 @@ import { getDb, getSqlExecutor } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
-import { spaceLeadIds } from "@/chat/spaces/tree-space";
-import { feedRowShowsThreads } from "@/chat/conversations/kind-behavior";
+import { isSpaceRoot, spaceRootIds } from "@/chat/spaces/tree-space";
+import { isSpaceRootConversation } from "@/chat/conversations/kind-behavior";
 import {
   juniorCodeChanges,
   juniorConversationAnnotations,
@@ -153,8 +153,8 @@ function conversationCodeRepositoryFilter(
 }
 
 /**
- * Keep the Lead's children in one Space with the status that the viewer may
- * find. A private Space shows its work only to its members.
+ * Keep the Space root's children in one Space with the status that the viewer
+ * may find. A private Space shows its work only to its members.
  */
 function conversationSpaceFilter(
   spaceId: string,
@@ -162,7 +162,7 @@ function conversationSpaceFilter(
   viewerUserId: string | undefined,
 ): SQL | undefined {
   return and(
-    inArray(juniorConversations.parentConversationId, spaceLeadIds(spaceId)),
+    inArray(juniorConversations.parentConversationId, spaceRootIds(spaceId)),
     status === "archived"
       ? isNotNull(juniorConversations.archivedAt)
       : status === "active"
@@ -213,16 +213,16 @@ async function conversationRows(
 ) {
   // The rows of this feed, before the search.
   const feedRows = and(
-    // A Space's feed, its Threads panel, lists the Lead's children.
-    // Every other feed lists roots that are not a Lead. A search by
-    // membership also finds the Lead of each Space that the person is a
+    // A Space's feed, its Threads panel, lists the root's children. Every
+    // other feed lists roots that are not a Space's root. A search by
+    // membership also finds the root of each Space that the person is a
     // member of. A repository's search has no membership, and its code
-    // changes resolve to their Lead, so it leaves Leads out.
+    // changes resolve to their root, so it leaves Space roots out.
     space
       ? conversationSpaceFilter(space.id, status, space.viewerUserId)
       : and(
           query && filter
-            ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+            ? or(listedConversation(), isSpaceRoot(juniorConversations))
             : listedConversation(),
           conversationFeedMembershipFilter(status, filter),
         ),
@@ -435,10 +435,10 @@ export function conversationFeedVersionQuery(
       then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
-  // The tree's members, and the state of each one but the root, which its
-  // row holds. A running Thread hides its version, but a Turn can set its
-  // title and status, and an archive hides it, so the tree holds all three.
-  // A Lead's child row reads its Lead's whole tree: that moves the token for
+  // The tree's members, and the state of each one but the root, which its row
+  // holds. A running Thread hides its version, but a Turn can set its title and
+  // status, and an archive hides it, so the tree holds all three. A Space
+  // root's child row reads the root's whole tree: that moves the token for
   // other Space work too, but never misses its own.
   const feedRowTreeRoot = sql`coalesce(${juniorConversations.rootConversationId}, ${conversationId})`;
   const child = sql`${feedTree.conversationId} <> ${conversationId}`;
@@ -701,7 +701,7 @@ export async function readConversationFeedFromSql(
   const conversationIds = conversations.map(
     (conversation) => conversation.conversationId,
   );
-  // A Lead's Thread is a feed row whose root is the Lead.
+  // A Space's Thread is a feed row whose root is the Space's root.
   const rootConversationIds = [
     ...new Set(
       conversations.map(
@@ -780,7 +780,8 @@ export async function readConversationFeedFromSql(
         .filter(
           (conversation) =>
             conversation.archivedAtMs === undefined &&
-            feedRowShowsThreads(conversation.kind),
+            // A Space's root shows as its Space, whose page lists them.
+            !isSpaceRootConversation(conversation),
         )
         .map(({ conversationId }) => conversationId),
     ),

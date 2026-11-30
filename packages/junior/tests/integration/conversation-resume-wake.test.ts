@@ -16,7 +16,7 @@ import {
   startConversationWork,
   stopConversationWork,
 } from "@/chat/task-execution/store";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import type { StateAdapter } from "chat";
@@ -196,7 +196,7 @@ describe("Conversation resume wake routing", () => {
       name: "Deploys",
       visibility: "public",
     });
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     // The work of a web root stores its local Destination.
     const [root, child] = await Promise.all(
       ["empty-wake-root", "empty-wake-child"].map(
@@ -218,7 +218,7 @@ describe("Conversation resume wake routing", () => {
     // Destination.
     await setConversationSpace(
       child!,
-      { leadConversationId: lead.conversationId, spaceId: space.id },
+      { rootConversationId: lead.conversationId, spaceId: space.id },
       null,
     );
 

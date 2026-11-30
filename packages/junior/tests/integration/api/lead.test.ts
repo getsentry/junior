@@ -68,7 +68,7 @@ async function readLeadId(
 ): Promise<string> {
   const response = await app.request(spacePath(spaceId));
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).leadConversationId;
+  return spaceSchema.parse(await response.json()).rootConversationId;
 }
 
 async function postMessage(

@@ -82,19 +82,18 @@ export interface Conversation {
   lastActivityAtMs: number;
   /**
    * Parent Conversation. Only `setConversationSpace` changes it: a
-   * Conversation in a Space is a child of the Space's Lead.
+   * Conversation in a Space is a child of the Space's root.
    */
   parentConversationId?: string;
   /**
    * Top-level Conversation of this work, read from storage: itself when it
-   * has no parent or its parent is a Lead. Its child agents keep it when it
-   * moves.
+   * has no parent or its parent is a Space's root. Its child agents keep it
+   * when it moves.
    */
   rootConversationId?: string;
   /**
-   * Space of a Lead, or of a Lead's child, read from its Lead. Other
-   * Conversations have none: a child agent is in the Space of its root. Only
-   * a Lead stores it.
+   * Space of the tree, read from its root. A Conversation outside a Space
+   * has none. Only the Space's root stores it.
    */
   spaceId?: string;
   /**

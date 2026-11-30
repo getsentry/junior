@@ -165,8 +165,8 @@ const versionSpaceConversation = alias(
 const versionSpaceRoot = alias(juniorConversations, "version_space_root");
 
 /**
- * Hash the root's Space. A move and a rename write only the root, the Lead
- * whose title is the Space's name, so a child's token reads both through
+ * Hash the root's Space. A move and a rename write only the root, whose
+ * title is the Space's name, so a child's token reads both through
  * its root.
  */
 function rootSpaceVersion(db: JuniorDatabase, conversationId: SQLWrapper) {
@@ -287,7 +287,7 @@ async function readDetailStateRow(conversationId: string, viewer?: User) {
       rootConversationId,
       // A child is in the Space of its root.
       spaceId: spaceRoot.spaceId,
-      // A Space's name is its Lead's title.
+      // A Space's name is its root's title.
       spaceName: spaceRoot.title,
       unsubscribedAt: juniorConversationParticipants.unsubscribedAt,
       version: sql<

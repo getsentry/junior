@@ -345,10 +345,10 @@ function useBuildInboxData(input: {
   };
   const conversationRows = rowsByTime(inboxBundles(awake));
 
-  // In flight: every pinned or busy root that is not a Lead. A busy tree
-  // waits on the viewer, works, or watches for an Event or Timer. A child,
-  // such as a Space's Thread, shows in its Space, not here. Pins come
-  // first, busy or not, in the viewer's order, then the busy roots in
+  // In flight: every pinned or busy root that is not a Space's root. A busy
+  // tree waits on the viewer, works, or watches for an Event or Timer. A child,
+  // such as a Space's Thread, shows in its Space, not here. Pins come first,
+  // busy or not, in the viewer's order, then the busy roots in
   // `attentionOrder`, as a Space's Threads show them. Collapsed, every pin
   // shows, each one click away, and busy roots fill the rows left, up to
   // IN_FLIGHT_LIMIT.
@@ -356,7 +356,7 @@ function useBuildInboxData(input: {
     conversations.filter((conversation) => conversation.pinnedAt),
   );
   const inFlightRoot = (conversation: Conversation) =>
-    !conversation.parentConversationId && conversation.kind !== "lead";
+    !conversation.parentConversationId && !conversation.spaceRoot;
   const inFlightPinned = pinned.filter(inFlightRoot);
   const busy = (conversation: Conversation) => {
     const state = statusIndicatorState(conversation);

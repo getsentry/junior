@@ -223,6 +223,7 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
             archivedAt: space.archivedAt,
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
+            spaceRoot: true as const,
             visibility: space.visibility,
           },
         ]
@@ -261,9 +262,13 @@ export function withMockSpace<T extends ConversationDetailReport>(
   const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
   return {
     ...detail,
-    // A Lead has its Space's name, and a Space archive archives it.
+    // A Space root has its Space's name, and a Space archive archives it.
     ...(leadSpace
-      ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      ? {
+          archivedAt: leadSpace.archivedAt,
+          displayTitle: leadSpace.name,
+          spaceRoot: true as const,
+        }
       : undefined),
     space: spaceRef(
       mockConversationSpaces.get(rootId) ?? mockLeadSpaceId(rootId),
@@ -415,7 +420,8 @@ export function addMockConversationSpaceRoutes(
       return errorResponse("Conversation not found.", 404);
     if (
       (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId
+      conversation.parentConversationId ||
+      mockLeadSpaceId(conversationId)
     )
       return errorResponse(
         "Only a top-level conversation moves. A child is in the Space of its root.",
@@ -566,7 +572,7 @@ function view(space: MockSpace): SpaceReport {
     updatedAt: space.archivedAt ?? space.createdAt,
     viewerIsMember: space.viewerMember,
     visibility: space.visibility,
-    leadConversationId: mockLeadId(space.id),
+    rootConversationId: mockLeadId(space.id),
   };
 }
 

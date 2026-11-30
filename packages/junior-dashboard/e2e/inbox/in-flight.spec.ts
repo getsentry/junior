@@ -90,7 +90,7 @@ test.describe("new UI", () => {
     await outlineRead;
   });
 
-  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Lead", async ({
+  test("In flight shows every pin first, in the stored order, and Show all lists the rest, with no child or Space root", async ({
     dashboard,
     page,
   }) => {
@@ -100,7 +100,7 @@ test.describe("new UI", () => {
         index: number,
         displayTitle: string,
         fields: {
-          kind?: "lead";
+          spaceRoot?: true;
           parentConversationId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
@@ -138,7 +138,7 @@ test.describe("new UI", () => {
               pinPosition: 0,
               status: "done",
             }),
-            // Only roots that are not a Lead show, so a Space's Threads
+            // Only roots that are not a Space's root show, so a Space's Threads
             // show on its page, and the Space in the Spaces list.
             conversation(8, "Running Space thread", {
               parentConversationId: "lead:space-billing",
@@ -151,8 +151,8 @@ test.describe("new UI", () => {
               pinPosition: 2,
               status: "working",
             }),
-            conversation(10, "Running Lead", {
-              kind: "lead",
+            conversation(10, "Running Space root", {
+              spaceRoot: true,
               pinnedAt: null,
               status: "working",
             }),

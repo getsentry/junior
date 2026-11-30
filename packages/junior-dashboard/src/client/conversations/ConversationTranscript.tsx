@@ -360,7 +360,7 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
   );
   return (
     <TranscriptEntryList
-      dayLabels={props.conversation.kind === "lead"}
+      dayLabels={props.conversation.spaceRoot === true}
       entries={entries}
       // Open rows and row sizes belong to one Conversation.
       key={props.conversation.conversationId}

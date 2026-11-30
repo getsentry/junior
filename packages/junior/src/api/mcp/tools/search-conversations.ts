@@ -9,7 +9,7 @@ import { mcpToolResult, type McpToolContext } from "../tool-context";
 
 const searchRowSchema = mcpConversationSchema.extend({
   kind: conversationKindSchema.describe(
-    "`lead` for the Lead of a Space, whose title is the Space's name. `automation` for an Automation run. `thread` otherwise.",
+    "`automation` for an Automation run. `lead` for a Space's root that runs as a Lead. `thread` otherwise.",
   ),
   space: spaceRefSchema
     .optional()
@@ -30,7 +30,7 @@ export function registerSearchConversationsTool(
     {
       title: "Search conversations",
       description:
-        "Search your conversations and return up to 50, newest activity first. Only conversations that you started or take part in match. A text search also finds each Space that you are a member of, as its Lead.",
+        "Search your conversations and return up to 50, newest activity first. Only conversations that you started or take part in match. A text search also finds the root conversation of each Space that you are a member of, whose title is the Space's name.",
       inputSchema: {
         q: feedQuery.q.describe(
           "Text to search for in titles, summaries, and Annotation labels and titles.",

@@ -71,7 +71,7 @@ export function conversationSubtree(conversationIds: readonly string[]): SQL {
 /**
  * Return a subquery of the given Conversations and each of their ancestors.
  * A list filter keeps the row that matches its own rules, so a match deep
- * in a tree finds its top-level Conversation, such as a Lead's child.
+ * in a tree finds its top-level Conversation, such as a Space root's child.
  */
 export function conversationAncestorsOrSelf(selectedIds: SQL): SQL {
   // UNION, not UNION ALL, so that bad parent links cannot loop forever.

@@ -170,7 +170,7 @@ function participantOf(userId: string, rootConversationId: AnyColumn): SQL {
  * the item. This is the rule of `conversationAccessFromRows`: the User is a
  * Participant of the owner when it has no parent, even with no stored root.
  * Otherwise the owner needs a valid stored root that is public or whose
- * Participants include the User. A Space's Lead is the root of every
+ * Participants include the User. A Space's root is the root of every
  * Conversation in it, so a private Space is open only to its members. Pass the
  * narrowest expression of the owner id that fits the item's subject kind,
  * since each owner check runs once per Conversation in the version reads.

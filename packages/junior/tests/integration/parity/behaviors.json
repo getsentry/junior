@@ -107,9 +107,9 @@
     "id": "agent-teams:auto-archive-roots-only",
     "domain": "agent-teams",
     "area": "archive",
-    "behavior": "Auto-archive archives only root Conversations, and only when the whole tree is quiet and no Conversation in it needs a person; done child agents are not auto-archived and a Lead is never auto-archived.",
+    "behavior": "Auto-archive archives only root Conversations, and only when the whole tree is quiet and no Conversation in it needs a person; done child agents are not auto-archived and a Space's root is never auto-archived.",
     "sources": [
-      "src/api/conversations/auto-archive.ts:treeIsQuiet, 191 (root.kind <> lead)",
+      "src/api/conversations/auto-archive.ts:rootIsArchivable (root has no Space)",
       "design/agent-teams.md tree-auto-archive; Gaps \"auto-archive covers only roots\" (getsentry/junior#4409)"
     ],
     "entryPoints": ["scheduled auto-archive", "manual archive-done"],
@@ -490,17 +490,14 @@
     "domain": "agent-teams",
     "area": "lead",
     "behavior": "Each Space has exactly one Lead, a public-or-private-as-the-Space root Conversation named for the Space that follows a rename.",
-    "sources": [
-      "src/chat/lead/conversation.ts:getSpaceLead",
-      "design/lead.md intro"
-    ],
+    "sources": ["src/chat/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
         "line": 134,
-        "name": "keeps one public Lead for each Space, named for the Space",
+        "name": "keeps one public root for each Space, named for the Space",
         "path": "engine-neutral"
       },
       {
@@ -6800,7 +6797,7 @@
     "area": "web-api",
     "behavior": "A Conversation created in a Space starts as a child Thread of the Space's Lead, with the Space's visibility. A different visibility gets 400, and only members can message the Lead.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceLead)",
+      "packages/junior/src/api/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceRoot)",
       "design/spaces.md"
     ],
     "entryPoints": ["POST /api/conversations spaceId"],

@@ -137,7 +137,7 @@ export async function seedDashboardScale(): Promise<void> {
       `insert into junior_conversations
         (conversation_id, root_conversation_id, kind, space_id, visibility,
          title, created_at, last_activity_at, updated_at, execution_status)
-      select 'scale:lead:' || n, 'scale:lead:' || n, 'lead',
+      select 'scale:lead:' || n, 'scale:lead:' || n, 'thread',
         'scale-space-' || n, 'private', 'Scale Space ' || n, ${SEED_TIME},
         ${SEED_TIME}, ${SEED_TIME}, 'idle'
       from generate_series(1, $1) n`,

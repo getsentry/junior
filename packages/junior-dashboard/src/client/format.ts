@@ -735,6 +735,7 @@ export function buildConversations(
       omittedThreadCount: summary.omittedThreadCount,
       visibility: summary.visibility,
       space: summary.space,
+      spaceRoot: summary.spaceRoot,
     }))
     .sort((a, b) => compareTimeDesc(a.lastSeenAt, b.lastSeenAt));
 }

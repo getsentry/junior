@@ -1,7 +1,8 @@
 # Lead
 
-Each Space has one Lead: the agent at the root of the Space's tree
-(`./spaces.md`). Members bring it one body of work, and it is accountable
+A Lead is an optional kind of Space root (`./spaces.md`): a root of kind
+`lead`. No new Space uses it. A Space has a Lead only when its root's kind is
+set to `lead`. Members bring it one body of work, and it is accountable
 for getting that work done. It scopes the work, runs it through Threads,
 checks what comes back. Its Threads are its plan. Threads change code and
 systems. The Lead reads, checks, decides, and asks members only for what is

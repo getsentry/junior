@@ -80,9 +80,9 @@ export const spaceSchema = z
     archivedAt: z.iso.datetime().nullable(),
     memberCount: z.number().int().nonnegative(),
     viewerIsMember: z.boolean(),
-    /** The Lead, the Space's root Conversation. */
-    leadConversationId: z.string().min(1),
-    /** The roll-up of the Lead's tree. List rows only. */
+    /** The Space's root Conversation. */
+    rootConversationId: z.string().min(1),
+    /** The roll-up of the root's tree. List rows only. */
     treeState: conversationReportStatusSchema.optional(),
   })
   .strict();

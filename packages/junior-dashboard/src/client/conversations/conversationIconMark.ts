@@ -52,16 +52,16 @@ export function conversationIconColor(iconId: string): string {
 }
 
 /**
- * The ID that picks a Conversation's icon color: its own ID, or for a Lead,
- * its Space's ID. Space icons used the Space ID before every Conversation
- * had an icon, so a Space and its Lead keep that color.
+ * The ID that picks a Conversation's icon color: its own ID, or for a Space's
+ * root, its Space's ID. Space icons used the Space ID before every
+ * Conversation had an icon, so a Space and its root keep that color.
  */
 export function conversationIconId(conversation: {
   conversationId: string;
-  kind: string;
   space?: { id: string } | null | undefined;
+  spaceRoot?: true | undefined;
 }): string {
-  return conversation.kind === "lead" && conversation.space
+  return conversation.spaceRoot && conversation.space
     ? conversation.space.id
     : conversation.conversationId;
 }

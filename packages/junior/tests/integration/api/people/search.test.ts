@@ -7,7 +7,7 @@ import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
 import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 
@@ -168,7 +168,7 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceLead(space.id);
+    const { conversationId: lead } = await getSpaceRoot(space.id);
     await slackUser({
       email: "lucas@example.com",
       fullName: "Bob Lucase",
@@ -246,7 +246,7 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "public",
     });
-    const { conversationId: lead } = await getSpaceLead(space.id);
+    const { conversationId: lead } = await getSpaceRoot(space.id);
     await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         slackUser({
@@ -289,7 +289,7 @@ describe("user search API", () => {
       name: "Secret",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceLead(space.id);
+    const { conversationId: lead } = await getSpaceRoot(space.id);
     await slackUser({
       email: "casey@example.com",
       fullName: "Casey Nguyen",

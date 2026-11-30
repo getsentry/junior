@@ -6,6 +6,7 @@ import {
   juniorIdentities,
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 
 /** Resolve the root conversation id that owns personal-feed membership. */
 export async function resolveRootConversationId(
@@ -122,21 +123,21 @@ export async function recordConversationParticipant(
   return true;
 }
 
-/** Return whether a Conversation is a Space's Lead. */
-export async function isLeadConversation(
+/** Return whether the Conversation with this id is a Space's root. */
+export async function isSpaceRootId(
   db: JuniorDatabase,
   conversationId: string,
 ): Promise<boolean> {
-  const [lead] = await db
+  const [root] = await db
     .select({ id: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(
       and(
         eq(juniorConversations.conversationId, conversationId),
-        eq(juniorConversations.kind, "lead"),
+        isSpaceRoot(juniorConversations),
       ),
     );
-  return Boolean(lead);
+  return Boolean(root);
 }
 
 /**

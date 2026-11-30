@@ -5,7 +5,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
@@ -458,11 +458,11 @@ describe("Quiet Events on a child agent's Watch", () => {
         name: "Caches",
         visibility: "public",
       });
-      const lead = await getSpaceLead(space.id);
+      const lead = await getSpaceRoot(space.id);
       await expect(
         setConversationSpace(
           rootId,
-          { leadConversationId: lead.conversationId, spaceId: space.id },
+          { rootConversationId: lead.conversationId, spaceId: space.id },
           null,
         ),
       ).resolves.toBeUndefined();

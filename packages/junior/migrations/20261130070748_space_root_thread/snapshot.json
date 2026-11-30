@@ -1,0 +1,36 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "14672f35-f8bd-46aa-ad89-e004236bcdcf",
+  "prevIds": ["55a0c14f-8f9d-41e1-b9eb-5fa91454f7c3"],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_conversations",
+        "junior_conversations_space_lead_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_space_lead_idx",
+        "n|idx|public.junior_conversations_space_lead_idx",
+        "e|idx|public.junior_conversations_space_lead_idx",
+        "n|rel|public.junior_conversations_space_lead_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_conversations",
+        "n|sch|public",
+        "e|col|public.junior_conversations.space_id"
+      ],
+      "sharedWrites": []
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_space_lead_idx\"]"
+    }
+  ]
+}

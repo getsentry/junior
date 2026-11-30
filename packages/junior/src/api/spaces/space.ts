@@ -33,15 +33,15 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
         context.get("viewer").id,
         context.req.valid("query"),
       );
-      // A Space shows the roll-up of its Lead's tree.
+      // A Space shows the roll-up of its root's tree.
       const trees = await readConversationRollUps(
         getDb(),
-        spaces.map((space) => space.leadConversationId),
+        spaces.map((space) => space.rootConversationId),
       );
       return jsonResponse(spaceListSchema, {
         spaces: spaces.map((space) => ({
           ...spaceReport(space),
-          treeState: trees.get(space.leadConversationId),
+          treeState: trees.get(space.rootConversationId),
         })),
       });
     },
