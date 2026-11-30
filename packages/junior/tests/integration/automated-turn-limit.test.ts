@@ -12,7 +12,6 @@ import {
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { getConversationStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
@@ -167,7 +166,7 @@ describe("automated-turn limit", () => {
 
   it("renders the notice in the Slack thread unless the thread is detached", async () => {
     const conversationId = "slack:C123:1700000000.100";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",

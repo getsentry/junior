@@ -340,7 +340,7 @@ describe("a person's stop of a child agent", () => {
         "The child mailbox is unavailable.",
       );
       // A worker takes the waiting task before the stop is redelivered.
-      await startConversationWork({
+      await startConversationWork(getAppContext(), {
         conversationId: taskId,
         conversationStore: harness.conversationStore,
         state: harness.state,

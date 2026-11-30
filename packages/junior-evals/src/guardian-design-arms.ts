@@ -5,6 +5,7 @@
  * request, as the gate does, and reports what the gate does with each
  * decision. A call that the gate does not review runs.
  */
+import type { AppContext } from "@/app/context";
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import { mapBounded } from "@/chat/fan-out";
@@ -56,6 +57,7 @@ export function guardianArm(
     modelId: string,
     batch: GuardianBatch,
     destinationFacts: GuardianDestinationFact[],
+    app: AppContext,
   ) => Guardian,
   { agentReviews }: { agentReviews: boolean },
 ): GuardianArm {
@@ -79,6 +81,7 @@ export function guardianArm(
           armModelId(request.reviewUnavailable),
           batch,
           request.destinationFacts ?? (await installedPluginFacts()),
+          (await guardianEvalAgent()).app,
         ).review(await designGuardianRequest(proposals, request.facts), signal);
       } catch (error) {
         // A provider failure that the case did not ask for is a broken eval
@@ -119,9 +122,9 @@ export function guardianArm(
 
 /** The current Guardian. */
 export const currentGuardianArm = guardianArm(
-  (modelId, batch, destinationFacts) =>
+  (modelId, batch, destinationFacts, app) =>
     createCurrentGuardian(
-      createGuardianActionReviewer({
+      createGuardianActionReviewer(app, {
         completeObject,
         destinationFacts,
         modelId,

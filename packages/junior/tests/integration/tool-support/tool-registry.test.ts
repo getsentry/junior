@@ -170,13 +170,18 @@ async function sentTurn(
   return {
     disabled: Object.keys(tools).filter((name) => tools[name]!.disabledReason),
     messageAgent,
-    piTools: createPiAgentTools(tools, new SkillSandbox([], []), {
-      spanContext: {},
-      searchToolsRerank: {
-        cost: { owner: "none" },
-        modelId: "test-fast-model",
+    piTools: createPiAgentTools(
+      getAppContext(),
+      tools,
+      new SkillSandbox([], []),
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
       },
-    }),
+    ),
     sender: behavior.sender!,
     spawnAgent,
     systemPrompt: await buildDeploymentSystemPrompt(

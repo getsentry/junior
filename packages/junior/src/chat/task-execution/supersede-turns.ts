@@ -140,7 +140,7 @@ export async function supersedeTurnForInput(
   }
   const turn = await getTurnRecord(app, args.conversationId, turnId);
   if (!turn?.actor || canJoinTurn(turn, args.message)) return;
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });

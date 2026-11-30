@@ -8,7 +8,7 @@ import {
   conversationTodoSchema,
   conversationTodosReportSchema,
 } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -62,7 +62,7 @@ describe("conversation To-dos API", () => {
 
   it("shows To-dos to participants and lets them start, close, and reopen them", async () => {
     const conversationId = "local:test:todos";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1_000,

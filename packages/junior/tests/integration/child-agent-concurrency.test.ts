@@ -12,7 +12,6 @@ import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -797,7 +796,7 @@ describe("child agent identity and concurrency", () => {
     });
     const notesOf = async (conversationId: string) =>
       (
-        await getConversationEventStore().query(conversationId, {
+        await getAppContext().stores.events.query(conversationId, {
           limit: 100,
           types: ["structured_event"],
         })

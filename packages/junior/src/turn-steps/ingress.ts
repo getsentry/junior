@@ -129,8 +129,10 @@ async function slackFacts(
     teamId: destination.teamId,
     threadTs,
     visibility:
-      (await resolveDestinationVisibility({ destination, visibility })) ??
-      "private",
+      (await resolveDestinationVisibility(getAppContext(), {
+        destination,
+        visibility,
+      })) ?? "private",
   });
   const threadDestination = {
     ...destination,
@@ -368,7 +370,7 @@ async function dispatchFacts(
 }
 
 async function inputFacts(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -407,7 +409,10 @@ async function answerInput(
  * window. Call it outside a transaction, as `appendInput` requires.
  */
 export async function appendCoreInboundMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {

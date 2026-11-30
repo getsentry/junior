@@ -1,4 +1,4 @@
-import { getConversationStore } from "@/chat/db";
+import type { AppContext } from "@/app/context-types";
 import {
   getConversationInfo,
   isPublicSlackChannel,
@@ -48,11 +48,14 @@ function deny(
  * public rows are not enough, so a channel that later becomes private fails
  * closed. Channel-id prefixes alone cannot prove a channel public.
  */
-export async function checkSlackChannelReadAccess(args: {
-  currentChannelIds: Array<SlackChannelId | undefined>;
-  targetChannelId: SlackChannelId;
-  teamId: SlackTeamId;
-}): Promise<SlackChannelReadAccess> {
+export async function checkSlackChannelReadAccess(
+  app: Pick<AppContext, "stores">,
+  args: {
+    currentChannelIds: Array<SlackChannelId | undefined>;
+    targetChannelId: SlackChannelId;
+    teamId: SlackTeamId;
+  },
+): Promise<SlackChannelReadAccess> {
   const currentChannels = args.currentChannelIds.filter(
     (channelId): channelId is SlackChannelId => Boolean(channelId),
   );
@@ -60,7 +63,7 @@ export async function checkSlackChannelReadAccess(args: {
     return { allowed: true, isMember: true };
   }
 
-  const visibility = await getConversationStore().getDestinationVisibility({
+  const visibility = await app.stores.conversations.getDestinationVisibility({
     provider: "slack",
     providerTenantId: args.teamId,
     providerDestinationId: args.targetChannelId,

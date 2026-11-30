@@ -6,7 +6,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { conversationWatchesReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   createTimerWatch,
   createWatch,
@@ -183,7 +183,7 @@ describe("conversation watches API", () => {
     const conversationId = "local:test:watches-cancel";
     const otherConversationId = "local:test:watches-other";
     for (const id of [conversationId, otherConversationId]) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId: id,
         destination: { platform: "local", conversationId: id },
         nowMs: NOW_MS,

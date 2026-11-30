@@ -13,7 +13,6 @@ import { recordCodeChange } from "@/chat/code/store";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
 import {
   closeInboxItem,
@@ -52,7 +51,7 @@ const REQUEST: UserInputRequest = {
 };
 
 async function slackConversation(conversationId: string): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -132,7 +131,7 @@ async function savedChanges(
   kind: "taken" | "dismissed",
 ) {
   const messages = projectConversationMessages(
-    await getConversationEventStore().loadMessageHistory(conversationId),
+    await getAppContext().stores.events.loadMessageHistory(conversationId),
   );
   return messages.filter((message) =>
     message.meta?.reviewItemChanges?.some((change) => change.kind === kind),
@@ -174,7 +173,7 @@ describe("inbox item actions API", () => {
     // A child agent links its items to its own conversation. The root waits
     // on Ana.
     await slackConversation("slack:CPUB:1.000004");
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "agent:child-of-4",
       kind: "task",
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -236,7 +235,7 @@ describe("inbox item actions API", () => {
   it("names the people that an item mentions, with their photos", async () => {
     const fixture = await createConversationFixture();
     const ana = await user("ana@example.com");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "bea@example.com",
         fullName: "Bea Owner",
@@ -514,14 +513,14 @@ describe("inbox item actions API", () => {
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     // A public root with a Thread, and a Task under the Thread.
     await slackConversation("slack:CPUB:1.000005");
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "agent:thread-of-5",
       kind: "thread",
       nowMs,
       parentConversationId: "slack:CPUB:1.000005",
       title: "Check the release notes",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "agent:task-of-thread-of-5",
       kind: "task",
       nowMs,
@@ -529,14 +528,14 @@ describe("inbox item actions API", () => {
       title: "Read the canary logs",
     });
     // A private root where Ana takes no part, with a Thread.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:CPRIV:1.000006",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs,
       source: "slack",
       visibility: "private",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "agent:thread-of-6",
       kind: "thread",
       nowMs,
@@ -931,7 +930,7 @@ describe("inbox item actions API", () => {
       }),
     ]);
     // A local CLI Conversation saves it the same way.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: CLI_CONVERSATION_ID,
       destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -981,7 +980,7 @@ describe("inbox item actions API", () => {
       turnId: "after-dismiss",
     });
     expect(
-      await loadTurnConversationNotes({
+      await loadTurnConversationNotes(getAppContext(), {
         conversationId: "slack:CPUB:1.000001",
         turnId: "after-dismiss",
       }),

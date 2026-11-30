@@ -9,7 +9,7 @@ import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
 import { getAppContext } from "@/app/context";
@@ -184,7 +184,7 @@ async function nextTurnContext(turnId: string): Promise<string> {
   // With no notes, the Turn has no runtime turn context.
   return (
     buildTurnContextPrompt({
-      conversationNotes: await loadTurnConversationNotes({
+      conversationNotes: await loadTurnConversationNotes(getAppContext(), {
         conversationId: CONVERSATION_ID,
         turnId,
       }),
@@ -323,7 +323,7 @@ describe("Quiet Events from GitHub", () => {
     });
     // A stopped Conversation holds the Event of the Watch that would start a
     // Turn.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
       destination: {
         channelId: "C123",

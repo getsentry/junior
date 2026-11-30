@@ -81,7 +81,7 @@
   "packages/junior/src/chat/conversations/messages.ts": 1,
   "packages/junior/src/chat/conversations/metrics.ts": 1,
   "packages/junior/src/chat/conversations/notes.ts": 1,
-  "packages/junior/src/chat/conversations/projection.ts": 4,
+  "packages/junior/src/chat/conversations/projection.ts": 3,
   "packages/junior/src/chat/conversations/sql/history.ts": 1,
   "packages/junior/src/chat/conversations/web-authorization.ts": 2,
   "packages/junior/src/chat/egress/graphql.ts": 1,

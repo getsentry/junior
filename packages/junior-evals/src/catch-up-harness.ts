@@ -38,7 +38,7 @@ export const catchUpHarness = createHarness<
 >({
   name: "catch-up",
   run: async ({ input }) => {
-    const catchUp = await generateCatchUp({
+    const catchUp = await generateCatchUp(getAppContext(), {
       completeText,
       conversationId: "slack:CEVAL:1712345.0001",
       // The eval Conversation is not stored, so it records no cost.

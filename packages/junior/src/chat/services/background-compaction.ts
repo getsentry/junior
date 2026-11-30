@@ -36,7 +36,6 @@ import {
 } from "@/chat/conversation-privacy";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { createContextImageFitter } from "@/chat/images/model-fit";
-import { getConversationEventStore } from "@/chat/db";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
   readAgentHistory,
@@ -146,8 +145,11 @@ function mayRequest(
  * Facts of earlier versions belong to history that a replacement already
  * removed.
  */
-export async function loadLatestBackgroundCompaction(conversationId: string) {
-  const store = getConversationEventStore();
+export async function loadLatestBackgroundCompaction(
+  app: Pick<AppContext, "stores">,
+  conversationId: string,
+) {
+  const store = app.stores.events;
   const [historyVersion, page] = await Promise.all([
     store.loadCurrentHistoryVersion(conversationId),
     store.query(conversationId, {
@@ -186,7 +188,7 @@ function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
  * is written, the request times out and counts as a failed attempt.
  */
 export async function requestBackgroundCompaction(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     agent: Agent;
     conversationId: string;
@@ -222,7 +224,7 @@ export async function requestBackgroundCompaction(
 }
 
 async function requestAboveMark(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     agent: Agent;
     conversationId: string;
@@ -233,12 +235,12 @@ async function requestAboveMark(
   },
 ): Promise<void> {
   const nowMs = Date.now();
-  const eventStore = getConversationEventStore();
+  const eventStore = app.stores.events;
   // Each later model request of a large Turn checks again. Read only the
   // newest fact while a request waits, and only background compaction facts
   // to count failed attempts. Without a fact of this History version, no
   // attempt exists yet.
-  const latest = await loadLatestBackgroundCompaction(args.conversationId);
+  const latest = await loadLatestBackgroundCompaction(app, args.conversationId);
   if (latest) {
     if (waitsForUse(latest.event, nowMs)) {
       return;
@@ -363,7 +365,7 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -389,11 +391,11 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
-  const eventStore = getConversationEventStore();
+  const eventStore = app.stores.events;
   const state = app.state;
   const events = await eventStore.loadCurrentHistory(message.conversationId);
   const isThisRequest = (event: ConversationEvent) =>

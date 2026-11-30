@@ -773,7 +773,7 @@ export async function runCacheWarmup(
         return;
       }
       const startedAtMs = Date.now();
-      const warmup = await sendWarmup(state, {
+      const warmup = await sendWarmup(app, state, {
         conversationId,
         modelId: warm.modelId,
         context,

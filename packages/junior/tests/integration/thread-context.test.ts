@@ -7,7 +7,7 @@ import {
 import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import {
   coerceThreadConversationState,
@@ -38,11 +38,11 @@ async function saveMessages(
   messages: ConversationMessage[],
 ): Promise<void> {
   conversation.messages.push(...messages);
-  await persistConversationMessages({
+  await persistConversationMessages(getAppContext(), {
     conversation,
     conversationId: CONVERSATION_ID,
   });
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(getAppContext(), {
     conversation,
     conversationId: CONVERSATION_ID,
   });
@@ -61,7 +61,7 @@ async function startTurn(
     threadContextThroughSeq: latestConversationMessageSeq(conversation),
     turnId: args.turnId,
   });
-  return await buildTurnThreadContext({
+  return await buildTurnThreadContext(getAppContext(), {
     assistantName: getAppContext().config.bot.userName,
     conversation,
     conversationId: CONVERSATION_ID,
@@ -77,7 +77,7 @@ describe("Turn thread context", () => {
   });
 
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
@@ -124,7 +124,7 @@ describe("Turn thread context", () => {
 
     // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
-      buildTurnThreadContext({
+      buildTurnThreadContext(getAppContext(), {
         assistantName: getAppContext().config.bot.userName,
         conversation,
         conversationId: CONVERSATION_ID,
@@ -157,7 +157,10 @@ describe("Turn thread context", () => {
     const between = conversation.messages.find(
       (message) => message.id === "m-between",
     );
-    const floor = await loadThreadContextTrimFloor(CONVERSATION_ID);
+    const floor = await loadThreadContextTrimFloor(
+      getAppContext(),
+      CONVERSATION_ID,
+    );
     expect(floor).toBeDefined();
     expect(between?.seq).toBeGreaterThan(floor!);
   });

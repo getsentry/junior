@@ -593,7 +593,7 @@ export async function loadPromptTurnContext(
         pluginPromptHistoryMessages(history, pluginName),
       turnId: args.turnId,
     }),
-    loadTurnConversationNotes({
+    loadTurnConversationNotes(app, {
       conversationId: args.context.conversationId,
       turnId: args.turnId,
     }),

@@ -454,7 +454,7 @@ export async function GET(
   if (resumeConversationId) {
     await runBestEffort(
       async () => {
-        await recordAuthenticationLinked({
+        await recordAuthenticationLinked(app, {
           conversationId: resumeConversationId,
           provider,
           actorId: stored.userId,
@@ -548,7 +548,7 @@ export async function GET(
       if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
         return;
       }
-      await recordAuthorizationCompleted({
+      await recordAuthorizationCompleted(app, {
         conversationId: stored.resumeConversationId!,
         kind: "plugin",
         provider: stored.provider,

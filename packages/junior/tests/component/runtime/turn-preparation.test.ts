@@ -67,7 +67,10 @@ describe("turn state preparation", () => {
         meta: { replied: true },
       },
     );
-    await persistConversationMessages({ conversation, conversationId });
+    await persistConversationMessages(getAppContext(), {
+      conversation,
+      conversationId,
+    });
     const thread = await createTestThread({ id: conversationId });
 
     const prepared = await prepare(

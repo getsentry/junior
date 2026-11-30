@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { getConversationEventStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
@@ -32,7 +31,7 @@ describe("conversation list API activity preview", () => {
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
         });
-        await getConversationEventStore().append(conversationId, [
+        await getAppContext().stores.events.append(conversationId, [
           {
             createdAtMs: 1_000 + index,
             data: {

@@ -9,7 +9,6 @@ import {
   type RuntimeLimits,
 } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
-import { getConversationEventStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
@@ -660,7 +659,7 @@ async function mountApp({
           conversationStore: work.conversationStore,
           coreTurns: chatConfig.turnEngine === "core" ? engineCtx : undefined,
           sql: context.sql,
-          eventStore: getConversationEventStore(),
+          eventStore: context.stores.events,
           queue: conversationWorkQueue,
           state,
         }),

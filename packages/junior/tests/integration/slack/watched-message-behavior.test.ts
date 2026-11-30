@@ -708,7 +708,7 @@ describe("Slack behavior: subscribed messages", () => {
       const conversation = coerceThreadConversationState(
         (await thread.state) ?? {},
       );
-      await hydrateConversationMessages({
+      await hydrateConversationMessages(getAppContext(), {
         conversation,
         conversationId: thread.id,
       });

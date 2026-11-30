@@ -12,7 +12,6 @@ import { linkAutomationRunConversation } from "@/chat/automations/execution-stat
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import {
@@ -164,7 +163,10 @@ export function buildAgentDispatchInboundMessage(
 
 /** Persist dispatch mailbox work before sending its conversation wake-up. */
 export async function enqueueAgentDispatch(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,
 ): Promise<void> {
@@ -173,7 +175,8 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const conversationStore = options.conversationStore ?? getConversationStore();
+  const conversationStore =
+    options.conversationStore ?? app.stores.conversations;
   const conversationId = getDispatchConversationId(claimedDispatch);
   const destination = claimedDispatch.destination;
   await conversationStore.recordActivity({

@@ -22,7 +22,6 @@ import {
   createPluginAnnotations,
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { juniorConversationAnnotations } from "@/db/schema";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -218,7 +217,8 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   });
   await harness.drain();
   expect(saveInputs[0]).toEqual({ status: "open" });
-  const history = await getConversationEventStore().loadHistory(conversationId);
+  const history =
+    await getAppContext().stores.events.loadHistory(conversationId);
   const message = history.find(
     (event) => event.data.type === "message" && event.data.role === "assistant",
   );
@@ -509,7 +509,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   await expect(
     loadPendingMessageCards(getAppContext(), conversationId),
   ).resolves.toEqual([]);
-  const saved = await getConversationEventStore().loadHistory(conversationId);
+  const saved = await getAppContext().stores.events.loadHistory(conversationId);
   expect(saved.find((event) => event.seq === message?.seq)?.data).toMatchObject(
     { meta: { objectCards: refs } },
   );
@@ -552,7 +552,9 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     message: "Any news?",
   });
   await harness.drain();
-  const later = (await getConversationEventStore().loadHistory(conversationId))
+  const later = (
+    await getAppContext().stores.events.loadHistory(conversationId)
+  )
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -585,7 +587,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     message: "Any news?",
   });
   await harness.drain();
-  const last = (await getConversationEventStore().loadHistory(conversationId))
+  const last = (await getAppContext().stores.events.loadHistory(conversationId))
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -615,7 +617,7 @@ it("reads each delivered card once with the access of the person who started the
     // Alice starts the Conversation. She sees the repository on GitHub.
     await linkGitHubMember();
     const conversationId = "slack:CALICE:1712345.0038";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
       conversationId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
@@ -636,7 +638,7 @@ it("reads each delivered card once with the access of the person who started the
       db: getAppContext().sql.db(),
     }).upsert(saved);
     // The Turn that opened the pull request selected its card.
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {

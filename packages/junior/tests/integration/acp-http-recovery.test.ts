@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore } from "@/chat/db";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
   closeConversationFixture,
@@ -756,7 +755,7 @@ describe("remote ACP recovery", () => {
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore: harness.conversationStore,
-      eventStore: getConversationEventStore(),
+      eventStore: getAppContext().stores.events,
       queue: harness.queue,
       state: harness.state,
     });

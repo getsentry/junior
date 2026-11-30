@@ -8,7 +8,6 @@ import { createJuniorRuntimeServices } from "@/chat/app/services";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { getConversationStore } from "@/chat/db";
 import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
 import { juniorAttachments } from "@/db/schema";
 import {
@@ -79,7 +78,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 /** Record a Slack Conversation that can own stored attachments. */
 async function recordSlackConversation(threadTs: string): Promise<string> {
   const conversationId = `slack:C0BEHAVIOR:${threadTs}`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,

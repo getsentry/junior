@@ -12,7 +12,6 @@ import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { createWatch, listWatches } from "@/chat/events/store";
-import { getConversationEventStore } from "@/chat/db";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import {
@@ -246,7 +245,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     };
 
     const turnFailures = async (conversationId: string) =>
-      (await getConversationEventStore().loadHistory(conversationId)).flatMap(
+      (await getAppContext().stores.events.loadHistory(conversationId)).flatMap(
         (event) =>
           event.data.type === "turn_failed" ? [event.data.turnId] : [],
       );

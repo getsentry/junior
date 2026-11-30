@@ -14,11 +14,7 @@ import {
   conversationAutoArchiveSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   saveHeldInput,
@@ -106,21 +102,21 @@ describe("conversation auto-archive API", () => {
       childDoneId,
       childOpenId,
     ]) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: nowMs - (conversationId === oldId ? 30 * 24 : 48) * hour,
         source: "internal",
       });
     }
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       kind: "task",
       childConversationId: `${busyChildId}:child`,
       nowMs: nowMs - 2 * hour,
       parentConversationId: busyChildId,
     });
     for (const parentConversationId of [childDoneId, childOpenId]) {
-      await getConversationStore().createChild({
+      await getAppContext().stores.conversations.createChild({
         childConversationId: `${parentConversationId}:child`,
         kind: "task",
         nowMs: nowMs - 48 * hour,
@@ -297,7 +293,7 @@ describe("conversation auto-archive API", () => {
   it("archives nothing when a plugin cannot report work", async () => {
     const nowMs = Date.now();
     const conversationId = "local:test:archive-done-plugin-failed";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: nowMs - 60_000,
@@ -349,7 +345,7 @@ describe("conversation auto-archive API", () => {
     const activityMsById = (id: string) =>
       id === recentId ? nowMs - 60_000 : staleMs;
     for (const conversationId of ids) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: activityMsById(conversationId),
@@ -503,14 +499,14 @@ describe("conversation auto-archive API", () => {
     const connectedId = "local:test:archive-auth-connected";
     const ids = [connectingId, childConnectingId, connectedId];
     for (const conversationId of ids) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: nowMs - 3 * hour,
         source: "internal",
       });
     }
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: `${childConnectingId}:child`,
       kind: "thread",
       nowMs: nowMs - 3 * hour,
@@ -518,7 +514,7 @@ describe("conversation auto-archive API", () => {
     });
     const requestedIn = async (conversationId: string, createdAtMs: number) => {
       const authorizationId = `${conversationId}:turn:mcp:linear`;
-      await getConversationEventStore().append(conversationId, [
+      await getAppContext().stores.events.append(conversationId, [
         {
           data: {
             type: "turn_started",
@@ -548,7 +544,7 @@ describe("conversation auto-archive API", () => {
       connectedId,
       nowMs - 3 * hour,
     );
-    await getConversationEventStore().append(connectedId, [
+    await getAppContext().stores.events.append(connectedId, [
       {
         data: {
           type: "authorization_completed",
@@ -636,7 +632,7 @@ describe("conversation auto-archive API", () => {
       failedId,
     ];
     for (const conversationId of ids) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         actor: { platform: "slack", ...SLACK_VIEWER },
         conversationId,
         destination: { platform: "local" as const, conversationId },
@@ -651,7 +647,7 @@ describe("conversation auto-archive API", () => {
       childTodoId,
       childAgentTodoId,
     ]) {
-      await getConversationStore().createChild({
+      await getAppContext().stores.conversations.createChild({
         childConversationId: `${parentConversationId}:child`,
         kind: "thread",
         nowMs: quietMs,

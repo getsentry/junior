@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { purgeConversation } from "@/chat/conversations/retention";
-import { closeDb, getConversationEventStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -74,7 +74,7 @@ describe("dashboard model usage reporting", () => {
       timestamp: 11,
       usage: { totalTokens: 7, cost: { total: 0.005 } },
     } as PiMessage;
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         data: historyItemFromPiMessage(componentUsageMessage, {
           authority: "context",
@@ -88,7 +88,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 11,
       },
     ]);
-    await getConversationEventStore().replaceHistory(conversationId, {
+    await getAppContext().stores.events.replaceHistory(conversationId, {
       createdAtMs: 1_000,
       data: {
         type: "compaction",
@@ -118,7 +118,7 @@ describe("dashboard model usage reporting", () => {
     ]);
 
     // A later read adds the calls after the first read to its totals.
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         data: historyItemFromPiMessage(
           { ...componentUsageMessage, timestamp: 1_001 },
@@ -164,7 +164,7 @@ describe("dashboard model usage reporting", () => {
         cost: { total: 0.03 },
       },
     } as PiMessage;
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         data: historyItemFromPiMessage(gatewayUsageMessage, {
           authority: "context",
@@ -284,7 +284,7 @@ describe("dashboard model usage reporting", () => {
       timestamp: 60,
       usage: { input: 5, output: 1 },
     } as PiMessage;
-    await getConversationEventStore().append(childConversationId, [
+    await getAppContext().stores.events.append(childConversationId, [
       {
         data: historyItemFromPiMessage(laterChildMessage, {
           authority: "context",
@@ -348,7 +348,7 @@ describe("dashboard model usage reporting", () => {
         },
         createdAtMs: 100,
       };
-      await getConversationEventStore().append(childConversationId, [
+      await getAppContext().stores.events.append(childConversationId, [
         beforeTurnStart
           ? {
               data: {
@@ -422,7 +422,7 @@ describe("dashboard model usage reporting", () => {
         [rootConversationId, 400, 4],
         [laterChildConversationId, 500, 3],
       ] as const) {
-        await getConversationEventStore().append(conversationId, [
+        await getAppContext().stores.events.append(conversationId, [
           {
             data: historyItemFromPiMessage(assistant(timestamp, totalTokens), {
               authority: "context",

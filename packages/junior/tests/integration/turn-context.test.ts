@@ -99,7 +99,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote({
+    await addConversationNote(getAppContext(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -201,7 +201,7 @@ describe("the Turn context of a core Turn", () => {
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote({
+    await addConversationNote(getAppContext(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -235,7 +235,7 @@ describe("the Turn context of a core Turn", () => {
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote({
+    await addConversationNote(getAppContext(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),

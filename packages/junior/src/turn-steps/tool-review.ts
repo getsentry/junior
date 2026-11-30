@@ -81,6 +81,7 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+
   return createToolActionReview({
     context: {
       actor,
@@ -129,7 +130,7 @@ export async function createTurnToolReview(
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,

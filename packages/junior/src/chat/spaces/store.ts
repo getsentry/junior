@@ -173,7 +173,7 @@ export async function readSpace(
  * they are its first Participant and the Space's first member.
  */
 export async function createSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     creator: Pick<User, "displayName" | "email" | "id">;
     name: string;
@@ -192,7 +192,7 @@ export async function createSpace(
     updatedAt: now,
   });
   try {
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(app, {
       actor: webActorFromUser(args.creator),
       conversationId: `local:web:${randomUUID()}`,
       nowMs: now.getTime(),

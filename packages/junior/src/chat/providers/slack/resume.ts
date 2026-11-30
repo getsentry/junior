@@ -524,7 +524,7 @@ async function resumeSlackTurnInContext(
         visibleConversationId,
       );
       const conversation = coerceThreadConversationState(persistedState);
-      await hydrateConversationMessages({
+      await hydrateConversationMessages(args.app, {
         conversation,
         conversationId,
       });

@@ -4,7 +4,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { getConversationStore } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -77,7 +76,7 @@ describe("inbox item with no assignees", () => {
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
     const fixture = await createConversationFixture();
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
@@ -137,7 +136,7 @@ describe("inbox item in a private Conversation", () => {
   it("cannot go to Everyone yet, and is only for the people who can see the Conversation", async () => {
     const fixture = await createConversationFixture();
     const privateId = "slack:CPRIV:1.000001";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: privateId,
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

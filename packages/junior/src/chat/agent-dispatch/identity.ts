@@ -32,7 +32,10 @@ export type IdentityDispatcher = (
  * Slack Destination.
  */
 export function createIdentityDispatcher(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationWorkQueue: () => ConversationWorkQueue;
   },

@@ -1,5 +1,6 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createSlackThreadReadTool } from "@/chat/slack/tools/thread-read";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
@@ -63,7 +64,7 @@ function createContext(overrides: ContextOverrides = {}): SlackToolContext {
 }
 
 function createTool(overrides: ContextOverrides = {}) {
-  return createSlackThreadReadTool(createContext(overrides));
+  return createSlackThreadReadTool(getAppContext(), createContext(overrides));
 }
 
 async function executeTool<TInput>(tool: any, input: TInput) {
@@ -123,7 +124,7 @@ describe("slackThreadRead", () => {
   });
 
   it("returns Conversation ids for the thread", async () => {
-    const store = getConversationStore();
+    const store = getAppContext().stores.conversations;
     const nowMs = Date.parse("2026-07-01T12:00:00.000Z");
     for (const conversationId of [
       "automation-run:1",
@@ -434,7 +435,7 @@ describe("slackThreadRead", () => {
   });
 
   it("does not trust stale persisted public visibility when live Slack proof fails", async () => {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C0STALE:1700000000.100000",
       channelName: "was-public",
       destination: {

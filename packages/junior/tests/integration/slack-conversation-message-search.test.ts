@@ -1,9 +1,6 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -29,8 +26,8 @@ describe("searchConversationMessages", () => {
   });
 
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
-    const conversations = getConversationStore();
-    const events = getConversationEventStore();
+    const conversations = getAppContext().stores.conversations;
+    const events = getAppContext().stores.events;
     await conversations.recordActivity({
       conversationId: "slack:CARCHIVE:1700000000.100000",
       channelName: "archive",
@@ -67,6 +64,7 @@ describe("searchConversationMessages", () => {
       }),
     });
     const tool = createSlackConversationMessageSearchTool(
+      getAppContext(),
       teamId,
       "slack:CREQUEST:1700000000.900000",
     );

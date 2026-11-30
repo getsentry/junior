@@ -31,7 +31,6 @@ import {
   contextProvenance,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -155,16 +154,18 @@ describe("cache warming gap backfill", () => {
       { atMs: T0 + 67 * MINUTE, prefixTokens: 1_000 },
       { atMs: T0 + 69 * MINUTE, prefixTokens: 60_000 },
     ]);
+
     // The parent agent sends this Turn to its child Thread with the
+
     // person's Actor. No person sent it, so it is a system Turn.
     const threadId = `${conversationId}:thread`;
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: conversationId,
       nowMs: T0,
     });
-    await getConversationEventStore().append(threadId, [
+    await getAppContext().stores.events.append(threadId, [
       {
         createdAtMs: T0 + MINUTE,
         data: {
@@ -220,7 +221,7 @@ describe("cache warming gap backfill", () => {
   it("keeps the Actor that started a Turn when a person steers it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const conversationId = "local:test:backfill-steer";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: T0,
@@ -231,7 +232,7 @@ describe("cache warming gap backfill", () => {
       teamId: "T123",
       userId: "U123",
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: T0,
         data: historyItemFromPiMessage(
@@ -279,13 +280,13 @@ describe("cache warming gap backfill", () => {
     ]);
     // A Task that ended long ago. Newest first, it is in the second batch.
     const taskId = `${conversationId}:task`;
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: taskId,
       kind: "task",
       parentConversationId: conversationId,
       nowMs: T0,
     });
-    await getConversationEventStore().append(taskId, [
+    await getAppContext().stores.events.append(taskId, [
       {
         createdAtMs: T0 + MINUTE,
         data: historyItemFromPiMessage(
@@ -296,7 +297,7 @@ describe("cache warming gap backfill", () => {
     ]);
     // With the person Conversation, these fill the first batch and more.
     for (let i = 0; i < 10; i++) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId: `local:test:backfill-budget:${i}`,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         activityAtMs: T0 + 20 * MINUTE,
@@ -364,14 +365,14 @@ describe("cache warming savings re-fill", () => {
     }>,
     kind?: "automation",
   ) {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: calls.at(-1)!.atMs,
       nowMs: calls[0]!.atMs,
       kind,
     });
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       conversationId,
       calls.flatMap((call) => {
         const message = reply(call.cacheRead, call.atMs);
@@ -429,7 +430,7 @@ describe("cache warming savings re-fill", () => {
     conversationId: string,
     warmups: Array<{ atMs: number; costUsd: number }>,
   ) {
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       conversationId,
       warmups.map(({ atMs, costUsd }) => ({
         createdAtMs: atMs,
@@ -529,7 +530,7 @@ describe("cache warming savings re-fill", () => {
     ]);
     // Conversations with no model calls make the scan take two slices.
     for (let index = 0; index < 10; index += 1) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId: `local:test:savings-refill-empty-${index}`,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         activityAtMs: DAY_1,
@@ -753,14 +754,14 @@ describe("cache warming savings re-fill", () => {
       [{ atMs: RUN, cacheRead: 60_000 }],
       "automation",
     );
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "local:test:replay-automation-child:task",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: RUN,
       nowMs: RUN,
     });
     // The parent's marker says its child agent still runs.
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       "local:test:replay-automation-child",
       [
         {
@@ -785,14 +786,14 @@ describe("cache warming savings re-fill", () => {
     // A person's reply in an Automation Conversation needs no pending work.
     const REPLY = RUN + 120 * MINUTE;
     const replyId = "local:test:replay-automation-reply";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: replyId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: REPLY,
       nowMs: REPLY,
       kind: "automation",
     });
-    await getConversationEventStore().append(replyId, [
+    await getAppContext().stores.events.append(replyId, [
       {
         createdAtMs: REPLY,
         data: {

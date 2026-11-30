@@ -34,14 +34,17 @@ describe("fallbackShortTitle", () => {
 describe("generateShortTitle", () => {
   it("returns a normalized model title for task instructions", async () => {
     const completeText = vi.fn(
-      async (params: { messages: Array<{ content: string }> }) => {
+      async (
+        _app: unknown,
+        params: { messages: Array<{ content: string }> },
+      ) => {
         expect(params.messages[0]?.content).toContain("Task instruction:");
         return { text: "  Weekly project summary.  " };
       },
     );
 
     await expect(
-      generateShortTitle({
+      generateShortTitle(getAppContext(), {
         completeText: completeText as never,
         cost: { owner: "none" },
         modelId: getAppContext().config.bot.fastModelId,
@@ -56,13 +59,13 @@ describe("generateShortTitle", () => {
   it("propagates cancellation instead of treating it as a title fallback", async () => {
     const controller = new AbortController();
     const reason = new Error("turn stopped");
-    const completeText = vi.fn(async ({ signal }) => {
+    const completeText = vi.fn(async (_app: unknown, { signal }) => {
       expect(signal).toBe(controller.signal);
       controller.abort(reason);
       throw reason;
     });
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(getAppContext(), {
         completeText: completeText as never,
         cost: { owner: "none" },
         modelId: getAppContext().config.bot.fastModelId,
@@ -78,7 +81,7 @@ describe("generateShortTitle", () => {
     });
 
     await expect(
-      generateShortTitle({
+      generateShortTitle(getAppContext(), {
         completeText: completeText,
         cost: { owner: "none" },
         modelId: getAppContext().config.bot.fastModelId,
@@ -96,7 +99,7 @@ describe("resolveTaskTitle", () => {
     }));
 
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(getAppContext(), {
         completeText: completeText as never,
         cost: { owner: "none" },
         modelId: getAppContext().config.bot.fastModelId,
@@ -113,7 +116,7 @@ describe("resolveTaskTitle", () => {
     }));
 
     await expect(
-      resolveTaskTitle({
+      resolveTaskTitle(getAppContext(), {
         completeText: completeText as never,
         cost: { owner: "none" },
         modelId: getAppContext().config.bot.fastModelId,

@@ -118,7 +118,10 @@ async function seedVisibleMessages(
     await import("@/chat/conversations/messages");
   const conversation = coerceThreadConversationState({});
   conversation.messages.push(...messages);
-  await persistConversationMessages({ conversation, conversationId });
+  await persistConversationMessages(getAppContext(), {
+    conversation,
+    conversationId,
+  });
 }
 
 describe("plugin background tasks", () => {
@@ -156,8 +159,7 @@ describe("plugin background tasks", () => {
         }),
       ],
     });
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: runConversationId,
       destination: runDestination,
       source: "internal",
@@ -421,8 +423,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
@@ -546,8 +547,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "slack",
@@ -738,8 +738,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",

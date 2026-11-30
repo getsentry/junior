@@ -827,7 +827,7 @@ describe("Slack conversation work execution", () => {
           handleNewMention: async (_thread, message, hooks) => {
             await hooks.ack?.();
             calls.push(message.text);
-            await requestConversationWork({
+            await requestConversationWork(getAppContext(), {
               conversationId: CONVERSATION_ID,
               destination: SLACK_DESTINATION,
               nowMs: 3_500,
@@ -983,7 +983,7 @@ describe("Slack conversation work execution", () => {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
         // A dashboard reader steers their queued message during the Slack turn.
-        await appendInboundMessage({
+        await appendInboundMessage(getAppContext(), {
           message: inboundMessage("web-steered", {
             input: { authorId: "dashboard:reader", text: "steer from web" },
             source: "web",
@@ -1048,7 +1048,7 @@ describe("Slack conversation work execution", () => {
     const runtime: SlackWorkerOptions["runtime"] = {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
-        await appendInboundMessage({
+        await appendInboundMessage(getAppContext(), {
           message: createEventInboundMessage({
             event: {
               eventKey: "check-suite-1",
@@ -1166,7 +1166,7 @@ describe("Slack conversation work execution", () => {
           isDM: true,
           isSubscribedContext: true,
         });
-        await appendInboundMessage({
+        await appendInboundMessage(getAppContext(), {
           message: buildSlackInboundMessage({
             conversationId,
             installation: { teamId: "T123" },
@@ -1229,7 +1229,7 @@ describe("Slack conversation work execution", () => {
         state,
       },
     });
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
       state,
@@ -1244,7 +1244,7 @@ describe("Slack conversation work execution", () => {
     });
     const inboundMessageIds =
       work?.messages.map((message) => message.inboundMessageId) ?? [];
-    await ackMessages({
+    await ackMessages(getAppContext(), {
       conversationId: CONVERSATION_ID,
       inboundMessageIds,
       leaseToken: lease.leaseToken,
@@ -1252,7 +1252,7 @@ describe("Slack conversation work execution", () => {
       state,
     });
     await recoverConversationWork(
-      { state },
+      { state, stores: getAppContext().stores },
       {
         nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
@@ -1289,7 +1289,7 @@ describe("Slack conversation work execution", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
-    await requestConversationWork({
+    await requestConversationWork(getAppContext(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -1366,7 +1366,7 @@ describe("Slack conversation work execution", () => {
       },
     });
 
-    await requestConversationWork({
+    await requestConversationWork(getAppContext(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -1406,7 +1406,7 @@ describe("Slack conversation work execution", () => {
     const state = getStateAdapter();
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    await requestConversationWork({
+    await requestConversationWork(getAppContext(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -1481,7 +1481,7 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
     const sessionId = "turn_1712345_0001";
 
-    await requestConversationWork({
+    await requestConversationWork(getAppContext(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -1888,7 +1888,7 @@ describe("Slack conversation work execution", () => {
           handleNewMention: async (_thread, _message, hooks) => {
             currentNowMs = 1_000 + CONVERSATION_WORK_LEASE_TTL_MS + 1;
             await recoverConversationWork(
-              { state },
+              { state, stores: getAppContext().stores },
               {
                 nowMs: currentNowMs,
                 queue,

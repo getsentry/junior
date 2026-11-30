@@ -198,7 +198,10 @@ describe("paused turn scheduling", () => {
       },
       { queue, state },
     );
-    const owner = await startConversationWork({ conversationId, state });
+    const owner = await startConversationWork(getAppContext(), {
+      conversationId,
+      state,
+    });
     if (owner.status !== "acquired") throw new Error("Expected worker lease");
     const worker = {
       queue,
@@ -222,7 +225,7 @@ describe("paused turn scheduling", () => {
       state: "running",
     });
 
-    await releaseConversationWork({
+    await releaseConversationWork(getAppContext(), {
       conversationId,
       leaseToken: owner.leaseToken,
       state,

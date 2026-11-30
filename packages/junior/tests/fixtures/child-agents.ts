@@ -21,7 +21,6 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import type { ConversationEventData } from "@/chat/conversations/history";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationEventStore } from "@/chat/db";
 import {
   getConversationWorkState,
   hasConversationStop,
@@ -97,7 +96,9 @@ export async function prepareSlackParentConversation() {
 }
 
 export async function loadTurnEvents(conversationId: string) {
-  return (await getConversationEventStore().loadHistory(conversationId)).filter(
+  return (
+    await getAppContext().stores.events.loadHistory(conversationId)
+  ).filter(
     (event) =>
       event.data.type === "turn_started" ||
       event.data.type === "turn_completed" ||
@@ -110,7 +111,7 @@ export async function loadEventsOfType<T extends ConversationEventData["type"]>(
   conversationId: string,
   ...types: T[]
 ): Promise<Extract<ConversationEventData, { type: T }>[]> {
-  return (await getConversationEventStore().loadHistory(conversationId))
+  return (await getAppContext().stores.events.loadHistory(conversationId))
     .map((event) => event.data)
     .filter((data): data is Extract<ConversationEventData, { type: T }> =>
       (types as string[]).includes(data.type),
@@ -179,7 +180,7 @@ export async function startRunningChildAgent(
   const child = await spawnChildAgent(args);
   // The child worker took its wake, so a queue drain does not run it.
   args.queue.takeMessageFor(child.childConversationId);
-  const lease = await startConversationWork({
+  const lease = await startConversationWork(getAppContext(), {
     conversationId: child.childConversationId,
     conversationStore: args.conversationStore,
     state: args.state,
@@ -309,7 +310,7 @@ export async function prepareSummarizedHistory(conversationId: string) {
     conversationId,
     messages: summarized,
   });
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data: {

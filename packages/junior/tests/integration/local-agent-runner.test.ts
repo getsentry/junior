@@ -42,7 +42,6 @@ import { createModelStream } from "../fixtures/model-stream";
 import { runMcpOauthCallbackRoute } from "../fixtures/mcp-oauth-callback-harness";
 import { createPluginAppFixture } from "../fixtures/plugin-app";
 import { EVAL_MCP_AUTH_PROVIDER } from "../msw/handlers/eval-mcp-auth";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { installTestAppContext } from "../fixtures/app-context";
 
 const EVAL_MCP_PLUGIN_ROOT = path.resolve(
@@ -85,9 +84,9 @@ function assistantPiMessage(text: string, timestamp = 1): AssistantMessage {
 }
 
 async function loadLifecycleEvents(conversationId: string) {
-  return (await getConversationEventStore().loadHistory(conversationId)).filter(
-    (event) => event.data.type.startsWith("turn_"),
-  );
+  return (
+    await getAppContext().stores.events.loadHistory(conversationId)
+  ).filter((event) => event.data.type.startsWith("turn_"));
 }
 
 type CapturedAgentRun = AgentRun;
@@ -149,7 +148,9 @@ describe("local agent runner", () => {
       },
     ]);
     await expect(
-      getConversationStore().get({ conversationId: conversationId! }),
+      getAppContext().stores.conversations.get({
+        conversationId: conversationId!,
+      }),
     ).resolves.toMatchObject({ visibility: "private" });
 
     const state = await getPersistedThreadState(
@@ -157,7 +158,7 @@ describe("local agent runner", () => {
       conversationId!,
     );
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -185,7 +186,7 @@ describe("local agent runner", () => {
       },
     });
 
-    const history = await getConversationEventStore().loadHistory(
+    const history = await getAppContext().stores.events.loadHistory(
       conversationId!,
     );
     const userRecorded = history.findIndex(
@@ -375,7 +376,7 @@ describe("local agent runner", () => {
       conversationId!,
     );
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -437,7 +438,7 @@ describe("local agent runner", () => {
       surface: "internal",
       turnId: "next-turn",
     });
-    const notes = await loadTurnConversationNotes({
+    const notes = await loadTurnConversationNotes(getAppContext(), {
       conversationId: conversationId!,
       turnId: "next-turn",
     });
@@ -679,7 +680,7 @@ describe("local agent runner", () => {
     expect(state["conversation"]).not.toHaveProperty("stats");
     expect(state["conversation"]).not.toHaveProperty("backfill");
     const conversation = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: conversationId!,
     });
@@ -731,7 +732,7 @@ describe("local agent runner", () => {
     );
 
     const generatedMessages = (
-      await loadConversationProjection({
+      await loadConversationProjection(getAppContext(), {
         conversationId: conversationId!,
       })
     ).messages;
@@ -902,7 +903,7 @@ describe("local agent runner", () => {
     ).rejects.toThrow(rawDeliveryError);
 
     const projection = (
-      await loadConversationProjection({
+      await loadConversationProjection(getAppContext(), {
         conversationId: conversationId!,
       })
     ).messages;
@@ -928,7 +929,7 @@ describe("local agent runner", () => {
     );
     expect(getPersistedSandboxState(state)).toBeUndefined();
     const visible = coerceThreadConversationState(state);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation: visible,
       conversationId: conversationId!,
     });
@@ -951,7 +952,7 @@ describe("local agent runner", () => {
       turnId: "next-turn",
     });
     expect(
-      await loadTurnConversationNotes({
+      await loadTurnConversationNotes(getAppContext(), {
         conversationId: conversationId!,
         turnId: "next-turn",
       }),

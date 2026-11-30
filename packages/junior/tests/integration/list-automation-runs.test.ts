@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 
@@ -31,7 +31,7 @@ describe("listAutomationRuns", () => {
       visibility?: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -92,7 +92,7 @@ describe("listAutomationRuns", () => {
     });
     // A child agent of the current run lists its root's Automation.
     const child = "agent:digest-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: currentRun,

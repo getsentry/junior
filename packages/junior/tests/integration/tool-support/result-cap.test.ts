@@ -81,17 +81,25 @@ function agentTools(
   writeFiles: (files: SavedFile[]) => Promise<void>,
   toolDefinitions: Record<string, AnyToolDefinition> = definitions,
 ) {
-  const tools = createPiAgentTools(toolDefinitions, new SkillSandbox([], []), {
-    spanContext: {},
-    searchToolsRerank: { cost: { owner: "none" }, modelId: "test-fast-model" },
-    conversationPrivacy: "private",
-    actionReview: allowAll(),
-    codeMode: {
-      maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
-      countToolCall: () => 1,
-      workspace: { writeFiles },
+  const tools = createPiAgentTools(
+    getAppContext(),
+    toolDefinitions,
+    new SkillSandbox([], []),
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+      conversationPrivacy: "private",
+      actionReview: allowAll(),
+      codeMode: {
+        maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+        countToolCall: () => 1,
+        workspace: { writeFiles },
+      },
     },
-  });
+  );
   return (name: string) => {
     const found = tools.find((candidate) => candidate.name === name);
     if (!found) throw new Error(`Missing agent tool: ${name}`);

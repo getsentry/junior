@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -40,7 +40,7 @@ const CONVERSATION_URL = `${DASHBOARD}/conversations/${encodeURIComponent(CONVER
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
 async function recordPrivateConversation() {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     actor: {
       email: "alice@example.com",
       fullName: "Alice Example",

@@ -9,7 +9,6 @@ import {
   loadConversationProjection,
 } from "@/chat/conversations/projection";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { getConversationEventStore } from "@/chat/db";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
@@ -128,7 +127,7 @@ async function commitTurn(
     historyVersion: committed.historyVersion,
     modelId: model.id,
   };
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data:
@@ -227,7 +226,8 @@ async function runFirstWarmup(
 
 const historyText = async (conversationId: string) =>
   JSON.stringify(
-    (await loadConversationProjection({ conversationId })).messages,
+    (await loadConversationProjection(getAppContext(), { conversationId }))
+      .messages,
   );
 
 describe("cache warming compaction on idle", () => {

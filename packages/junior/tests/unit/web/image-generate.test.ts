@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { FileUpload } from "chat";
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +91,7 @@ describe("createImageGenerateTool", () => {
 
     const uploads: FileUpload[] = [];
     const tool = createImageGenerateTool(
+      getAppContext(),
       {
         writeGeneratedFiles: (files: FileUpload[]) => {
           uploads.push(...files);
@@ -132,6 +134,7 @@ describe("createImageGenerateTool", () => {
     mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       { ...defaultImageOptions, canSendFilesToActiveConversation: true },
       { fetch: gatewayFetch([imageResponse()]) },
@@ -163,6 +166,7 @@ describe("createImageGenerateTool", () => {
     ]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       {
         enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
@@ -187,6 +191,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -208,6 +213,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -224,6 +230,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       defaultImageOptions,
       { fetch: fetchMock },
@@ -239,6 +246,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([imageResponse()]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -268,6 +276,7 @@ describe("createImageGenerateTool", () => {
     mockCompleteText.mockResolvedValueOnce({ text: "enriched prompt" } as any);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       defaultImageOptions,
       {
@@ -303,6 +312,7 @@ describe("createImageGenerateTool", () => {
     expect(largePng.byteLength).toBeGreaterThan(3 * 1024 * 1024);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,
@@ -350,6 +360,7 @@ describe("createImageGenerateTool", () => {
     const fetchMock = gatewayFetch([]);
 
     const tool = createImageGenerateTool(
+      getAppContext(),
       { writeGeneratedFiles },
       {
         ...defaultImageOptions,

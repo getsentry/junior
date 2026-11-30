@@ -431,7 +431,7 @@ describe("people profile API", () => {
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(getAppContext(), {
         actor: webActor,
         conversationId: webConversationId,
         conversationStore: store,

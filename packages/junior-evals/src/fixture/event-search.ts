@@ -18,7 +18,6 @@ import {
   KNOWN_CONVERSATION_EVENT_TYPES,
   type ConversationEvent,
 } from "@/chat/conversations/history";
-import { getConversationEventStore } from "@/chat/db";
 
 // The fields of the tool input that change what the search returns.
 const searchInputSchema = z.object({
@@ -36,7 +35,7 @@ export async function keywordSearchEvents(
 ): Promise<ConversationEvent[]> {
   const search = searchInputSchema.parse(input ?? {});
   if (!search.query) return [];
-  const latestTurn = await getConversationEventStore().query(conversationId, {
+  const latestTurn = await getAppContext().stores.events.query(conversationId, {
     limit: 1,
     types: ["turn_started"],
   });

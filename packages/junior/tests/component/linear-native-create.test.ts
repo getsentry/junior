@@ -7,7 +7,6 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
-import { getConversationStore } from "@/chat/db";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
@@ -132,7 +131,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       try {
-        await getConversationStore().recordActivity({
+        await getAppContext().stores.conversations.recordActivity({
           destination: { platform: "local" as const, conversationId },
           conversationId,
           nowMs: Date.now(),
@@ -343,7 +342,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     try {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
         nowMs: Date.now(),

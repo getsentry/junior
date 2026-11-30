@@ -1,4 +1,5 @@
 import type { Message } from "chat";
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { getChatConfig } from "@/chat/config";
@@ -52,7 +53,7 @@ async function threadReply(
   attachments: Message["attachments"] = [],
 ) {
   const { channelId, threadTs } = harness.location;
-  await saveSkippedSlackMessage({
+  await saveSkippedSlackMessage(getAppContext(), {
     conversationId: harness.conversationId,
     message: createTestMessage({
       id: ts,

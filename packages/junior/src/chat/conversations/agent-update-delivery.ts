@@ -20,7 +20,6 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
-import { getConversationStore } from "@/chat/db";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
 import {
   addQuietEventNote,
@@ -53,7 +52,10 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
  * that starts no Turn.
  */
 export async function deliverAgentUpdate(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     eventKey: string;
@@ -64,7 +66,7 @@ export async function deliverAgentUpdate(
     watches: readonly MatchedWatch[];
   },
 ): Promise<void> {
-  const conversation = await getConversationStore().get({
+  const conversation = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   const agentResult = renderAgentResult({
@@ -118,7 +120,7 @@ export async function deliverAgentUpdate(
           }
           if (isQuietEvent(current, eventType)) {
             if (!turnConversations.has(current.conversationId)) {
-              await addQuietEventNote({ event, subscription: current });
+              await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
           }

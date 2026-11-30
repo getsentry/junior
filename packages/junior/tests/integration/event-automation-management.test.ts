@@ -11,7 +11,6 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +37,7 @@ describe("event automation management", () => {
     await disconnectStateAdapter();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -63,7 +62,7 @@ describe("event automation management", () => {
 
   it("lists in one channel and manages public tasks by id from another", async () => {
     // Slack turns record the public Destination before tools run.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: `slack:${teamId}:C123:public-task`,
       actor: { platform: "slack", slackUserId: "U123", teamId },
       destination: { platform: "slack", teamId, channelId: "C123" },
@@ -178,7 +177,7 @@ describe("event automation management", () => {
   it("moves an event automation and its posts to the current conversation", async () => {
     // Slack turns record each public Destination before tools run.
     for (const channelId of ["C123", "CTARGET"]) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId: `slack:${teamId}:${channelId}:move`,
         actor: { platform: "slack", slackUserId: "U123", teamId },
         destination: { platform: "slack", teamId, channelId },
@@ -431,7 +430,7 @@ describe("event automation management", () => {
     expect(deleted).not.toHaveProperty("objectCards");
     // The tools ran in this Conversation, so it holds the Annotation.
     const conversationId = "test:event-annotations";
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: 1,
         data: {

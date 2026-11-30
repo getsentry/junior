@@ -6,7 +6,6 @@ import {
   getConversationStoppedAtMs,
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
-import { getConversationStore } from "@/chat/db";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { closeConversationFixture } from "../../fixtures/conversation";
 import {
@@ -39,7 +38,7 @@ describe("Space archive API", () => {
     const outside = await startConversation(ana, "short-outside");
     const thread = await startThread(first, "local:spaces-archive-thread");
     const archiveConversation = async (conversationId: string) => {
-      const conversation = await getConversationStore().get({
+      const conversation = await getAppContext().stores.conversations.get({
         conversationId,
       });
       return await request(
@@ -76,12 +75,18 @@ describe("Space archive API", () => {
       await getConversationStoppedAtMs(getAppContext(), outside),
     ).toBeUndefined();
     expect(
-      (await getConversationStore().get({ conversationId: outside }))
-        ?.archivedAtMs,
+      (
+        await getAppContext().stores.conversations.get({
+          conversationId: outside,
+        })
+      )?.archivedAtMs,
     ).toBeUndefined();
     expect(
-      (await getConversationStore().get({ conversationId: thread }))
-        ?.archivedAtMs,
+      (
+        await getAppContext().stores.conversations.get({
+          conversationId: thread,
+        })
+      )?.archivedAtMs,
     ).toBeDefined();
     // An archived Space takes no new work.
     expect(

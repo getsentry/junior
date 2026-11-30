@@ -4,11 +4,7 @@ import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationOutlineSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 
 function message(
@@ -51,7 +47,7 @@ describe("conversation outline API", () => {
 
   it("lists the person messages of the whole Conversation with their replies", async () => {
     const conversationId = "local:test:outline";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -67,7 +63,7 @@ describe("conversation outline API", () => {
       userId: "U-asker",
       teamId: "TOUTLINE",
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       message("first", "user", "  first question  ", {}, askerIdentityId),
       // More events than one default detail page.
       ...Array.from({ length: 200 }, (_, index) =>
@@ -102,7 +98,7 @@ describe("conversation outline API", () => {
 
   it("lists no items for a viewer who cannot see the transcript", async () => {
     const conversationId = "slack:C-private:outline";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -120,7 +116,7 @@ describe("conversation outline API", () => {
       title: "Private outline",
       visibility: "private",
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       message("private", "user", "private question"),
     ]);
 

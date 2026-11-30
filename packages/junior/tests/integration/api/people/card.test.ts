@@ -7,7 +7,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { personCardReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
@@ -33,7 +33,7 @@ async function anaTurn(args: {
   visibility: "private" | "public";
 }) {
   const channelId = args.conversationId.split(":")[1]!;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     actor: ana,
     conversationId: args.conversationId,
     destination: { channelId, platform: "slack", teamId: "T123" },
@@ -42,7 +42,7 @@ async function anaTurn(args: {
     title: args.title,
     visibility: args.visibility,
   });
-  await getConversationStore().recordExecution({
+  await getAppContext().stores.conversations.recordExecution({
     actorIdentityId: await resolveActorIdentityId(getAppContext().sql, {
       email: ana.email,
       fullName: ana.fullName,

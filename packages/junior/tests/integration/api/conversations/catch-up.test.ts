@@ -7,11 +7,7 @@ import {
   conversationCatchUpSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   mockTitleModel,
@@ -34,7 +30,7 @@ async function seedConversation(
   conversationId: string,
   visibility?: "public",
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1_000,
@@ -48,7 +44,7 @@ async function seedConversation(
     ["user", "CI failed on Safari. Can the reader review the new patch?"],
     ["assistant", "I pushed a Safari fix to PR #12. It waits on review."],
   ] as const;
-  await getConversationEventStore().append(
+  await getAppContext().stores.events.append(
     conversationId,
     messages.map(([role, text], index) => ({
       createdAtMs: 2_000 + index,

@@ -9,7 +9,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { recordCodeChange } from "@/chat/code/store";
 import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { reembedMemories } from "@/chat/memory/reembed";
@@ -91,7 +91,7 @@ async function inboxItem(args: {
   // The item is as private as the channel of the Conversation that asked.
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
   const conversationId = `slack:${channelId}:1.000001`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
@@ -218,7 +218,7 @@ async function rootConversation(args: {
   participantId?: string;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     nowMs: Date.now(),
@@ -460,7 +460,7 @@ describe("search API", () => {
       participantId: viewer.id,
       visibility: "private",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "local:search:mine-task",
       kind: "task",
       parentConversationId: "local:search:mine",
@@ -470,7 +470,7 @@ describe("search API", () => {
       conversationId: "local:search:redacted",
       visibility: "private",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "local:search:redacted-task",
       kind: "task",
       parentConversationId: "local:search:redacted",

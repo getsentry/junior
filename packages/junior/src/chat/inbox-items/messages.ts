@@ -9,7 +9,6 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { addConversationNote } from "@/chat/conversations/notes";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
 import {
@@ -173,7 +172,7 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
  * the note key are the change key.
  */
 async function recordInboxItemChange(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     change: RecordedChange;
     conversationId: string;
@@ -184,7 +183,7 @@ async function recordInboxItemChange(
   const { change } = args;
   const messageId = recordedMessageId(args.item, change);
   if (change.kind === "dismissed") {
-    await addConversationNote({
+    await addConversationNote(app, {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
       key: messageId,
@@ -197,7 +196,7 @@ async function recordInboxItemChange(
     webActorFromUser(change.user),
     args.nowMs,
   );
-  await getConversationEventStore().append(args.conversationId, [
+  await app.stores.events.append(args.conversationId, [
     {
       idempotencyKey: `message:${messageId}`,
       createdAtMs: args.nowMs,
@@ -228,7 +227,10 @@ async function recordInboxItemChange(
 }
 
 async function sendOne(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     change: InboxItemChange;
     conversationId: string;
@@ -252,7 +254,7 @@ async function sendOne(
   const key = `inbox-item:${args.item.id}:closed`;
   const record = inboxItemChangeRecord(args.item, args.change);
   if ("user" in args.change) {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     if (conversation && acceptsWebMessages(conversation)) {
@@ -314,7 +316,10 @@ async function sendOne(
  * recorded. Repeat calls for the same change are safe.
  */
 export async function sendInboxItemMessages(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     change: InboxItemChange;
     exceptConversationId?: string | undefined;

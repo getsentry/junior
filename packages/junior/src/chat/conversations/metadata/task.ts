@@ -85,7 +85,7 @@ async function turnSkipReason(
   // Turn cursor stores Source.
   const source =
     record.source ??
-    (await resolveConversationRouting({ conversationId }))?.source;
+    (await resolveConversationRouting(app, { conversationId }))?.source;
   if (!source) {
     throw new Error(`Completed Turn ${record.turnId} is missing Source`);
   }
@@ -187,7 +187,7 @@ async function storeMetadataThroughTurn(
 ): Promise<number> {
   const { conversationId, terminalSeq, turnId } = args;
   const db = app.sql.db();
-  const embed = createConversationEmbedder({
+  const embed = createConversationEmbedder(app, {
     cost: { conversationId, turnId },
     modelId: args.models.embeddingModelId,
     operation: "conversation_embedding",
@@ -216,7 +216,7 @@ async function storeMetadataThroughTurn(
   const modelId = args.models.fastModelId;
   const generated = await generateConversationMetadata({
     completeObject: (request) =>
-      completeObject({
+      completeObject(app, {
         ...request,
         modelId,
         operation: "conversation_metadata",

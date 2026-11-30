@@ -7,7 +7,6 @@ import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import type { ChildAgentSender } from "@/chat/child-agents/types";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { getConversationEventStore } from "@/chat/db";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -139,7 +138,7 @@ async function parentMessageTexts() {
 
 /** The Conversation notes of the parent. */
 async function parentNoteTexts() {
-  const page = await getConversationEventStore().query(
+  const page = await getAppContext().stores.events.query(
     slackParentConversationId,
     { limit: 100, types: ["structured_event"] },
   );
@@ -216,7 +215,7 @@ describe("child Turns on the Conversation loop", () => {
         )[0]?.at;
       const lastMessageBefore = await lastMessageAt();
       const latestInstructionBefore =
-        await getConversationEventStore().loadLatestInstruction(threadId);
+        await getAppContext().stores.events.loadLatestInstruction(threadId);
       // The first run takes the result and yields. The next run resumes
       // that Turn and ends it without a reply.
       harness.onRun(async (run) => {
@@ -250,7 +249,7 @@ describe("child Turns on the Conversation loop", () => {
       }
       // Compaction keeps the parent's task as the last instruction.
       await expect(
-        getConversationEventStore().loadLatestInstruction(threadId),
+        getAppContext().stores.events.loadLatestInstruction(threadId),
       ).resolves.toEqual(latestInstructionBefore);
       // The dashboard and the Inbox see no new message.
       await expect(lastMessageAt()).resolves.toEqual(lastMessageBefore);

@@ -181,7 +181,7 @@ export function createAcpConversations(
     },
 
     async create({ conversationId, user }) {
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(app, {
         actor: webActorFromUser(user),
         conversationId,
         conversationStore: options.conversationStore,

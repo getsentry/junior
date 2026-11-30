@@ -13,7 +13,6 @@ import {
   getDispatchConversationId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import { getConversationStore } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
@@ -450,7 +449,7 @@ describe("plugin heartbeat", () => {
     // The dispatch Conversation starts with the passed title, so title
     // generation skips it.
     await expect(
-      getConversationStore().get({
+      getAppContext().stores.conversations.get({
         conversationId: getDispatchConversationId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });

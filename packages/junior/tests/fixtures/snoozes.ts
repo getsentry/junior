@@ -6,7 +6,6 @@ import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
 import type { InboxSnoozeSubjectBody } from "@/api/schema/inbox-snooze";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { getConversationStore } from "@/chat/db";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { insertInboxItem } from "@/chat/inbox-items/store";
@@ -38,7 +37,7 @@ export async function conversation(
   conversationId: string,
   visibility: "private" | "public",
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,

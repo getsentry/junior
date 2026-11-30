@@ -130,7 +130,7 @@ describe("conversation work queue consumer", () => {
     expect(consumer.run).not.toHaveBeenCalled();
 
     useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,
@@ -173,7 +173,7 @@ describe("conversation work queue consumer", () => {
     });
 
     useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,

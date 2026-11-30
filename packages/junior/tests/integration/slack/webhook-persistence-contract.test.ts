@@ -3,11 +3,7 @@ import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorIdentities } from "@/db/schema";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -283,7 +279,7 @@ describe("Slack webhook persistence contract", () => {
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toEqual([]);
     const history =
-      await getConversationEventStore().loadMessageHistory(threadId);
+      await getAppContext().stores.events.loadMessageHistory(threadId);
     expect(history.events).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
@@ -305,7 +301,7 @@ describe("Slack webhook persistence contract", () => {
     const state = getStateAdapter();
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const conversationStore = getConversationStore();
+    const conversationStore = getAppContext().stores.conversations;
     const conversationId = "agent-dispatch:bound-passive-history";
     const threadTs = "1712345.000820";
     const threadId = `slack:C123:${threadTs}`;
@@ -348,7 +344,7 @@ describe("Slack webhook persistence contract", () => {
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getConversationEventStore().loadMessageHistory(conversationId),
+      getAppContext().stores.events.loadMessageHistory(conversationId),
     ).resolves.toEqual({
       events: [
         expect.objectContaining({
@@ -361,7 +357,7 @@ describe("Slack webhook persistence contract", () => {
       historyFromSeq: expect.any(Number),
     });
     await expect(
-      getConversationEventStore().loadMessageHistory(threadId),
+      getAppContext().stores.events.loadMessageHistory(threadId),
     ).resolves.toEqual({
       events: [],
       historyFromSeq: expect.any(Number),
@@ -412,7 +408,7 @@ describe("Slack webhook persistence contract", () => {
     const state = getStateAdapter();
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const conversationStore = getConversationStore();
+    const conversationStore = getAppContext().stores.conversations;
     const conversationId = "agent-dispatch:bound-provider-conversation";
     const threadTs = "1712345.000900";
     await conversationStore.recordActivity({

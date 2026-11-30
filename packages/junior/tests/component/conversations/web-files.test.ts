@@ -5,7 +5,6 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
-import { getConversationEventStore } from "@/chat/db";
 import { createTools } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
@@ -153,7 +152,7 @@ describe("web file delivery", () => {
       tool.execute(input, { toolCallId: "send-failed" }),
     ).rejects.toThrow("Storage unavailable");
     const history =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toEqual([]);

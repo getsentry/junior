@@ -42,7 +42,7 @@ export async function completeCancelledConversationTurn(
   },
 ): Promise<void> {
   // The stop's state holds the thread state and the web sign-in request.
-  const stateApp = { state: args.state ?? app.state };
+  const stateApp = { state: args.state ?? app.state, stores: app.stores };
   const pendingAuthorization =
     args.conversation.processing.pendingAuth?.sessionId === args.turnId
       ? args.conversation.processing.pendingAuth
@@ -138,7 +138,7 @@ export async function cancelSignInPausedTurn(
       args.conversationId,
     ),
   );
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });

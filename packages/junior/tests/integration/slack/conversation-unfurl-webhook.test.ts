@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
@@ -89,7 +89,11 @@ function harness() {
           message: "Draft the rollout plan.",
           visibility,
         },
-        { conversationStore: getConversationStore(), queue, state },
+        {
+          conversationStore: getAppContext().stores.conversations,
+          queue,
+          state,
+        },
       );
       return {
         conversationId,
@@ -210,7 +214,8 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await getConversationStore().get({ conversationId }))?.location,
+      (await getAppContext().stores.conversations.get({ conversationId }))
+        ?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     // The preview drops the button and links the thread.
     expect(slackApiOutbox.calls("chat.unfurl")).toHaveLength(2);
@@ -253,12 +258,12 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
     // A Run holds the Conversation and still runs post-reply work.
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       state: getAppContext().state,
       conversationId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
-    await ackMessages({
+    await ackMessages(getAppContext(), {
       state: getAppContext().state,
       conversationId,
       inboundMessageIds: [messageId],
@@ -293,7 +298,8 @@ describe("Slack webhook: dashboard conversation links", () => {
     ]);
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await getConversationStore().get({ conversationId }))?.location,
+      (await getAppContext().stores.conversations.get({ conversationId }))
+        ?.location,
     ).toBeUndefined();
 
     await completeConversationWork(getAppContext(), {
@@ -310,7 +316,8 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await getConversationStore().get({ conversationId }))?.location,
+      (await getAppContext().stores.conversations.get({ conversationId }))
+        ?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     expect(continueHereValue(url)).toBeUndefined();
     expect(
@@ -337,7 +344,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       continueHereValue(first.url)!,
       continueHereValue(second.url)!,
     ];
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       state: getAppContext().state,
       conversationId: first.conversationId,
     });
@@ -352,7 +359,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     });
     expect(
       (
-        await getConversationStore().get({
+        await getAppContext().stores.conversations.get({
           conversationId: first.conversationId,
         })
       )?.location,
@@ -392,7 +399,8 @@ describe("Slack webhook: dashboard conversation links", () => {
     const locations = await Promise.all(
       [first, second].map(
         async ({ conversationId }) =>
-          (await getConversationStore().get({ conversationId }))?.location,
+          (await getAppContext().stores.conversations.get({ conversationId }))
+            ?.location,
       ),
     );
     expect(locations.filter(Boolean)).toHaveLength(1);
@@ -417,7 +425,8 @@ describe("Slack webhook: dashboard conversation links", () => {
     expect(slackApiOutbox.calls("chat.postEphemeral")).toHaveLength(0);
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(
-      (await getConversationStore().get({ conversationId }))?.location,
+      (await getAppContext().stores.conversations.get({ conversationId }))
+        ?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
   });
 
@@ -443,7 +452,8 @@ describe("Slack webhook: dashboard conversation links", () => {
     );
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await getConversationStore().get({ conversationId }))?.location,
+      (await getAppContext().stores.conversations.get({ conversationId }))
+        ?.location,
     ).toBeUndefined();
   });
 });

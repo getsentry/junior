@@ -352,7 +352,7 @@ export async function GET(
       providerLabel = undefined;
     }
     try {
-      await recordAuthenticationLinked({
+      await recordAuthenticationLinked(app, {
         conversationId: authSession.conversationId,
         provider,
         actorId: authSession.userId,
@@ -393,7 +393,7 @@ export async function GET(
         if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
           return;
         }
-        await recordAuthorizationCompleted({
+        await recordAuthorizationCompleted(app, {
           conversationId: authSession.conversationId,
           kind: "mcp",
           provider,

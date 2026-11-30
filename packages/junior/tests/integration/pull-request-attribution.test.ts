@@ -13,7 +13,6 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore } from "@/chat/db";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -76,7 +75,7 @@ async function prepare() {
       pluginName: "github",
     },
   ]);
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     actor: {
       platform: "slack",
       slackUserId: person.userId,
@@ -238,7 +237,7 @@ describe("pull request attribution", () => {
         },
       );
       const conversationId = getDispatchConversationId(dispatch);
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination,
         nowMs: 1_000,
@@ -300,7 +299,7 @@ describe("pull request attribution", () => {
         { kind: "plugin_dispatch" },
       );
       const conversationId = getDispatchConversationId(dispatch);
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination,
         nowMs: 1_000,

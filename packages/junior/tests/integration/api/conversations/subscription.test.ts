@@ -10,11 +10,7 @@ import {
   conversationDetailReportSchema,
   conversationFeedSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
@@ -159,7 +155,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
 async function say(someone: Person, mentionsJunior: boolean, text?: string) {
   nowMs += 1_000;
   const messageId = `message-${nowMs}`;
-  await getConversationEventStore().append(CONVERSATION_ID, [
+  await getAppContext().stores.events.append(CONVERSATION_ID, [
     {
       createdAtMs: nowMs,
       data: {
@@ -192,7 +188,7 @@ async function sharedThread(
 ) {
   // The starter's Slack actor has no email, so no User exists yet and they
   // get no participant row. `person(starter)` links a User later.
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     ...(starter
       ? {
           actor: {
@@ -492,7 +488,9 @@ describe("private conversation membership", () => {
     expect((await as(ana).leave()).status).toBe(200);
 
     // A later Turn writes the root again.
-    await getConversationStore().recordActivity({ conversationId });
+    await getAppContext().stores.conversations.recordActivity({
+      conversationId,
+    });
     expect(await as(ana).reads()).toBe(false);
     expect(await as(ben).reads()).toBe(true);
   });

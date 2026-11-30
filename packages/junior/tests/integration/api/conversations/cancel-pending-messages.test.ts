@@ -86,14 +86,14 @@ describe("conversation cancel pending messages API", () => {
       { conversationStore, queue, state },
     );
 
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       conversationId: created.conversationId,
       nowMs: 2_000,
       state,
     });
     expect(lease.status).toBe("acquired");
     if (lease.status !== "acquired") throw new Error("Expected work lease");
-    await releaseConversationWork({
+    await releaseConversationWork(getAppContext(), {
       conversationId: created.conversationId,
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
@@ -266,7 +266,7 @@ describe("conversation cancel pending messages API", () => {
       conversationId: created.conversationId,
       state,
     });
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       message: {
         conversationId: created.conversationId,
         createdAtMs: Date.now(),

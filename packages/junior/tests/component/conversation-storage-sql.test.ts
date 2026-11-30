@@ -10,7 +10,6 @@ import {
   conversationEventSchema,
   newConversationEventSchema,
 } from "@/chat/conversations/history";
-import { getConversationEventStore } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import {
   hydrateConversationMessages,
@@ -222,7 +221,7 @@ it("rejects unsupported conversation event schema versions", () => {
 
 it("rejects history replacements through the ordinary append boundary", async () => {
   await expect(
-    getConversationEventStore().append("local:test:invalid-marker-append", [
+    getAppContext().stores.events.append("local:test:invalid-marker-append", [
       {
         data: {
           type: "context_epoch_started",
@@ -236,7 +235,7 @@ it("rejects history replacements through the ordinary append boundary", async ()
 
 it("rejects new turn route writes from the retired Turn router", async () => {
   await expect(
-    getConversationEventStore().append("local:test:invalid-turn-route", [
+    getAppContext().stores.events.append("local:test:invalid-turn-route", [
       {
         data: {
           type: "turn_routed",
@@ -254,7 +253,7 @@ it("rejects new turn route writes from the retired Turn router", async () => {
 it("rejects new handoff writes through the replacement boundary", async () => {
   const conversationId = "local:test:invalid-marker-start";
   await expect(
-    getConversationEventStore().replaceHistory(conversationId, {
+    getAppContext().stores.events.replaceHistory(conversationId, {
       createdAtMs: 1,
       data: {
         type: "handoff",
@@ -265,7 +264,7 @@ it("rejects new handoff writes through the replacement boundary", async () => {
     } as never),
   ).rejects.toThrow("Invalid input");
   await expect(
-    getConversationEventStore().loadHistory(conversationId),
+    getAppContext().stores.events.loadHistory(conversationId),
   ).resolves.toEqual([]);
 });
 
@@ -280,21 +279,24 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   };
   const legacyAuthorization = { ...authorization, authorizationId: "auth-0" };
   const recordHostFacts = async () => {
-    await recordMcpProviderConnected({
+    await recordMcpProviderConnected(getAppContext(), {
       conversationId,
       provider: "linear",
       credentialSubjectId: "UALICE",
     });
-    await recordAuthorizationRequested({
+    await recordAuthorizationRequested(getAppContext(), {
       ...authorization,
       delivery: "private_link_sent",
     });
-    await recordAuthorizationCompleted(authorization);
-    await recordAuthorizationCompleted(legacyAuthorization);
-    await recordSkillLoaded({ conversationId, skillName: "release" });
+    await recordAuthorizationCompleted(getAppContext(), authorization);
+    await recordAuthorizationCompleted(getAppContext(), legacyAuthorization);
+    await recordSkillLoaded(getAppContext(), {
+      conversationId,
+      skillName: "release",
+    });
   };
   // A row written before host facts had idempotency keys.
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: 1,
       data: {
@@ -307,7 +309,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     },
   ]);
   await recordHostFacts();
-  await getConversationEventStore().replaceHistory(conversationId, {
+  await getAppContext().stores.events.replaceHistory(conversationId, {
     createdAtMs: 2,
     data: {
       type: "compaction",
@@ -319,7 +321,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   await recordHostFacts();
 
   await expect(
-    openConversationProjection({
+    openConversationProjection(getAppContext(), {
       conversationId,
     }),
   ).resolves.toMatchObject({
@@ -327,20 +329,23 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     replacementSeq: 5,
   });
   await expect(
-    getConversationEventStore().loadHistory(conversationId),
+    getAppContext().stores.events.loadHistory(conversationId),
   ).resolves.toHaveLength(6);
   await expect(
-    loadConnectedMcpProviders({
+    loadConnectedMcpProviders(getAppContext(), {
       conversationId,
       credentialSubjectId: "UALICE",
     }),
   ).resolves.toEqual(["linear"]);
   await expect(
-    loadConnectedMcpProviders({ conversationId, credentialSubjectId: "UBOB" }),
+    loadConnectedMcpProviders(getAppContext(), {
+      conversationId,
+      credentialSubjectId: "UBOB",
+    }),
   ).resolves.toEqual([]);
-  await expect(loadConversationSkillNames(conversationId)).resolves.toEqual([
-    "release",
-  ]);
+  await expect(
+    loadConversationSkillNames(getAppContext(), conversationId),
+  ).resolves.toEqual(["release"]);
 });
 
 async function seedConversation(
@@ -964,7 +969,7 @@ INSERT INTO junior_conversation_events (
   });
 
   it("trims the oldest Messages without a model call and later loads start at the window", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(
       CONVERSATION_ID,
       Array.from({ length: 2_000 }, (_, index) => ({
@@ -978,7 +983,7 @@ INSERT INTO junior_conversation_events (
       })),
     );
     const conversation = coerceThreadConversationState({});
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: CONVERSATION_ID,
     });
@@ -1005,12 +1010,12 @@ INSERT INTO junior_conversation_events (
     expect(kept.length).toBeLessThan(2_000 - 864);
     expect(conversation.historyFromSeq).toBe(conversation.messages[0]?.seq);
 
-    await persistConversationMessageWindow({
+    await persistConversationMessageWindow(getAppContext(), {
       conversationId: CONVERSATION_ID,
       historyFromSeq: conversation.historyFromSeq!,
     });
     const reloaded = coerceThreadConversationState({});
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation: reloaded,
       conversationId: CONVERSATION_ID,
     });

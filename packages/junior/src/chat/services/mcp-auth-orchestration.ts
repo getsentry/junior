@@ -268,7 +268,7 @@ export function createMcpAuthOrchestration(
       await deleteMcpAuthSession(app, authSessionId);
       await recordPendingAuth(nextPendingAuth);
     }
-    await recordAuthorizationRequested({
+    await recordAuthorizationRequested(app, {
       conversationId,
       kind: "mcp",
       provider,

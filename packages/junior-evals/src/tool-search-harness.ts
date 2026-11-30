@@ -102,6 +102,7 @@ async function buildAgentTools(): Promise<AgentTools> {
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
   return createPiAgentTools(
+    app,
     createTools(
       [],
       {},

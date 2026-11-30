@@ -6,7 +6,6 @@ import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
 import { getChatConfig } from "@/chat/config";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
-import { getConversationEventStore } from "@/chat/db";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
@@ -48,7 +47,10 @@ import { createEngineContext } from "@/turn-steps/engine-context";
  * reaches `pending`, and the stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
@@ -85,7 +87,7 @@ export async function enqueueAutomatedInput(
  * too.
  */
 export async function holdPendingInput(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     conversationStore?: ConversationStore | undefined;
@@ -93,7 +95,7 @@ export async function holdPendingInput(
     state?: StateAdapter | undefined;
   } = {},
 ): Promise<void> {
-  const pending = await takePendingEventMessages({
+  const pending = await takePendingEventMessages(app, {
     conversationId,
     conversationStore: options.conversationStore,
     nowMs: options.nowMs,
@@ -202,7 +204,7 @@ export async function stopConversationTree(
     if (getChatConfig().turnEngine === "core") {
       return await stopCoreTurns(app, conversationId, options);
     }
-    return await stopConversationWork({
+    return await stopConversationWork(app, {
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
@@ -307,7 +309,7 @@ export async function resumeForPersonInput(
  * input.
  */
 export async function saveHeldInput(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
@@ -330,7 +332,7 @@ export async function saveHeldInput(
     },
   });
   const { createdAtMs, ...data } = stored;
-  await getConversationEventStore().append(conversationId, [
+  await app.stores.events.append(conversationId, [
     {
       idempotencyKey: `message:${stored.messageId}`,
       createdAtMs,

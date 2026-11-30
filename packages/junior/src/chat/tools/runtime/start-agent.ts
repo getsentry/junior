@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
   AgentDepthLimitError,
@@ -118,6 +119,7 @@ export const startAgentToolDefinition = zodToolDefinition({
 
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
+  app: Pick<AppContext, "stores">,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ConversationModelCost; modelId: string },
 ) {
@@ -130,7 +132,7 @@ export function createStartAgentTool(
           "startAgent requires an active tool call ID. No change to the call can fix this.",
         );
       }
-      const title = await resolveTaskTitle({
+      const title = await resolveTaskTitle(app, {
         completeText,
         cost: titleModel.cost,
         instruction: input.task,

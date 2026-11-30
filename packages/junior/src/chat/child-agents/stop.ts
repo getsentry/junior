@@ -61,6 +61,7 @@ export async function stopChildAgent(
     state: args.state,
   });
   await dropUnreadLoopReplies(
+    app,
     [args.parentConversationId, ...conversationIds],
     conversationIds,
     args.state ?? app.state,
@@ -108,7 +109,12 @@ export async function stopChildAgentsOf(
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(conversationIds, stoppedIds, state ?? app.state);
+  await dropUnreadLoopReplies(
+    app,
+    conversationIds,
+    stoppedIds,
+    state ?? app.state,
+  );
   await dropOwnUnreadLoopReplies(app, conversationId, state);
 }
 
@@ -148,7 +154,12 @@ export async function stopChildAgentsBelow(
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(conversationIds, stoppedIds, state ?? app.state);
+  await dropUnreadLoopReplies(
+    app,
+    conversationIds,
+    stoppedIds,
+    state ?? app.state,
+  );
 }
 
 /**
@@ -161,6 +172,7 @@ export async function stopChildAgentsBelow(
  * it read: the Turn's own ack removes nothing more.
  */
 async function dropUnreadLoopReplies(
+  app: Pick<AppContext, "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
   state: StateAdapter,
@@ -180,7 +192,7 @@ async function dropUnreadLoopReplies(
         : [];
     });
     if (inboundMessageIds.length > 0) {
-      await dropPendingMessages({
+      await dropPendingMessages(app, {
         conversationId,
         inboundMessageIds,
         state,
@@ -195,7 +207,7 @@ async function dropUnreadLoopReplies(
  * is stored: the parent mailbox lock then drops a later reply.
  */
 export async function dropOwnUnreadLoopReplies(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -206,6 +218,7 @@ export async function dropOwnUnreadLoopReplies(
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, conversationId));
   await dropUnreadLoopReplies(
+    app,
     parents.flatMap((parent) => (parent.id ? [parent.id] : [])),
     [conversationId],
     state ?? app.state,
@@ -248,7 +261,11 @@ export async function cancelWaitingParentMessages(
     nowMs: options.nowMs,
     state: options.state,
   });
-  await dropWaitingParentMessages(conversationId, options.state ?? app.state);
+  await dropWaitingParentMessages(
+    app,
+    conversationId,
+    options.state ?? app.state,
+  );
 }
 
 /**

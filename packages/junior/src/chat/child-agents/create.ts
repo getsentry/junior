@@ -178,7 +178,7 @@ async function giveChildAgentWork<T>(
   if (prepared.delivery === "noted") {
     return prepared.value;
   }
-  await ensureConversationWake({
+  await ensureConversationWake(app, {
     conversationId: work.childConversationId,
     conversationStore: options.conversationStore,
     // The only earlier wake of a new child came from a spawn that rolled
@@ -378,7 +378,7 @@ export async function messageChildAgent(
           options.state ?? app.state,
         )
       ) {
-        await addConversationNote({
+        await addConversationNote(app, {
           conversationId: input.childConversationId,
           createdAtMs: nowMs,
           key: `stopped-parent-message:${input.parentConversationId}:${input.idempotencyKey}`,

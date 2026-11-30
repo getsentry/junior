@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The tools of each step of a core Turn: the current time, `loadSkill`, the
 // web tools, and main's answer, sandbox, plugin and catalog tools
 // (`searchTools`, `executeTool`). The Turn's requester gives the credentials,
@@ -319,10 +320,14 @@ async function turnTools(
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
     }),
-    webSearch: createWebSearchTool(deps.app.config.bot.webSearchModelId, {
-      conversationId: turn.conversationId,
-      turnId: turn.turnId,
-    }),
+    webSearch: createWebSearchTool(
+      getAppContext(),
+      deps.app.config.bot.webSearchModelId,
+      {
+        conversationId: turn.conversationId,
+        turnId: turn.turnId,
+      },
+    ),
     // Core Turns have no tool that sends files yet, and the result says so.
     webFetch: createWebFetchTool(
       { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
@@ -432,10 +437,14 @@ async function turnTools(
         ] as const,
     ),
   ]);
-  const searchTools = createSearchToolsTool(plan.catalogTools, {
-    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
-    modelId: deps.app.config.bot.fastModelId,
-  });
+  const searchTools = createSearchToolsTool(
+    getAppContext(),
+    plan.catalogTools,
+    {
+      cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+      modelId: deps.app.config.bot.fastModelId,
+    },
+  );
   const executeTool = createExecuteToolTool();
   const modelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),

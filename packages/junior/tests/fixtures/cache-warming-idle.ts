@@ -16,7 +16,6 @@ import { runCacheWarmup } from "@/chat/cache-warming/warmup";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { getConversationStore } from "@/chat/db";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { getStateAdapter } from "@/chat/state/adapter";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -145,7 +144,7 @@ export async function startChildAgent() {
     platform: "local",
     conversationId: parentConversationId,
   } as const;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: parentConversationId,
     destination: parentDestination,
     source: "internal",

@@ -7,7 +7,6 @@ import {
   CONVERSATION_FEED_WAITING_LIMIT,
 } from "@/api/schema/conversation-feed";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
-import { getConversationEventStore } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import { closeConversationFixture } from "../../../fixtures/conversation";
@@ -57,7 +56,7 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
       title: text(200, "h"),
     });
   }
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       data: {
         type: "message",

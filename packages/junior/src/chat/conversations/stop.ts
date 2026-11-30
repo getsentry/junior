@@ -60,7 +60,7 @@ export async function stopConversation(
   if (
     args.message &&
     (
-      await claimInboundMessage({
+      await claimInboundMessage(app, {
         conversationStore: args.conversationStore,
         message: args.message,
         state: args.state ?? app.state,
@@ -96,7 +96,7 @@ export async function stopConversation(
       stoppedAtMs,
     });
     if (result.status === "requested") {
-      await ensureConversationWake({
+      await ensureConversationWake(app, {
         conversationId: args.conversationId,
         conversationStore: args.conversationStore,
         idempotencyKey: `conversation-stop:${args.conversationId}:${result.runId}`,

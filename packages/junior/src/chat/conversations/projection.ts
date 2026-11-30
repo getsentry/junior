@@ -18,13 +18,10 @@ import type {
   ConversationEventData,
   ConversationEventStore,
 } from "@/chat/conversations/history";
-import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import {
-  agentsInstructionsUpdatedEvent,
   authenticationLinkedEvent,
   JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/chat/conversations/structured-events";
-import { getConversationEventStore } from "@/chat/db";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import {
@@ -240,9 +237,10 @@ function storedProjection(events: ConversationEvent[]): StoredProjection {
 
 /** Load current Pi context with aligned provenance and source event sequences. */
 export async function loadConversationProjection(
+  app: Pick<AppContext, "stores">,
   args: ScopedConversation,
 ): Promise<PiConversationEventProjection> {
-  const events = await getConversationEventStore().loadCurrentHistory(
+  const events = await app.stores.events.loadCurrentHistory(
     args.conversationId,
   );
   return projectConversationEvents(events);
@@ -250,9 +248,10 @@ export async function loadConversationProjection(
 
 /** Load the active Pi projection before a conversation's next request. */
 export async function openConversationProjection(
+  app: Pick<AppContext, "stores">,
   args: ScopedConversation,
 ): Promise<PiConversationProjection> {
-  const events = await getConversationEventStore().loadCurrentHistory(
+  const events = await app.stores.events.loadCurrentHistory(
     args.conversationId,
   );
   return projectConversationEvents(events);
@@ -269,12 +268,15 @@ export async function openConversationProjection(
  * Returns undefined when the committed boundary no longer exists (purged
  * history) so callers fail closed.
  */
-export async function loadTurnProjection(args: {
-  conversationId: string;
-  committedSeq: number;
-  includeTail: boolean;
-}): Promise<StoredProjection | undefined> {
-  const eventStore = getConversationEventStore();
+export async function loadTurnProjection(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    committedSeq: number;
+    includeTail: boolean;
+  },
+): Promise<StoredProjection | undefined> {
+  const eventStore = app.stores.events;
   // A record that committed no messages materializes the live projection, the
   // same way count-based records with a zero cursor did.
   if (args.committedSeq < 0) {
@@ -294,13 +296,16 @@ export async function loadTurnProjection(args: {
 }
 
 /** Load MCP providers the credential subject connected in this conversation. */
-export async function loadConnectedMcpProviders(args: {
-  conversationId: string;
-  credentialSubjectId: string;
-}): Promise<string[]> {
+export async function loadConnectedMcpProviders(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    credentialSubjectId: string;
+  },
+): Promise<string[]> {
   // Every turn start calls this. Load only connection events: a long
   // Conversation's full log holds every compaction's replacement history.
-  const events = await getConversationEventStore().loadEventsOfType(
+  const events = await app.stores.events.loadEventsOfType(
     args.conversationId,
     "mcp_provider_connected",
   );
@@ -539,19 +544,22 @@ async function commitMessagesLocked(
  * version, as the readers do. Rows written before these keys existed have
  * none, so a matching keyless row also counts.
  */
-async function appendHostFactOnce(args: {
-  conversationId: string;
-  data: ConversationEventData & {
-    type:
-      | "mcp_provider_connected"
-      | "skill_loaded"
-      | "authorization_requested"
-      | "authorization_completed";
-  };
-  idempotencyKey: string;
-  isSameFact: (data: ConversationEvent["data"]) => boolean;
-}): Promise<void> {
-  const eventStore = getConversationEventStore();
+async function appendHostFactOnce(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    data: ConversationEventData & {
+      type:
+        | "mcp_provider_connected"
+        | "skill_loaded"
+        | "authorization_requested"
+        | "authorization_completed";
+    };
+    idempotencyKey: string;
+    isSameFact: (data: ConversationEvent["data"]) => boolean;
+  },
+): Promise<void> {
+  const eventStore = app.stores.events;
   const events = await eventStore.loadEventsOfType(
     args.conversationId,
     args.data.type,
@@ -574,12 +582,15 @@ async function appendHostFactOnce(args: {
 }
 
 /** Record a successful MCP provider connection for one credential subject without duplicating it. */
-export async function recordMcpProviderConnected(args: {
-  conversationId: string;
-  provider: string;
-  credentialSubjectId: string;
-}): Promise<void> {
-  await appendHostFactOnce({
+export async function recordMcpProviderConnected(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    provider: string;
+    credentialSubjectId: string;
+  },
+): Promise<void> {
+  await appendHostFactOnce(app, {
     conversationId: args.conversationId,
     idempotencyKey: `mcp_provider_connected:${args.provider}:${args.credentialSubjectId}`,
     data: {
@@ -595,11 +606,14 @@ export async function recordMcpProviderConnected(args: {
 }
 
 /** Record once that `loadSkill` loaded a manual-only skill in this Conversation. */
-export async function recordSkillLoaded(args: {
-  conversationId: string;
-  skillName: string;
-}): Promise<void> {
-  await appendHostFactOnce({
+export async function recordSkillLoaded(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    skillName: string;
+  },
+): Promise<void> {
+  await appendHostFactOnce(app, {
     conversationId: args.conversationId,
     idempotencyKey: `skill_loaded:${args.skillName}`,
     data: { type: "skill_loaded", skillName: args.skillName },
@@ -610,9 +624,10 @@ export async function recordSkillLoaded(args: {
 
 /** Load the manual-only skills that `loadSkill` loaded in this Conversation. */
 export async function loadConversationSkillNames(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
 ): Promise<string[]> {
-  const events = await getConversationEventStore().loadEventsOfType(
+  const events = await app.stores.events.loadEventsOfType(
     conversationId,
     "skill_loaded",
   );
@@ -629,16 +644,19 @@ export async function loadConversationSkillNames(
  * Record that an OAuth/MCP authorization link was delivered or reused. A core
  * Turn sets `link`, so each new link of the same request gets its own event.
  */
-export async function recordAuthorizationRequested(args: {
-  conversationId: string;
-  kind: AuthorizationKind;
-  provider: string;
-  actorId: string;
-  authorizationId: string;
-  delivery: "private_link_sent" | "private_link_reused";
-  link?: { turnId: string; scope?: string; expiresAtMs: number };
-}): Promise<void> {
-  await appendHostFactOnce({
+export async function recordAuthorizationRequested(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    kind: AuthorizationKind;
+    provider: string;
+    actorId: string;
+    authorizationId: string;
+    delivery: "private_link_sent" | "private_link_reused";
+    link?: { turnId: string; scope?: string; expiresAtMs: number };
+  },
+): Promise<void> {
+  await appendHostFactOnce(app, {
     conversationId: args.conversationId,
     idempotencyKey: args.link
       ? `authorization_requested:${args.authorizationId}:${args.link.expiresAtMs}`
@@ -659,16 +677,19 @@ export async function recordAuthorizationRequested(args: {
 }
 
 /** Record completed authorization as a chronological host observation for Pi. */
-export async function recordAuthorizationCompleted(args: {
-  conversationId: string;
-  kind: AuthorizationKind;
-  provider: string;
-  actorId: string;
-  authorizationId: string;
-  /** A core request's link expiry: the completion closes that request. */
-  expiresAtMs?: number;
-}): Promise<void> {
-  await appendHostFactOnce({
+export async function recordAuthorizationCompleted(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    kind: AuthorizationKind;
+    provider: string;
+    actorId: string;
+    authorizationId: string;
+    /** A core request's link expiry: the completion closes that request. */
+    expiresAtMs?: number;
+  },
+): Promise<void> {
+  await appendHostFactOnce(app, {
     conversationId: args.conversationId,
     idempotencyKey:
       args.expiresAtMs === undefined
@@ -713,6 +734,7 @@ function authenticationLinkedIdempotencyKey(args: {
 
 /** Record a successful conversation-bound account link as host transcript metadata. */
 export async function recordAuthenticationLinked(
+  app: Pick<AppContext, "stores">,
   args: AuthenticationLinkedArgs,
 ): Promise<void> {
   const content = authenticationLinkedEvent.parse({
@@ -724,7 +746,7 @@ export async function recordAuthenticationLinked(
       : undefined),
     ...(args.providerLabel ? { providerLabel: args.providerLabel } : undefined),
   });
-  await getConversationEventStore().append(args.conversationId, [
+  await app.stores.events.append(args.conversationId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: authenticationLinkedIdempotencyKey(args),
@@ -740,114 +762,19 @@ export async function recordAuthenticationLinked(
   ]);
 }
 
-type AgentsInstructionsTransitionArgs = {
-  conversationId: string;
-  instructions?: RepositoryInstructions | undefined;
-  turnId: string;
-};
-
-type AgentsEventContent = {
-  action: "loaded" | "replaced" | "cleared";
-  directory?: string;
-  fingerprint: string;
-};
-
-async function loadAgentsEvent(conversationId: string): Promise<
-  | {
-      content: AgentsEventContent;
-      seq: number;
-    }
-  | undefined
-> {
-  const event = await getConversationEventStore().loadLatestStructuredEvent(
-    conversationId,
-    JUNIOR_NATIVE_EVENT_NAMESPACE,
-    agentsInstructionsUpdatedEvent.eventName,
-  );
-  if (!event || event.data.type !== "structured_event") return undefined;
-  return {
-    content: agentsInstructionsUpdatedEvent.parse(
-      event.data.content,
-    ) as AgentsEventContent,
-    seq: event.seq,
-  };
-}
-
-function agentsInstructionsIdempotencyKey(args: {
-  action: "loaded" | "replaced" | "cleared";
-  fingerprint: string;
-  previousSeq?: number | undefined;
-  turnId: string;
-}): string {
-  const previous = args.previousSeq ?? "none";
-  return (
-    `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:agents_instructions_updated:` +
-    `${args.turnId}:${args.action}:${previous}->${args.fingerprint}`
-  );
-}
-
-/** Record one AGENTS.md bootstrap transition as host transcript metadata. */
-export async function recordAgentsInstructionsUpdated(
-  args: AgentsInstructionsTransitionArgs,
-): Promise<void> {
-  const previous = await loadAgentsEvent(args.conversationId);
-  const instructions = args.instructions;
-  if (
-    previous &&
-    ((!instructions && previous.content.action === "cleared") ||
-      (instructions &&
-        previous.content.action !== "cleared" &&
-        previous.content.fingerprint === instructions.fingerprint &&
-        previous.content.directory === instructions.directory))
-  ) {
-    return;
-  }
-  const action = !instructions
-    ? "cleared"
-    : previous && previous.content.action !== "cleared"
-      ? "replaced"
-      : "loaded";
-  const fingerprint = instructions?.fingerprint ?? "cleared";
-  const content = agentsInstructionsUpdatedEvent.parse({
-    action,
-    fingerprint,
-    sources: instructions?.sources ?? [],
-    ...(instructions ? { directory: instructions.directory } : undefined),
-    ...(instructions
-      ? { textBytes: Buffer.byteLength(instructions.text, "utf8") }
-      : undefined),
-  });
-  await getConversationEventStore().append(args.conversationId, [
-    {
-      createdAtMs: Date.now(),
-      idempotencyKey: agentsInstructionsIdempotencyKey({
-        action,
-        fingerprint,
-        previousSeq: previous?.seq,
-        turnId: args.turnId,
-      }),
-      data: {
-        type: "structured_event",
-        namespace: JUNIOR_NATIVE_EVENT_NAMESPACE,
-        name: agentsInstructionsUpdatedEvent.eventName,
-        version: agentsInstructionsUpdatedEvent.version,
-        turnId: args.turnId,
-        content,
-      },
-    },
-  ]);
-}
-
 /** Record a model-backed subscribed reply route, including no-reply outcomes. */
-export async function recordSubscribedReplyRoute(args: {
-  conversationId: string;
-  costUsd: number;
-  reason: string;
-  runId: string;
-  shouldReply: boolean;
-  shouldUnsubscribe?: boolean;
-}): Promise<void> {
-  await getConversationEventStore().append(args.conversationId, [
+export async function recordSubscribedReplyRoute(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    costUsd: number;
+    reason: string;
+    runId: string;
+    shouldReply: boolean;
+    shouldUnsubscribe?: boolean;
+  },
+): Promise<void> {
+  await app.stores.events.append(args.conversationId, [
     {
       idempotencyKey: `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:passive_reply_routed:${args.runId}`,
       createdAtMs: Date.now(),
@@ -870,13 +797,16 @@ export async function recordSubscribedReplyRoute(args: {
 }
 
 /** Record a host-observed parent tool start without adding it to Pi replay. */
-export async function recordToolExecutionStarted(args: {
-  conversationId: string;
-  createdAtMs?: number;
-  toolCallId: string;
-  toolName: string;
-}): Promise<void> {
-  await getConversationEventStore().append(args.conversationId, [
+export async function recordToolExecutionStarted(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    createdAtMs?: number;
+    toolCallId: string;
+    toolName: string;
+  },
+): Promise<void> {
+  await app.stores.events.append(args.conversationId, [
     {
       data: {
         type: "tool_execution_started",
@@ -917,20 +847,23 @@ function attachmentsDeliveredIdempotencyKey(args: {
 }
 
 /** Record files delivered for humans without adding them to Pi replay. */
-export async function recordAttachmentsDelivered(args: {
-  attachments: Array<{
-    bytes: number;
-    contentType: string;
-    filename: string;
-    id: string;
-  }>;
-  conversationId: string;
-  createdAtMs?: number;
-  toolCallId?: string;
-  turnId?: string;
-}): Promise<void> {
+export async function recordAttachmentsDelivered(
+  app: Pick<AppContext, "stores">,
+  args: {
+    attachments: Array<{
+      bytes: number;
+      contentType: string;
+      filename: string;
+      id: string;
+    }>;
+    conversationId: string;
+    createdAtMs?: number;
+    toolCallId?: string;
+    turnId?: string;
+  },
+): Promise<void> {
   if (args.attachments.length === 0) return;
-  await getConversationEventStore().append(args.conversationId, [
+  await app.stores.events.append(args.conversationId, [
     {
       // Retries after a successful Slack upload must not create duplicate rows.
       idempotencyKey: attachmentsDeliveredIdempotencyKey({
@@ -956,17 +889,20 @@ export async function recordAttachmentsDelivered(args: {
 }
 
 /** Record one privacy-safe Guardian decision before the reviewed action continues. */
-export async function recordGuardianActionReviewed(args: {
-  conversationId: string;
-  turnId: string;
-  toolCallId: string;
-  toolName: string;
-  costUsd?: number | undefined;
-  decision: "allow" | "ask" | "deny";
-  rule?: string | undefined;
-  reason?: string | undefined;
-}): Promise<void> {
-  await getConversationEventStore().append(args.conversationId, [
+export async function recordGuardianActionReviewed(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    turnId: string;
+    toolCallId: string;
+    toolName: string;
+    costUsd?: number | undefined;
+    decision: "allow" | "ask" | "deny";
+    rule?: string | undefined;
+    reason?: string | undefined;
+  },
+): Promise<void> {
+  await app.stores.events.append(args.conversationId, [
     {
       data: {
         type: "guardian_action_reviewed",

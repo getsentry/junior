@@ -339,7 +339,7 @@ describe("continue a dashboard conversation in Slack", () => {
       },
       fixture,
     );
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       conversationId,
       conversationStore: fixture.conversationStore,
       state: fixture.state,

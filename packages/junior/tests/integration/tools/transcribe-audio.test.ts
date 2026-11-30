@@ -6,11 +6,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentDownloadRequest } from "@/chat/attachments/storage";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { readSlackAttachmentSource } from "@/chat/slack/attachments";
@@ -178,7 +174,7 @@ function signedStorage() {
 }
 
 async function recordConversation(conversationId: string): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
     nowMs: 1,
@@ -193,7 +189,7 @@ function createTool(
   workspace: Pick<SandboxWorkspace, "writeFiles"> = fakeWorkspace(),
   readAttachmentSource?: ReadAttachmentSource,
 ) {
-  return createTranscribeAudioTool({
+  return createTranscribeAudioTool(getAppContext(), {
     conversationId: CONVERSATION_ID,
     db: getAppContext().sql,
     modelCost: { conversationId: CONVERSATION_ID },
@@ -266,7 +262,7 @@ describe("transcribeAudio tool", () => {
     expect(workspace.files).toEqual(
       new Map([[transcriptPath, `${transcript}\n`]]),
     );
-    const { events } = await getConversationEventStore().query(
+    const { events } = await getAppContext().stores.events.query(
       CONVERSATION_ID,
       { limit: 10, types: ["structured_event"] },
     );
@@ -389,7 +385,7 @@ describe("transcribeAudio tool", () => {
 
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
     // Private, in another tree and at another Destination.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: OTHER_CONVERSATION_ID,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },
       nowMs: 1,

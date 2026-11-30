@@ -6,7 +6,6 @@
  */
 import { canReadConversation } from "@/api/conversations/access";
 import type { ConversationEvent } from "@/chat/conversations/history";
-import { getConversationStore } from "@/chat/db";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
@@ -28,7 +27,7 @@ export async function assertCanReadConversationEvents(
       context.conversationId,
       conversationId,
     ),
-    getConversationStore().get({ conversationId }),
+    context.app.stores.conversations.get({ conversationId }),
   ]);
   if (!readable || !target) {
     throw notAccessible;

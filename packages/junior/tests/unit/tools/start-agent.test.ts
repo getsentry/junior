@@ -15,7 +15,7 @@ describe("startAgent", () => {
     const spawnAgent = vi.fn().mockResolvedValue({
       childConversationId: "agent:one",
     });
-    const tool = createStartAgentTool(spawnAgent, {
+    const tool = createStartAgentTool(getAppContext(), spawnAgent, {
       cost: { owner: "none" },
       modelId: getAppContext().config.bot.fastModelId,
     });
@@ -46,7 +46,7 @@ describe("startAgent", () => {
     const spawnAgent = vi.fn().mockResolvedValue({
       childConversationId: "agent:one",
     });
-    const tool = createStartAgentTool(spawnAgent, {
+    const tool = createStartAgentTool(getAppContext(), spawnAgent, {
       cost: { owner: "none" },
       modelId: getAppContext().config.bot.fastModelId,
     });
@@ -72,7 +72,7 @@ describe("startAgent", () => {
   });
 
   it("requires the runtime tool call id used for durable replay", async () => {
-    const tool = createStartAgentTool(vi.fn(), {
+    const tool = createStartAgentTool(getAppContext(), vi.fn(), {
       cost: { owner: "none" },
       modelId: getAppContext().config.bot.fastModelId,
     });
@@ -87,6 +87,7 @@ describe("startAgent", () => {
 
   it("points a used name to messageAgent", async () => {
     const tool = createStartAgentTool(
+      getAppContext(),
       vi.fn().mockRejectedValue(new AgentNameInUseError("researcher")),
       {
         cost: { owner: "none" },
@@ -115,6 +116,7 @@ describe("startAgent", () => {
 
   it("maps parent fan-out limit errors to tool input errors", async () => {
     const tool = createStartAgentTool(
+      getAppContext(),
       vi.fn().mockRejectedValue(new ChildAgentLimitError(8)),
       {
         cost: { owner: "none" },

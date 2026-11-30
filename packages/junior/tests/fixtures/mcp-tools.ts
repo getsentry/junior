@@ -1,5 +1,4 @@
 import { getAppContext } from "@/app/context";
-import { getConversationEventStore } from "@/chat/db";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -52,7 +51,7 @@ export async function appendMcpMessages(
   }[],
 ): Promise<void> {
   const nowMs = Date.now();
-  await getConversationEventStore().append(
+  await getAppContext().stores.events.append(
     conversationId,
     messages.map(({ messageId, role, text }, index) => ({
       data: {

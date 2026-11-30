@@ -252,6 +252,7 @@ async function countOutcome(
  * Conversation.
  */
 export async function sendWarmup(
+  app: Pick<AppContext, "stores">,
   state: ConnectedState,
   params: {
     conversationId: string;
@@ -266,7 +267,7 @@ export async function sendWarmup(
   attributes: Record<string, unknown>;
 }> {
   const { conversationId, modelId, context, prefixTokens } = params;
-  const { message: result } = await completeText({
+  const { message: result } = await completeText(app, {
     modelId,
     system: context.systemPrompt,
     messages: context.messages,

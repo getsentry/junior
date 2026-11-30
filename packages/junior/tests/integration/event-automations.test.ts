@@ -12,7 +12,6 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { messageCardText } from "@/chat/conversations/cards";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -86,7 +85,7 @@ describe("event automations", () => {
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -124,7 +123,7 @@ describe("event automations", () => {
       slackTeamId: teamId,
       slackUserId: "U123",
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "U123", teamId },
       conversationId,
       destination: { platform: "local", conversationId },
@@ -158,7 +157,7 @@ describe("event automations", () => {
         },
       },
     );
-    const store = getConversationEventStore();
+    const store = getAppContext().stores.events;
     await store.append(conversationId, [
       {
         createdAtMs: 1,
@@ -584,7 +583,9 @@ describe("event automations", () => {
       const { conversationId } = queue.sentRecords()[0]!;
       expect(conversationId).toBeDefined();
       await expect(
-        getConversationStore().get({ conversationId: conversationId }),
+        getAppContext().stores.conversations.get({
+          conversationId: conversationId,
+        }),
       ).resolves.toMatchObject({ kind: "automation" });
       const dispatch = await getDispatchRecord(
         getAppContext(),

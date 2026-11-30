@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { strictProviderSchemaProblems } from "@sentry/junior-testing/structured-output";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +17,7 @@ import {
   type ToolActionProposal,
 } from "@/chat/guardian/proposal";
 import type { ZodType } from "zod";
+import { useAppContext } from "../../fixtures/app-context";
 
 const mocks = vi.hoisted(() => ({
   logWarn: vi.fn(),
@@ -54,13 +56,18 @@ const proposal: ToolActionProposal = {
 };
 
 describe("Guardian action review", () => {
+  useAppContext();
+
   beforeEach(() => {
     mocks.logWarn.mockReset();
   });
 
   it("derives the decision from the named rule for the exact proposal", async () => {
     const completeObject = vi.fn<
-      (request: { schema: ZodType }) => Promise<{
+      (
+        app: unknown,
+        request: { schema: ZodType },
+      ) => Promise<{
         costUsd: number;
         object: Record<string, unknown>;
       }>
@@ -73,7 +80,7 @@ describe("Guardian action review", () => {
       },
       costUsd: 0.0042,
     }));
-    const reviewer = createGuardianActionReviewer({
+    const reviewer = createGuardianActionReviewer(getAppContext(), {
       modelId: "test/guardian",
       completeObject: completeObject as never,
     });
@@ -87,9 +94,10 @@ describe("Guardian action review", () => {
       userAuthorization: "low",
     });
     expect(
-      strictProviderSchemaProblems(completeObject.mock.calls[0]![0].schema),
+      strictProviderSchemaProblems(completeObject.mock.calls[0]![1].schema),
     ).toEqual([]);
     expect(completeObject).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         maxTokens: 2_000,
         modelId: "test/guardian",
@@ -161,7 +169,7 @@ describe("Guardian action review", () => {
           userAuthorization: "high" as const,
         },
       });
-    const reviewer = createGuardianActionReviewer({
+    const reviewer = createGuardianActionReviewer(getAppContext(), {
       modelId: "test/guardian",
       completeObject: completeObject as never,
     });
@@ -239,7 +247,7 @@ describe("Guardian action review", () => {
 
   it("rejects non-JSON action input before model review", async () => {
     const completeObject = vi.fn();
-    const reviewer = createGuardianActionReviewer({
+    const reviewer = createGuardianActionReviewer(getAppContext(), {
       completeObject: completeObject as never,
       modelId: "test/guardian",
     });

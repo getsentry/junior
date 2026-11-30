@@ -71,12 +71,13 @@ async function updateCard(
 }
 
 async function resolveCardThread(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
 ): Promise<CardThread | undefined> {
   // An Automation run can own a Slack thread with an id that is not a Slack
   // thread id, and a child agent shares the thread of its parent. So the
   // thread comes from the Conversation routing.
-  const routing = await resolveConversationRouting({ conversationId });
+  const routing = await resolveConversationRouting(app, { conversationId });
   const destination = routing?.destination;
   if (destination?.platform !== "slack") return undefined;
   const thread = resolveSlackReplyTarget({
@@ -130,13 +131,16 @@ async function postCard(
  * Return the Conversation that a card click acts for: the Conversation that
  * gets Slack input in the card thread, the same as for a typed reply.
  */
-export async function resolveSlackInboxItemCardConversationId(card: {
-  channelId: string;
-  teamId: string;
-  threadTs: string;
-}): Promise<string> {
+export async function resolveSlackInboxItemCardConversationId(
+  app: Pick<AppContext, "stores">,
+  card: {
+    channelId: string;
+    teamId: string;
+    threadTs: string;
+  },
+): Promise<string> {
   return (
-    (await findSlackThreadOwnerId(card)) ??
+    (await findSlackThreadOwnerId(app, card)) ??
     `slack:${card.channelId}:${card.threadTs}`
   );
 }
@@ -157,7 +161,7 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * each card uses the token of its workspace.
  */
 export async function syncInboxItemSlackCards(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     itemId: string;
@@ -187,7 +191,9 @@ export async function syncInboxItemSlackCards(
               ...rows.map((row) => row.conversationId),
             ]),
           ];
-          const resolved = await mapBounded(conversationIds, resolveCardThread);
+          const resolved = await mapBounded(conversationIds, (conversationId) =>
+            resolveCardThread(app, conversationId),
+          );
           const threadOf = (conversationId: string) =>
             resolved[conversationIds.indexOf(conversationId)];
           const linked = item.conversationIds.map(threadOf);

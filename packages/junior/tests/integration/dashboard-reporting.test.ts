@@ -351,7 +351,7 @@ describe("dashboard canonical event reporting", () => {
     expect((await requireDetail(publicChild)).eventHistory).toEqual({
       status: "available",
     });
-    const { getConversationStore } = await import("@/chat/db");
+    const { getAppContext } = await import("@/app/context");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
 
     const privateRoot = "slack:C-reporting:private-root";
@@ -361,7 +361,7 @@ describe("dashboard canonical event reporting", () => {
       childConversationId: privateChild,
       parentConversationId: privateRoot,
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: privateChild,
       channelName: "forged-public-child-channel",
       destination: {
@@ -508,7 +508,7 @@ describe("dashboard canonical event reporting", () => {
         usage: expect.objectContaining({ totalTokens: 30 }),
       },
     ]);
-    const { getConversationEventStore } = await import("@/chat/db");
+    const { getAppContext } = await import("@/app/context");
 
     await purgeConversation(getAppContext(), rootConversationId, {
       nowMs: 50,
@@ -536,7 +536,7 @@ describe("dashboard canonical event reporting", () => {
       timestamp: 60,
       usage: { totalTokens: 4 },
     } as PiMessage;
-    await getConversationEventStore().append(rootConversationId, [
+    await getAppContext().stores.events.append(rootConversationId, [
       {
         data: historyItemFromPiMessage(laterMessage, { authority: "context" }),
         createdAtMs: 60,

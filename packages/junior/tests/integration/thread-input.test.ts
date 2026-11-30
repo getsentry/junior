@@ -99,12 +99,12 @@ async function signInAndWake(
 
 /** Leave work paused for its next slice, as a worker does when its Turn yields. */
 async function yieldThreadWork(harness: Harness, threadId: string) {
-  await requestConversationWork({
+  await requestConversationWork(getAppContext(), {
     conversationId: threadId,
     destination: undefined,
     state: harness.state,
   });
-  const lease = await startConversationWork({
+  const lease = await startConversationWork(getAppContext(), {
     conversationId: threadId,
     state: harness.state,
   });
@@ -115,20 +115,20 @@ async function yieldThreadWork(harness: Harness, threadId: string) {
     leaseToken: lease.leaseToken,
     state: harness.state,
   };
-  await requestAnotherSlice(args);
-  await releaseConversationWork(args);
+  await requestAnotherSlice(getAppContext(), args);
+  await releaseConversationWork(getAppContext(), args);
 }
 
 /** Leave the expired lease of a worker that died mid-Turn. */
 async function leaveExpiredLease(harness: Harness, threadId: string) {
   const startedAtMs = Date.now() - CONVERSATION_WORK_LEASE_TTL_MS - 1_000;
-  await requestConversationWork({
+  await requestConversationWork(getAppContext(), {
     conversationId: threadId,
     destination: undefined,
     nowMs: startedAtMs,
     state: harness.state,
   });
-  const lease = await startConversationWork({
+  const lease = await startConversationWork(getAppContext(), {
     conversationId: threadId,
     nowMs: startedAtMs,
     state: harness.state,
@@ -140,7 +140,7 @@ async function leaveExpiredLease(harness: Harness, threadId: string) {
 async function expireLostWorker(harness: Harness, threadId: string) {
   await leaveExpiredLease(harness, threadId);
   await recoverConversationWork(
-    { state: harness.state },
+    { state: harness.state, stores: getAppContext().stores },
     {
       nowMs: Date.now(),
       queue: harness.queue,

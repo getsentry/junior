@@ -1591,13 +1591,13 @@ ORDER BY metric
       const store = createSqlStore(fixture.sql);
       await migrateSchema(fixture.sql);
       const message = inboundMessage("slice");
-      await appendInboundMessage({
+      await appendInboundMessage(getAppContext(), {
         message,
         conversationStore: store,
         nowMs: 1_000,
         state,
       });
-      const lease = await startConversationWork({
+      const lease = await startConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         nowMs: 2_000,
@@ -1606,7 +1606,7 @@ ORDER BY metric
       if (lease.status !== "acquired") {
         throw new Error("expected a lease");
       }
-      await requestAnotherSlice({
+      await requestAnotherSlice(getAppContext(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         destination: message.destination,
@@ -1635,13 +1635,13 @@ ORDER BY metric
       const state = getStateAdapter();
       const store = createSqlStore(fixture.sql);
       await migrateSchema(fixture.sql);
-      await appendInboundMessage({
+      await appendInboundMessage(getAppContext(), {
         message: inboundMessage("drain-sql"),
         conversationStore: store,
         nowMs: 1_000,
         state,
       });
-      const lease = await startConversationWork({
+      const lease = await startConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         nowMs: 2_000,
@@ -1652,7 +1652,7 @@ ORDER BY metric
         throw new Error("Expected conversation work lease");
       }
 
-      await drainConversationMailbox({
+      await drainConversationMailbox(getAppContext(), {
         conversationId: CONVERSATION_ID,
         conversationStore: store,
         handle: async () => {},
