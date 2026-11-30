@@ -577,7 +577,7 @@
     "behavior": "A Space's state rolls up the Lead's children, and stopping the Lead stops its children.",
     "sources": [
       "src/chat/conversations/stop.ts:stopConversationAndChildAgents",
-      "src/api/spaces/state.ts:readSpaceStates"
+      "src/api/conversations/tree-state.ts:readConversationRollUps"
     ],
     "entryPoints": ["Lead stop"],
     "mainCases": [
@@ -3401,56 +3401,13 @@
     "note": "CONVERSATION_METADATA_TASK / indexEndedTurnEvents are not run by core (turn-steps/turn-ended.ts turnEndedConsumer runs only recordTurnMetrics, deliverTurn, compat__writeTurnEnded; grep of core/, turn-steps/, delivery/ finds none of the main Turn-end hooks). The title eval may pass through a separate title path (unverified)."
   },
   {
-    "id": "delivery:reader-status-answer-read-via-slack",
-    "domain": "delivery",
-    "area": "turn-readers",
-    "behavior": "A Conversation waits on its starter until they read the latest answer; an answer Slack accepted counts as read, as does a later message from the starter or a dashboard read.",
-    "sources": [
-      "packages/junior/src/chat/conversations/sql/status.ts",
-      "packages/docs/.../concepts/conversations.md: \"An answer counts as read once Junior posts it in Slack, once the starter sends a later message, or once the starter reads it in the dashboard.\""
-    ],
-    "entryPoints": ["dashboard, MCP"],
-    "mainCases": [
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 286,
-        "name": "waits on the starter until they read an answer",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 346,
-        "name": "counts an answer that Slack accepted as read",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 359,
-        "name": "counts an old answer with no source as sent to Slack",
-        "path": "main-only"
-      },
-      {
-        "kind": "eval",
-        "file": "packages/junior-evals/evals/integration/conversation/lifecycle.eval.ts",
-        "line": 390,
-        "name": "when the model provider rejects a request, Junior posts a safe failure reply and answers the next message",
-        "path": "switchable"
-      }
-    ],
-    "note": "Core compat writes meta.source=slack and slackTs only for a sent Slack reply (compatReplyEvents)."
-  },
-  {
     "id": "delivery:reader-status-failed-turn-needs-input",
     "domain": "delivery",
     "area": "turn-readers",
-    "behavior": "Conversation status reads `needs_input` after its latest Turn fails, `working` while input waits or a Turn runs, and `done` again after a later Turn succeeds.",
+    "behavior": "Conversation status reads `working` while input waits or a Turn runs, `failed` after its latest Turn fails, and `done` again after a later Turn succeeds.",
     "sources": [
-      "packages/junior/src/chat/conversations/sql/status.ts",
-      "packages/docs/.../concepts/conversations.md Status table",
-      "packages/junior/src/chat/conversations/sql/status.ts:conversationTurnFailedSql (execution failed or newest event turn_failed)"
+      "packages/junior/src/chat/conversations/sql/stored-status.ts:eventStatus (turn_failed sets failed)",
+      "packages/docs/.../concepts/conversations.md Status table"
     ],
     "entryPoints": ["dashboard, MCP get-conversation, API", "dashboard", "MCP"],
     "mainCases": [
@@ -3464,8 +3421,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 50,
-        "name": "works while input waits, needs input after its Turn fails, and works again for new input",
+        "line": 41,
+        "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
       }
     ],
@@ -17014,9 +16971,9 @@
     "id": "turn-lifecycle:status-stop-done",
     "domain": "turn-lifecycle",
     "area": "status-and-working-signals",
-    "behavior": "A stop ends what the Conversation waits on, so its status reads `done`, and listAgents shows it as `stopped`.",
+    "behavior": "A stop sets the Conversation's status to `stopped` until new work ends the stop, and listAgents shows it as `stopped`.",
     "sources": [
-      "packages/junior/src/chat/conversations/sql/status.ts:conversationWaitsOnStarterSql ('A stop ends what the Conversation waits on')",
+      "packages/junior/src/chat/conversations/session-stop.ts:stopConversationTree (setConversationStatus stopped)",
       "packages/junior/src/chat/conversations/agent-status.ts:AGENT_STATUSES"
     ],
     "entryPoints": ["dashboard", "listAgents"],
@@ -17024,8 +16981,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 253,
-        "name": "orders needs_input over working over done, and a stop ends the wait",
+        "line": 93,
+        "name": "is stopped after a stop, until new work ends it",
         "path": "main-only"
       }
     ],
@@ -17046,15 +17003,8 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 50,
-        "name": "works while input waits, needs input after its Turn fails, and works again for new input",
-        "path": "main-only"
-      },
-      {
-        "kind": "integration-test",
-        "file": "packages/junior/tests/integration/api/conversations/status.test.ts",
-        "line": 253,
-        "name": "orders needs_input over working over done, and a stop ends the wait",
+        "line": 41,
+        "name": "is working while input waits, then failed when its Turn fails",
         "path": "main-only"
       }
     ],
