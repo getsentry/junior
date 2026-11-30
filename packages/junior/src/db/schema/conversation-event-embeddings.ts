@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   foreignKey,
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -46,6 +47,14 @@ export const juniorConversationEventEmbeddings = pgTable(
     check(
       "junior_conversation_event_embeddings_dimensions_check",
       sql`vector_dims(${table.embedding}) = ${table.dimensions}`,
+    ),
+    // The vectors of one model in one Conversation, so a read of the events
+    // that miss one reads no vector row.
+    index("junior_conversation_event_embeddings_model_idx").on(
+      table.conversationId,
+      table.provider,
+      table.model,
+      table.seq,
     ),
   ],
 );
