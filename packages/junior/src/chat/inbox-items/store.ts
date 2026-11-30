@@ -708,45 +708,44 @@ export async function dismissOpenInboxItems(
 ): Promise<void> {
   if ("ids" in input && input.ids.length === 0) return;
   const now = new Date(input.nowMs);
-  const dismissed = await db.transaction(async (tx) => {
-    const closed = await tx
-      .update(juniorInboxItems)
-      .set({
-        closeReason: input.reason,
-        closedAt: now,
-        status: "dismissed",
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(juniorInboxItems.status, "open"),
-          "ids" in input
-            ? inArray(juniorInboxItems.id, [...input.ids])
-            : "automationId" in input
-              ? inboxItemAddedByAutomation(input.automationId)
-              : and(
-                  inArray(inboxItemOwnerConversationId(), [
-                    ...input.ownerConversationIds,
-                  ]),
-                  not(inboxItemAddedByAnyAutomation()),
-                ),
-        ),
-      )
-      .returning({
-        ...ownerColumns(),
-        id: juniorInboxItems.id,
-        subjectId: juniorInboxItems.subjectId,
-        subjectKind: juniorInboxItems.subjectKind,
-      });
-    await closeItemQuestions(tx, closed, now);
-    await touchConversationDetail(tx, ownerConversationIds(closed));
-    return closed;
-  });
+  // A purge calls this inside its executor transaction, where a Drizzle
+  // transaction would commit early, so this opens none.
+  const dismissed = await db
+    .update(juniorInboxItems)
+    .set({
+      closeReason: input.reason,
+      closedAt: now,
+      status: "dismissed",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(juniorInboxItems.status, "open"),
+        "ids" in input
+          ? inArray(juniorInboxItems.id, [...input.ids])
+          : "automationId" in input
+            ? inboxItemAddedByAutomation(input.automationId)
+            : and(
+                inArray(inboxItemOwnerConversationId(), [
+                  ...input.ownerConversationIds,
+                ]),
+                not(inboxItemAddedByAnyAutomation()),
+              ),
+      ),
+    )
+    .returning({
+      ...ownerColumns(),
+      id: juniorInboxItems.id,
+      subjectId: juniorInboxItems.subjectId,
+      subjectKind: juniorInboxItems.subjectKind,
+    });
+  await closeItemQuestions(db, dismissed, now);
   await clearInboxItemDeliveries(
     db,
     dismissed.map((item) => item.id),
     input.nowMs,
   );
+  await touchConversationDetail(db, ownerConversationIds(dismissed));
 }
 
 /**
