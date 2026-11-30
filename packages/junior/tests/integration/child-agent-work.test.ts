@@ -713,13 +713,14 @@ describe("child agent task work", () => {
         }).execute!({}, {});
         expect(agents).toEqual([expect.objectContaining({ status })]);
         expect(agents[0]!.last_result).toBe(lastResult);
-        // The dashboard lists the child with its last result.
+        // The dashboard lists the child with the same status and its last
+        // result.
         const report = await createJuniorApi({ app: getAppContext() }).request(
           `http://localhost/api/conversations/${encodeURIComponent(parentConversationId)}/agents`,
         );
         expect(
           conversationChildAgentsReportSchema.parse(await report.json()).agents,
-        ).toEqual([expect.objectContaining({ lastResult, status: "idle" })]);
+        ).toEqual([expect.objectContaining({ lastResult, status })]);
       } finally {
         await fixture.close();
       }

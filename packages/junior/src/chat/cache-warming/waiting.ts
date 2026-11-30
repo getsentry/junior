@@ -63,7 +63,7 @@ export async function readPendingWork(
     listWatches({ conversationId }),
     listChildAgents(conversationId),
   ]);
-  if (children.some((child) => child.status === "running")) {
+  if (children.some((child) => child.running)) {
     return { watches, waitingOn: "child" };
   }
   if (idleNeedsPendingWork) {

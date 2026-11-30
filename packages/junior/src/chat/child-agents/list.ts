@@ -8,8 +8,12 @@ import {
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
+import {
+  conversationStatusColumn,
+  type StoredConversationStatus,
+} from "@/chat/conversations/sql/stored-status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getSqlExecutor } from "@/chat/db";
 import { juniorAgentBindings, juniorConversations } from "@/db/schema";
 import {
   listActiveMailboxTurns,
@@ -38,10 +42,8 @@ const CHILD_AGENT_LIST_LIMIT = 200;
  * activity first. The state comes from each child's Turns and mailbox, not
  * from model output. Each child agent stores its agent config, so older
  * children of a parent, such as ones that a removed feature created, are not
- * listed. A child is `stopped` while stopped, `running` while a Turn or
- * mailbox input that answers its parent is open, `failed` when its stored
- * execution failed, such as when its worker gave up and no Turn ended, and
- * else `idle`.
+ * listed. A child is `running` while it is not stopped and a Turn or mailbox
+ * input that answers its parent is open. `status` is its stored status.
  * `lastResult` is how its newest finished Turn that was not stopped ended:
  * the status that `readTurnUpdate` gives it, or `failed`.
  */
@@ -54,10 +56,10 @@ export async function listChildAgents(
       agentName: juniorAgentBindings.name,
       archivedAt: juniorConversations.archivedAt,
       conversationId: juniorConversations.conversationId,
-      executionStatus: juniorConversations.executionStatus,
       executionUpdatedAt: juniorConversations.executionUpdatedAt,
       kind: juniorConversations.kind,
       lastTurnOutcome: conversationLastTurnOutcomeSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       stoppedAt: juniorConversations.stoppedAt,
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
@@ -99,9 +101,8 @@ export async function listChildAgents(
   const children = rows.map((row): ChildAgent => {
     // Every child agent stores its kind.
     const kind = childConversationKindSchema.parse(row.kind);
-    const stoppedAtMs = row.stoppedAt?.getTime();
     const running =
-      stoppedAtMs === undefined &&
+      !row.stoppedAt &&
       runsOnConversationLoop(
         pendingInput(row.conversationId),
         mailboxTurnSources.get(row.conversationId) ?? [],
@@ -122,14 +123,8 @@ export async function listChildAgents(
       childConversationId: row.conversationId,
       kind,
       ...(lastResult ? { lastResult } : undefined),
-      status:
-        stoppedAtMs !== undefined
-          ? "stopped"
-          : running
-            ? "running"
-            : row.executionStatus === "failed"
-              ? "failed"
-              : "idle",
+      running,
+      status: row.status,
       // The task text stays in the child's transcript. The spawn title
       // names it.
       ...(row.title ? { title: row.title } : undefined),
@@ -144,7 +139,7 @@ export async function listOpenChildAgents(
   parentConversationId: string,
 ): Promise<string[]> {
   return (await listChildAgents(parentConversationId))
-    .filter((child) => child.status === "running")
+    .filter((child) => child.running)
     .map((child) => child.childConversationId);
 }
 
@@ -222,8 +217,7 @@ export async function listUnreportedSiblingAgents(
 ): Promise<ChildAgent[]> {
   const running = (await listChildAgents(parentConversationId)).filter(
     (child) =>
-      child.childConversationId !== childConversationId &&
-      child.status === "running",
+      child.childConversationId !== childConversationId && child.running,
   );
   const answered = new Set(
     await listAnsweredLoopChildren(running, parentMessages),
@@ -275,9 +269,10 @@ export async function listDescendantAgents(
   }));
 }
 
-/** The parent of a child agent, with the time of its latest activity. */
+/** The parent of a child agent, with its status and latest activity. */
 export type ParentAgent = {
   conversationId: string;
+  status: StoredConversationStatus;
   updatedAtMs: number;
 };
 
@@ -299,26 +294,38 @@ export async function listAgentRelatives(input: {
   const [children, family, parent] = await Promise.all([
     listChildAgents(conversationId),
     parentConversationId ? listChildAgents(parentConversationId) : [],
-    parentConversationId
-      ? getConversationStore().get({ conversationId: parentConversationId })
-      : undefined,
+    parentConversationId ? readParentAgent(parentConversationId) : undefined,
   ]);
   const self = family.find(
     (agent) => agent.childConversationId === conversationId,
   );
   return {
     children,
-    ...(parent
-      ? {
-          parent: {
-            conversationId: parent.conversationId,
-            updatedAtMs: parent.execution.updatedAtMs ?? parent.updatedAtMs,
-          },
-        }
-      : undefined),
+    ...(parent ? { parent } : undefined),
     ...(self ? { self } : undefined),
     siblings: family.filter(
       (agent) => agent.childConversationId !== conversationId,
     ),
   };
+}
+
+async function readParentAgent(
+  conversationId: string,
+): Promise<ParentAgent | undefined> {
+  const [row] = await getSqlExecutor()
+    .db()
+    .select({
+      executionUpdatedAt: juniorConversations.executionUpdatedAt,
+      status: conversationStatusColumn(juniorConversations),
+      updatedAt: juniorConversations.updatedAt,
+    })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, conversationId));
+  return (
+    row && {
+      conversationId,
+      status: row.status,
+      updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
+    }
+  );
 }

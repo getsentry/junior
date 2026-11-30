@@ -4,7 +4,6 @@ import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { SessionSource } from "@/chat/source";
 import type { AgentTurnUsage } from "@/chat/usage";
-import type { AgentStatus } from "@/chat/conversations/agent-status";
 
 export type ConversationSource =
   | "api"
@@ -32,8 +31,13 @@ export type ChildConversationKind = Extract<
   "thread" | "task"
 >;
 
-/** Conversation execution status. */
-export type ConversationStatus = Exclude<AgentStatus, "stopped">;
+/** Conversation execution status, internal to the worker. */
+export type ConversationExecutionStatus =
+  | "pending"
+  | "running"
+  | "paused"
+  | "idle"
+  | "failed";
 
 /** Cumulative duration and usage that one Run reported. */
 export interface ConversationRunMetrics {
@@ -45,7 +49,7 @@ export interface ConversationExecution {
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   runId?: string | undefined;
-  status: ConversationStatus;
+  status: ConversationExecutionStatus;
   updatedAtMs?: number | undefined;
 }
 

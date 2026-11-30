@@ -37,10 +37,11 @@ import {
   treeHasMatchingAnnotation,
   type AnnotationFilter,
 } from "@/chat/conversations/sql/annotation-filter";
-import type {
-  ConversationKind,
-  ConversationStatus,
-} from "@/chat/conversations/store";
+import type { ConversationKind } from "@/chat/conversations/store";
+import {
+  conversationStatusColumn,
+  type StoredConversationStatus,
+} from "@/chat/conversations/sql/stored-status";
 import {
   juniorConversationEmbeddings,
   juniorConversationParticipants,
@@ -78,7 +79,7 @@ export interface ConversationSearchResult {
   /** Provider Destination id, such as a Slack channel id. */
   providerDestinationId?: string;
   rootConversationId: string;
-  status: ConversationStatus;
+  status: StoredConversationStatus;
   /** A new Conversation has none until its first Turn completes. */
   summary?: string;
   title?: string;
@@ -139,8 +140,8 @@ export interface ConversationSearch {
   team?: { personUserId?: string | undefined };
   /** Only Conversations whose root has this User as a Participant. */
   participantUserId?: string;
-  /** Only Conversations whose agent has one of these statuses. */
-  statuses?: readonly ConversationStatus[];
+  /** Only Conversations with one of these statuses. */
+  statuses?: readonly StoredConversationStatus[];
 }
 
 /**
@@ -239,7 +240,7 @@ export async function searchConversations(
         )
       : undefined,
     search.statuses
-      ? inArray(conversations.executionStatus, [...search.statuses])
+      ? inArray(conversations.status, [...search.statuses])
       : undefined,
     search.participantUserId
       ? participates(search.participantUserId)
@@ -307,7 +308,7 @@ export async function searchConversations(
       lastActivityAt: conversations.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
       rootConversationId: roots.conversationId,
-      status: conversations.executionStatus,
+      status: conversationStatusColumn(conversations),
       summary: conversations.summary,
       title: conversations.title,
       transcriptPurgedAt: conversations.transcriptPurgedAt,

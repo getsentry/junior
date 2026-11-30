@@ -10,12 +10,10 @@ import {
   type ConversationSearchResult,
 } from "@/chat/conversations/search";
 import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
-import { readConversationStatuses } from "@/chat/conversations/sql/stored-status";
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import { agentWatch } from "@/chat/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { getDb } from "@/chat/db";
-import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/chat/fan-out";
 import {
   loadParentAgentFields,
@@ -148,21 +146,20 @@ const listedAgentFields = z
   .strict();
 
 type ListedAgent = z.output<typeof listedAgentFields>;
-/** A listed agent before `withStatuses` adds its status. */
-type AgentWithoutStatus = Omit<ListedAgent, "status">;
 
 // Results of a child agent arrive as new tasks, so only a sibling or a
 // match outside the team offers a Watch.
 function listedChildAgent(
   relation: AgentRelation,
   agent: ChildAgent,
-): AgentWithoutStatus {
+): ListedAgent {
   const url = getDashboardConversationLink(agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
+    status: agent.status,
     ...(agent.lastResult ? { last_result: agent.lastResult } : undefined),
     task: truncate(agent.title ?? "", TASK_MAX_LENGTH),
     ...(agent.title ? { title: agent.title } : undefined),
@@ -183,7 +180,7 @@ function listedChildAgent(
 }
 
 // A match outside the team.
-function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
+function listedMatch(match: ConversationSearchResult): ListedAgent {
   const url = getDashboardConversationLink(match.conversationId);
   return {
     relation: "other",
@@ -193,6 +190,7 @@ function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
     ...(match.rootConversationId !== match.conversationId
       ? { root_conversation_id: match.rootConversationId }
       : undefined),
+    status: match.status,
     ...(match.title ? { title: match.title } : undefined),
     ...(url ? { url } : undefined),
     ...(match.archived ? { archived: true as const } : undefined),
@@ -367,7 +365,7 @@ export function createListAgentsTool(
         input.roots_only === false ||
         input.include_archived === true;
       if (!searches) {
-        return { agents: await withStatuses(db, await listTeam(context)) };
+        return { agents: await listTeam(context) };
       }
       // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
@@ -442,24 +440,9 @@ export function createListAgentsTool(
             : undefined),
         };
       });
-      return { agents: await withStatuses(db, agents) };
+      return { agents };
     },
   });
-}
-
-/** Add the stored Conversation status of each listed agent. */
-async function withStatuses<T extends AgentWithoutStatus>(
-  db: JuniorDatabase,
-  agents: T[],
-): Promise<Array<T & Pick<ListedAgent, "status">>> {
-  const statuses = await readConversationStatuses(
-    db,
-    agents.map((agent) => agent.conversation_id),
-  );
-  return agents.map((agent) => ({
-    ...agent,
-    status: statuses.get(agent.conversation_id) ?? "idle",
-  }));
 }
 
 type TeamContext = {
@@ -473,7 +456,7 @@ type TeamContext = {
  */
 async function listTeam(
   context: TeamContext,
-): Promise<Array<AgentWithoutStatus & Record<string, unknown>>> {
+): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } =
     await listAgentRelatives(context);
   // listAgentRelatives reads the parent only from the runtime context,
@@ -491,6 +474,7 @@ async function listTeam(
           {
             relation: "parent" as const,
             conversation_id: parent.conversationId,
+            status: parent.status,
             updated_at: new Date(parent.updatedAtMs).toISOString(),
             ...details,
           },

@@ -48,14 +48,17 @@ async function seedThreads(page: Page) {
             // asks the viewer in it.
             row(1, "Check refund webhooks", {
               conversationId: "internal:questions-qa",
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(2, "Backfill invoice IDs", { watching: true }),
             row(3, "Approve the cutover window", {}),
-            row(4, "Reconcile Stripe balances", { lastResult: "failed" }),
+            row(4, "Reconcile Stripe balances", {
+              lastResult: "failed",
+              status: "failed",
+            }),
             row(5, "Migrate tax settings", {
-              status: "running",
+              status: "working",
               treeState: "working",
             }),
             row(6, "Map plan IDs", {}),
