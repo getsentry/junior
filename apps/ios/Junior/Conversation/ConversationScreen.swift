@@ -25,9 +25,13 @@ struct ConversationScreen: View {
       transcript
       ConversationComposer(model: model)
     }
+    // With vertical bars, the system Back replaces the header's. Its item
+    // shows in the vertical bar, but the empty bar still takes the top inset,
+    // so the header goes up into it.
+    .ignoresSafeArea(.container, edges: showsSystemBack ? .top : [])
     .background(Tokens.bg)
-    // With vertical bars, the system Back replaces the header's.
-    .toolbar(verticalBarEdge != nil && column != .detailRoot ? .visible : .hidden, for: .navigationBar)
+    .toolbar(showsSystemBack ? .visible : .hidden, for: .navigationBar)
+    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
       details
         .background(Tokens.bgElevated)
@@ -69,6 +73,8 @@ struct ConversationScreen: View {
       Task { await model.write("renameConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
+
+  private var showsSystemBack: Bool { verticalBarEdge != nil && column != .detailRoot }
 
   /// Room for the details panel beside a transcript at least 400pt wide;
   /// narrower screens get the sheet.

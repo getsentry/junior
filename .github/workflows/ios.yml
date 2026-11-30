@@ -145,11 +145,11 @@ jobs:
         run: |
           udid="$(apps/ios/scripts/sim.sh boot)"
           echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
-      # On the outer display, where the app opens, a pushed screen's header
-      # Back is the way back.
-      - name: Run the navigation UI test
+      # On the outer display, where the app opens, the system Back is the way
+      # back, and the header's menu sits under the empty navigation bar.
+      - name: Run the navigation UI tests
         if: matrix.device == 'iphone-duo' && matrix.orientation == 'portrait'
-        run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation
+        run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
       - name: Delete the simulator
