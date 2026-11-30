@@ -4,10 +4,7 @@ import * as z from "zod";
 import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -61,10 +58,11 @@ const cacheWarmupSign = {
 
 /** Send a cache warming message that is delivered after `delayMs`. */
 export async function sendCacheWarmup(
+  app: Pick<AppContext, "queue">,
   message: CacheWarmupMessage,
   delayMs: number,
 ): Promise<void> {
-  await getQueueProvider().send(
+  await app.queue.send(
     CACHE_WARMUP_QUEUE_TOPIC,
     signQueueMessage(cacheWarmupSign, message),
     {
@@ -105,9 +103,9 @@ function logCacheWarmupRejected(
 }
 
 function cacheWarmupCallback(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
 ) {
-  return queueCallback<CacheWarmupMessage>({
+  return queueCallback<CacheWarmupMessage>(app, {
     // A retry reaches the cache too late to help.
     maxDeliveries: 1,
     onRejected: logCacheWarmupRejected,
@@ -123,7 +121,7 @@ function cacheWarmupCallback(
 
 /** Create the HTTP route for cache warmup messages. */
 export function createVercelCacheWarmupCallback(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
 ): (request: Request) => Promise<Response> {
   return cacheWarmupCallback(app).create();
 }

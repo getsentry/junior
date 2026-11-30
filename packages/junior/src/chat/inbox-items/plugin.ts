@@ -220,7 +220,10 @@ export async function closePluginInboxItem(
  * each item, and its Destination sets who can see the item.
  */
 export function createPluginInboxItems(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     plugin: string;

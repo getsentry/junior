@@ -26,7 +26,9 @@ useDatabase();
 useAppContext();
 
 const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
+  sendCacheWarmup: vi.fn(
+    async (_app: unknown, _message: unknown, _delayMs: number) => {},
+  ),
 }));
 
 vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
@@ -145,7 +147,7 @@ type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
 
 function scheduledWarmup(): WarmupMessage {
   const message = mocks.sendCacheWarmup.mock.calls
-    .map(([sent]) => sent as CacheWarmupMessage)
+    .map(([, sent]) => sent as CacheWarmupMessage)
     .reverse()
     .find((sent): sent is WarmupMessage => sent.kind === "warmup");
   if (!message) throw new Error("No warmup was scheduled.");

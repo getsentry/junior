@@ -1,6 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   defineJuniorPlugin,
@@ -51,7 +51,7 @@ function createTestHeartbeatContext(
   return createHeartbeatContext({
     ...args,
     conversationWorkQueue,
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => conversationWorkQueue,
     }),
@@ -73,7 +73,8 @@ function testHeartbeat(
     app: getAppContext(),
     ...options,
     conversationWorkQueue: queue,
-    sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
+    sendPluginTask:
+      options.sendPluginTask ?? createVercelPluginTaskSender(getAppContext()),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(getAppContext(), {

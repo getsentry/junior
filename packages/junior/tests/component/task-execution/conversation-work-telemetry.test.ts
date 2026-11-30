@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import {
   afterAll,
   afterEach,
@@ -374,7 +374,7 @@ describe("conversation work telemetry", () => {
             app: getAppContext(),
             agentRunner: doneAgentRunner,
             pausedTurns: createPausedTurns(getAppContext()),
-            sendPluginTask: sendVercelPluginTask,
+            sendPluginTask: createVercelPluginTaskSender(getAppContext()),
           }),
       ),
     );

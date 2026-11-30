@@ -12,10 +12,7 @@ import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import type { SendPluginTask } from "./task-runner";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
-import {
-  getQueueProvider,
-  type QueueMessageMetadata,
-} from "@/chat/queue/provider";
+import { type QueueMessageMetadata } from "@/chat/queue/provider";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -175,7 +172,7 @@ interface PluginTaskCallbackOptions {
 }
 
 function pluginTaskCallback(options: PluginTaskCallbackOptions) {
-  return queueCallback<PluginTaskQueueMessage>({
+  return queueCallback<PluginTaskQueueMessage>(options.app, {
     maxDeliveries: PLUGIN_TASK_MAX_DELIVERIES,
     onRejected: logPluginTaskQueueMessageRejected,
     retryDelaySeconds: pluginTaskRetryDelaySeconds,
@@ -191,21 +188,22 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
   });
 }
 
-/** Send one plugin task through the shared signed delivery path. */
-export async function sendVercelPluginTask(
-  message: PluginTaskQueueMessage,
-  options: PluginTaskSendOptions = {},
-): Promise<void> {
-  await getQueueProvider().send(
-    PLUGIN_TASK_QUEUE_TOPIC,
-    signPluginTaskQueueMessage(message),
-    {
-      delaySeconds: options.delaySeconds,
-      idempotencyKey:
-        "params" in message ? pluginTaskId(message) : options.idempotencyKey,
-      retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
-    },
-  );
+/** Send plugin tasks through the app queue on the shared signed path. */
+export function createVercelPluginTaskSender(
+  app: Pick<AppContext, "queue">,
+): SendPluginTask {
+  return async (message, options = {}) => {
+    await app.queue.send(
+      PLUGIN_TASK_QUEUE_TOPIC,
+      signPluginTaskQueueMessage(message),
+      {
+        delaySeconds: options.delaySeconds,
+        idempotencyKey:
+          "params" in message ? pluginTaskId(message) : options.idempotencyKey,
+        retentionSeconds: QUEUE_SIGNATURE_MAX_AGE_MS / 1000,
+      },
+    );
+  };
 }
 
 /** Create the HTTP callback for plugin tasks. */

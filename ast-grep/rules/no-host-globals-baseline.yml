@@ -157,7 +157,6 @@ ignores:
   - packages/junior/src/chat/plugins/prompt-history.ts
   - packages/junior/src/chat/plugins/purge-conversations.ts
   - packages/junior/src/chat/plugins/started-task-runner.ts
-  - packages/junior/src/chat/plugins/task-queue.ts
   - packages/junior/src/chat/plugins/task-runner.ts
   - packages/junior/src/chat/plugins/unfinished-work.ts
   - packages/junior/src/chat/plugins/user-pages.ts
@@ -166,7 +165,6 @@ ignores:
   - packages/junior/src/chat/providers/slack/resume.ts
   - packages/junior/src/chat/providers/slack/runtime.ts
   - packages/junior/src/chat/providers/slack/turn.ts
-  - packages/junior/src/chat/queue/callback.ts
   - packages/junior/src/chat/queue/provider.ts
   - packages/junior/src/chat/queue/sign.ts
   - packages/junior/src/chat/related-conversations/find.ts
@@ -185,7 +183,6 @@ ignores:
   - packages/junior/src/chat/sandbox/resources.ts
   - packages/junior/src/chat/sandbox/sandbox.ts
   - packages/junior/src/chat/sandbox/session.ts
-  - packages/junior/src/chat/sandbox/snapshot/job-queue.ts
   - packages/junior/src/chat/sandbox/snapshot/job-runner.ts
   - packages/junior/src/chat/sandbox/snapshot/profile.ts
   - packages/junior/src/chat/sandbox/snapshot/resolve.ts
@@ -320,7 +317,7 @@ metadata:
     packages/junior/src/chat/cache-warming/backfill.ts: 6
     packages/junior/src/chat/cache-warming/definitions.ts: 5
     packages/junior/src/chat/cache-warming/idle-compaction.ts: 4
-    packages/junior/src/chat/cache-warming/queue.ts: 4
+    packages/junior/src/chat/cache-warming/queue.ts: 2
     packages/junior/src/chat/cache-warming/recorder.ts: 4
     packages/junior/src/chat/cache-warming/warmup.ts: 2
     packages/junior/src/chat/cache-warming/work-state.ts: 6
@@ -346,7 +343,7 @@ metadata:
     packages/junior/src/chat/conversations/plugin-search.ts: 2
     packages/junior/src/chat/conversations/projection.ts: 17
     packages/junior/src/chat/conversations/root.ts: 2
-    packages/junior/src/chat/conversations/session-stop.ts: 11
+    packages/junior/src/chat/conversations/session-stop.ts: 10
     packages/junior/src/chat/conversations/stop-state.ts: 3
     packages/junior/src/chat/conversations/thread-context.ts: 3
     packages/junior/src/chat/conversations/tool-replies.ts: 2
@@ -420,7 +417,6 @@ metadata:
     packages/junior/src/chat/plugins/prompt-history.ts: 2
     packages/junior/src/chat/plugins/purge-conversations.ts: 2
     packages/junior/src/chat/plugins/started-task-runner.ts: 2
-    packages/junior/src/chat/plugins/task-queue.ts: 2
     packages/junior/src/chat/plugins/task-runner.ts: 7
     packages/junior/src/chat/plugins/unfinished-work.ts: 3
     packages/junior/src/chat/plugins/user-pages.ts: 5
@@ -429,7 +425,6 @@ metadata:
     packages/junior/src/chat/providers/slack/resume.ts: 4
     packages/junior/src/chat/providers/slack/runtime.ts: 4
     packages/junior/src/chat/providers/slack/turn.ts: 9
-    packages/junior/src/chat/queue/callback.ts: 2
     packages/junior/src/chat/queue/provider.ts: 3
     packages/junior/src/chat/queue/sign.ts: 3
     packages/junior/src/chat/related-conversations/find.ts: 8
@@ -448,7 +443,6 @@ metadata:
     packages/junior/src/chat/sandbox/resources.ts: 2
     packages/junior/src/chat/sandbox/sandbox.ts: 4
     packages/junior/src/chat/sandbox/session.ts: 14
-    packages/junior/src/chat/sandbox/snapshot/job-queue.ts: 2
     packages/junior/src/chat/sandbox/snapshot/job-runner.ts: 4
     packages/junior/src/chat/sandbox/snapshot/profile.ts: 8
     packages/junior/src/chat/sandbox/snapshot/resolve.ts: 2
@@ -527,8 +521,8 @@ metadata:
     packages/junior/src/personal-tokens/store.ts: 6
     packages/junior/src/reporting.ts: 4
     packages/junior/src/stats.ts: 3
-    packages/junior/src/turn-steps/engine-context.ts: 6
-    packages/junior/src/turn-steps/ingress.ts: 4
+    packages/junior/src/turn-steps/engine-context.ts: 2
+    packages/junior/src/turn-steps/ingress.ts: 2
     packages/junior/src/chat/inbox-items/store.ts: 2
     packages/junior/src/turn-steps/run-answer.ts: 2
     packages/junior/src/chat/guardian/call-facts.ts: 3

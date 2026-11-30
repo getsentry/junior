@@ -1,5 +1,5 @@
 import { getAppContext, type AppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -181,7 +181,7 @@ export async function createConversationWebHarness(
       // longer requires one for web input.
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     });
   let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.

@@ -2,7 +2,7 @@
 // that needs the agent lives in the agent test fixture evals:
 // packages/junior-evals/evals/integration/conversation/steering.eval.ts
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   getConversationStoppedAtMs,
@@ -148,7 +148,7 @@ function ingress(
       app: getAppContext(),
       pausedTurns: createPausedTurns(getAppContext()),
       getSlackAdapter: () => adapter,
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     }),
     state,
   };

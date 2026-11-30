@@ -138,7 +138,10 @@ function submittedAnswer(
  * Turn. `exceptConversationId`, where the person acted, gets no message.
  */
 export async function actOnInboxItem(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     action: InboxItemAction;
     answer?: UserInputAnswer;
@@ -449,7 +452,7 @@ function messageAnswer(
  * that closes first wins. Only other linked Conversations get a keyed message.
  */
 export async function closeInboxItemsAnsweredByReply(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     /**
      * Return false when the replier may not answer, such as a Slack author

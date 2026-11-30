@@ -213,6 +213,7 @@ const snapshotAttributes = (size: SnapshotSize) => ({
 // Send the warmup that refreshes the cache that a request at
 // `requestStartedAtMs` read or wrote.
 async function scheduleWarmup(
+  app: Pick<AppContext, "queue">,
   message: Omit<
     Extract<CacheWarmupMessage, { kind: "warmup" }>,
     "cacheExpiresAtMs"
@@ -224,7 +225,7 @@ async function scheduleWarmup(
     requestStartedAtMs,
     warm.cacheTtlMs,
   );
-  await sendCacheWarmup({ ...message, cacheExpiresAtMs }, delayMs);
+  await sendCacheWarmup(app, { ...message, cacheExpiresAtMs }, delayMs);
 }
 
 // The reply and the horizon can run at the same time; only the first to
@@ -427,7 +428,10 @@ async function recordSavings(
  * start the idle period of a Turn that it ends.
  */
 export async function recordModelCall(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
@@ -493,7 +497,7 @@ export async function recordModelCall(
     const { generation } = next.idle;
     // Send the horizon first: a failed warmup send must not leave the idle
     // period without its no-reply gap.
-    await sendCacheWarmingHorizon({
+    await sendCacheWarmingHorizon(app, {
       conversationId,
       generation,
       sinceMs: request.startedAtMs,
@@ -501,6 +505,7 @@ export async function recordModelCall(
       step: 1,
     });
     await scheduleWarmup(
+      app,
       { kind: "warmup", conversationId, cycle: 1, generation },
       request.startedAtMs,
       next.idle.warm,
@@ -548,7 +553,7 @@ export interface CacheWarmingTurn {
  * prefix are in `TELEMETRY.md`.
  */
 export async function runCacheWarmup(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { conversationId } = message;
@@ -567,7 +572,7 @@ export async function runCacheWarmup(
   if (message.kind === "horizon") {
     const step = message.step ?? 1;
     if (step * IDLE_HORIZON_MS < idleHorizonMs(warm.waitingOn)) {
-      await sendCacheWarmingHorizon({
+      await sendCacheWarmingHorizon(app, {
         conversationId,
         generation,
         sinceMs: idle.sinceMs,
@@ -798,6 +803,7 @@ export async function runCacheWarmup(
       // snapshot. Then the next warmup would do nothing.
       if (await state.get<string>(snapshotKey(conversationId, generation))) {
         await scheduleWarmup(
+          app,
           {
             kind: "warmup",
             conversationId,

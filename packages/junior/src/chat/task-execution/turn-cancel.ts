@@ -26,7 +26,10 @@ import type { StateAdapter } from "chat";
 
 /** Close a cancelled Turn, save it, and acknowledge its input. */
 export async function completeCancelledConversationTurn(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     acknowledge(): Promise<void>;
     conversation: ThreadConversationState;
@@ -86,7 +89,10 @@ export async function completeCancelledConversationTurn(
  * queued input first. `state` is the stop's state, when it is not the app's.
  */
 export async function cancelSignInWait(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -108,7 +114,10 @@ export async function cancelSignInWait(
  * cleanup as a stopped resume.
  */
 export async function cancelSignInPausedTurn(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     state?: StateAdapter | undefined;

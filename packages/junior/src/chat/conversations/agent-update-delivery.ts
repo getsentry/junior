@@ -53,7 +53,7 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
  * that starts no Turn.
  */
 export async function deliverAgentUpdate(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     conversationId: string;
     eventKey: string;
@@ -179,7 +179,10 @@ function starterMessageKey(
  * and its update is not read.
  */
 export async function deliverToStarter(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     actor?: Actor | undefined;
     conversationId: string;

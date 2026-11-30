@@ -7,7 +7,7 @@ import { getChatConfig } from "@/chat/config";
 import {
   createVercelPluginTaskCallback,
   pluginTaskId,
-  sendVercelPluginTask,
+  createVercelPluginTaskSender,
   signPluginTaskQueueMessage,
 } from "@/chat/plugins/task-queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
@@ -164,7 +164,7 @@ describe("Workspace snapshot Vercel queue integration", () => {
     expect(mocks.processWorkspaceSnapshotJob).not.toHaveBeenCalled();
 
     useConfig({ secrets: { juniorSecret: "workspace-snapshot-secret" } });
-    await sendWorkspaceSnapshotJob(message);
+    await sendWorkspaceSnapshotJob(app, message);
     const signedMessage = mocks.send.mock.lastCall?.[1];
     if (!signedMessage) throw new Error("Expected signed queue message");
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
@@ -178,7 +178,7 @@ describe("Workspace snapshot Vercel queue integration", () => {
     ).resolves.toBeUndefined();
     expect(mocks.processWorkspaceSnapshotJob).toHaveBeenCalledTimes(1);
 
-    await sendNextWorkspaceSnapshotJob(message);
+    await sendNextWorkspaceSnapshotJob(app, message);
     expect(mocks.send).toHaveBeenLastCalledWith(
       "junior_workspace_snapshots",
       expect.objectContaining(message),
@@ -251,7 +251,7 @@ describe("plugin task Vercel queue integration", () => {
       plugin: "memory",
     };
 
-    await sendVercelPluginTask(message);
+    await createVercelPluginTaskSender(getAppContext())(message);
 
     expect(mocks.send).toHaveBeenCalledWith(
       PLUGIN_TASK_QUEUE_TOPIC,
@@ -317,7 +317,7 @@ describe("Turn wake Vercel queue integration", () => {
     useConfig({ functionMaxDurationSeconds: 600 });
 
     const chatConfig = getChatConfig();
-    const engineCtx = createEngineContext(chatConfig);
+    const engineCtx = createEngineContext(getAppContext());
     engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: getAppContext(),

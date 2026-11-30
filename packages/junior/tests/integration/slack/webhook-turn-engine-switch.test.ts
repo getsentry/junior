@@ -131,7 +131,7 @@ describe("Slack webhook Turn engine switch", () => {
   // consumer, so the test runs it.
   const place = () =>
     placeInputs(
-      createEngineContext(getChatConfig()),
+      createEngineContext(getAppContext()),
       conversationId,
       turnPlacementRules,
     );
@@ -320,7 +320,7 @@ describe("Slack webhook Turn engine switch", () => {
     const { queue } = await sendSlack(mention);
     await place();
     const [turn] = (await coreRows(conversationId)).turns;
-    await claimTurn(createEngineContext(getChatConfig()), turn!.id);
+    await claimTurn(createEngineContext(getAppContext()), turn!.id);
 
     await sendSlack(
       slackEnvelope({
@@ -342,7 +342,7 @@ describe("Slack webhook Turn engine switch", () => {
     const { queue, state } = await sendSlack(mention);
     await place();
     const [turn] = (await coreRows(conversationId)).turns;
-    await claimTurn(createEngineContext(getChatConfig()), turn!.id);
+    await claimTurn(createEngineContext(getAppContext()), turn!.id);
 
     // As on main, Junior is now in the thread, so a reply with no mention
     // reaches it.
@@ -383,7 +383,7 @@ describe("Slack webhook Turn engine switch", () => {
     const { queue } = await sendSlack(mention);
     await place();
     const [first] = (await coreRows(conversationId)).turns;
-    await claimTurn(createEngineContext(getChatConfig()), first!.id);
+    await claimTurn(createEngineContext(getAppContext()), first!.id);
     await sendSlack(threadMessage("and the canary", "1712345.0030"), queue);
 
     // Slack delivers the stop, sent between the two mentions, after both.

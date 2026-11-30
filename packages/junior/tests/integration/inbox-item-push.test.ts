@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createRequire } from "node:module";
@@ -89,7 +89,7 @@ const services = () =>
 const heartbeat = () =>
   runHeartbeat({
     app: getAppContext(),
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => queue,
@@ -717,7 +717,7 @@ describe("inbox item push", () => {
     const heartbeat = (nowMs: number) =>
       runHeartbeat({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         conversationWorkQueue: fixture.queue,
         dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
           conversationWorkQueue: () => fixture.queue,

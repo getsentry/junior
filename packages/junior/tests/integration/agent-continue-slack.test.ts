@@ -1,5 +1,6 @@
+import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
@@ -85,7 +86,7 @@ function continueAgentRun(args: {
         pausedTurns: turnWakeModule.createPausedTurns(app, {
           queue,
         }),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       },
     ),
   );

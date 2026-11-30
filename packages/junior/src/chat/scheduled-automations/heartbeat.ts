@@ -287,7 +287,7 @@ async function finishClaimedRun(
  * of due Scheduled automations.
  */
 export async function runScheduledAutomationHeartbeat(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;

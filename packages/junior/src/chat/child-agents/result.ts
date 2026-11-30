@@ -187,7 +187,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
  * same `messageKey` are safe.
  */
 export async function enqueueAgentMessageToParent(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     actor: Actor;
     messageKey: string;
@@ -257,7 +257,10 @@ const UPDATE_OUTCOMES = {
  * markers end first.
  */
 export async function enqueueStarterUpdate(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     actor: Actor;
     messageKey: string;
@@ -342,7 +345,10 @@ export async function enqueueStarterUpdate(
  * it failed, as a failed Turn does.
  */
 export function createEndStoppedChildWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   options: {
     queue: ConversationWorkQueue;
   },
