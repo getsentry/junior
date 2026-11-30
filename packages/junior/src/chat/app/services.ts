@@ -22,7 +22,7 @@ import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 export interface JuniorRuntimeServices {
   executeTurn: ExecuteTurn;
@@ -60,12 +60,12 @@ export function createJuniorRuntimeServices(
       app,
       bindMessageAgent: (request) =>
         bindMessageAgent(app, request, {
-          queue: getVercelConversationWorkQueue,
+          queue: () => createVercelConversationWorkQueue(app),
         }),
       bindSpawnAgent: (request) =>
         bindSpawnAgent(app, request, {
           maxAgentDepth: bot.maxAgentDepth,
-          queue: getVercelConversationWorkQueue,
+          queue: () => createVercelConversationWorkQueue(app),
         }),
       tracePropagation: overrides.sandbox?.tracePropagation,
     });

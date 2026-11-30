@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageMetadata, QueueClient } from "@vercel/queue";
-import { getQueueProvider } from "@/chat/queue/provider";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { getChatConfig } from "@/chat/config";
 import {
@@ -110,7 +109,7 @@ function lastPushCallback() {
 describe("Vercel queue provider", () => {
   it("sends a key over 256 characters as its start and a stable hash", async () => {
     const send = (idempotencyKey: string) =>
-      getQueueProvider().send("topic", {}, { idempotencyKey });
+      getAppContext().queue.send("topic", {}, { idempotencyKey });
     const sentKey = () => mocks.send.mock.lastCall?.[2]?.idempotencyKey;
     const longKey = `duplicate:${"a".repeat(260)}`;
 
@@ -131,7 +130,7 @@ describe("Vercel queue provider", () => {
 
   it("treats a duplicate idempotency key as sent, and throws other errors", async () => {
     const send = () =>
-      getQueueProvider().send("topic", {}, { idempotencyKey: "wake:a:b" });
+      getAppContext().queue.send("topic", {}, { idempotencyKey: "wake:a:b" });
     mocks.send.mockRejectedValueOnce(
       new mocks.DuplicateMessageError("Duplicate idempotency key"),
     );

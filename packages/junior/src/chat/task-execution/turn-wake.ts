@@ -30,7 +30,7 @@ import {
   ensureConversationWake,
   requestConversationWork,
 } from "@/chat/task-execution/store";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 
 export interface PausedTurnRequest {
@@ -147,7 +147,7 @@ export async function recordFailedDispatchTurn(
 
 /** Wake the conversation worker for a paused turn. */
 export async function wakePausedTurn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "queue" | "state">,
   request: PausedTurnRequest,
   options: TurnWakeOptions = {},
 ): Promise<void> {
@@ -165,7 +165,7 @@ export async function wakePausedTurn(
     nowMs,
     state: options.state ?? app.state,
   });
-  const queue = options.queue ?? getVercelConversationWorkQueue();
+  const queue = options.queue ?? createVercelConversationWorkQueue(app);
   await ensureConversationWake({
     conversationId: request.conversationId,
     idempotencyKey: [
@@ -183,7 +183,7 @@ export async function wakePausedTurn(
 
 /** Create paused Turn operations for one app. */
 export function createPausedTurns(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   options: TurnWakeOptions = {},
 ): PausedTurns {
   return {
@@ -198,7 +198,7 @@ export function createPausedTurns(
 
 /** Record completed authorization and wake the sole execution owner. */
 export async function wakeAuthorizedTurn(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: Parameters<typeof recordTurnAuthorization>[1],
   queue?: ConversationWorkQueue,
 ): Promise<void> {

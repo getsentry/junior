@@ -30,7 +30,7 @@ import { stopTurns } from "@/core/turn/schedule";
 import { juniorConversations } from "@/db/schema";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
@@ -176,7 +176,7 @@ export async function stopConversationTree(
         : [],
     );
   });
-  const queue = options.queue ?? getVercelConversationWorkQueue();
+  const queue = options.queue ?? createVercelConversationWorkQueue(app);
   await mapBounded(reported, (conversationId) =>
     publishAgentUpdate(
       app,

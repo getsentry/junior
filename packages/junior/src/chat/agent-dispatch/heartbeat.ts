@@ -19,7 +19,7 @@ import { logException, logInfo } from "@/chat/logging";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createHeartbeatContext } from "./context";
 import type { IdentityDispatcher } from "./identity";
 import { createEndStoppedChildWork } from "@/chat/child-agents/result";
@@ -179,7 +179,8 @@ export async function runHeartbeat(args: {
   /** Shows an Inbox item that a plugin heartbeat changed. */
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
-  const queue = args.conversationWorkQueue ?? getVercelConversationWorkQueue();
+  const queue =
+    args.conversationWorkQueue ?? createVercelConversationWorkQueue(args.app);
   const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
   await recoverConversationWork(args.app, {
     beforeWorkStops: async (conversationId, inboundMessageIds) => {

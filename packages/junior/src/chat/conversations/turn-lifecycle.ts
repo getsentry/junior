@@ -15,7 +15,7 @@ import {
 } from "@/chat/conversations/turn-update";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 /** Product-owned inputs for opening one correlated conversation turn. */
 export interface StartConversationTurnInput {
@@ -302,6 +302,6 @@ export function getTurnLifecycle(
 ): ConversationTurnLifecycleService {
   return new ConversationTurnLifecycleService(app.stores.events, {
     app,
-    watchQueue: getVercelConversationWorkQueue,
+    watchQueue: () => createVercelConversationWorkQueue(app),
   });
 }

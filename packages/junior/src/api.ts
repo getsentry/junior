@@ -50,7 +50,7 @@ import { getProductionSlackAdapter } from "./chat/app/production";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { ConversationWorkQueue } from "./chat/task-execution/queue";
-import { getVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
+import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -137,7 +137,8 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ?? getVercelConversationWorkQueue();
+    options.conversationWorkQueue ??
+    createVercelConversationWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));

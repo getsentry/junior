@@ -5,7 +5,6 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { getQueueProvider } from "@/chat/queue/provider";
 import {
   getTurnRequestDeadline,
   runWithTurnRequestDeadline,
@@ -95,7 +94,7 @@ async function startAckingConsumer(
     fixture,
     pushes: () => pushes,
     run,
-    send: (payload: unknown) => getQueueProvider().send(topic, payload),
+    send: (payload: unknown) => getAppContext().queue.send(topic, payload),
   };
 }
 
