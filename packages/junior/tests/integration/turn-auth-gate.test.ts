@@ -6,13 +6,23 @@ import {
   it,
   onTestFinished,
 } from "vitest";
+import { randomUUID } from "node:crypto";
 import { getAppContext } from "@/app/context";
+import { getWebAuthorization } from "@/chat/conversations/web-authorization";
+import type { CredentialContext } from "@/chat/credentials/context";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
+import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
+import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
+import {
+  consumeSandboxEgressAuthRequiredSignal,
+  createSandboxEgressCredentialToken,
+} from "@/chat/sandbox/egress/session";
 import type { ToolDefinition } from "@/core/tool";
 import { clearWait } from "@/core/turn/wait";
 import { withAuthGate } from "@/turn-steps/auth-gate";
-import { findTurnRequester } from "@/turn-steps/requester";
+import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -33,7 +43,8 @@ const PROVIDER = "eval-oauth";
 const REASON = `auth:plugin:${PROVIDER}`;
 const LINK_TTL_MS = 10 * 60_000;
 
-// What the sandbox's `bash` gives when egress finds no credential.
+// A `bash` that gives what the sandbox's `bash` gives when egress finds no
+// credential, with no egress behind it.
 const bash: ToolDefinition = {
   name: "bash",
   description: "Runs a command.",
@@ -54,6 +65,56 @@ const bash: ToolDefinition = {
     }),
 };
 
+const ISSUES_URL = "https://example.com/api/issues";
+
+/**
+ * A `bash` that stands in only for the sandbox VM. The command's request
+ * goes through main's egress proxy with the Turn's credentials, and the
+ * result reads the egress signal and takes the sandbox's form, as
+ * `executeBash` in `chat/sandbox/sandbox.ts` does.
+ */
+function egressBash(credentials: CredentialContext): ToolDefinition {
+  return {
+    ...bash,
+    async execute() {
+      const egressId = `egress-${randomUUID()}`;
+      const response = await executeSandboxEgressRequest({
+        // The sandbox gives a CLI the placeholder token, as its env does.
+        request: new Request(ISSUES_URL, {
+          headers: {
+            authorization: `Bearer ${HOST_MANAGED_CREDENTIAL_PLACEHOLDER}`,
+          },
+        }),
+        egressId,
+        upstreamUrl: new URL(ISSUES_URL),
+        credentialToken: createSandboxEgressCredentialToken({
+          credentials,
+          egressId,
+        }),
+      });
+      const authRequired =
+        await consumeSandboxEgressAuthRequiredSignal(egressId);
+      const result = formatSandboxCommandResult({
+        ok: false,
+        command: `curl -sS --fail-with-body ${ISSUES_URL}`,
+        cwd: "/vercel/sandbox",
+        exit_code: 22,
+        signal: null,
+        timed_out: false,
+        stdout: await response.text(),
+        stderr: "",
+        stdout_truncated: false,
+        stderr_truncated: false,
+        ...(authRequired ? { auth_required: authRequired } : undefined),
+      });
+      return {
+        content: result.content,
+        details: JSON.parse(JSON.stringify(result.details)),
+      };
+    },
+  };
+}
+
 function bashCallReply(id = "call-1") {
   return createAssistantMessage({
     type: "toolCalls",
@@ -63,13 +124,15 @@ function bashCallReply(id = "call-1") {
 
 let harness: TurnHarness;
 
-async function startHarness() {
+async function startHarness(
+  tool: (requester: TurnRequester) => ToolDefinition = () => bash,
+) {
   harness = await createTurnHarness({
     tools: async (turn) => {
       const deps = { executor: getSqlExecutor(), app: getAppContext() };
       const requester = await findTurnRequester(deps, turn);
       return {
-        definitions: [withAuthGate(deps, turn, requester, bash)],
+        definitions: [withAuthGate(deps, turn, requester, tool(requester))],
         close: () => {},
       };
     },
@@ -100,6 +163,7 @@ describe("the sign-in gate of a core Turn", () => {
       EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
       JUNIOR_BASE_URL: "https://junior.example.com",
+      JUNIOR_SECRET: "test-secret",
     });
     await createEvalOAuthAccountApp({ id: "eval-account-1" });
   });
@@ -107,7 +171,9 @@ describe("the sign-in gate of a core Turn", () => {
   afterEach(() => resetTestEnv());
 
   it("sends the person a private link, records the request, and waits until the link expires", async () => {
-    await startHarness();
+    await startHarness(({ credentialContext }) =>
+      egressBash(credentialContext),
+    );
     await setModelReplies([bashCallReply()]);
     const before = Date.now();
     const { turnId } = await harness.send({ text: "List my issues." });
@@ -130,6 +196,8 @@ describe("the sign-in gate of a core Turn", () => {
         authorizationId: `${turnId}:plugin:${PROVIDER}`,
         delivery: "private_link_sent",
         turnId,
+        // The plugin manifest's OAuth scope, which egress names.
+        scope: "read",
         expiresAtMs: expect.any(Number),
       },
     ]);
@@ -208,6 +276,45 @@ describe("the sign-in gate of a core Turn", () => {
         ],
       }),
     );
+  });
+
+  it("puts the link of a person on the web in their web prompt", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const actor = { platform: "web", userId: "web-user-1" } as const;
+    const { turnId } = await harness.send({
+      text: "List my issues.",
+      actor,
+      source: {
+        kind: "web",
+        visibility: "private",
+        conversationId: harness.conversationId,
+      },
+      destination: null,
+    });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+    });
+    await expect(
+      getWebAuthorization({
+        actorId: actor.userId,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toMatchObject({
+      authorizationUrl: expect.stringContaining("junior-eval-oauth"),
+    });
+    expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+    await expect(authorizationRequests()).resolves.toEqual([
+      expect.objectContaining({
+        actorId: actor.userId,
+        delivery: "private_link_sent",
+        turnId,
+      }),
+    ]);
   });
 
   it.each([

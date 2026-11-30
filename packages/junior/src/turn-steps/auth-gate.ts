@@ -31,6 +31,7 @@ import {
   pluginAuthTarget,
   PluginCredentialFailureError,
   privateLinkFailedMessage,
+  unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -92,6 +93,10 @@ export function withAuthGate(
             personCredentials: userId !== undefined,
           }),
         );
+      }
+      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      if (unconfigured) {
+        return failed(result, unconfigured.message);
       }
       const link = await sendLink(deps, turn, {
         userId,

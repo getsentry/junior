@@ -126,7 +126,7 @@ export function pluginAuthRequiredSignal(
 /**
  * The provider and scope that a sign-in to fix `signal` is for, or the
  * failure when no sign-in can fix it: the credentials are unavailable, or the
- * provider has no OAuth flow.
+ * signal names no OAuth flow.
  */
 export function pluginAuthTarget(
   signal: PluginAuthRequiredSignal,
@@ -146,17 +146,28 @@ export function pluginAuthTarget(
         `${formatProviderLabel(provider)} credentials are required but no OAuth flow is available for this provider.`,
     );
   }
-  if (!getAppContext().catalog.getOAuthConfig(authorization.provider)) {
-    return new PluginCredentialFailureError(
-      provider,
-      signal.message ??
-        `${formatProviderLabel(provider)} credentials are required but the provider is not configured for OAuth.`,
-    );
-  }
   return {
     provider: authorization.provider,
     ...(authorization.scope ? { scope: authorization.scope } : undefined),
   };
+}
+
+/**
+ * The failure when this app has no OAuth config for `oauthProvider`, the
+ * provider that `pluginAuthTarget` gave for `signal`.
+ */
+export function unconfiguredOAuthFailure(
+  signal: PluginAuthRequiredSignal,
+  oauthProvider: string,
+): PluginCredentialFailureError | undefined {
+  if (getAppContext().catalog.getOAuthConfig(oauthProvider)) {
+    return undefined;
+  }
+  return new PluginCredentialFailureError(
+    signal.provider,
+    signal.message ??
+      `${formatProviderLabel(signal.provider)} credentials are required but the provider is not configured for OAuth.`,
+  );
 }
 
 /** What the person sees when no private channel can take the sign-in link. */
@@ -296,6 +307,11 @@ export function createPluginAuthOrchestration(
           signal.message ??
             `${formatProviderLabel(provider)} credentials are required. Please connect your ${formatProviderLabel(provider)} account and try again.`,
         );
+      }
+
+      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      if (unconfigured) {
+        throw unconfigured;
       }
 
       // Do not unlink here. This signal can represent either missing credentials
