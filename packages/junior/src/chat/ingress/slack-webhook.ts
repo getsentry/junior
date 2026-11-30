@@ -552,7 +552,7 @@ async function routeParsedMessage(
  * thread reply.
  */
 async function ingestChannelMessage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;

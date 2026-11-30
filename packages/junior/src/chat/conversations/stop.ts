@@ -36,7 +36,7 @@ export type StopConversationResult =
  * stop first, even with no Turn, so a failure leaves work to retry.
  */
 export async function stopConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -122,7 +122,7 @@ export async function stopConversation(
  * so no stop request outlives the stop.
  */
 export async function stopConversationAndChildAgents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: Omit<Parameters<typeof stopConversationTree>[2], "nowMs"> & {
     conversationId: string;
     nowMs: number;

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
@@ -30,7 +31,6 @@ import {
 } from "@/chat/inbox-items/user-input-request";
 import { juniorConversations } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
@@ -68,6 +68,7 @@ export function personName(user: Pick<User, "displayName" | "email">): string {
  * the agent has context even when the Conversation moved on.
  */
 export function renderInboxItemMessage(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   change: InboxItemChange,
 ): string {
@@ -80,7 +81,7 @@ export function renderInboxItemMessage(
     case "submitted": {
       const action = subjectKindActionLabel(
         item.subject.kind,
-        getPlugins(),
+        app.plugins,
         item.closeAction,
       );
       if (action) {
@@ -174,12 +175,15 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
  * still treats the item as open. A retry is safe, because the Message id and
  * the note key are the change key.
  */
-async function recordInboxItemChange(args: {
-  change: RecordedChange;
-  conversationId: string;
-  item: InboxItem;
-  nowMs: number;
-}): Promise<void> {
+async function recordInboxItemChange(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    change: RecordedChange;
+    conversationId: string;
+    item: InboxItem;
+    nowMs: number;
+  },
+): Promise<void> {
   const { change } = args;
   const messageId = recordedMessageId(args.item, change);
   if (change.kind === "dismissed") {
@@ -205,7 +209,7 @@ async function recordInboxItemChange(args: {
         messageId,
         role: "user",
         ...(authorIdentityId ? { authorIdentityId } : undefined),
-        text: renderInboxItemMessage(args.item, change),
+        text: renderInboxItemMessage(app, args.item, change),
         meta: {
           author: {
             email: change.user.email,
@@ -226,17 +230,20 @@ async function recordInboxItemChange(args: {
   ]);
 }
 
-async function sendOne(args: {
-  change: InboxItemChange;
-  conversationId: string;
-  item: InboxItem;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  text: string;
-}): Promise<void> {
+async function sendOne(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    change: InboxItemChange;
+    conversationId: string;
+    item: InboxItem;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+    text: string;
+  },
+): Promise<void> {
   const recorded = recordedChange(args.item, args.change);
   if (recorded) {
-    await recordInboxItemChange({
+    await recordInboxItemChange(app, {
       change: recorded,
       conversationId: args.conversationId,
       item: args.item,
@@ -307,21 +314,24 @@ async function sendOne(args: {
  * message starts a new Turn, except a take or a dismiss, which is only
  * recorded. Repeat calls for the same change are safe.
  */
-export async function sendInboxItemMessages(args: {
-  change: InboxItemChange;
-  exceptConversationId?: string | undefined;
-  item: InboxItem;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-}): Promise<void> {
+export async function sendInboxItemMessages(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    change: InboxItemChange;
+    exceptConversationId?: string | undefined;
+    item: InboxItem;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+  },
+): Promise<void> {
   const conversationIds = (
     await openConversationIds(args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
-  const text = renderInboxItemMessage(args.item, args.change);
+  const text = renderInboxItemMessage(app, args.item, args.change);
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const results = await Promise.allSettled(
     conversationIds.map((conversationId) =>
-      limit(() => sendOne({ ...args, conversationId, text })),
+      limit(() => sendOne(app, { ...args, conversationId, text })),
     ),
   );
   // Try every Conversation first, so one failure does not hide the change

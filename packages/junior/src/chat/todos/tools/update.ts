@@ -222,7 +222,7 @@ async function splitParentUpdates(
 
 // Change the To-dos of one conversation and return the changed ones.
 async function updateTodos(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   context: Pick<ToolRuntimeContext, "conversationId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -314,7 +314,7 @@ async function updateTodos(
  * mention names a person through `findMentionedUserId`.
  */
 export function createUpdateTodosTool(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   context: Pick<ToolRuntimeContext, "conversationId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

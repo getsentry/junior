@@ -107,7 +107,7 @@ function eventInput(
  * limit both use the event key, so it runs and counts once.
  */
 export async function ingestEventAutomations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   input: unknown,
   options: {
     nowMs?: number;

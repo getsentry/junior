@@ -108,7 +108,9 @@ describe("scheduled-automation SQL storage", () => {
         id: "sched_delete_stops_runs",
       });
       await saveScheduledAutomation(db, task);
-      const claimed = await claimDueScheduledRun(db, { nowMs: TEST_NOW_MS });
+      const claimed = await claimDueScheduledRun(db, {
+        nowMs: TEST_NOW_MS,
+      });
       expect(claimed).toMatchObject({
         id: `${task.id}:${TEST_RUN_AT_MS}`,
         status: "pending",
@@ -135,7 +137,9 @@ describe("scheduled-automation SQL storage", () => {
         status: "skipped",
       });
       await expect(
-        claimDueScheduledRun(db, { nowMs: TEST_NOW_MS + 60_000 }),
+        claimDueScheduledRun(db, {
+          nowMs: TEST_NOW_MS + 60_000,
+        }),
       ).resolves.toBeUndefined();
     } finally {
       await fixture.close();
@@ -169,7 +173,9 @@ describe("scheduled-automation SQL storage", () => {
       });
       await saveWritten.promise;
 
-      const claiming = claimDueScheduledRun(db, { nowMs: missedNowMs });
+      const claiming = claimDueScheduledRun(db, {
+        nowMs: missedNowMs,
+      });
       try {
         await vi.waitFor(
           async () => {

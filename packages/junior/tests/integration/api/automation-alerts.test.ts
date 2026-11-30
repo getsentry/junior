@@ -261,8 +261,14 @@ describe("Automation alerts", () => {
     // A dismissed alert hides the Automation's alerts until it recovers,
     // even for a new failure or a new block.
     expect((await asCreator.dismiss(failed!.id)).status).toBe(200);
-    await saveScheduledAutomation(getDb(), { ...task, status: "paused" });
-    await saveScheduledAutomation(getDb(), { ...task, status: "active" });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "paused",
+    });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "active",
+    });
     await recordAutomationExecution(task.id, {
       executionId: "run-2",
       nowMs: NOW_MS + 1,
@@ -281,7 +287,10 @@ describe("Automation alerts", () => {
     // A resume and a run that completes recover it. The next problem opens a
     // fresh alert.
     vi.setSystemTime(NOW_MS + HOUR_MS);
-    await saveScheduledAutomation(getDb(), { ...task, status: "active" });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "active",
+    });
     await recordAutomationExecution(task.id, {
       executionId: "run-3",
       nowMs: NOW_MS + HOUR_MS,

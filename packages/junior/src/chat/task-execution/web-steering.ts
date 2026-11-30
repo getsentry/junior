@@ -49,7 +49,7 @@ async function steeringMessageFromWeb(
  * with this Actor's credentials.
  */
 export function createWebSteeringDrain(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     actor: WebActor;
     /** Transcript author of the Turn Actor. */

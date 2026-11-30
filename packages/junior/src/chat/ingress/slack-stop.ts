@@ -62,7 +62,7 @@ export function slackStopButtonRequest(args: {
  * https://docs.slack.dev/reference/events/agent_session_stopped
  */
 export async function handleSlackStop(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     adapter: SlackAdapter;
     canonicalThreadId: string;

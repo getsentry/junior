@@ -172,7 +172,7 @@ export function createAskUserQuestionTool(
           "This tool call already asked its question. To change it, update its Inbox item by its id.",
         );
       }
-      await deliverInboxItemChange({
+      await deliverInboxItemChange(context.app, {
         delivery: inboxItemDelivery(services),
         item,
         nowMs: Date.now(),
@@ -192,7 +192,7 @@ export function createAskUserQuestionTool(
  * is the item, so it reports each item once.
  */
 async function publishWaiting(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   services: InboxItemToolServices,
   conversationId: string,
   item: Pick<InboxItem, "body" | "id">,

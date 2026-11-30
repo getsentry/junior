@@ -42,7 +42,7 @@ export const stopAgentToolDefinition = zodToolDefinition({
 
 /** Create the tool that stops one child agent of one conversation. */
 export function createStopAgentTool(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
 ) {
   return zodTool({

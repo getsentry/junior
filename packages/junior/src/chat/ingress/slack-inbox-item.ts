@@ -196,7 +196,7 @@ async function act(
         messageId: args.messageId,
         messageTs: target.messageTs,
         payload: args.payload,
-        text: renderInboxItemMessage(item, change),
+        text: renderInboxItemMessage(app, item, change),
         threadTs: target.threadTs,
         userId: actor.slackUserId,
       }),
@@ -208,7 +208,7 @@ async function act(
     logException(error, "inbox_item.slack_input.persist.failed", {
       "app.inbox_item.id": item.id,
     });
-    await deliverInboxItemChange({
+    await deliverInboxItemChange(app, {
       change,
       delivery,
       item,

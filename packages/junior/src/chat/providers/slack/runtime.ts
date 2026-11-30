@@ -140,7 +140,7 @@ type RuntimeLogContext = Record<string, unknown> & {
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
   /** Records Turn starts and ends in the Conversation events. */
-  app: Pick<AppContext, "sql" | "state" | "stores">;
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;

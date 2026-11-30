@@ -61,7 +61,7 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {

@@ -98,7 +98,7 @@ export interface ConversationTurnLifecycle {
 
 /** Persist correlated turn lifecycle facts with retry-safe terminal exclusion. */
 export class ConversationTurnLifecycleService implements ConversationTurnLifecycle {
-  private readonly app: Pick<AppContext, "sql" | "stores">;
+  private readonly app: Pick<AppContext, "plugins" | "sql" | "stores">;
   private readonly events: ConversationEventStore;
   /** Delivers each Turn end to the starter and the Watches. */
   private readonly watchQueue: () => ConversationWorkQueue;
@@ -107,7 +107,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
   constructor(
     events: ConversationEventStore,
     options: {
-      app: Pick<AppContext, "sql" | "stores">;
+      app: Pick<AppContext, "plugins" | "sql" | "stores">;
       state?: StateAdapter | undefined;
       watchQueue: () => ConversationWorkQueue;
     },
@@ -289,7 +289,7 @@ export function turnTerminalKey(turnId: string): string {
 
 /** Build the Turn lifecycle that records Conversation events for `app`. */
 export function getTurnLifecycle(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
 ): ConversationTurnLifecycleService {
   return new ConversationTurnLifecycleService(app.stores.events, {
     app,

@@ -1,4 +1,8 @@
 import type { AppContext } from "@/app/context-types";
+import type {
+  InboxItemFilters,
+  InboxItemPosition,
+} from "@/chat/inbox-items/search-filters";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import * as z from "zod";
@@ -37,7 +41,6 @@ import {
   subjectKindLabel,
   subjectTodo,
 } from "@/chat/inbox-items/subjects";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
 import {
   actOnInboxItem,
@@ -53,8 +56,6 @@ import {
   ownerConversationId,
   searchInboxItems,
   type InboxItem,
-  type InboxItemFilters,
-  type InboxItemPosition,
 } from "@/chat/inbox-items/store";
 import {
   countInboxItemsNeedingUserBySubject,
@@ -207,7 +208,7 @@ function subjectPayload(
   const view = views.get(subjectKey(subject));
   const url = view?.url;
   const object = view?.object;
-  const plugins = getPlugins();
+  const plugins = app.plugins;
   const label = subjectKindLabel(subject.kind, plugins);
   const dismissNote = subjectKindDismissNote(
     subject.kind,
@@ -323,7 +324,7 @@ function inboxItemPayload(
   const question = inboxItemQuestion(item.request);
   const closeAction = subjectKindActionLabel(
     item.subject.kind,
-    getPlugins(),
+    app.plugins,
     item.closeAction,
   );
   return {
@@ -336,7 +337,7 @@ function inboxItemPayload(
     canTake:
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
-      !hasAssigneeRoles(item),
+      !hasAssigneeRoles(app, item),
     conversationIds: conversationHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
@@ -392,7 +393,7 @@ async function inboxItemPayloads(
   const [roots, hidden, mentions, related, snoozes, views, asks] =
     await Promise.all([
       readItemRoots(db, items, viewer),
-      readHiddenOwners(db, items, viewer),
+      readHiddenOwners(app, db, items, viewer),
       readInboxItemMentions(app.sql, items),
       readRelatedReviewWork(db, reader, viewer, items),
       readViewerInboxSnoozes(db, {
@@ -402,7 +403,7 @@ async function inboxItemPayloads(
         userId: viewer.id,
       }),
       resolveInboxItemSubjects(app, viewer, items, { cacheOnly: true }),
-      readSubjectAsks(db, getPlugins(), items),
+      readSubjectAsks(db, app.plugins, items),
     ]);
   return items.map((item, index) => {
     const ask = asks.get(item.id);
@@ -604,7 +605,7 @@ export function createInboxItemRoutes(services: {
         };
         const url = links.get(subjectKey(key));
         if (
-          codeChangeSubjectProvider(key.kind) ||
+          codeChangeSubjectProvider(key.kind, services.app.plugins) ||
           (url &&
             readLinkObjectType(services.app, url, linkTypes) === "code_change")
         ) {
