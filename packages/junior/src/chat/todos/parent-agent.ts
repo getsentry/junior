@@ -31,7 +31,7 @@ function parentTodo(todo: Todo, conversationId: string) {
  * only close its own.
  */
 export function parentTodosField(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",

@@ -9,7 +9,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { onTestFinished } from "vitest";
-import { getSlackSigningSecret } from "@/chat/config";
+import { getAppContext } from "@/app/context";
 import { mswServer } from "@junior-tests/msw/server";
 import {
   authTestOk,
@@ -530,7 +530,7 @@ async function postSignedSlackRequest(
   contentType: string,
   body: string,
 ): Promise<void> {
-  const secret = getSlackSigningSecret();
+  const secret = getAppContext().config.slack.signingSecret;
   if (!secret) {
     throw new Error("The agent test fixture needs SLACK_SIGNING_SECRET");
   }

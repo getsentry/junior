@@ -311,7 +311,10 @@ function failedOperationalReport(args: {
 
 /** Collect read-only operational summaries exposed by plugins. */
 export async function getPluginOperationalReports(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   nowMs: number,
 ): Promise<PluginOperationalReport[]> {
   const reports: PluginOperationalReport[] = [];
@@ -364,7 +367,10 @@ export async function getPluginOperationalReports(
 
 /** Collect person-scoped plugin reports for one profile subject. */
 export async function getPluginProfileReports(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     nowMs: number;
     subject: User;

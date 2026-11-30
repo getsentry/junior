@@ -41,7 +41,14 @@ export type EventAppPublisher = {
 export function createEventAppPublisher(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     conversationWork: () => {
@@ -55,7 +62,7 @@ export function createEventAppPublisher(
       const work = args.conversationWork();
       // Event automations still key by destination team until that store is
       // conversation-owned.
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [subscriptions, tasks, snoozed] = await Promise.all([
         mapBounded(
           events,
@@ -86,7 +93,7 @@ export function createEventAppPublisher(
     },
     async neededMatchKeys(input) {
       const work = args.conversationWork();
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
         collectEventMatchKeys(app, {
           eventTypes: input.eventTypes,
@@ -115,7 +122,7 @@ export function createEventAppPublisher(
     async publish(event) {
       const work = args.conversationWork();
       const queue = work.queue ?? createVercelConversationWorkQueue(app);
-      const eventAutomationTeamId = await resolveBotSlackTeamId();
+      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
         ingestEvent(app, event, {
           queue,

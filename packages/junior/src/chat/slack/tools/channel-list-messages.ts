@@ -127,7 +127,7 @@ export const slackChannelListMessagesToolDefinition = zodToolDefinition({
 
 /** Create the channel history tool with optional cross-channel targets. */
 export function createSlackChannelListMessagesTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
 ) {
   return zodTool({
@@ -179,7 +179,7 @@ export function createSlackChannelListMessagesTool(
       }
 
       const readHistory = async () =>
-        listChannelMessages({
+        listChannelMessages(app, {
           channelId: targetChannelId,
           limit: limit ?? 100,
           cursor: cursor ?? undefined,
@@ -202,7 +202,7 @@ export function createSlackChannelListMessagesTool(
           error.code === "not_in_channel" &&
           access.isMember !== true;
         if (canJoin) {
-          const joinResult = await joinPublicChannelForRead({
+          const joinResult = await joinPublicChannelForRead(app, {
             channelName,
             targetChannelId,
           });

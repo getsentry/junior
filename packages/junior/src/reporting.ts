@@ -128,7 +128,10 @@ export async function readRuntimeInfoReport(): Promise<RuntimeInfoReport> {
 
 /** Read sanitized operational summaries contributed by plugins. */
 export async function readPluginOperationalReportFeed(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const { getPluginOperationalReports } =

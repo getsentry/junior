@@ -140,7 +140,14 @@ function submittedAnswer(
 export async function actOnInboxItem(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     action: InboxItemAction;
@@ -383,7 +390,7 @@ async function leavePluginItemOnDismiss(
  * after the item closed the same way by the same person succeeds.
  */
 async function closeTodoItem(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   item: InboxItem,
   user: User,
   nowMs: number,

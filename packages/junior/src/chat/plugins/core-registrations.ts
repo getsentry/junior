@@ -69,7 +69,10 @@ export function apiRoutePrefix(name: string): string {
  * only when event embeddings are enabled.
  */
 export function coreRegistrations(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): PluginRegistration[] {
   return [
     eventSearchTaskRegistration(app, {

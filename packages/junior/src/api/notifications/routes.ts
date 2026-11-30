@@ -30,7 +30,7 @@ import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 
 async function readSettings(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   db: JuniorDatabase,
   userId: string,
 ): Promise<NotificationSettings> {
@@ -38,7 +38,7 @@ async function readSettings(
   const schedule = await readNotificationSchedule(db, userId);
   const [{ source, timezone }, subscriptions, slackPausedNow] =
     await Promise.all([
-      resolveNotificationTimezone({ db, nowMs, schedule, userId }),
+      resolveNotificationTimezone(app, { db, nowMs, schedule, userId }),
       listPushSubscriptions(db, userId),
       isPausedBySlack(app, db, userId, nowMs),
     ]);
@@ -54,7 +54,7 @@ async function readSettings(
 }
 
 async function settingsResponse(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   db: JuniorDatabase,
   userId: string,
 ): Promise<Response> {

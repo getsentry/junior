@@ -22,7 +22,13 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 export async function ingestEvent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   input: unknown,
   options: {

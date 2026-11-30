@@ -82,7 +82,10 @@ const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 
 /** Inputs of a capacity compaction or a prepared-summary swap. */
 export interface ActiveContextCompactionArgs {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   /**
    * Messages that the caller adds after the replacement. They count toward
    * the estimates and the target, and the replacement leaves them out.

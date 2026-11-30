@@ -38,7 +38,7 @@ async function linkedSlackPerson(slackUserId: string): Promise<string> {
 }
 
 async function find(actor: Actor, userId?: string) {
-  return await findActorTimezone({
+  return await findActorTimezone(getAppContext(), {
     actor,
     db: db(),
     nowMs: Date.now(),

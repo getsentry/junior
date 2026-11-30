@@ -78,11 +78,12 @@ interface CardTarget {
 }
 
 async function tellPerson(
+  app: Pick<AppContext, "config">,
   target: CardTarget,
   userId: string,
   text: string,
 ): Promise<void> {
-  await postSlackEphemeralMessage({
+  await postSlackEphemeralMessage(app, {
     channelId: target.channelId,
     text,
     threadTs: target.threadTs,
@@ -91,7 +92,7 @@ async function tellPerson(
 }
 
 function resolveActingUser(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   services: SlackInboxItemServices,
   payload: SlackInteractivePayload,
   target: CardTarget,
@@ -101,13 +102,13 @@ function resolveActingUser(
     isAuthorAllowed: services.isAuthorAllowed,
     payload,
     state: services.state,
-    tell: (userId, text) => tellPerson(target, userId, text),
+    tell: (userId, text) => tellPerson(app, target, userId, text),
   });
 }
 
 /** Show the current state of an item, such as after a click on a stale card. */
 async function refreshCards(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
@@ -133,7 +134,14 @@ async function refreshCards(
 async function act(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     action: InboxItemAction;
@@ -185,7 +193,7 @@ async function act(
     });
   } catch (error) {
     if (!(error instanceof InboxItemActionError)) throw error;
-    await tellPerson(target, actor.slackUserId, error.message);
+    await tellPerson(app, target, actor.slackUserId, error.message);
     await refreshCards(app, services, actor.user, args.itemId);
     return;
   }
@@ -232,7 +240,7 @@ function cardTarget(payload: SlackInteractivePayload): CardTarget {
 }
 
 async function openAnswerForm(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     itemId: string;
     payload: SlackInteractivePayload;
@@ -257,11 +265,12 @@ async function openAnswerForm(
     item = await readInboxItemForUser(app, actor.user, args.itemId);
   } catch (error) {
     if (!(error instanceof InboxItemActionError)) throw error;
-    await tellPerson(target, actor.slackUserId, error.message);
+    await tellPerson(app, target, actor.slackUserId, error.message);
     return;
   }
   if (!canAnswerInboxItem(item, actor.user.id)) {
     await tellPerson(
+      app,
       target,
       actor.slackUserId,
       item.status === "open"
@@ -276,14 +285,21 @@ async function openAnswerForm(
     itemId: item.id,
   });
   if (!view) return;
-  await openSlackModal({ triggerId, view });
+  await openSlackModal(app, { triggerId, view });
 }
 
 /** Handle one click on an Inbox item card. */
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     action: NonNullable<SlackInteractivePayload["actions"]>[number];
@@ -346,7 +362,14 @@ export async function handleSlackInboxItemClick(
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     payload: SlackInteractivePayload;

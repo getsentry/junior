@@ -16,7 +16,10 @@ type RegisteredParentAgentField = {
  * agent lists its team, by plugin name.
  */
 export function parentAgentFields(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): Map<string, RegisteredParentAgentField> {
   return new Map(
     getRegistrations(app).flatMap((plugin) => {
@@ -31,7 +34,10 @@ export function parentAgentFields(
  * by plugin name. A field whose value is undefined is left out.
  */
 export async function loadParentAgentFields(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     parentConversationId: string;

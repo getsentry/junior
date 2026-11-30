@@ -57,7 +57,10 @@ function configuredMcpProviders() {
  * mutable runtime global; it runs once per idle start.
  */
 export async function definitionsFingerprint(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   key: ToolDefinitionsKey,
 ): Promise<string> {
   const tools = Object.entries(staticToolDefinitions(app, key))
@@ -94,7 +97,10 @@ export async function definitionsFingerprint(
  * both TTLs, so a long-running deployment keeps its first-seen time.
  */
 export async function publishDefinitions(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   state: ConnectedState,
   key: ToolDefinitionsKey,
 ): Promise<IdleDefinitions | undefined> {

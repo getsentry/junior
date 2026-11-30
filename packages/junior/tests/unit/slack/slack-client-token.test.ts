@@ -7,6 +7,7 @@ import {
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -16,7 +17,7 @@ describe("getSlackClient token resolution", () => {
 
     const token = runWithSlackInstallationToken(
       "xoxb-installation-token",
-      () => getSlackClient().token,
+      () => getSlackClient(getAppContext()).token,
     );
 
     expect(token).toBe("xoxb-installation-token");
@@ -25,7 +26,7 @@ describe("getSlackClient token resolution", () => {
   it("falls back to the env token for single-workspace deployments", () => {
     useConfig({ slack: { botToken: "xoxb-env-token" } });
 
-    expect(getSlackClient().token).toBe("xoxb-env-token");
+    expect(getSlackClient(getAppContext()).token).toBe("xoxb-env-token");
   });
 
   it("fails a workspace-scoped call when no installation token can be resolved", () => {
@@ -37,7 +38,7 @@ describe("getSlackClient token resolution", () => {
     runWithWorkspaceTeamId("T0OTHERWORKSPACE", () => {
       let caught: unknown;
       try {
-        getSlackClient();
+        getSlackClient(getAppContext());
       } catch (error) {
         caught = error;
       }

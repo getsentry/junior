@@ -21,7 +21,7 @@ import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
  * Destinations. Other platforms have no sender yet, so their replies fail.
  */
 export function createDeploymentDelivery(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
   },

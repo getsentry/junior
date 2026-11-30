@@ -50,9 +50,11 @@ export function createJuniorRuntimeServices(
     bot,
     completeText: overrides.visionContext?.completeText ?? completeText,
     listThreadReplies:
-      overrides.visionContext?.listThreadReplies ?? listThreadReplies,
+      overrides.visionContext?.listThreadReplies ??
+      ((input) => listThreadReplies(app, input)),
     downloadFile:
-      overrides.visionContext?.downloadFile ?? downloadPrivateSlackFile,
+      overrides.visionContext?.downloadFile ??
+      ((url) => downloadPrivateSlackFile(app, url)),
   });
   const agentRunner =
     overrides.agentRunner ??

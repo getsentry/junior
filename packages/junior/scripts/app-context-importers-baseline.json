@@ -5,7 +5,6 @@
   "src/chat/config.ts",
   "src/chat/credentials/connections.ts",
   "src/chat/db.ts",
-  "src/chat/events/workspace.ts",
   "src/chat/mcp/oauth.ts",
   "src/chat/mcp/viewer.ts",
   "src/chat/oauth-flow.ts",
@@ -14,9 +13,7 @@
   "src/chat/services/conversation-title.ts",
   "src/chat/services/plugin-auth-orchestration.ts",
   "src/chat/skills.ts",
-  "src/chat/slack/app-home.ts",
   "src/chat/slack/team-domain.ts",
-  "src/chat/slack/user.ts",
   "src/chat/state/adapter.ts",
   "src/chat/tools/set-configuration.ts",
   "src/reporting.ts"

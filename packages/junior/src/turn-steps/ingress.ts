@@ -139,7 +139,12 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   return {
-    actor: await slackActor(context, destination.teamId, authorId),
+    actor: await slackActor(
+      getAppContext(),
+      context,
+      destination.teamId,
+      authorId,
+    ),
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
     destination: threadDestination,
@@ -177,11 +182,12 @@ function slackInputText(
 // names on the Identity that ingress resolved. A failed lookup leaves the
 // actor with ids only.
 async function slackActor(
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers">,
   { engine }: IngressContext,
   teamId: string,
   userId: string,
 ): Promise<Actor> {
-  const profile = await lookupSlackUser(teamId, userId);
+  const profile = await lookupSlackUser(app, teamId, userId);
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
     await resolveActorIdentityId(

@@ -7,6 +7,7 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -24,7 +25,7 @@ describe("lookupSlackUser", () => {
     });
 
     await expect(
-      lookupSlackUser("T-DISPLAY-NAME", "U789"),
+      lookupSlackUser(getAppContext(), "T-DISPLAY-NAME", "U789"),
     ).resolves.toMatchObject({
       email: "alice@example.com",
       fullName: "Alice Example",
@@ -53,11 +54,13 @@ describe("lookupSlackUser", () => {
       photo("http://avatars.slack-edge.com/u3_512.jpg"),
     );
 
-    await expect(lookupSlackUser("T-PHOTO", "U1")).resolves.toMatchObject({
+    await expect(
+      lookupSlackUser(getAppContext(), "T-PHOTO", "U1"),
+    ).resolves.toMatchObject({
       avatarUrl: "https://avatars.slack-edge.com/2026-10-01/u1_512.jpg",
     });
     for (const userId of ["U2", "U3"]) {
-      const profile = await lookupSlackUser("T-PHOTO", userId);
+      const profile = await lookupSlackUser(getAppContext(), "T-PHOTO", userId);
       expect(profile).not.toBeNull();
       expect(profile?.avatarUrl).toBeUndefined();
     }
@@ -75,7 +78,9 @@ describe("lookupSlackUser", () => {
       },
     });
 
-    await expect(lookupSlackUser("T-NULLISH", "U789")).resolves.toEqual({});
+    await expect(
+      lookupSlackUser(getAppContext(), "T-NULLISH", "U789"),
+    ).resolves.toEqual({});
   });
 
   it("rejects malformed Slack profile responses", async () => {
@@ -90,7 +95,9 @@ describe("lookupSlackUser", () => {
       },
     });
 
-    await expect(lookupSlackUser("T-MALFORMED", "U789")).resolves.toBeNull();
+    await expect(
+      lookupSlackUser(getAppContext(), "T-MALFORMED", "U789"),
+    ).resolves.toBeNull();
   });
 
   it("caches Slack profiles by workspace and user id", async () => {
@@ -114,17 +121,23 @@ describe("lookupSlackUser", () => {
       }),
     });
 
-    await expect(lookupSlackUser("T111", "U123")).resolves.toMatchObject({
+    await expect(
+      lookupSlackUser(getAppContext(), "T111", "U123"),
+    ).resolves.toMatchObject({
       email: "one@example.com",
       fullName: "Workspace One User",
       userName: "workspace-one-user",
     });
-    await expect(lookupSlackUser("T222", "U123")).resolves.toMatchObject({
+    await expect(
+      lookupSlackUser(getAppContext(), "T222", "U123"),
+    ).resolves.toMatchObject({
       email: "two@example.com",
       fullName: "Workspace Two User",
       userName: "workspace-two-user",
     });
-    await expect(lookupSlackUser("T111", "U123")).resolves.toMatchObject({
+    await expect(
+      lookupSlackUser(getAppContext(), "T111", "U123"),
+    ).resolves.toMatchObject({
       email: "one@example.com",
       fullName: "Workspace One User",
       userName: "workspace-one-user",

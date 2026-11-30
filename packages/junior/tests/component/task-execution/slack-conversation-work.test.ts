@@ -1381,7 +1381,7 @@ describe("Slack conversation work execution", () => {
         run: createSlackConversationWorker(getAppContext(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            observedToken = getSlackClient().token;
+            observedToken = getSlackClient(getAppContext()).token;
             return true;
           },
           runtime: {

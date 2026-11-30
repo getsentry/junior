@@ -386,7 +386,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           ensureSlackMessageActorIdentity(
             queued.message,
             teamId,
-            lookupSlackUser,
+            (team, userId) => lookupSlackUser(deps.app, team, userId),
           ),
         );
         const effectiveUserText = currentText.userText;
@@ -402,7 +402,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           const slackActor = await ensureSlackMessageActorIdentity(
             message,
             teamId,
-            lookupSlackUser,
+            (team, userId) => lookupSlackUser(deps.app, team, userId),
           );
           await saveSlackActorAvatar(deps.app, slackActor);
           executionActor = slackActor;

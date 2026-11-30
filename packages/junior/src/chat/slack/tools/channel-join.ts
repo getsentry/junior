@@ -33,7 +33,7 @@ export const slackChannelJoinToolDefinition = zodToolDefinition({
 
 /** Create a tool that joins one public Slack channel. */
 export function createSlackChannelJoinTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
 ) {
   return zodTool({
@@ -84,7 +84,7 @@ export function createSlackChannelJoinTool(
       }
 
       try {
-        await joinPublicChannel(target.channelId);
+        await joinPublicChannel(app, target.channelId);
       } catch (error) {
         if (error instanceof SlackActionError) {
           if (error.code === "missing_scope") {

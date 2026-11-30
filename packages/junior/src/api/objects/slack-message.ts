@@ -54,7 +54,7 @@ function channelLabel(info: SlackConversationInfo): string {
 
 /** Read the card for one viewer, inside the installation of their team. */
 async function readMessageCard(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   args: {
     reference: SlackMessageReference;
     slackUserId: string;
@@ -65,7 +65,7 @@ async function readMessageCard(
   const { channelId, messageTs, threadTs } = args.reference;
   let info: SlackConversationInfo;
   try {
-    info = await getConversationInfo(channelId);
+    info = await getConversationInfo(app, channelId);
   } catch (error) {
     if (isHiddenError(error)) return undefined;
     throw error;
@@ -75,17 +75,18 @@ async function readMessageCard(
   // and any other channel, DM, or group DM need membership.
   const openToViewer =
     isPublicSlackChannel(info) &&
-    (await lookupSlackUser(args.teamId, args.slackUserId))?.isGuest === false;
+    (await lookupSlackUser(app, args.teamId, args.slackUserId))?.isGuest ===
+      false;
   if (
     !openToViewer &&
-    !(await isConversationMember(channelId, args.slackUserId))
+    !(await isConversationMember(app, channelId, args.slackUserId))
   ) {
     return undefined;
   }
 
   let message: Awaited<ReturnType<typeof getChannelMessage>>;
   try {
-    message = await getChannelMessage({ channelId, messageTs, threadTs });
+    message = await getChannelMessage(app, { channelId, messageTs, threadTs });
     // A deleted reply, or a timestamp not in the thread, has no card.
     if (!message) return undefined;
   } catch (error) {
@@ -135,7 +136,7 @@ async function readMessageCard(
  * account, or without access to the channel, the link gets no card.
  */
 export async function resolveSlackMessageLink(
-  app: Pick<AppContext, "slackAdapter" | "state">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "slackUsers" | "state">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

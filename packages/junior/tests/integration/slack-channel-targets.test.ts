@@ -77,6 +77,7 @@ describe("Slack channel targets", () => {
   it("counts a canvas in a Slack Connect channel as world", async () => {
     queueSharedChannel("CHOME", "partner-room");
     const tool = createSlackCanvasCreateTool(
+      getAppContext(),
       { destinationChannelId: "CHOME" } as never,
       { getOperationResult: () => undefined, setOperationResult: () => {} },
     );

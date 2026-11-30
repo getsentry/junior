@@ -41,7 +41,10 @@ const AFTER_MESSAGE_LIMIT = 20;
  * from. The cursor stops at the last returned Message when more are left.
  */
 async function readMessagesAfter(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   afterSeq: number,
 ): Promise<{ messages: McpMessage[]; hasMore: boolean; seq: number }> {

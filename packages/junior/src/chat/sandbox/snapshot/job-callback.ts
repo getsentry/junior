@@ -22,7 +22,15 @@ function logWorkspaceSnapshotJobRejected(
 function workspaceSnapshotJobCallback(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ) {
   return queueCallback(app, {
@@ -38,7 +46,15 @@ function workspaceSnapshotJobCallback(
 export function createVercelWorkspaceSnapshotJobCallback(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ): (request: Request) => Promise<Response> {
   return workspaceSnapshotJobCallback(app).create();

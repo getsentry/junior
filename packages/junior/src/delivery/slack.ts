@@ -16,7 +16,7 @@ import { DeliveryRetryableError } from "@/delivery/deliver";
  * later try can fix throws `DeliveryRetryableError`.
  */
 export function createSlackSender(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
   },

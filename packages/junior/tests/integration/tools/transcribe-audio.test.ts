@@ -9,7 +9,7 @@ import type { AttachmentDownloadRequest } from "@/chat/attachments/storage";
 import { closeDb } from "@/chat/db";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { juniorAttachments } from "@/db/schema";
@@ -296,7 +296,7 @@ describe("transcribeAudio tool", () => {
     const result = await createTool(
       files.storage,
       fakeWorkspace(),
-      readSlackAttachmentSource,
+      slackAttachmentSourceReader(getAppContext()),
     ).execute?.({ attachment_id: stored.id }, {});
 
     const [row] = await getAppContext()

@@ -4,6 +4,7 @@ import {
   getSlackClient,
   normalizeSlackConversationId,
 } from "@/chat/slack/client";
+import type { AppContext } from "@/app/context-types";
 
 /**
  * Slack's assistant loading UI accepts both `status` and `loading_messages`,
@@ -82,10 +83,13 @@ export function createSlackAdapterStatusSender(args: {
  * API calls. As with the adapter-backed path, the dynamic copy goes to
  * `loading_messages` while `status` stays fixed and generic.
  */
-export function createSlackWebApiStatusSender(args: {
-  channelId?: string | undefined;
-  threadTs?: string | undefined;
-}): AssistantStatusSender {
+export function createSlackWebApiStatusSender(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelId?: string | undefined;
+    threadTs?: string | undefined;
+  },
+): AssistantStatusSender {
   return async (text, loadingMessages) => {
     const channelId = args.channelId;
     const threadTs = args.threadTs;
@@ -102,7 +106,7 @@ export function createSlackWebApiStatusSender(args: {
 
     try {
       await withSetStatusSpan(() =>
-        getSlackClient().assistant.threads.setStatus({
+        getSlackClient(app).assistant.threads.setStatus({
           channel_id: normalizedChannelId,
           thread_ts: threadTs,
           status: text ? SLACK_ASSISTANT_ACTIVE_STATUS : "",

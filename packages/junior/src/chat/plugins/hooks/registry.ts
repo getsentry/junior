@@ -92,7 +92,10 @@ export function unlistedGuardianTools(
  * app plugins.
  */
 export function getRegistrations(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): PluginRegistration[] {
   return [...app.plugins, ...coreRegistrations(app)];
 }

@@ -103,7 +103,10 @@ function logCacheWarmupRejected(
 }
 
 function cacheWarmupCallback(
-  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ) {
   return queueCallback<CacheWarmupMessage>(app, {
     // A retry reaches the cache too late to help.
@@ -121,7 +124,10 @@ function cacheWarmupCallback(
 
 /** Create the HTTP route for cache warmup messages. */
 export function createVercelCacheWarmupCallback(
-  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): (request: Request) => Promise<Response> {
   return cacheWarmupCallback(app).create();
 }

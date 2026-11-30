@@ -163,7 +163,7 @@ export const searchConversationMessagesToolDefinition = zodToolDefinition({
  * Conversations. `teamId` resolves the `channel_id` filter.
  */
 export function createSlackConversationMessageSearchTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
   currentConversationId: string,
 ) {
@@ -193,7 +193,7 @@ export function createSlackConversationMessageSearchTool(
           // Link the dashboard. The Slack thread is only a fallback.
           const url =
             getDashboardConversationLink(match.conversationId) ??
-            (await getSlackMessagePermalink({
+            (await getSlackMessagePermalink(app, {
               channelId: reference.channelId,
               messageTs: reference.threadTs,
             }));

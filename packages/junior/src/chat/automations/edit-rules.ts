@@ -7,6 +7,7 @@ import type { EventAutomation } from "@/chat/event-automations/types";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { findAutomationSkill } from "./skill";
 import type { AutomationTask } from "./task";
+import type { AppContext } from "@/app/context-types";
 
 export class AutomationEditError extends ToolInputError {
   readonly field: string | undefined;
@@ -69,6 +70,7 @@ export async function requireAutomationSkill(
  * creator approved.
  */
 export async function editAutomationFields(
+  app: Pick<AppContext, "config">,
   current: EventAutomation | ScheduledAutomation,
   input: AutomationEditFields,
   isCreator: boolean,
@@ -100,6 +102,7 @@ export async function editAutomationFields(
       if (typeof outcome.destination === "string") {
         outcomes.push(
           ...(await resolveTaskOutcomes(
+            app,
             [{ action: outcome.action, destination: outcome.destination }],
             current.destination,
             current.createdBy.slackUserId,

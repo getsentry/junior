@@ -363,7 +363,7 @@ async function storeSlackFile(
 }
 
 async function resolveUserAttachmentsWithDeps(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
   deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
@@ -432,7 +432,7 @@ async function resolveUserAttachmentsWithDeps(
         file:
           !isImageAttachment && declaredBytes > MAX_EAGER_SLACK_FILE_BYTES
             ? { ...file, deferred: true }
-            : { ...file, open: () => streamPrivateSlackFile(url) },
+            : { ...file, open: () => streamPrivateSlackFile(app, url) },
         storage: deps.attachmentStorage,
       });
       results.push({
@@ -933,7 +933,7 @@ async function hydrateConversationVisionContextWithDeps(
 
 /** Build the vision service that owns thread image hydration and attachment preprocessing. */
 export function createVisionContextService(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   deps: VisionContextDeps,
 ): VisionContextService {
   return {

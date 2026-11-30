@@ -497,7 +497,10 @@ function isConversationMetadataTask(
 }
 
 function findPluginTask(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: SessionPluginTaskMessage,
 ) {
   const plugin = getRegistrations(app).find(
@@ -516,7 +519,10 @@ function findPluginTask(
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {

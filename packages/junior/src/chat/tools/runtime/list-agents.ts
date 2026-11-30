@@ -312,7 +312,10 @@ function listAgentsInputSchema(
  * plugin.
  */
 export function listAgentsToolDefinition(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   channels?: Pick<ConversationSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
@@ -356,7 +359,10 @@ type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
  * find, its team first.
  */
 export function createListAgentsTool(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext & {
     channels?: ConversationSearchChannelPort;
     /** Embeds a query to also match summaries by meaning. */
@@ -468,7 +474,10 @@ type TeamContext = {
  * team.
  */
 async function listTeamWithRuns(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -508,7 +517,10 @@ async function listTeamWithRuns(
  * agent, its child agents, then its siblings.
  */
 async function listTeam(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } = await listAgentRelatives(

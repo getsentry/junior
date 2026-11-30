@@ -24,6 +24,7 @@ import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useConfig } from "../../../fixtures/config";
 import { useAppContext } from "../../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -52,7 +53,7 @@ describe("Slack processing reaction", () => {
   });
 
   it("removes the processing reaction and adds done on complete", async () => {
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(getAppContext(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007301.000000"),
     });
@@ -60,18 +61,21 @@ describe("Slack processing reaction", () => {
     await reaction.complete();
 
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         channelId: "C0PROCESSING",
         emoji: "eyes",
       }),
     );
     expect(removeReactionFromMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         channelId: "C0PROCESSING",
         emoji: "eyes",
       }),
     );
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         channelId: "C0PROCESSING",
         emoji: "white_check_mark",
@@ -84,7 +88,7 @@ describe("Slack processing reaction", () => {
       new Error("no_reaction found"),
     );
 
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(getAppContext(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007302.000000"),
     });
@@ -93,6 +97,7 @@ describe("Slack processing reaction", () => {
 
     expect(removeReactionFromMessage).toHaveBeenCalledTimes(1);
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         emoji: "white_check_mark",
       }),
@@ -100,7 +105,7 @@ describe("Slack processing reaction", () => {
   });
 
   it("keeps the processing reaction when keep() is called", async () => {
-    const reaction = await startProcessingReactionForMessage({
+    const reaction = await startProcessingReactionForMessage(getAppContext(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007303.000000"),
     });
@@ -111,6 +116,7 @@ describe("Slack processing reaction", () => {
     expect(removeReactionFromMessage).not.toHaveBeenCalled();
     expect(addReactionToMessage).toHaveBeenCalledTimes(1);
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         emoji: "eyes",
       }),
@@ -148,7 +154,7 @@ describe("Slack processing reaction", () => {
       "1700007305.000000",
       "1700007306.000000",
     ]) {
-      await startProcessingReactionForMessage({
+      await startProcessingReactionForMessage(getAppContext(), {
         channelId: "C0PROCESSING",
         timestamp: slackTs(ts),
         timeoutMs: 1_000,

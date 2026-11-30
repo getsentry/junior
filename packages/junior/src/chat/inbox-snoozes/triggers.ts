@@ -81,7 +81,7 @@ async function resolvedTodos(
  * woken snooze pushes to its User. Returns the number of items woken.
  */
 async function fireTriggers(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
@@ -149,7 +149,7 @@ async function fireTriggers(
 
 /** Fire the snooze triggers that one published Event matches. */
 export async function fireInboxSnoozeTriggers(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
@@ -236,7 +236,7 @@ export async function scheduleInboxSnoozeTimer(
  * Returns the number of items woken.
  */
 export async function runInboxSnoozeTimers(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   nowMs: number,
 ): Promise<number> {
   const state = app.state;
