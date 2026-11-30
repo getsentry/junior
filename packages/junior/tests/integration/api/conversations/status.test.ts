@@ -11,9 +11,15 @@ import {
   CONVERSATION_WORK_LEASE_TTL_MS,
   CONVERSATION_WORK_MAX_RETRIES,
 } from "@/chat/task-execution/state";
-import { startConversationWork } from "@/chat/task-execution/store";
+import {
+  checkInConversationWork,
+  startConversationWork,
+} from "@/chat/task-execution/store";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
-import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
+import {
+  recordTurnSummary,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
@@ -63,6 +69,30 @@ describe("conversation status", () => {
       });
     }
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("stays done when its worker checks in after its Turn ends", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-check-in");
+    const work = await startConversationWork({
+      conversationId,
+      state: fixture.state,
+    });
+    if (work.status !== "acquired") throw new Error("Expected the lease");
+    await recordTurnStart(conversationId, "stored-check-in");
+    await recordTurnSummary({
+      conversationId,
+      sliceId: 1,
+      state: "completed",
+      turnId: "stored-check-in",
+    });
+    await recordTurnCompletion(conversationId, "stored-check-in");
+    await checkInConversationWork({
+      conversationId,
+      leaseToken: work.leaseToken,
+      state: fixture.state,
+    });
+    await expect(fixture.status(conversationId)).resolves.toBe("done");
   });
 
   it("is failed when a paused Turn cannot resume", async () => {
