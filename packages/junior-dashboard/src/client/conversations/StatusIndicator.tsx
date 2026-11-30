@@ -51,12 +51,14 @@ const LABELS: Record<StatusIndicatorState, string> = {
 
 // Amber and red are small solid dots. Working is a ring, 2px wider so its
 // hole stays open and it stays on whole pixels, that sends a soft ripple
-// out. Under reduced motion only the ring shows.
+// out. Under reduced motion only the ring shows. The ripple is the ring's
+// box, set from its center: Chrome draws the 1.5px border 1px wide, so an
+// inset of the border width put the ripple on a half pixel.
 const DOT_CLASSES: Record<StatusIndicatorState, string> = {
   failed: "size-1.5 bg-dashboard-failed",
   needs_input: "size-1.5 bg-dashboard-needs-you",
   working:
-    "relative size-2 border-[1.5px] border-dashboard-text-muted after:absolute after:-inset-[1.5px] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
+    "relative size-2 border-[1.5px] border-dashboard-text-muted after:absolute after:inset-[calc(50%-0.25rem)] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
 };
 
 /**
