@@ -2926,7 +2926,7 @@ export async function pruneActiveConversation(args: {
   conversationId: string;
   state?: StateAdapter | undefined;
 }): Promise<void> {
-  await withConversationMutation(args, async (state) => {
+  await withConversationMutation(args, async (state, lock) => {
     let current: ConversationExecutionState | undefined;
     try {
       current = await readConversation(state, args.conversationId);
@@ -2940,6 +2940,8 @@ export async function pruneActiveConversation(args: {
     }
     if (!current) {
       await args.beforeLostPrune();
+      // The SQL write can outlast the lock. Keep the entry if it did.
+      await fenceConversationMutation(state, lock, args.conversationId);
     }
     await removeIndexEntry({
       state,
