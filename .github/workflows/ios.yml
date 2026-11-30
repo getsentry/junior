@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   build:
-    name: test / build
+    name: build
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -53,7 +53,7 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
 
   ui:
-    name: test / ui
+    name: ui tests
     if: ${{ !inputs.skip_ui }}
     runs-on: xcode-27
     timeout-minutes: 45
@@ -104,8 +104,8 @@ jobs:
           name: ios-mock-server-log
           path: ${{ runner.temp }}/mock-server.log
 
-  devices:
-    name: screenshots / ${{ matrix.device }} ${{ matrix.orientation }}
+  screenshots:
+    name: ${{ matrix.device }} ${{ matrix.orientation }} screenshots
     if: ${{ !inputs.skip_ui }}
     runs-on: xcode-27
     timeout-minutes: 30
