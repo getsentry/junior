@@ -4,6 +4,7 @@ import { stopConversationTree } from "@/chat/conversations/session-stop";
 import type { InboundMessage } from "@/chat/task-execution/state";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
