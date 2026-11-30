@@ -1,3 +1,5 @@
+import type { AnimationEvent } from "react";
+
 import { cn } from "../styles";
 import type { ConversationStatus } from "../types";
 
@@ -61,6 +63,17 @@ const DOT_CLASSES: Record<StatusIndicatorState, string> = {
     "relative size-2 border-[1.5px] border-dashboard-text-muted after:absolute after:inset-[calc(50%-0.25rem)] after:rounded-full after:border after:border-dashboard-text-muted after:content-[''] after:animate-status-ripple motion-reduce:after:hidden",
 };
 
+// A CSS animation starts when its element mounts, so rings that mount at
+// different times ripple out of step. As each ripple starts, it moves onto
+// the document timeline's clock, so every ring on the page ripples together.
+function alignRipple(event: AnimationEvent<HTMLSpanElement>) {
+  for (const animation of event.currentTarget.getAnimations({
+    subtree: true,
+  })) {
+    animation.startTime = 0;
+  }
+}
+
 /**
  * Show the status of a Conversation, Thread, child agent, or Space as one
  * dot or ring in a 0.875rem box, the size of the icons beside it. Hover
@@ -86,6 +99,7 @@ export function StatusIndicator(props: {
           1px to line up with the text beside it. */}
       <span
         className={cn("-translate-y-px rounded-full", DOT_CLASSES[props.state])}
+        onAnimationStart={alignRipple}
       />
     </span>
   );
