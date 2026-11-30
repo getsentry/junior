@@ -6,7 +6,7 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { automationToolContext } from "@/chat/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -112,7 +112,7 @@ export async function createTask(
     createAutomationTool(
       getAppContext(),
       automationToolContext(taskContext),
-      getEventCatalog(getAppContext()),
+      buildEventCatalog(getAppContext()),
     ),
     {
       instruction,

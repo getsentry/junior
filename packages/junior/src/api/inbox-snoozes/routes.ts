@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { clearInboxWakeReasons } from "@/chat/inbox-snoozes/store";
 import { viewerSnoozeResource } from "@/chat/inbox-snoozes/subject";
 import {
@@ -76,7 +76,7 @@ export function createInboxSnoozeRoutes(options: {
       const resource = await viewerSnoozeResource(
         options.app,
         context.get("viewer"),
-        getEventCatalog(options.app),
+        buildEventCatalog(options.app),
         context.req.valid("query").url,
       );
       if (!resource) throwApiError(404, "A snooze cannot wait on this link.");

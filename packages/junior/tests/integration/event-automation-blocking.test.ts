@@ -14,7 +14,7 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { getEventAutomation } from "@/chat/event-automations/store";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
   changesRequestedEvent,
@@ -95,7 +95,7 @@ describe("event automation blocking", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: automation.id,
@@ -151,7 +151,7 @@ describe("event automation blocking", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: automation.id,
@@ -201,7 +201,7 @@ describe("event automation blocking", () => {
           createAutomationTool(
             getAppContext(),
             automationToolContext(context()),
-            getEventCatalog(getAppContext()),
+            buildEventCatalog(getAppContext()),
           ),
           {
             skill,
@@ -236,7 +236,7 @@ describe("event automation blocking", () => {
           createUpdateAutomationTool(
             getAppContext(),
             tools,
-            getEventCatalog(getAppContext()),
+            buildEventCatalog(getAppContext()),
           ),
           {
             automation_id: automation.id,
@@ -248,7 +248,7 @@ describe("event automation blocking", () => {
           createSearchAutomationsTool(
             getAppContext(),
             tools,
-            getEventCatalog(getAppContext()),
+            buildEventCatalog(getAppContext()),
           ),
           {
             skill,
@@ -381,7 +381,7 @@ describe("event automation blocking", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: automation.id,
@@ -398,7 +398,7 @@ describe("event automation blocking", () => {
         createDeleteAutomationTool(
           getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: automationId,
@@ -422,7 +422,7 @@ describe("event automation blocking", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         instruction: "Summarize the failed deployment.",

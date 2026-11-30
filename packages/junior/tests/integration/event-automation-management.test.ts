@@ -14,7 +14,7 @@ import {
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
@@ -84,7 +84,7 @@ describe("event automation management", () => {
         automationToolContext(
           context("U999", "C123", "public", "1700000000.200000"),
         ),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {},
     )) as {
@@ -106,7 +106,7 @@ describe("event automation management", () => {
           createSearchAutomationsTool(
             getAppContext(),
             automationToolContext(context("U999", "COTHER")),
-            getEventCatalog(getAppContext()),
+            buildEventCatalog(getAppContext()),
           ),
           input,
         )) as { automations: Array<{ id: string }> }
@@ -124,7 +124,7 @@ describe("event automation management", () => {
         createRunAutomationNowTool(
           getAppContext(),
           automationToolContext(context("U999", "COTHER")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id },
       ),
@@ -134,7 +134,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", "COTHER")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -165,7 +165,7 @@ describe("event automation management", () => {
       createDeleteAutomationTool(
         getAppContext(),
         automationToolContext(context("U999", "COTHER")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       { automation_id: created.automation.id },
     );
@@ -196,7 +196,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", channelId)),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -243,7 +243,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", "COTHER", "public")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -299,7 +299,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -313,7 +313,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -339,7 +339,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -363,7 +363,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -376,7 +376,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -392,7 +392,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -420,7 +420,7 @@ describe("event automation management", () => {
       createDeleteAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -465,7 +465,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -477,7 +477,7 @@ describe("event automation management", () => {
       createSearchAutomationsTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {},
     )) as {

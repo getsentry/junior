@@ -14,7 +14,7 @@ import { createWatch, listWatches } from "@/chat/events/store";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
 import { createEventInboundMessage } from "@/chat/events/notification";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -477,7 +477,7 @@ describe("child Turns on the Conversation loop", () => {
           app: getAppContext(),
           conversationId: slackParentConversationId,
         } as ToolRuntimeContext,
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       );
       // A repeat call gets the same Watch.
       for (const call of [1, 2]) {

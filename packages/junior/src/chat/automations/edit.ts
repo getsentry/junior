@@ -19,7 +19,7 @@ import {
 } from "@/chat/event-automations/store";
 import { editEventAutomation } from "@/chat/event-automations/edit";
 import type { EventAutomation } from "@/chat/event-automations/types";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   deleteScheduledAutomation,
   saveScheduledAutomation,
@@ -185,7 +185,7 @@ async function saveViewerEdit(
       current.task,
       input,
       isCreator,
-      getEventCatalog(app),
+      buildEventCatalog(app),
       // Dashboard edits send filters as their plugin declares them.
       { inputKeys: false },
     );

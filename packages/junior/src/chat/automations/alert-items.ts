@@ -16,7 +16,7 @@ import {
   type EventCatalog,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   inboxItemRequestSchema,
   type InboxItemRequest,
@@ -365,7 +365,10 @@ export async function syncAutomationAlert(
   await db.transaction(async (tx) => {
     const [state] = await readAlertStates(tx, [automationId], { lock: true });
     if (!state) return;
-    const plan = planAlert(state, automationEventCatalog(getEventCatalog(app)));
+    const plan = planAlert(
+      state,
+      automationEventCatalog(buildEventCatalog(app)),
+    );
     await dismissOpenInboxItems(tx, {
       ids: plan.dismissIds,
       nowMs,
@@ -404,7 +407,7 @@ export async function syncAutomationAlerts(
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
-  const catalog = automationEventCatalog(getEventCatalog(app));
+  const catalog = automationEventCatalog(buildEventCatalog(app));
   const live = await db
     .select({ id: juniorAutomations.id, record: juniorAutomations.record })
     .from(juniorAutomations)

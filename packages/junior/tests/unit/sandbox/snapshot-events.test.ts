@@ -4,7 +4,7 @@ import {
   eventGuidance,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,
   WORKSPACE_SNAPSHOT_NAMESPACE,
@@ -56,7 +56,7 @@ describe("Workspace snapshot events", () => {
 
   it("registers core snapshot events for catalog search and guidance", () => {
     const registration = workspaceSnapshotEvents();
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
 
     expect(
       registeredEventTriggerProblems(catalog, {

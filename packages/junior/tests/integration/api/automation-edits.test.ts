@@ -13,7 +13,7 @@ import {
   getEventAutomation,
   saveEventAutomation,
 } from "@/chat/event-automations/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
@@ -225,7 +225,7 @@ describe("Automation edit API", () => {
             createUpdateAutomationTool(
               getAppContext(),
               slackToolContext(),
-              getEventCatalog(getAppContext()),
+              buildEventCatalog(getAppContext()),
             ),
             {
               automation_id: id,
