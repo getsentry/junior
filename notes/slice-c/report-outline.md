@@ -75,13 +75,16 @@ One line each, with the PR that fixes it:
 
 | Rank | Follow-up | Measured size |
 |---|---|---|
-| 1 | `close()` cancels title generation, so release does not wait for it | Local 45-58 s per full integration run, summed across workers (about 8-9% of summed test time, not of wall time). Re-measure on current main: getsentry/junior#4836 (merged) changed `closeDb` to let in-flight title saves finish. |
+| 1 | `close()` cancels title generation, so release does not wait for it | Local 45-58 s per full integration run, summed across workers (about 8-9% of summed test time, not of wall time). Re-measure on the rebased top only, after the final rebase. getsentry/junior#4836 (merged on main) made `closeDb` let in-flight title saves finish. The stack deletes `closeDb` (#4778), and that wait lives in `AppContext.close()` in `src/app/context.ts` (see `rebase-4836.md`). |
 | 2 | Sign-in-pause test variance | Measured, cause unknown. Same branch, file run alone, 4 runs: mcp-authorization 8.0-17.8 s, thread-input-stop 6.1-16.4 s (a swing of about 10 s each). Both spend the time waiting in sign-in-pause tests, not computing. The swing is larger than the #4731/#4732 paired gap. |
 | 3 | Plugin discovery repeated per app | 0.38-0.43 s per full run (480 loads, 0.8-0.9 ms each; `perf-4732.md`). Not worth a change. |
 | 4 | Junior-module mocks | Unmeasured. |
 | 5 | Deferred process registries (pi-ai, LogTape, Sentry.init, ALS) | Unmeasured. |
 
 ## 4. The rest of the report, as specified before
+- Where #4836's behavior lives after the rebase: `AppContext.close()` waits
+  for title work before it closes SQL and state; `closeDb` is gone (#4778),
+  and a closed pool throws (#4781). From `rebase-4836.md`.
 - Follow-up 1 (title follow-up), corrected: it does not cause the
   thread-input timeouts.
 - The commits in order, one line each, each linking its stack PR.
