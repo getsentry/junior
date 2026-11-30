@@ -84,6 +84,8 @@ export interface WebMessageInput {
   files?: FileInput[];
   /** Send it to the Lead of a new Space that the person creates. */
   lead?: boolean;
+  /** The instructions of the new Space. Only with `lead`. */
+  spaceInstructions?: string;
   text: string;
 }
 
@@ -236,7 +238,7 @@ export function appHomeUnlink(
 /** Send a message from the dashboard. */
 export function webMessage(
   text: string,
-  options: { files?: FileInput[]; lead?: boolean } = {},
+  options: Pick<WebMessageInput, "files" | "lead" | "spaceInstructions"> = {},
 ): WebMessageInput {
   return { kind: "web_message", text, ...options };
 }

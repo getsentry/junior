@@ -431,7 +431,7 @@ describe("To-dos for a person in the Inbox", () => {
     const cy = await user("cy@example.com");
     const space = await createSpace({
       creator: ana,
-      description: null,
+      instructions: null,
       name: "Payroll audit",
       visibility: "private",
     });

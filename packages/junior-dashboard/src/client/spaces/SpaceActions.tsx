@@ -111,8 +111,7 @@ export function useSpaceActions(space: SpaceReport | undefined) {
     rename: (name: string) => {
       if (!space) return notLoaded();
       update.mutate(
-        // Only the name, so a stale description does not overwrite a newer
-        // one.
+        // Only the name, so stale instructions do not overwrite newer ones.
         { name, spaceId: space.id },
         {
           onError: (error) =>

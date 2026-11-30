@@ -480,7 +480,11 @@ export async function createFixtureAgent(
   ): Promise<ConversationRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await createLeadConversation(api, WEB_VIEWER_EMAIL),
+        conversationId: await createLeadConversation(
+          api,
+          WEB_VIEWER_EMAIL,
+          first.spaceInstructions,
+        ),
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });

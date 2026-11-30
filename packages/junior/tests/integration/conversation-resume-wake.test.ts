@@ -192,7 +192,7 @@ describe("Conversation resume wake routing", () => {
     );
     const space = await createSpace({
       creator: await signedInViewer(actor.email),
-      description: null,
+      instructions: null,
       name: "Deploys",
       visibility: "public",
     });

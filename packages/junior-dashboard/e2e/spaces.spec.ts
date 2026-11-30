@@ -329,7 +329,7 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
     .getByRole("textbox", { name: "Name" })
     .fill("Checkout reliability");
   await dialog
-    .getByRole("textbox", { name: "Description" })
+    .getByRole("textbox", { name: "Instructions" })
     .fill("Keep checkout fast and error-free.");
   await screenshot(page, "space-create", { view: "desktop" });
   await create.click();
@@ -372,7 +372,7 @@ test("a member renames a Space from its Lead, and edits it from the pane", async
   const save = dialog.getByRole("button", { name: "Save" });
   await expect(name).toHaveValue("Billing cutover");
   await expect(
-    dialog.getByRole("textbox", { name: "Description" }),
+    dialog.getByRole("textbox", { name: "Instructions" }),
   ).toHaveValue(
     "Move invoicing to the new billing provider without double charges.",
   );

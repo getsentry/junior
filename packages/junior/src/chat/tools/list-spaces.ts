@@ -13,7 +13,6 @@ const spaceMatchSchema = z
       .string()
       .describe("Pass it as the `space` of moveConversationToSpace."),
     name: z.string(),
-    description: z.string().optional(),
     visibility: z.enum(["public", "private"]),
     member: z.boolean().describe("The person is a member of the Space."),
     url: z.string().url().optional().describe("Link to the Space."),
@@ -51,7 +50,6 @@ function spaceMatch(space: Space): z.output<typeof spaceMatchSchema> {
   return {
     id: space.id,
     name: space.name,
-    ...(space.description ? { description: space.description } : undefined),
     visibility: space.visibility,
     member: space.viewerIsMember,
     ...(url ? { url } : undefined),

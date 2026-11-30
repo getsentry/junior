@@ -92,7 +92,7 @@ export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: {
-      description: string | null;
+      instructions: string | null;
       name: string;
       visibility: SpaceVisibilityReport;
     }) => post(spaceSchema, "/api/spaces", body),
@@ -101,7 +101,7 @@ export function useCreateSpace() {
 }
 
 /**
- * Rename a Space or change its description. Conversation rows and details
+ * Rename a Space or change its instructions. Conversation rows and details
  * show the Space's name, and its Lead has the same name, so they read again.
  */
 export function useUpdateSpace() {
@@ -111,7 +111,7 @@ export function useUpdateSpace() {
       spaceId,
       ...body
     }: {
-      description?: string | null;
+      instructions?: string | null;
       name: string;
       spaceId: string;
     }) => patch(spaceSchema, spaceApiPath(spaceId), body),
