@@ -33,6 +33,7 @@ export type ChildState =
   | "failed"
   | "running"
   | "watching"
+  | "needs_input"
   | "stopped"
   | "done";
 
@@ -51,6 +52,8 @@ export function childState(
   if (asksViewer) return "needs_you";
   if (status === "working") return "running";
   if (status === "failed") return "failed";
+  // It waits on someone else, such as a sign-in.
+  if (status === "needs_input") return "needs_input";
   if (status === "idle" && lastResult === "blocked") return "blocked";
   // A nested child can still work after this child's own run ended.
   if (treeState === "working") return "running";

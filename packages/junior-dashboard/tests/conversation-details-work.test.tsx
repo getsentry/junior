@@ -60,6 +60,7 @@ describe("a child Conversation's state", () => {
         status: "failed",
       }),
       thread("Ask about the cutover", { lastResult: "blocked" }),
+      thread("Sign in to GitHub", { status: "needs_input" }),
       thread("Stopped by a person", {
         lastResult: undefined,
         status: "stopped",
@@ -76,6 +77,7 @@ describe("a child Conversation's state", () => {
       "running",
       "failed",
       "blocked",
+      "needs_input",
       "stopped",
       "done",
     ]);
