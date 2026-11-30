@@ -140,6 +140,7 @@ function submittedAnswer(
 export async function actOnInboxItem(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

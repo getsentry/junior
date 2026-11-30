@@ -33,6 +33,7 @@ export function createConnectionRoutes(options: {
   app.get("/", requireViewer, async (context) => {
     return jsonResponse(connectionListSchema, {
       connections: await listConnections(
+        options.app,
         context.get("viewer").id,
         createUserTokenStore(options.app),
       ),
@@ -45,7 +46,7 @@ export function createConnectionRoutes(options: {
     validateRequest("param", connectionParamsSchema, "Invalid provider."),
     async (context) => {
       const { provider } = context.req.valid("param");
-      if (!isConnectableProvider(provider)) {
+      if (!isConnectableProvider(options.app, provider)) {
         throwApiError(404, "Connection not found.");
       }
       const result = await startConnection(
@@ -68,7 +69,7 @@ export function createConnectionRoutes(options: {
     validateRequest("param", connectionParamsSchema, "Invalid provider."),
     async (context) => {
       const { provider } = context.req.valid("param");
-      if (!isConnectableProvider(provider)) {
+      if (!isConnectableProvider(options.app, provider)) {
         throwApiError(404, "Connection not found.");
       }
       await disconnectConnection(

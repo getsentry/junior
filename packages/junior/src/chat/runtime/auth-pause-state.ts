@@ -34,7 +34,16 @@ export function completeAuthPauseTurn(args: {
 
 /** Reload thread state, mark the auth pause as parked, and persist it. */
 export async function persistAuthPauseTurnState(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   args: {
     sessionId: string;
     threadStateId: string;

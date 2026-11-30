@@ -4,12 +4,15 @@
  */
 import type { AppContext } from "@/app/context-types";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
-import { hydrateConversationMessages } from "@/chat/conversations/messages";
+import {
+  hydrateConversationMessages,
+  persistConversationMessages,
+} from "@/chat/conversations/messages";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 
 import {
   getPersistedThreadState,
-  persistThreadStateById,
+  persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { markTurnClosed } from "@/chat/runtime/turn";
 import { getTurnUserMessage } from "@/chat/runtime/turn-user-message";
@@ -28,7 +31,14 @@ import type { StateAdapter } from "chat";
 export async function completeCancelledConversationTurn(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     acknowledge(): Promise<void>;
@@ -68,7 +78,13 @@ export async function completeCancelledConversationTurn(
       conversationId: args.conversationId,
     });
   }
-  await persistThreadStateById(stateApp, args.conversationId, {
+  // The transcript and its title use the app. The thread state goes to the
+  // stop's state.
+  await persistConversationMessages(app, {
+    conversation: args.conversation,
+    conversationId: args.conversationId,
+  });
+  await persistThreadRuntimeState(stateApp, args.conversationId, {
     conversation: args.conversation,
     sandboxRef: args.sandboxRef,
   });
@@ -91,7 +107,14 @@ export async function completeCancelledConversationTurn(
 export async function cancelSignInWait(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   state?: StateAdapter,
@@ -116,7 +139,14 @@ export async function cancelSignInWait(
 export async function cancelSignInPausedTurn(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     conversationId: string;

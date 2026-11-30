@@ -204,7 +204,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // Production binds the credential token to the session id after
           // the sandbox exists, then updates the policy.
           await session.update({
-            networkPolicy: buildSandboxEgressNetworkPolicy({
+            networkPolicy: buildSandboxEgressNetworkPolicy(getAppContext(), {
               credentialToken: createSandboxEgressCredentialToken(
                 getAppContext(),
                 {

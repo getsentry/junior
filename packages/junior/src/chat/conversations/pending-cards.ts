@@ -165,6 +165,7 @@ export async function loadPendingMessageCards(
     | "config"
     | "plugins"
     | "slackAdapter"
+    | "slackTeamDomains"
     | "slackUsers"
     | "sql"
     | "state"

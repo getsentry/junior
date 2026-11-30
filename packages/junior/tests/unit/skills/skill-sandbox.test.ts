@@ -41,17 +41,19 @@ describe("skill sandbox", () => {
       });
       const sandbox = new SkillSandbox(availableSkills);
 
-      const loaded = await sandbox.loadSkill("brief");
+      const loaded = await sandbox.loadSkill(getAppContext(), "brief");
       expect(loaded?.name).toBe("brief");
 
-      const listing = await sandbox.listFiles({ directory: "." });
+      const listing = await sandbox.listFiles(getAppContext(), {
+        directory: ".",
+      });
       expect(
         listing.entries.some(
           (entry) => entry.path === "references/" && entry.type === "directory",
         ),
       ).toBe(true);
 
-      const file = await sandbox.readFile({
+      const file = await sandbox.readFile(getAppContext(), {
         filePath: "references/candidate-rubric.md",
       });
       expect(file.path).toBe("references/candidate-rubric.md");
@@ -87,9 +89,9 @@ describe("skill sandbox", () => {
       });
       const sandbox = new SkillSandbox(availableSkills);
 
-      await sandbox.loadSkill("brief");
+      await sandbox.loadSkill(getAppContext(), "brief");
       await expect(
-        sandbox.readFile({ filePath: "../README.md" }),
+        sandbox.readFile(getAppContext(), { filePath: "../README.md" }),
       ).rejects.toThrow("escapes");
     } finally {
       await fs.rm(tempRoot, { recursive: true, force: true });

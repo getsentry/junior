@@ -120,7 +120,16 @@ export async function getPersistedThreadState(
 
 /** Persist a thread-state patch by thread id without constructing a Chat thread. */
 export async function persistThreadStateById(
-  app: Pick<AppContext, "stores"> & { state: StateAdapter },
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {

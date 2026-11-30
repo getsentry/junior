@@ -352,11 +352,14 @@ describe("sandbox egress proxy integration", () => {
   let modules: LoadedModules;
   // Vercel is the sandbox provider whose forwarded requests these tests send.
   const buildVercelNetworkPolicy = (
-    input: Parameters<EgressPolicyModule["buildSandboxEgressNetworkPolicy"]>[0],
+    input: Parameters<EgressPolicyModule["buildSandboxEgressNetworkPolicy"]>[1],
   ) =>
     modules.vercel.toVercelNetworkPolicy(
       modules.context.getAppContext(),
-      modules.policy.buildSandboxEgressNetworkPolicy(input),
+      modules.policy.buildSandboxEgressNetworkPolicy(
+        modules.context.getAppContext(),
+        input,
+      ),
     );
   let pluginApp: PluginAppFixture | undefined;
 

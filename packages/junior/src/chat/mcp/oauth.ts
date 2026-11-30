@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpAuthSession, type McpAuthSessionState } from "./auth-store";
 import { StateBackedMcpOAuthClientProvider } from "./oauth-provider";
@@ -14,8 +13,11 @@ export function getMcpOAuthCallbackPath(provider: string): string {
   return `/api/oauth/callback/mcp/${provider}`;
 }
 
-function requirePluginWithMcp(provider: string): PluginDefinition {
-  const plugin = getAppContext().catalog.getDefinition(provider);
+function requirePluginWithMcp(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): PluginDefinition {
+  const plugin = app.catalog.getDefinition(provider);
   if (!plugin?.manifest.mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);
   }
@@ -24,7 +26,7 @@ function requirePluginWithMcp(provider: string): PluginDefinition {
 
 /** Create one immutable provider authorization attempt for the active turn. */
 export async function createMcpOAuthClientProvider(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   input: {
     provider: string;
     conversationId: string;
@@ -40,7 +42,7 @@ export async function createMcpOAuthClientProvider(
     createAuthorizationState?: (() => Promise<string>) | undefined;
   },
 ): Promise<StateBackedMcpOAuthClientProvider> {
-  const plugin = requirePluginWithMcp(input.provider);
+  const plugin = requirePluginWithMcp(app, input.provider);
 
   const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
@@ -81,13 +83,13 @@ export async function createMcpOAuthClientProvider(
 
 /** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,
   runCredentialMutation?: <T>(mutation: () => Promise<T>) => Promise<T>,
 ): Promise<McpAuthSessionState> {
-  const plugin = requirePluginWithMcp(provider);
+  const plugin = requirePluginWithMcp(app, provider);
   const mcp = plugin.manifest.mcp;
   if (!mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);

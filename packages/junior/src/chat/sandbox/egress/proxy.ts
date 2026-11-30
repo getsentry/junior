@@ -209,7 +209,10 @@ export async function executeSandboxEgressRequest(
 ): Promise<Response> {
   const { request, upstreamUrl } = input;
   const activeEgressId = input.egressId;
-  const provider = resolveSandboxEgressProviderForHost(upstreamUrl.hostname);
+  const provider = resolveSandboxEgressProviderForHost(
+    app,
+    upstreamUrl.hostname,
+  );
   if (!provider) {
     logWarn("sandbox.egress.provider.unresolved", {
       ...sandboxEgressAttributes({

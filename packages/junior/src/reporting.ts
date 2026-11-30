@@ -54,7 +54,7 @@ function readDescriptionText(home: string): string | undefined {
 
 /** Read discovered skills for runtime diagnostics and the Automation editor. */
 export async function readSkillReports(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "catalog" | "config">,
 ): Promise<SkillReport[]> {
   const { discoverSkills } = await import("@/chat/skills");
   const skills = await discoverSkills(app);
@@ -73,7 +73,7 @@ export async function readSkillReports(
  * what the skill tells Junior. Returns null when no skill has that name.
  */
 export async function readSkillDetailReport(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "catalog" | "config">,
   name: string,
 ): Promise<SkillDetailReport | null> {
   const { discoverSkills, findSkillByName, parseSkillFile } =
@@ -95,17 +95,16 @@ export async function readSkillDetailReport(
 }
 
 /** Read safe configured plugin metadata for authenticated runtime diagnostics. */
-export async function readPlugins(): Promise<Plugin[]> {
-  const { getAppContext } = await import("@/app/context");
+export async function readPlugins(
+  app: Pick<AppContext, "catalog">,
+): Promise<Plugin[]> {
   return pluginsSchema.parse(
-    getAppContext()
-      .catalog.getProviders()
-      .map((plugin) => ({
-        configKeys: plugin.manifest.configKeys ?? [],
-        description: plugin.manifest.description,
-        displayName: plugin.manifest.displayName,
-        name: plugin.manifest.name,
-      })),
+    app.catalog.getProviders().map((plugin) => ({
+      configKeys: plugin.manifest.configKeys ?? [],
+      description: plugin.manifest.description,
+      displayName: plugin.manifest.displayName,
+      name: plugin.manifest.name,
+    })),
   );
 }
 
@@ -115,7 +114,7 @@ export async function readRuntimeInfoReport(
 ): Promise<RuntimeInfoReport> {
   const [{ homeDir }, plugins, skills] = await Promise.all([
     import("@/chat/discovery"),
-    readPlugins(),
+    readPlugins(app),
     readSkillReports(app),
   ]);
   const home = homeDir();

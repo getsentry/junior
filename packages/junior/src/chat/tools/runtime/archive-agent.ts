@@ -48,7 +48,14 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 export function createArchiveAgentTool(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
 ) {

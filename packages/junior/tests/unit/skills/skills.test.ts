@@ -304,7 +304,11 @@ describe("skills", () => {
       expect(manual).not.toContain("codex-unreadable");
 
       const skills = await discoverSkills(getAppContext());
-      const [loaded] = await loadSkillsByName(["codex-manual"], skills);
+      const [loaded] = await loadSkillsByName(
+        getAppContext(),
+        ["codex-manual"],
+        skills,
+      );
       expect(loaded?.disableModelInvocation).toBe(true);
     } finally {
       resetSkillDiscoveryCache();
@@ -516,7 +520,11 @@ describe("skills", () => {
 
       try {
         const available = await discoverSkills(getAppContext());
-        const [loaded] = await loadSkillsByName(["demo-tool"], available);
+        const [loaded] = await loadSkillsByName(
+          getAppContext(),
+          ["demo-tool"],
+          available,
+        );
 
         expect(loaded?.body).toContain("## Plugin Runtime Boundary");
         expect(loaded?.body).toContain(
@@ -651,7 +659,7 @@ describe("skills", () => {
         );
 
         await expect(
-          loadSkillsByName(["demo-tool"], available),
+          loadSkillsByName(getAppContext(), ["demo-tool"], available),
         ).rejects.toThrow(
           'Frontmatter field "uses-config" is no longer supported; plugin config keys come from plugin.yaml.',
         );
@@ -681,6 +689,7 @@ describe("skills", () => {
 
       await expect(
         loadSkillsByName(
+          getAppContext(),
           ["demo-tool"],
           [
             {

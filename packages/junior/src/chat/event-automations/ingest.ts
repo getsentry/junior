@@ -108,6 +108,7 @@ function eventInput(
 export async function ingestEventAutomations(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

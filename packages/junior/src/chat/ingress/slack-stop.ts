@@ -64,7 +64,14 @@ export function slackStopButtonRequest(args: {
 export async function handleSlackStop(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     adapter: SlackAdapter;

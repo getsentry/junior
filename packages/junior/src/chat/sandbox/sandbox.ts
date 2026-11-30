@@ -295,11 +295,13 @@ export function createSandbox(
     referenceFiles: options.referenceFiles,
     timeoutMs: options.timeoutMs,
     traceContext,
-    commandEnv: credentialEgress ? resolveSandboxCommandEnvironment : undefined,
+    commandEnv: credentialEgress
+      ? () => resolveSandboxCommandEnvironment(app)
+      : undefined,
     createNetworkPolicy:
       credentialEgress || hasTracePropagationDomains
         ? (sessionId, traceHeaders) =>
-            buildSandboxEgressNetworkPolicy({
+            buildSandboxEgressNetworkPolicy(app, {
               ...(credentialEgress
                 ? {
                     credentialToken: sandboxEgressCredentialTokenFor(sessionId),

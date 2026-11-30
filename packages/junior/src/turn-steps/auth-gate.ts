@@ -85,7 +85,7 @@ export function withAuthGate(
       if (!signal) {
         return result;
       }
-      const target = pluginAuthTarget(signal);
+      const target = pluginAuthTarget(deps.app, signal);
       if (target instanceof PluginCredentialFailureError) {
         return failed(result, target.message);
       }
@@ -105,7 +105,11 @@ export function withAuthGate(
           }),
         );
       }
-      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      const unconfigured = unconfiguredOAuthFailure(
+        deps.app,
+        signal,
+        target.provider,
+      );
       if (unconfigured) {
         return failed(result, unconfigured.message);
       }
@@ -126,7 +130,7 @@ export function withAuthGate(
       if (typeof link === "string") {
         return failed(result, link);
       }
-      const label = formatProviderLabel(target.provider);
+      const label = formatProviderLabel(deps.app, target.provider);
       return {
         content: [
           {
@@ -228,7 +232,7 @@ async function sendLink(
       return started.error;
     }
     if (!started.delivery) {
-      return privateLinkFailedMessage(formatProviderLabel(provider));
+      return privateLinkFailedMessage(formatProviderLabel(deps.app, provider));
     }
   }
   await recordAuthorizationRequested(deps.app, {

@@ -115,7 +115,16 @@ export async function persistConversationMessageWindow(
 
 /** Append new messages and handled markers idempotently. */
 export async function persistConversationMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   args: {
     conversation: ThreadConversationState;
     conversationId: string | undefined;
@@ -129,7 +138,7 @@ export async function persistConversationMessages(
     conversationId: args.conversationId,
   });
   // Single automatic title path: start once after durable human transcript.
-  scheduleConversationTitle({
+  scheduleConversationTitle(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   });

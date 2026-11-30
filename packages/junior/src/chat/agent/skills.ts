@@ -83,7 +83,7 @@ export async function recordLoadedSkill(
 
 /** Discover skills for one slice; emits the startup discovery summary once per process. */
 export async function discoverRunSkills(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "catalog" | "config">,
   args: {
     skillDirs?: string[] | undefined;
   },
@@ -93,7 +93,7 @@ export async function discoverRunSkills(
   });
   if (!startupDiscoveryLogged) {
     startupDiscoveryLogged = true;
-    logSkillDiscovery(availableSkills);
+    logSkillDiscovery(app, availableSkills);
   }
   return availableSkills;
 }
@@ -167,16 +167,19 @@ function lastLoadedSkillName(
  * again in a resumed slice, so its tool limits and files still apply. Skills
  * from earlier Turns are never restored.
  */
-export async function restoreActiveSkill(args: {
-  currentTurnMessages: readonly PiMessage[];
-  resumed: boolean;
-  skillSandbox: SkillSandbox;
-}): Promise<void> {
+export async function restoreActiveSkill(
+  app: Pick<AppContext, "catalog">,
+  args: {
+    currentTurnMessages: readonly PiMessage[];
+    resumed: boolean;
+    skillSandbox: SkillSandbox;
+  },
+): Promise<void> {
   if (!args.resumed) {
     return;
   }
   const skillName = lastLoadedSkillName(args.currentTurnMessages);
   if (skillName) {
-    await args.skillSandbox.loadSkill(skillName);
+    await args.skillSandbox.loadSkill(app, skillName);
   }
 }
