@@ -5,15 +5,16 @@
  * ready to merge needs a clean merge. A fix that did not land in a day asks
  * to resume, once per Resume. One head commit publishes one fix.
  */
-import type {
-  EventInput,
-  PluginCodeChanges,
-  PluginConversationInboxItems,
-  PluginInboxItemRecord,
-  PluginLogger,
+import {
+  MAX_CONVERSATION_CHANGES,
+  type EventInput,
+  type PluginCodeChanges,
+  type PluginConversationChanges,
+  type PluginConversationInboxItems,
+  type PluginInboxItemRecord,
+  type PluginLogger,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import pLimit from "p-limit";
 import * as z from "zod";
 import type { GitHubDb } from "../db/database.js";
 import {
@@ -37,9 +38,6 @@ import type {
   GitHubMergeConflict,
   GitHubPullRequestRef,
 } from "../webhooks/merge-conflict.js";
-
-// Items that one change closes at once.
-const ITEM_CLOSE_CONCURRENCY = 8;
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -424,20 +422,19 @@ export async function closeGitHubConflictItem(args: {
 }
 
 /**
- * Close the merge conflict items of some Junior pull requests, such
- * as ones that GitHub reports as mergeable. An item is optional, so a failed
- * close is logged, and the next check closes it again. When an open item
- * closes, the ask was not dismissed, so a later fix that does not land asks
- * again.
+ * Close the merge conflict items of some Junior pull requests in batches,
+ * such as ones that GitHub reports as mergeable. A failed batch is logged,
+ * and the next check closes its items again. An item that closes was not
+ * dismissed, so a later fix that does not land asks again.
  */
 export async function closeGitHubConflictItems(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
+  conversationChanges: PluginConversationChanges;
   db: GitHubDb;
   log?: Pick<PluginLogger, "error" | "warn">;
   numbers: number[];
   reason: string;
   repositoryFullName: string;
-  inboxItems: PluginConversationInboxItems;
   status: "done" | "dismissed";
 }): Promise<void> {
   if (args.numbers.length === 0) return;
@@ -451,36 +448,41 @@ export async function closeGitHubConflictItems(args: {
   const pullRequestIds = new Map(
     changes.map((change) => [change.number, change.providerId]),
   );
-  const limit = pLimit(ITEM_CLOSE_CONCURRENCY);
-  const close = async (
-    number: number,
-    conversationId: string,
-    pullRequestId: string,
-  ) => {
+  const entries = [...openers].flatMap(([number, { conversationId }]) => {
+    const pullRequestId = pullRequestIds.get(number);
+    return conversationId && pullRequestId
+      ? [
+          {
+            close: {
+              reason: args.reason,
+              status: args.status,
+              subject: pullRequestSubject(
+                GITHUB_INBOX_SUBJECTS.mergeConflict,
+                pullRequestId,
+              ),
+            },
+            conversationId,
+          },
+        ]
+      : [];
+  });
+  for (
+    let start = 0;
+    start < entries.length;
+    start += MAX_CONVERSATION_CHANGES
+  ) {
     try {
-      await args.inboxItems.forConversation(conversationId).close({
-        subject: pullRequestSubject(
-          GITHUB_INBOX_SUBJECTS.mergeConflict,
-          pullRequestId,
-        ),
-        reason: args.reason,
-        status: args.status,
+      // oxlint-disable-next-line no-await-in-loop -- Batches write one at a time.
+      await args.conversationChanges.apply({
+        inboxItems: entries.slice(start, start + MAX_CONVERSATION_CHANGES),
       });
     } catch (error) {
       logFailOpenFailure(
         args.log,
         "GitHub merge conflict item close failed",
         error,
-        { number, repository: repositoryFullName },
+        { repository: repositoryFullName },
       );
     }
-  };
-  await Promise.all(
-    [...openers].flatMap(([number, { conversationId }]) => {
-      const pullRequestId = pullRequestIds.get(number);
-      return conversationId && pullRequestId
-        ? [limit(() => close(number, conversationId, pullRequestId))]
-        : [];
-    }),
-  );
+  }
 }

@@ -871,6 +871,7 @@ export function route(
       async update() {},
       delete: unused,
       get: unused,
+      getMany: unused,
       async getOrLoad<T>(key: string, load: () => Promise<{ value: T }>) {
         if (!cached.has(key)) cached.set(key, (await load()).value);
         return cached.get(key) as T;

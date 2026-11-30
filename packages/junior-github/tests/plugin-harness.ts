@@ -244,6 +244,9 @@ export function createPluginHarness(
     async get<T>(key: string) {
       return cacheEntries.get(key) as T | undefined;
     },
+    async getMany<T>(keys: readonly string[]) {
+      return keys.map((key) => cacheEntries.get(key) as T | undefined);
+    },
     async getOrLoad<T>(
       key: string,
       load: () => Promise<{ value: T }>,
