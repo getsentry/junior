@@ -4,6 +4,7 @@
  * app plugin cannot use their names.
  */
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import { automationRunsRegistration } from "@/chat/automations/registration";
 import { eventSearchTaskRegistration } from "@/chat/conversations/event-embedding";
 import { eventEmbeddingModelId } from "@/chat/conversations/event-embedding-config";
 import {
@@ -20,6 +21,7 @@ import { todosRegistration } from "@/chat/todos/registration";
 // ready while this module loads.
 function allCoreRegistrations(): PluginRegistration[] {
   return [
+    automationRunsRegistration,
     eventSearchTaskRegistration({ embeddingModelId: undefined }),
     createMemoryRegistration(),
     notificationsTaskRegistration,
@@ -52,13 +54,14 @@ export function apiRoutePrefix(name: string): string {
 }
 
 /**
- * Return enabled core registrations: event search, Memory, related
- * Conversations, To-dos, and reply notifications. Event search always stores
- * lexemes, which cost no provider call. It embeds events only when event
- * embeddings are enabled.
+ * Return enabled core registrations: Automation runs, event search,
+ * Memory, related Conversations, To-dos, and reply notifications. Event
+ * search always stores lexemes, which cost no provider call. It embeds
+ * events only when event embeddings are enabled.
  */
 export function coreRegistrations(): PluginRegistration[] {
   return [
+    automationRunsRegistration,
     eventSearchTaskRegistration({ embeddingModelId: eventEmbeddingModelId() }),
     memoryRegistration(),
     relatedConversationsRegistration,
