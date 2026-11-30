@@ -271,6 +271,16 @@ export {
   watchParamsSchema,
 } from "./schema/watch";
 export {
+  conversationQuestionSchema,
+  conversationQuestionsQuerySchema,
+  conversationQuestionsReportSchema,
+  CONVERSATION_QUESTIONS_MAX_IDS,
+} from "./schema/conversation-questions";
+export type {
+  ConversationQuestion,
+  ConversationQuestionsReport,
+} from "./schema/conversation-questions";
+export {
   conversationTodoSchema,
   conversationTodosReportSchema,
   todoStatusBodySchema,

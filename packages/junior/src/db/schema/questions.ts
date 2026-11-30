@@ -34,9 +34,9 @@ export function questionFuzzyTitle(table: { title: AnyPgColumn }): SQL {
 /**
  * One question or notice that an agent gave a person in a Conversation. It
  * belongs to that Conversation and holds its title, body, request (the form
- * and the related links), and its answer, who gave it, and when. Its Inbox
- * item has the subject `{ kind: "question", id }` and keeps only its own
- * open, done, or dismissed state.
+ * and the related links), its answer, who gave it, and when, and when it
+ * closed. Its Inbox item has the subject `{ kind: "question", id }` and
+ * keeps only its own open, done, or dismissed state.
  */
 export const juniorQuestions = pgTable(
   "junior_questions",
@@ -60,6 +60,8 @@ export const juniorQuestions = pgTable(
       { onDelete: "set null" },
     ),
     answeredAt: timestamptz("answered_at"),
+    /** When it was answered, done, or dismissed. Unset while it is open. */
+    closedAt: timestamptz("closed_at"),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
   },
