@@ -833,6 +833,9 @@ importers:
       '@sentry/junior-vercel':
         specifier: workspace:*
         version: link:../junior-vercel
+      '@sentry/junior-vimeo':
+        specifier: workspace:*
+        version: link:../junior-vimeo
       '@sentry/roach':
         specifier: 0.3.0
         version: 0.3.0(vitest@4.1.12)

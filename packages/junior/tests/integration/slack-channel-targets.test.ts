@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationToolContext } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
+import { storedAutomationDeliveryTarget } from "@/chat/automations/tool-destination";
+import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
@@ -75,6 +77,52 @@ describe("Slack channel targets", () => {
     ).resolves.toEqual({
       target: { ref: "Slack channel #partner-room", audience: "world" },
     });
+  });
+
+  it("gives a run of a stored Automation its delivery channels", async () => {
+    const home = {
+      platform: "slack" as const,
+      teamId: "TDELIVERY",
+      channelId: "CHOME",
+    };
+    queueSlackApiResponse("conversations.info", {
+      body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+    });
+    await expect(
+      storedAutomationDeliveryTarget({
+        id: "a1",
+        destination: home,
+        outcomes: [],
+      }),
+    ).resolves.toEqual({
+      ref: "Automation a1, delivering to Slack channel #eng-billing",
+      audience: "internal",
+    });
+
+    queueSlackApiResponse("conversations.info", {
+      body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+    });
+    queueSharedChannel("CEXT", "acme-shared");
+    const shared = await storedAutomationDeliveryTarget({
+      id: "a1",
+      destination: home,
+      outcomes: [
+        {
+          action: "send_message",
+          destination: { ...home, channelId: "CEXT" },
+        },
+      ],
+    });
+    expect(shared.audience).toBe("world");
+    expect(shared.ref).toContain("#acme-shared");
+  });
+
+  it("gives no facts for a run that a person did not start", async () => {
+    const tool = createRunAutomationNowTool(context, NO_EVENTS);
+
+    await expect(
+      tool.guardian?.({ automation_id: "a1" }),
+    ).resolves.toBeUndefined();
   });
 
   it("gives a join the channel's audience", async () => {

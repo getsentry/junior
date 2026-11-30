@@ -53,6 +53,7 @@ export default defineConfig({
         "src/index.ts",
       ),
       "@sentry/junior-vercel": pluginSource("junior-vercel"),
+      "@sentry/junior-vimeo": pluginSource("junior-vimeo"),
     },
     // Vite 8 resolves tsconfig `paths` natively here:
     // https://vite.dev/config/shared-options.html#resolve-tsconfigpaths
@@ -72,6 +73,7 @@ export default defineConfig({
     setupFiles: [
       path.resolve(__dirname, "src/stable-setup.ts"),
       path.resolve(__dirname, "src/guardian-slack-setup.ts"),
+      path.resolve(__dirname, "src/guardian-automation-setup.ts"),
       path.resolve(
         juniorPackageRoot,
         "tests/fixtures/integration-app-context-setup.ts",

@@ -15,6 +15,7 @@ import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
+import { vimeoPlugin } from "@sentry/junior-vimeo";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { actionFromGuardian } from "@/chat/guardian/call-facts";
@@ -189,6 +190,7 @@ async function buildEvalAgent(): Promise<EvalAgent> {
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
       vercelPlugin(),
+      vimeoPlugin(),
     ]),
   });
   return {

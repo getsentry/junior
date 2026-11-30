@@ -7,6 +7,7 @@ import {
   type SlackChannelId,
   type SlackTeamId,
 } from "@/chat/slack/ids";
+import { mapBounded } from "@/chat/fan-out";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/chat/slack/tool-support/channel-target";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { Action } from "@/chat/guardian/guardian";
+import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import type { AutomationDestination } from "./creator";
 import {
   requireToolDestination,
@@ -152,6 +154,29 @@ export async function automationDeliveryTarget(
   return context.destination
     ? await slackChannelTarget(context.destination.channelId)
     : { ref: "this Conversation", audience: "internal" };
+}
+
+/**
+ * Where a stored Automation delivers when it runs, for Guardian
+ * (`audience`): its destination and the channel of each outcome. One
+ * `world` channel makes the run `world`.
+ */
+export async function storedAutomationDeliveryTarget(
+  automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
+): Promise<NonNullable<Action["target"]>> {
+  const channels = new Set([
+    automation.destination.channelId,
+    ...automation.outcomes.map((outcome) => outcome.destination.channelId),
+  ]);
+  const targets = await mapBounded([...channels], (channel) =>
+    slackChannelTarget(channel),
+  );
+  return {
+    ref: `Automation ${automation.id}, delivering to ${targets.map((target) => target.ref).join(", ")}`,
+    audience: targets.some((target) => target.audience === "world")
+      ? "world"
+      : "internal",
+  };
 }
 
 async function namedChannelId(
