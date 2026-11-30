@@ -1,5 +1,5 @@
 /**
- * In-process conversation work queue for the agent test fixture.
+ * In-process conversation work queue for fixtures that run a whole app.
  *
  * It replaces the Vercel Queue transport. Each sent message runs through the
  * app's worker after its delay, and messages can run at the same time, as on
@@ -27,7 +27,7 @@ type Consume = (
 ) => Promise<void>;
 
 /** Queue that the fixture gives to `createApp({ conversationWorkQueue })`. */
-export interface InProcessQueue extends ConversationWorkQueue {
+export interface InProcessWorkQueue extends ConversationWorkQueue {
   /**
    * Bind the worker of an app. Each `createApp()` call binds its own worker,
    * and later deliveries run on the last one, as after a deploy.
@@ -67,7 +67,7 @@ export interface InProcessQueue extends ConversationWorkQueue {
 }
 
 /** Create the fixture's in-process queue. */
-export function createInProcessQueue(): InProcessQueue {
+export function createInProcessWorkQueue(): InProcessWorkQueue {
   let consume: Consume | undefined;
   let held = false;
   let closed = false;
@@ -142,7 +142,7 @@ export function createInProcessQueue(): InProcessQueue {
     void delivery.finally(() => pending.delete(delivery));
   };
 
-  const queue: InProcessQueue = {
+  const queue: InProcessWorkQueue = {
     async send(
       message: ConversationQueueMessage,
       options?: ConversationQueueSendOptions,
