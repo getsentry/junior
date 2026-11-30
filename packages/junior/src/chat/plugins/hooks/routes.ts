@@ -13,7 +13,6 @@ import {
   type SlackConversationLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { createPluginConversationEventReader } from "@/chat/plugins/conversation-event-reader";
@@ -207,11 +206,11 @@ export function getPluginRoutes(options: {
           options.dispatchForIdentity(pluginName, dispatchOptions),
       },
       annotations: createPluginConversationAnnotations({
-        db: getDb,
+        db: () => options.app.sql.db(),
         plugin: pluginName,
       }),
-      codeChanges: createPluginCodeChanges(pluginName),
-      conversationChanges: createPluginConversationChanges({
+      codeChanges: createPluginCodeChanges(options.app, pluginName),
+      conversationChanges: createPluginConversationChanges(options.app, {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
@@ -230,7 +229,7 @@ export function getPluginRoutes(options: {
         send: options.sendPluginTask,
         tasks: plugin.tasks,
       }),
-      users: createPluginUsers(pluginName),
+      users: createPluginUsers(options.app, pluginName),
       events: createPluginEventPublisher(plugin, options.events),
     });
     if (!Array.isArray(pluginRoutes)) {
@@ -297,9 +296,9 @@ export function getPluginApiRoutes(
     }
     const routeApp = hook({
       ...basePluginContext(app, plugin),
-      conversationEvents: createPluginConversationEventReader(plugin),
+      conversationEvents: createPluginConversationEventReader(app, plugin),
       eventStats: createPluginConversationEventStats(app, plugin),
-      users: { resolve: resolveViewerUser },
+      users: { resolve: (email) => resolveViewerUser(app, email) },
     });
     if (routeApp === undefined) {
       continue;
@@ -354,7 +353,7 @@ function trustedSlackConversationUrl(
 
 /** Resolve the first plugin conversation URL for finalized Slack footers. */
 export function getPluginSlackConversationLink(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationId: string,
 ): SlackConversationLink | undefined {
   for (const plugin of app.plugins) {

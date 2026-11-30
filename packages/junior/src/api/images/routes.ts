@@ -15,7 +15,7 @@ import { requireViewer } from "../viewer";
  * address of the image.
  */
 export function createImageRoutes(options: {
-  app: Pick<AppContext, "catalog" | "plugins" | "state">;
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(

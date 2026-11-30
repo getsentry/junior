@@ -11,7 +11,6 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
-import { getDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
@@ -40,14 +39,15 @@ import { seedLinkedPerson } from "../fixtures/slack-user";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
+import { BOT, PULL_ID, pullRequest } from "../fixtures/github-pull-request";
 import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 
+/** The database of the installed app. */
+const appDb = () => getAppContext().sql.db();
+
 const API = "https://api.github.com/repos/getsentry/junior/pulls/1592";
 const PULL_URL = "https://github.com/getsentry/junior/pull/1592";
-// GitHub's id of the pull request, which names its Inbox item.
-const PULL_ID = "1592000";
-const BOT = "sentry-junior[bot]";
 const person = slackSpawnInput.actor;
 
 /** The pull request as a `PullRequestCards` query reads it. */
@@ -104,26 +104,9 @@ async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/** The pull request in a `pull_request` webhook. */
-function pullRequest(body: string, merged: boolean, updatedAt: string) {
-  return {
-    body,
-    closed_at: merged ? updatedAt : null,
-    created_at: "2026-07-01T12:00:00.000Z",
-    draft: false,
-    id: Number(PULL_ID),
-    merged,
-    merged_at: merged ? updatedAt : null,
-    number: 1592,
-    title: "fix: Check",
-    updated_at: updatedAt,
-    user: { login: BOT },
-  };
-}
-
 /** The state of the pull request's ask. */
 async function askStatus() {
-  const [ask] = await getDb()
+  const [ask] = await appDb()
     .select({ status: juniorInboxItems.status })
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.subjectId, PULL_ID));
@@ -149,7 +132,8 @@ async function openPullRequest(): Promise<string> {
         );
       },
     },
-    resolveActorIdentity: async () => await readActorIdentity(person),
+    resolveActorIdentity: async () =>
+      await readActorIdentity(getAppContext(), person),
     source: { kind: "parent_message" },
     turnTools: turnBehavior({
       kind: "task",
@@ -295,7 +279,7 @@ describe("the ask of a Junior pull request", () => {
       });
       expect(await askStatus()).toBe("open");
       const annotations = () =>
-        listConversationAnnotations(getDb(), slackParentConversationId);
+        listConversationAnnotations(appDb(), slackParentConversationId);
       const before = await annotations();
 
       github.merged = true;
@@ -453,7 +437,7 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
         requested_reviewer: { login: "pat" },
       });
-      const [review] = await getDb()
+      const [review] = await appDb()
         .select({ id: juniorInboxItems.id })
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
@@ -482,7 +466,7 @@ describe("the ask of a Junior pull request", () => {
       ).toContain(`](${PULL_URL})**`);
       // The subject names one item, so the merge ask is the same item.
       expect(
-        await getDb()
+        await appDb()
           .select({
             id: juniorInboxItems.id,
             status: juniorInboxItems.status,
@@ -571,7 +555,7 @@ describe("the ask of a Junior pull request", () => {
     });
     const { fixture } = await prepareSlackParentConversation();
     // Pat requested the review from the Conversation.
-    const [pat] = await getDb()
+    const [pat] = await appDb()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
@@ -686,7 +670,7 @@ describe("the ask of a Junior pull request", () => {
         pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
         requested_reviewer: { login: "pat" },
       });
-      const [review] = await getDb()
+      const [review] = await appDb()
         .select({ id: juniorInboxItems.id })
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
@@ -709,7 +693,7 @@ describe("the ask of a Junior pull request", () => {
         );
       const status = async () =>
         (
-          await getDb()
+          await appDb()
             .select({ status: juniorInboxItems.status })
             .from(juniorInboxItems)
             .where(eq(juniorInboxItems.id, review!.id))
@@ -779,7 +763,7 @@ describe("the ask of a Junior pull request", () => {
       slackUserId: "U_OUT",
     });
     const { fixture } = await prepareSlackParentConversation();
-    const [pat] = await getDb()
+    const [pat] = await appDb()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));
@@ -788,8 +772,8 @@ describe("the ask of a Junior pull request", () => {
       atMs: Date.now(),
       conversationId: slackParentConversationId,
     });
-    await getDb().update(juniorDestinations).set({ visibility: "private" });
-    await getDb().update(juniorConversations).set({ visibility: "private" });
+    await appDb().update(juniorDestinations).set({ visibility: "private" });
+    await appDb().update(juniorConversations).set({ visibility: "private" });
     patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
     try {
       await migratePluginSchemas(fixture.sql, [
@@ -902,12 +886,12 @@ describe("the ask of a Junior pull request", () => {
         }),
       );
       const reviewItem = async () => {
-        const [item] = await getDb()
+        const [item] = await appDb()
           .select({ id: juniorInboxItems.id, status: juniorInboxItems.status })
           .from(juniorInboxItems)
           .where(eq(juniorInboxItems.subjectId, PULL_ID));
         if (!item) return undefined;
-        const people = await getDb()
+        const people = await appDb()
           .select({ email: juniorUsers.primaryEmail })
           .from(juniorInboxItemAssignees)
           .innerJoin(

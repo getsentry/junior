@@ -12,7 +12,7 @@ const SANDBOX_EGRESS_ROUTE = `${SANDBOX_EGRESS_PROXY_PATH}/<token>`;
  * Route authenticated sandbox egress proxy traffic before ordinary app routes.
  */
 export async function handleSandboxEgressRoute(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   request: Request,
   tracePropagationDomains: string[],
   next: () => Promise<void>,

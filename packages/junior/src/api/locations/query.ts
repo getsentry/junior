@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelConversation } from "@/chat/conversations/sql/listed";
@@ -479,6 +480,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
 
 /** Load one public location's complete activity while bounding only recent conversations. */
 export async function readLocationDetailFromSql(
+  app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
   locationId: string,
   options: { viewer?: User } = {},
@@ -659,7 +661,7 @@ export async function readLocationDetailFromSql(
   ] = await Promise.all([
     readConversationAccessFromSql(db, recentConversationIds, options.viewer),
     readConversationTreeMetricsFromSql(db, recentConversationIds),
-    readAutomationTitlesByConversationId(recentRows),
+    readAutomationTitlesByConversationId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);
   return {

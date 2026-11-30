@@ -28,6 +28,7 @@ export function mockMcpDashboardConfig(): void {
   vi.doMock("#junior/config", () => ({
     botName: "junior",
     createDashboardApp: (options: {
+      app: Parameters<typeof resolveViewerUser>[0];
       authenticatedRoutes?: readonly AuthenticatedRoute[];
     }) => {
       const app = new Hono();
@@ -37,7 +38,10 @@ export function mockMcpDashboardConfig(): void {
             .header("cookie")
             ?.match(new RegExp(`${TEST_VIEWER_COOKIE}=([^;]+)`))?.[1];
           if (!email) return new Response("Unauthorized", { status: 401 });
-          const user = await resolveViewerUser(decodeURIComponent(email));
+          const user = await resolveViewerUser(
+            options.app,
+            decodeURIComponent(email),
+          );
           if (!user) throw new Error("MCP test viewer could not be resolved");
           return await route.handler(c.req.raw, user);
         });

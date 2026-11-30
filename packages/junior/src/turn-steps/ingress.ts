@@ -281,12 +281,15 @@ async function inputFacts(
 // As in main, a message that records an answer goes to the model as its
 // Inbox item tag, and its text stays for the transcript. The mailbox store
 // imports this file, so the prompt code loads only when an answer comes.
-async function answerInput(message: InboundMessage) {
+async function answerInput(
+  app: Pick<AppContext, "plugins" | "sql">,
+  message: InboundMessage,
+) {
   const record = message.input.reviewItemChange;
   if (!record) return undefined;
   const { loadInboxItemInput } =
     await import("@/chat/inbox-items/prompt-input");
-  return await loadInboxItemInput(record);
+  return await loadInboxItemInput(app, record);
 }
 
 /**
@@ -310,7 +313,7 @@ export async function appendCoreInboundMessage(
   if (!facts.actorIdentityId) {
     throw new Error(`${message.source} input has no author Identity`);
   }
-  const answer = await answerInput(message);
+  const answer = await answerInput(app, message);
   const { duplicate } = await appendInput(engine, {
     conversationId: message.conversationId,
     actorIdentityId: facts.actorIdentityId,

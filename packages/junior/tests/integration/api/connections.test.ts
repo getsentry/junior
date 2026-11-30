@@ -30,7 +30,7 @@ import { resetTestEnv } from "../../fixtures/stub-env";
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     c.set("viewer", viewer);
     await next();
@@ -143,7 +143,10 @@ describe("connections API", () => {
     expect(await listConnections(otherApp)).toEqual([
       expect.objectContaining({ connected: false, provider: "eval-oauth" }),
     ]);
-    const viewer = await resolveViewerUser("person@example.com");
+    const viewer = await resolveViewerUser(
+      getAppContext(),
+      "person@example.com",
+    );
     expect(await evalOAuthIdentities()).toEqual([
       {
         email: "person@example.com",
@@ -199,7 +202,10 @@ describe("connections API", () => {
 
   it("keeps a connection saved under the legacy web Actor id", async () => {
     const app = authenticatedApi("person@example.com");
-    const viewer = await resolveViewerUser("person@example.com");
+    const viewer = await resolveViewerUser(
+      getAppContext(),
+      "person@example.com",
+    );
     const legacyUserId = legacyWebActorUserId("person@example.com");
     // Read the raw keys: the runtime store moves legacy tokens on read.
     const rawStore = new StateAdapterTokenStore(getStateAdapter());

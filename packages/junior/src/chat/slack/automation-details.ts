@@ -167,7 +167,7 @@ const detailsEventSchema = z.object({
 
 /** Answer a Work Object open or refresh with current, viewer-visible facts. */
 export async function presentSlackAutomationDetails(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {
@@ -184,7 +184,7 @@ export async function presentSlackAutomationDetails(
     return;
   }
 
-  const identity = await readActorIdentity({
+  const identity = await readActorIdentity(app, {
     platform: "slack",
     teamId,
     userId: parsed.data.user,

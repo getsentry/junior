@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -60,7 +61,9 @@ describe("Conversation lineage", () => {
   });
 
   it("reads the parent chain root first", async () => {
-    await expect(readConversationLineage(GRANDCHILD_ID)).resolves.toEqual([
+    await expect(
+      readConversationLineage(getAppContext(), GRANDCHILD_ID),
+    ).resolves.toEqual([
       { conversationId: ROOT_ID, kind: "thread" },
       { conversationId: CHILD_ID, kind: "task", parentConversationId: ROOT_ID },
       {
@@ -72,10 +75,12 @@ describe("Conversation lineage", () => {
   });
 
   it("reads a root as a chain of one and a missing Conversation as no chain", async () => {
-    await expect(readConversationLineage(ROOT_ID)).resolves.toEqual([
-      { conversationId: ROOT_ID, kind: "thread" },
-    ]);
-    await expect(readConversationLineage("agent:missing")).resolves.toEqual([]);
+    await expect(
+      readConversationLineage(getAppContext(), ROOT_ID),
+    ).resolves.toEqual([{ conversationId: ROOT_ID, kind: "thread" }]);
+    await expect(
+      readConversationLineage(getAppContext(), "agent:missing"),
+    ).resolves.toEqual([]);
   });
 
   it("reads the ancestors and descendants of a Conversation, not its siblings", async () => {
@@ -106,7 +111,10 @@ describe("Conversation lineage", () => {
       })
       .where(eq(juniorConversations.conversationId, ROOT_ID));
 
-    const lineage = await readConversationLineage(GRANDCHILD_ID);
+    const lineage = await readConversationLineage(
+      getAppContext(),
+      GRANDCHILD_ID,
+    );
 
     expect(lineage.map((entry) => entry.conversationId)).toEqual([
       ROOT_ID,

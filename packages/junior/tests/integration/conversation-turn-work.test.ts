@@ -16,7 +16,7 @@ import {
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { eq } from "drizzle-orm";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
@@ -277,12 +277,14 @@ describe("Conversation mailbox Turn work", () => {
       },
       { conversationStore, queue, state },
     );
-    const [root] = await getDb()
+    const [root] = await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ visibility: null })
       .where(eq(juniorConversations.conversationId, unknown.conversationId))
       .returning({ destinationId: juniorConversations.destinationId });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorDestinations)
       .set({ visibility: "unknown" })
       .where(eq(juniorDestinations.id, root!.destinationId!));

@@ -52,7 +52,7 @@ import {
   upsertLinkedIdentity,
 } from "@/chat/identities/sql";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { readIdentityById } from "@/chat/plugins/viewer";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
@@ -110,7 +110,7 @@ async function resolveOAuthActorUserId(
     actor.platform === "web" ? actor : await slackProfileActor(actor);
   const identityId = await resolveActorIdentityId(app.sql, identityActor);
   return identityId
-    ? (await readIdentityByIdFromSql(app.sql.db(), identityId))?.user?.id
+    ? (await readIdentityById(app, identityId))?.user?.id
     : undefined;
 }
 

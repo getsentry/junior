@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
@@ -147,7 +147,8 @@ describe("Google sign-in", () => {
 
     // Each sign-in saves the current Google photo on the Google identity.
     const savedPhoto = async () =>
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .select({ avatarUrl: juniorIdentities.avatarUrl })
         .from(juniorIdentities)
         .where(

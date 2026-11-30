@@ -15,7 +15,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -25,7 +24,7 @@ import {
 } from "@/db/schema";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -57,7 +56,8 @@ async function seedConversation(
   visibility?: "private" | "public",
 ) {
   await recordConversation(conversationId, visibility);
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationEvents)
     .values(
       Array.from({ length: eventCount }, (_, seq) => ({
@@ -253,7 +253,8 @@ describe("conversation read position API", () => {
       "other-reader@example.com",
     );
     // Each reader also writes from Slack, with an Identity linked to them.
-    const identities = await getDb()
+    const identities = await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values(
         [viewer, otherViewer].map((user, index) => ({
@@ -340,7 +341,8 @@ describe("conversation read position API", () => {
     expect(denied.status).toBe(404);
     expect(await denied.json()).toEqual(await missing.json());
     expect(
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .select()
         .from(juniorConversationReadPositions)
         .where(eq(juniorConversationReadPositions.userId, viewer.id)),

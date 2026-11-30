@@ -31,7 +31,7 @@ import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 
 function snapshotView(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspace: Workspace,
 ) {
   const recorded = workspace.snapshot;
@@ -48,7 +48,7 @@ function snapshotView(
 }
 
 async function baselineSnapshotView(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
 ) {
   try {
     const profile = createSnapshotProfile(app, SANDBOX_RUNTIME);
@@ -84,7 +84,7 @@ function view(workspace: Workspace) {
 }
 
 function detailView(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   workspace: Workspace,
 ) {
   return {

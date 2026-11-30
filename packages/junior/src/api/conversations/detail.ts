@@ -258,7 +258,7 @@ async function readConversationDetailFromSql(
         return previewImages ? { ...annotation, previewImages } : annotation;
       }),
     ),
-    readAutomationTitlesByConversationId([record.conversation]),
+    readAutomationTitlesByConversationId(app, [record.conversation]),
     readConversationAuxiliaryCostsFromSql(app, db, [conversationId]),
     readFirstHumanMessageTexts(db, [record.conversation]),
     isPurged

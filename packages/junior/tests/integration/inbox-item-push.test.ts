@@ -19,7 +19,7 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -109,7 +109,7 @@ const phone = (() => {
 })();
 
 async function person(email: string): Promise<User> {
-  const user = await resolveViewerUserFromSql(getDb(), email);
+  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   return user;
 }
@@ -124,7 +124,7 @@ async function anaWithPhone(): Promise<User> {
 /** Give this User the phone, with pushes at any time. */
 async function addPhone(ana: User): Promise<void> {
   await savePushSubscription(
-    getDb(),
+    getAppContext().sql.db(),
     ana.id,
     {
       endpoint: PUSH_URL,
@@ -136,7 +136,7 @@ async function addPhone(ana: User): Promise<void> {
     Date.now(),
   );
   await saveNotificationSchedule(
-    getDb(),
+    getAppContext().sql.db(),
     ana.id,
     {
       days: [],
@@ -199,7 +199,8 @@ async function setDelivery(
   conversationId: string,
   paused: boolean,
 ): Promise<number> {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(),
@@ -350,7 +351,8 @@ describe("inbox item push", () => {
     expect(pushes).toHaveLength(3);
     // The close clears its deliveries in its own statement. If that failed,
     // the retry of the close shows the item again, and that clears them.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorInboxItemDeliveries)
       .set({ status: "sent" })
       .where(eq(juniorInboxItemDeliveries.itemId, added.item.id));
@@ -404,7 +406,8 @@ describe("inbox item push", () => {
     };
 
     await items.upsert(review);
-    const [item] = await getDb()
+    const [item] = await getAppContext()
+      .sql.db()
       .select({ id: juniorInboxItems.id })
       .from(juniorInboxItems);
     expect(pushes).toEqual([expect.objectContaining({ tag: item!.id })]);
@@ -433,11 +436,14 @@ describe("inbox item push", () => {
       }),
     ]);
     expect(
-      await getDb().select({ id: juniorInboxItems.id }).from(juniorInboxItems),
+      await getAppContext()
+        .sql.db()
+        .select({ id: juniorInboxItems.id })
+        .from(juniorInboxItems),
     ).toEqual([item]);
 
     // A wake of Ana's snooze pushed the item to her too.
-    await getDb().insert(juniorInboxItemDeliveries).values({
+    await getAppContext().sql.db().insert(juniorInboxItemDeliveries).values({
       channel: "web_push",
       createdAt: new Date(),
       event: "wake",
@@ -450,11 +456,14 @@ describe("inbox item push", () => {
     // Ana leaves while Ben's ask keeps the item open. A new ask brings her
     // back, and it pushes to her again.
     const ben = await person("ben@example.com");
-    await getDb().insert(juniorConversationParticipants).values({
-      lastMessageAt: new Date(),
-      rootConversationId: conversationId,
-      userId: ben.id,
-    });
+    await getAppContext()
+      .sql.db()
+      .insert(juniorConversationParticipants)
+      .values({
+        lastMessageAt: new Date(),
+        rootConversationId: conversationId,
+        userId: ben.id,
+      });
     const benIdentityId = await resolveActorIdentityId(
       getAppContext().sql,
       createSlackActor("T123", "U0BEN", { email: "ben@example.com" }),
@@ -564,7 +573,8 @@ describe("inbox item push", () => {
       await heartbeat();
     };
     const webPushes = async (itemId: string) =>
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .select({
           skipReason: juniorInboxItemDeliveries.skipReason,
           status: juniorInboxItemDeliveries.status,
@@ -737,7 +747,8 @@ describe("inbox item push", () => {
     });
     const wakeDelivery = async (id: string) =>
       (
-        await getDb()
+        await getAppContext()
+          .sql.db()
           .select({
             skipReason: juniorInboxItemDeliveries.skipReason,
             status: juniorInboxItemDeliveries.status,
@@ -778,7 +789,7 @@ describe("inbox item push", () => {
 
     // The reply notice of her dashboard Conversation pushes to her too.
     const tools = await turnTools(ana);
-    const notice = await upsertReplyNotice(getDb(), {
+    const notice = await upsertReplyNotice(getAppContext().sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,
       nowMs: Date.now(),
@@ -827,7 +838,9 @@ describe("inbox item push", () => {
       eventKey: `pull_request.merged:${OTHER_PULL_REQUEST.identifier}`,
       identifier: OTHER_PULL_REQUEST.identifier,
     });
-    expect((await getInboxItem(getDb(), globex))?.status).toBe("dismissed");
+    expect((await getInboxItem(getAppContext().sql.db(), globex))?.status).toBe(
+      "dismissed",
+    );
     // An Everyone item does not push when its snooze wakes.
     const everyone = await addEveryoneItem(ROOT, "Review initech entry");
     expect(
@@ -849,7 +862,7 @@ describe("inbox item push", () => {
       OTHER_PULL_REQUEST.url,
     );
     await saveNotificationSchedule(
-      getDb(),
+      getAppContext().sql.db(),
       ana.id,
       {
         days: [],
@@ -895,7 +908,9 @@ describe("inbox item push", () => {
     );
     await execute(tools.add, ASK);
     // Her dismiss in the Conversation also closes its reply notice.
-    expect((await getInboxItem(getDb(), notice))?.status).toBe("done");
+    expect((await getInboxItem(getAppContext().sql.db(), notice))?.status).toBe(
+      "done",
+    );
     expect(pushes[5]?.["close"]).toEqual(
       expect.arrayContaining([notice, next.item.id, acme]),
     );

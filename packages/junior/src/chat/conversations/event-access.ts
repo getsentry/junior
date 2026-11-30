@@ -6,7 +6,7 @@
  */
 import { canReadConversation } from "@/api/conversations/access";
 import type { ConversationEvent } from "@/chat/conversations/history";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
@@ -23,7 +23,11 @@ export async function assertCanReadConversationEvents(
     `Conversation events are not accessible: ${conversationId}. Check conversation_id, or search Conversations to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
-    canReadConversation(getDb(), context.conversationId, conversationId),
+    canReadConversation(
+      context.app.sql.db(),
+      context.conversationId,
+      conversationId,
+    ),
     getConversationStore().get({ conversationId }),
   ]);
   if (!readable || !target) {

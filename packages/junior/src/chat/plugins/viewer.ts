@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
@@ -8,7 +9,6 @@ import {
   type PluginUsers,
   type User,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import { readUserAvatarUrls } from "@/chat/identities/avatar";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
@@ -125,9 +125,10 @@ export async function resolveViewerUserFromSql(
 
 /** Resolve or create the canonical user for one authenticated viewer. */
 export async function resolveViewerUser(
+  app: Pick<AppContext, "sql">,
   email: string,
 ): Promise<User | undefined> {
-  return await resolveViewerUserFromSql(getDb(), email);
+  return await resolveViewerUserFromSql(app.sql.db(), email);
 }
 
 /** Read one existing canonical user by verified email without creating a row. */
@@ -142,9 +143,10 @@ export async function findUserByEmailFromSql(
 
 /** Read one existing canonical user by verified email without creating a row. */
 export async function findUserByEmail(
+  app: Pick<AppContext, "sql">,
   email: string,
 ): Promise<User | undefined> {
-  return await findUserByEmailFromSql(getDb(), email);
+  return await findUserByEmailFromSql(app.sql.db(), email);
 }
 
 /** Update one canonical user's display name in SQL. */
@@ -165,17 +167,23 @@ export async function updateViewerDisplayNameFromSql(
 
 /** Read the photo path of one canonical user: Slack, then Google. */
 export async function readViewerAvatarUrl(
+  app: Pick<AppContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
-  return (await readUserAvatarUrls(getDb(), [userId])).get(userId);
+  return (await readUserAvatarUrls(app.sql.db(), [userId])).get(userId);
 }
 
 /** Update one canonical user's display name. */
 export async function updateViewerDisplayName(
+  app: Pick<AppContext, "sql">,
   userId: string,
   displayName: string,
 ): Promise<User | undefined> {
-  return await updateViewerDisplayNameFromSql(getDb(), userId, displayName);
+  return await updateViewerDisplayNameFromSql(
+    app.sql.db(),
+    userId,
+    displayName,
+  );
 }
 
 /**
@@ -251,9 +259,10 @@ export async function readActorIdentityFromSql(
 
 /** Resolve the stored identity and linked user for one runtime actor. */
 export async function readActorIdentity(
+  app: Pick<AppContext, "sql">,
   actor: Actor,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
-  return await readActorIdentityFromSql(getDb(), actor);
+  return await readActorIdentityFromSql(app.sql.db(), actor);
 }
 
 /** Read one stored identity and its linked user by identity id. */
@@ -297,9 +306,10 @@ export async function readIdentityByIdFromSql(
 
 /** Read one stored identity and its linked user by identity id. */
 export async function readIdentityById(
+  app: Pick<AppContext, "sql">,
   identityId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
-  return await readIdentityByIdFromSql(getDb(), identityId);
+  return await readIdentityByIdFromSql(app.sql.db(), identityId);
 }
 
 /**
@@ -309,12 +319,14 @@ export async function readIdentityById(
  * Identities claim is left out.
  */
 export async function findLinkedIdentityIds(
+  app: Pick<AppContext, "sql">,
   provider: string,
   handles: readonly string[],
 ): Promise<Map<string, string>> {
   const lower = [...new Set(handles.map((handle) => handle.toLowerCase()))];
   if (lower.length === 0) return new Map();
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ handle: juniorIdentities.handle, id: juniorIdentities.id })
     .from(juniorIdentities)
     .where(
@@ -337,11 +349,14 @@ export async function findLinkedIdentityIds(
 }
 
 /** The people that one plugin reads outside a Turn. */
-export function createPluginUsers(plugin: string): PluginUsers {
+export function createPluginUsers(
+  app: Pick<AppContext, "sql">,
+  plugin: string,
+): PluginUsers {
   return {
-    readIdentity: readIdentityById,
+    readIdentity: (identityId) => readIdentityById(app, identityId),
     // A plugin's provider Identities carry its name, such as `github`.
     findLinkedIdentityIds: async (handles) =>
-      await findLinkedIdentityIds(plugin, handles),
+      await findLinkedIdentityIds(app, plugin, handles),
   };
 }

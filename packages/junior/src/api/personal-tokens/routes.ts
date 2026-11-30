@@ -20,14 +20,14 @@ import { previewOriginBelongsTo } from "../../personal-tokens/preview-origins";
 
 /** Create authenticated native personal-token list and action routes. */
 export function createPersonalTokenRoutes(options: {
-  app: Pick<AppContext, "state">;
+  app: Pick<AppContext, "sql" | "state">;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async (context) => {
     const viewer = context.get("viewer");
     return jsonResponse(personalTokenListSchema, {
-      tokens: await listPersonalTokens(viewer.email),
+      tokens: await listPersonalTokens(options.app, viewer.email),
     });
   });
 
@@ -53,7 +53,10 @@ export function createPersonalTokenRoutes(options: {
       }
       return jsonResponse(
         createdPersonalTokenSchema,
-        await createPersonalToken({ email: viewer.email, name: body.name }),
+        await createPersonalToken(options.app, {
+          email: viewer.email,
+          name: body.name,
+        }),
       );
     },
   );
@@ -69,7 +72,9 @@ export function createPersonalTokenRoutes(options: {
     async (context) => {
       const viewer = context.get("viewer");
       const { id } = context.req.valid("param");
-      if (!(await revokePersonalToken({ email: viewer.email, id }))) {
+      if (
+        !(await revokePersonalToken(options.app, { email: viewer.email, id }))
+      ) {
         throwApiError(404, "Personal API token not found.");
       }
       return jsonResponse(revokePersonalTokenResponseSchema, {

@@ -9,11 +9,7 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { addConversationNote } from "@/chat/conversations/notes";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
 import {
@@ -123,10 +119,12 @@ export function renderInboxItemMessage(
 }
 
 async function openConversationIds(
+  app: Pick<AppContext, "sql">,
   conversationIds: readonly string[],
 ): Promise<string[]> {
   if (conversationIds.length === 0) return [];
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(
@@ -326,7 +324,7 @@ export async function sendInboxItemMessages(
   },
 ): Promise<void> {
   const conversationIds = (
-    await openConversationIds(args.item.conversationIds)
+    await openConversationIds(app, args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
   const text = renderInboxItemMessage(app, args.item, args.change);
   const limit = pLimit(FAN_OUT_CONCURRENCY);

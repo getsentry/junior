@@ -7,7 +7,7 @@ import type { ConversationEventStore } from "@/chat/conversations/history";
 import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sql/message-search";
 import type { ConversationMessageSearchStore } from "@/chat/conversations/message-search";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
+import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 
 /**
@@ -59,11 +59,6 @@ export function createAppStores(
     events: createSqlConversationEventStore(sql),
     search: createSqlConversationMessageSearchStore(sql, plugins),
   };
-}
-
-/** Return the app Drizzle database. */
-export function getDb(): JuniorDatabase {
-  return getAppContext().sql.db();
 }
 
 /** Return the SQL-backed conversation store. */

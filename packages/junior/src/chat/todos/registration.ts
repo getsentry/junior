@@ -57,10 +57,8 @@ export function todosRegistration(
     },
     hooks: {
       tools: () => ({
-        updateTodos: createUpdateTodosTool(
-          app,
-          undefined,
-          findSlackMentionedUserId,
+        updateTodos: createUpdateTodosTool(app, undefined, (text, tenant) =>
+          findSlackMentionedUserId(app, text, tenant),
         ),
       }),
       // The model's own changes are in its tool results. A Turn context shows

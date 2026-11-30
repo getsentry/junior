@@ -8,7 +8,7 @@ import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -60,7 +60,7 @@ describe("listAgents query", () => {
     };
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId: other,
       summary,
       throughSeq: 1,
@@ -182,14 +182,14 @@ describe("listAgents query", () => {
       title: "Launch decision",
       visibility: "public",
     });
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
     });
     await createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: getAppContext().sql.db(),
       plugin: "github",
     }).upsert({
       kind: "resource_link",
@@ -321,7 +321,7 @@ describe("listAgents query", () => {
   });
 
   it("embeds summaries again after a model change, so search finds them by meaning", async () => {
-    const db = getDb();
+    const db = getAppContext().sql.db();
     const record = async (channelId: string, summary: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
       await getConversationStore().recordActivity({
@@ -502,7 +502,7 @@ describe("listAgents query", () => {
 
   it("finds a linked resource by its reference or link, also after its repository is renamed", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const db = getDb();
+    const db = getAppContext().sql.db();
     const conversationId = "slack:CRENAME:1700000000.100000";
     await getConversationStore().recordActivity({
       conversationId,
@@ -565,7 +565,7 @@ describe("listAgents query", () => {
     // subject is GitHub's id of the pull request, which the rename keeps.
     const key = "getsentry/junior-old#691";
     const subject = { id: "2900691", kind: "pull_request" };
-    const db = getDb();
+    const db = getAppContext().sql.db();
     const nowMs = Date.now();
     const hourAgoMs = nowMs - 60 * 60 * 1000;
     const minuteAgoMs = nowMs - 60 * 1000;
@@ -733,7 +733,7 @@ describe("listAgents query", () => {
 
   it("lets plugin tools find a card saved without its subject by its link", async () => {
     // A card from a pasted link can lack GitHub's id, so it has only its link.
-    const db = getDb();
+    const db = getAppContext().sql.db();
     const url = "https://github.com/getsentry/junior/pull/691";
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {

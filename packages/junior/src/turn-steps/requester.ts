@@ -2,6 +2,7 @@
 // acts for. The sandbox's credentials, the plugin hook context, and the action
 // review all take it from here, so an Event carried into a person's Turn never
 // acts for the person.
+import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
 import { isPersonSource } from "@/chat/conversations/kind-behavior";
@@ -48,24 +49,26 @@ export type TurnRequester = {
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
   return subject?.allowedWhen === "timer-watch"
-    ? await verifiedTimerWatchSubject(conversationId, subject, false)
+    ? await verifiedTimerWatchSubject(app, conversationId, subject, false)
     : subject;
 }
 
 // Main's rule: a system Turn acts with a delegated subject only when every
 // input carries a valid one for the same user. A person acts as themselves.
 async function delegatedSubject(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
 ): Promise<CredentialSubject | undefined> {
   if (requester.payload.actor.platform !== "system") return undefined;
   const subjects = await mapBounded(inputs, ({ payload }) =>
-    verifiedSubject(conversationId, payload.credentialSubject),
+    verifiedSubject(app, conversationId, payload.credentialSubject),
   );
   const subject = subjects[inputs.indexOf(requester)];
   return subject && subjects.every((each) => each?.userId === subject.userId)
@@ -79,7 +82,10 @@ async function delegatedSubject(
  * that every input shares, if any.
  */
 export async function findTurnRequester(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    app,
+    executor,
+  }: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "sql"> },
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
 ): Promise<TurnRequester> {
   const rows = await executor
@@ -103,6 +109,7 @@ export async function findTurnRequester(
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
   const subject = await delegatedSubject(
+    app,
     turn.conversationId,
     inputs,
     requester,

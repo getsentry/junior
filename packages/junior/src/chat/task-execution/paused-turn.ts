@@ -539,7 +539,7 @@ async function runPausedTurnInContext(
                   conversationId: payload.conversationId,
                   turnId: payload.turnId,
                 },
-                await savedInputInstruction({
+                await savedInputInstruction(options.app, {
                   runtime:
                     Boolean(dispatchId) ||
                     isEventConversationMessage(userMessage),

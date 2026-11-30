@@ -235,6 +235,7 @@ export function createConversationTurnWorker(
       const first = resolved.batch[0]!;
       const messages = resolved.batch.map((entry) => entry.message);
       ({ eventMeta, inputs, webInputMessages } = await mailboxTurnInputs(
+        app,
         resolved.batch,
         fromParent,
       ));
@@ -307,6 +308,7 @@ export function createConversationTurnWorker(
               },
             ]
           : await webTurnInputs(
+              app,
               turnInputs.map((message) => ({
                 reviewItemChange: message.meta?.reviewItemChanges?.[0],
                 text: message.text,
@@ -338,11 +340,13 @@ export function createConversationTurnWorker(
               resolved.batch.map((entry) => entry.message),
             ) ??
             (await verifiedTimerWatchSubject(
+              app,
               context.conversationId,
               sharedDelegatedSubject(resolved.batch),
               fromParent,
             )))
           : await verifiedTimerWatchSubject(
+              app,
               context.conversationId,
               savedTurn?.credentialSubject,
               fromParent,

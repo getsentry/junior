@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
 import { readAutomationTitlesByConversationId } from "@/chat/automations/execution-stats";
@@ -38,13 +39,14 @@ export async function canViewConversationLink(
  * nothing.
  */
 export async function resolveConversationLink(
+  app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const prefetched = (await prefetchConversationLinks(db, viewer, [url])).get(
-    url.href,
-  );
+  const prefetched = (
+    await prefetchConversationLinks(app, db, viewer, [url])
+  ).get(url.href);
   return prefetched?.canView ? prefetched.object : undefined;
 }
 
@@ -53,6 +55,7 @@ export async function resolveConversationLink(
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchConversationLinks(
+  app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],
@@ -79,7 +82,7 @@ export async function prefetchConversationLinks(
   const conversations = visible.map((record) => record.conversation);
   const [firstTexts, automationTitles, participants] = await Promise.all([
     readFirstHumanMessageTexts(db, conversations),
-    readAutomationTitlesByConversationId(conversations),
+    readAutomationTitlesByConversationId(app, conversations),
     readConversationParticipants(
       db,
       conversations.map((conversation) => conversation.conversationId),

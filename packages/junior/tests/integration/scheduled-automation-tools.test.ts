@@ -24,7 +24,6 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
-import * as dbModule from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { createTools } from "@/chat/tool-support/create-tools";
@@ -73,7 +72,7 @@ let toolCallSequence = 0;
 
 async function useSchedulerSqlPlugin() {
   const fixture = await createJuniorSqlFixture();
-  vi.spyOn(dbModule, "getDb").mockReturnValue(fixture.sql.db());
+  vi.spyOn(getAppContext().sql, "db").mockReturnValue(fixture.sql.db());
   for (const conversationId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
@@ -97,8 +96,8 @@ async function storeSlackIdentity(teamId: string, userId: string) {
     providerTenantId: teamId,
   };
   const now = new Date();
-  await dbModule
-    .getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorIdentities)
     .values({ ...identity, kind: "user", createdAt: now, updatedAt: now })
     .onConflictDoNothing();
@@ -464,7 +463,7 @@ describe("Scheduled automation tools", () => {
     // The saved card names the Automation as its subject.
     expect(
       await listConversationAnnotations(
-        dbModule.getDb(),
+        getAppContext().sql.db(),
         "test:schedule-cards",
       ),
     ).toEqual([
@@ -1016,7 +1015,10 @@ describe("Scheduled automation tools", () => {
     expect(deleted).not.toHaveProperty("objectCards");
     // A delete keeps the Automation's Annotation.
     await expect(
-      listConversationAnnotations(dbModule.getDb(), context.conversationId!),
+      listConversationAnnotations(
+        getAppContext().sql.db(),
+        context.conversationId!,
+      ),
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(

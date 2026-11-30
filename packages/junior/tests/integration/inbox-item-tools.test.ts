@@ -3,7 +3,7 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
@@ -63,7 +63,10 @@ function tools(context: Context) {
 }
 
 async function user(email: string): Promise<User> {
-  const resolved = await resolveViewerUserFromSql(getDb(), email);
+  const resolved = await resolveViewerUserFromSql(
+    getAppContext().sql.db(),
+    email,
+  );
   if (!resolved) throw new Error(`no user for ${email}`);
   return resolved;
 }
@@ -112,7 +115,8 @@ function automationRun(conversationId: string, turnId?: string): Context {
 // The copy of a question item's content that the release before this one
 // reads on the item.
 async function legacyCopy(id: string) {
-  const [row] = await getDb()
+  const [row] = await getAppContext()
+    .sql.db()
     .select({ title: juniorInboxItems.title })
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.id, id));
@@ -168,7 +172,7 @@ describe("inbox item tools", () => {
     expect((await execute(second.add, add, "call-1")).item.id).toBe(
       elsewhere.item.id,
     );
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       id: elsewhere.item.id,
       nowMs: Date.now(),
       status: "dismissed",
@@ -234,9 +238,10 @@ describe("inbox item tools", () => {
       ),
     ).toEqual(["Approve", "Hold"]);
     // The item points to the Turn that asked it, not the one that changed it.
-    expect((await getInboxItem(getDb(), added.item.id))?.addedByTurnId).toBe(
-      "turn-1",
-    );
+    expect(
+      (await getInboxItem(getAppContext().sql.db(), added.item.id))
+        ?.addedByTurnId,
+    ).toBe("turn-1");
 
     // A person in another public Conversation finds it by its question id.
     await conversation("slack:COTHER:1.000003", "COTHER", "public");
@@ -256,7 +261,8 @@ describe("inbox item tools", () => {
 
     // A Slack mention resolves only inside the workspace of the item.
     const ben = await user("ben@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values({
         createdAt: new Date(1),
@@ -391,14 +397,16 @@ describe("inbox item tools", () => {
     await conversation("slack:DRUN:1.000001", "DRUN", "private");
     await conversation("slack:DRUN:1.000002", "DRUN", "private");
     const ana = await user("ana@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1),
         rootConversationId: "slack:DRUN:1.000001",
         userId: ana.id,
       });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values({
         createdAt: new Date(1),
@@ -410,7 +418,8 @@ describe("inbox item tools", () => {
         updatedAt: new Date(1),
         userId: ana.id,
       });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorAutomations)
       .values({
         channelId: "DRUN",
@@ -465,9 +474,12 @@ describe("inbox item tools", () => {
     await started("slack:DRUN:1.000001");
     const added = await execute(run("slack:DRUN:1.000001").add, notice);
     // A later run gets the open questions of earlier runs in its task.
-    expect(await listOpenAutomationQuestions(getDb(), "auto-digest")).toEqual([
-      { id: added.item.id, title: "Digest needs a look" },
-    ]);
+    expect(
+      await listOpenAutomationQuestions(
+        getAppContext().sql.db(),
+        "auto-digest",
+      ),
+    ).toEqual([{ id: added.item.id, title: "Digest needs a look" }]);
     // Ana took part only in the first run, which added the item.
     const again = await execute(run("slack:DRUN:1.000002").update, {
       id: added.item.id,
@@ -508,7 +520,8 @@ describe("inbox item tools", () => {
       source: "web",
       visibility: "private",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
@@ -530,7 +543,8 @@ describe("inbox item tools", () => {
 
     // The person who started it gets no special place. Once Ana
     // unsubscribes, only Ben is assigned.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversationParticipants)
       .set({ unsubscribedAt: new Date("2026-10-01T12:10:00.000Z") })
       .where(eq(juniorConversationParticipants.userId, ana.id));
@@ -552,7 +566,8 @@ describe("inbox item tools", () => {
     // Participant. It is not a person, so it gets no item.
     const app = await user("alerts@example.com");
     await conversation("slack:CPUB:1.000002", "CPUB", "public");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
@@ -566,14 +581,18 @@ describe("inbox item tools", () => {
       resolveActorIdentity: asActor(app),
       source: { kind: "slack" } as any,
     });
-    const before = await getDb()
+    const before = await getAppContext()
+      .sql.db()
       .select({ id: juniorInboxItems.id })
       .from(juniorInboxItems);
     await expect(execute(appTurn.add, question)).rejects.toThrow(
       "Only people answer questions",
     );
     expect(
-      await getDb().select({ id: juniorInboxItems.id }).from(juniorInboxItems),
+      await getAppContext()
+        .sql.db()
+        .select({ id: juniorInboxItems.id })
+        .from(juniorInboxItems),
     ).toEqual(before);
   });
 
@@ -596,7 +615,7 @@ describe("inbox item tools", () => {
     ).rejects.toThrow("Give a `reason`");
     // The close committed, but its messages did not go out. A retry of the
     // same close sends them.
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       id: added.item.id,
       nowMs: Date.now(),
       reason: "no longer needed: pull request closed",
@@ -684,7 +703,10 @@ describe("inbox item tools", () => {
             )?.execution.pendingMessages ?? [],
         ),
       );
-    const answered = await getInboxItem(getDb(), added.item.id);
+    const answered = await getInboxItem(
+      getAppContext().sql.db(),
+      added.item.id,
+    );
     const before = await pending();
 
     // Ana answered it, and then the agent closes it, with any status.
@@ -706,7 +728,9 @@ describe("inbox item tools", () => {
       reason: "no longer needed",
     });
     expect(dismissed).toEqual(done);
-    expect(await getInboxItem(getDb(), added.item.id)).toEqual(answered);
+    expect(await getInboxItem(getAppContext().sql.db(), added.item.id)).toEqual(
+      answered,
+    );
     expect(await pending()).toEqual(before);
     expect(shown).toEqual([]);
 
@@ -740,7 +764,8 @@ describe("inbox item tools", () => {
       assignees: ["everyone"],
     };
     // An alert that core added for an Automation of a public channel.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values({
         createdAt: new Date(1),
@@ -752,7 +777,8 @@ describe("inbox item tools", () => {
         updatedAt: new Date(1),
         userId: ana.id,
       });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorAutomations)
       .values({
         channelId: "CPUB",
@@ -766,7 +792,7 @@ describe("inbox item tools", () => {
         status: "active",
         teamId: "T123",
       });
-    const alert = await insertInboxItem(getDb(), {
+    const alert = await insertInboxItem(getAppContext().sql.db(), {
       assignedToEveryone: false,
       assigneeUserIds: [ana.id],
       body: "Last run failed.",
@@ -787,7 +813,9 @@ describe("inbox item tools", () => {
         reason: "fixed",
       }),
     ).rejects.toThrow("It is an Automation alert");
-    expect(await getInboxItem(getDb(), alert!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), alert!.id),
+    ).toMatchObject({
       status: "open",
     });
   });

@@ -34,8 +34,12 @@ vi.mock("@/chat/cache-warming/savings", async (importOriginal) => {
     await importOriginal<typeof import("@/chat/cache-warming/savings")>();
   return {
     ...savings,
-    recordWarmupCost: (modelId: string, costUsd: number) => {
-      const write = savings.recordWarmupCost(modelId, costUsd);
+    recordWarmupCost: (
+      app: Parameters<typeof savings.recordWarmupCost>[0],
+      modelId: string,
+      costUsd: number,
+    ) => {
+      const write = savings.recordWarmupCost(app, modelId, costUsd);
       mocks.warmupCostWrites.push(write);
       return write;
     },

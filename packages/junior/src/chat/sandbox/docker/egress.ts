@@ -89,7 +89,7 @@ type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
   /** The app context that serves the container's requests. */
-  app: Pick<AppContext, "catalog" | "plugins" | "state">;
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">;
   /** Container id. It is also the egress id that the credential token binds. */
   egressId: string;
   /** Container name. It is also the name of the container's own network. */
@@ -587,7 +587,7 @@ function hasDomains(policy: EgressPolicy): boolean {
  * traffic to this process's proxy. `allow-all` removes the redirect.
  */
 export async function applyEgressPolicy(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {

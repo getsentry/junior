@@ -18,7 +18,7 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -400,7 +400,7 @@ async function loadPluginRun(
       ? (await getDispatchRecord(app, record.dispatchId))?.actor
       : undefined);
   const actorUser = runActor
-    ? (await readActorIdentity(runActor))?.user
+    ? (await readActorIdentity(app, runActor))?.user
     : undefined;
   const runEntries = (await turnMessagesWithProvenance(app, record))
     .map(({ message, provenance }) =>
@@ -454,7 +454,7 @@ function taskPluginContext(
     turnId: sessionParams.sessionId,
   });
   return {
-    db: getDb(),
+    db: options.app.sql.db(),
     embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
       onCost,
       signal: options.signal,
@@ -480,7 +480,7 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
-    turnEvents: createPluginTurnEventReader({
+    turnEvents: createPluginTurnEventReader(options.app, {
       conversationId: sessionParams.conversationId,
       plugin,
       turnId: sessionParams.sessionId,

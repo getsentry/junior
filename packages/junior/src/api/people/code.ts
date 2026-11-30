@@ -7,13 +7,13 @@ import type { CodePersonReport } from "../schema/code";
 
 /** Read person-scoped native code activity for one People profile. */
 export async function readPeopleCode(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   db: JuniorDatabase,
   email: string,
   cursor: string | undefined,
   viewer: User | undefined,
 ): Promise<CodePersonReport> {
-  const subject = await findUserByEmail(email);
+  const subject = await findUserByEmail(app, email);
   if (!subject) {
     const now = new Date();
     return {

@@ -6,7 +6,7 @@ import type { StateAdapter } from "chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   createEventAutomation,
@@ -237,7 +237,7 @@ describe("event delivery", () => {
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getAppContext(), getDb(), {
+      await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id: eventAutomationId,
         createdAtMs: nowMs,
         createdBy: { slackUserId: "U123" },
@@ -382,7 +382,7 @@ describe("event delivery", () => {
       if (eventAutomationId) {
         await deleteEventAutomation(
           getAppContext(),
-          getDb(),
+          getAppContext().sql.db(),
           eventAutomationId,
         );
       }

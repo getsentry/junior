@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { insertInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -13,7 +13,7 @@ const DESTINATION = {
 };
 
 async function requireViewer(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   return viewer;
 }
@@ -73,7 +73,7 @@ export async function seedMcpInboxItem(args: {
   title: string;
 }): Promise<InboxItem> {
   const viewer = await requireViewer(args.email);
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: args.title, kind: "question" },
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -134,7 +134,7 @@ export async function seedMcpAutomation(args: {
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.email}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getAppContext(), getDb(), {
+  await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,

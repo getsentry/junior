@@ -34,7 +34,6 @@ import {
   type AutomationTriggerChangesInput,
 } from "@/chat/automations/tool-support";
 import { resolveDestinationVisibility } from "@/chat/conversations/destination-visibility";
-import { getDb } from "@/chat/db";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/chat/event-automations/edit";
 import type { EventAutomation } from "@/chat/event-automations/types";
@@ -70,7 +69,7 @@ type Editor = ReturnType<typeof automationEditor>;
 
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -99,6 +98,7 @@ async function updateScheduled(
   ) {
     return current;
   }
+
   const next = await editScheduledAutomation(
     task,
     {
@@ -134,7 +134,7 @@ async function updateScheduled(
   }
   const saved = await saveScheduledAutomation(
     app,
-    getDb(),
+    app.sql.db(),
     next,
     automationRevision(task),
     editor,
@@ -150,7 +150,7 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -218,7 +218,7 @@ async function updateEvent(
   );
   const saved = await saveEventAutomation(
     app,
-    getDb(),
+    app.sql.db(),
     next,
     automationRevision(task),
     editor,
@@ -237,7 +237,7 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -343,7 +343,7 @@ export function createUpdateAutomationTool(
       const input = fields as UpdateInput;
       const status = requestedStatus ?? undefined;
       const caller = await requireToolCaller(context);
-      const current = await requireToolAutomation(caller, automation_id);
+      const current = await requireToolAutomation(app, caller, automation_id);
       if (input.trigger && triggerKind(input.trigger) !== current.kind) {
         throw new ToolInputError(
           `This automation runs on ${current.kind === "scheduled" ? "a schedule" : "events"}. The trigger type cannot change. Create a new automation instead.`,

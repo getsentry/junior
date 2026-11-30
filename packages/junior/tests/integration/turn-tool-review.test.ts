@@ -56,7 +56,10 @@ async function startHarness(conversationId?: string) {
         review: await createTurnToolReview(
           { executor: getAppContext().sql, app },
           turn,
-          await findTurnRequester({ executor: getAppContext().sql }, turn),
+          await findTurnRequester(
+            { app: getAppContext(), executor: getAppContext().sql },
+            turn,
+          ),
         ),
         tools: new Map<string, AnyToolDefinition>([
           [

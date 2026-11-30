@@ -12,7 +12,6 @@ import * as z from "zod";
 import type { JuniorDatabase } from "@/db/db";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversations } from "@/db/schema";
-import { getDb } from "@/chat/db";
 import { withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import { conversationIsActiveSql } from "./sql/status";
@@ -294,7 +293,7 @@ export async function backfillEventSearchIndex(
  * Vectors only when `embedder` is set.
  */
 export async function runEventSearchBackfill(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     embedder?: PluginEmbedder;
     nowMs: number;
@@ -322,7 +321,7 @@ export async function runEventSearchBackfill(
       async (setSpanAttributes) => {
         const stored = backfillPassSchema.safeParse(await state.get(passKey));
         const result = await backfillEventSearchIndex(app, {
-          db: getDb(),
+          db: app.sql.db(),
           deadlineMs,
           ...(args.embedder ? { embedder: args.embedder } : undefined),
           nowMs: args.nowMs,

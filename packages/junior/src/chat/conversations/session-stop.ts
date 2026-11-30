@@ -79,7 +79,7 @@ export async function enqueueAutomatedInput(
       }
       // Save before the mailbox records the id, so a retry after a failed
       // save holds the input again.
-      await saveHeldInput(args.message.conversationId, [
+      await saveHeldInput(app, args.message.conversationId, [
         { ...args.message, input: { ...args.message.input, text } },
       ]);
       held = true;
@@ -195,7 +195,7 @@ export async function stopConversationTree(
       state: options.state ?? app.state,
     });
     if (pending.length > 0) {
-      await saveHeldInput(conversationId, pending);
+      await saveHeldInput(app, conversationId, pending);
     }
     await cancelSignInWait(app, conversationId, options.state);
     if (conversationId === options.finishedRunOf) {
@@ -307,12 +307,13 @@ export async function resumeForPersonInput(
  * input.
  */
 export async function saveHeldInput(
+  app: Pick<AppContext, "plugins" | "sql">,
   conversationId: string,
   messages: readonly InboundMessage[],
 ): Promise<void> {
   const first = messages[0]!;
   const { text } = instructionForInputs(
-    renderEventBatchInputs(messages, await eventInboxItemInputs(messages)),
+    renderEventBatchInputs(messages, await eventInboxItemInputs(app, messages)),
   );
   const stored = toStoredConversationMessage({
     id: first.inboundMessageId,

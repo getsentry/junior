@@ -128,7 +128,10 @@ describe("conversation outline API", () => {
 
     const participantApi = new Hono<{ Variables: JuniorApiVariables }>();
     participantApi.use("*", async (context, next) => {
-      const viewer = await resolveViewerUser("participant@example.COM");
+      const viewer = await resolveViewerUser(
+        getAppContext(),
+        "participant@example.COM",
+      );
       if (!viewer) throw new Error("missing viewer for participant");
       context.set("viewer", viewer);
       await next();

@@ -276,8 +276,8 @@ const STATIC_TOOL_BINDERS = {
     ),
   deleteWorkspace: (run) =>
     workspaceWriteTool(run, () => createDeleteWorkspaceTool(run.context.app)),
-  listWorkspaces: ({ context: { workspaces } }) =>
-    workspaces ? createListWorkspacesTool(workspaces) : undefined,
+  listWorkspaces: ({ context: { app, workspaces } }) =>
+    workspaces ? createListWorkspacesTool(app, workspaces) : undefined,
   switchWorkspace: ({ context: { app, conversationId, workspaces } }) =>
     workspaces
       ? createSwitchWorkspaceTool(app, { conversationId, workspaces })

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
@@ -12,14 +13,17 @@ import type { SlackInteractivePayload } from "./slack-payload";
  * domain checks as a Slack mention. A person Junior does not know yet gets
  * a note to sign in.
  */
-export async function resolveSlackActingUser(args: {
-  /** The bot's `userName`, for notes to the person who clicked. */
-  botName: string;
-  isAuthorAllowed: (userId: string) => Promise<boolean>;
-  payload: SlackInteractivePayload;
-  state: StateAdapter;
-  tell: (slackUserId: string, text: string) => Promise<unknown>;
-}): Promise<
+export async function resolveSlackActingUser(
+  app: Pick<AppContext, "sql">,
+  args: {
+    /** The bot's `userName`, for notes to the person who clicked. */
+    botName: string;
+    isAuthorAllowed: (userId: string) => Promise<boolean>;
+    payload: SlackInteractivePayload;
+    state: StateAdapter;
+    tell: (slackUserId: string, text: string) => Promise<unknown>;
+  },
+): Promise<
   { slackUserId: string; teamId: SlackTeamId; user: User } | undefined
 > {
   const { payload } = args;
@@ -38,7 +42,10 @@ export async function resolveSlackActingUser(args: {
     return undefined;
   }
   const user = (
-    await readActorIdentity(createSlackActor(teamId, slackUserId, undefined))
+    await readActorIdentity(
+      app,
+      createSlackActor(teamId, slackUserId, undefined),
+    )
   )?.user;
   if (!user) {
     await args.tell(

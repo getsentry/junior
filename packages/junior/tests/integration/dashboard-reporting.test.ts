@@ -257,9 +257,11 @@ describe("dashboard canonical event reporting", () => {
       teamId: "TREPORTING",
       email: "Owner@Example.com",
     });
-    const { getDb } = await import("@/chat/db");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
-    const rootViewer = await resolveViewerUser("owner@example.com");
+    const rootViewer = await resolveViewerUser(
+      getAppContext(),
+      "owner@example.com",
+    );
     expect(rootViewer).toBeDefined();
     await appendVisibleHistory(rootConversationId, "Private owner answer");
     await createChild({
@@ -323,7 +325,8 @@ describe("dashboard canonical event reporting", () => {
       text: "Child answer",
     });
 
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorIdentities)
       .set({ emailVerified: false })
       .where(eq(juniorIdentities.providerSubjectId, "U-owner"));
@@ -348,7 +351,7 @@ describe("dashboard canonical event reporting", () => {
     expect((await requireDetail(publicChild)).eventHistory).toEqual({
       status: "available",
     });
-    const { getConversationStore, getDb } = await import("@/chat/db");
+    const { getConversationStore } = await import("@/chat/db");
     const { resolveViewerUser } = await import("@/chat/plugins/viewer");
 
     const privateRoot = "slack:C-reporting:private-root";
@@ -390,7 +393,8 @@ describe("dashboard canonical event reporting", () => {
       childConversationId: cyclicChild,
       parentConversationId: cyclicRoot,
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       // The forged child has no visibility, which reads as private.
       .set({
@@ -419,12 +423,14 @@ describe("dashboard canonical event reporting", () => {
       destinationlessRoot,
       "Destinationless private answer",
     );
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ destinationId: null })
       .where(eq(juniorConversations.conversationId, destinationlessRoot));
 
     const destinationlessViewer = await resolveViewerUser(
+      getAppContext(),
       "destinationless-owner@example.com",
     );
     expect(destinationlessViewer).toBeDefined();
@@ -457,12 +463,16 @@ describe("dashboard canonical event reporting", () => {
     });
     await recordRoot(malformedTopLevel, "private");
     await appendVisibleHistory(malformedTopLevel, "Malformed private answer");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ rootConversationId: foreignRoot })
       .where(eq(juniorConversations.conversationId, malformedTopLevel));
 
-    const foreignViewer = await resolveViewerUser("foreign-owner@example.com");
+    const foreignViewer = await resolveViewerUser(
+      getAppContext(),
+      "foreign-owner@example.com",
+    );
     expect(foreignViewer).toBeDefined();
     await expect(
       readConversationDetail(getAppContext(), malformedTopLevel, {

@@ -12,7 +12,7 @@ import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/chat/event-automations/store";
 import { createWatch } from "@/chat/events/store";
@@ -230,7 +230,11 @@ export async function insertScheduledAutomation(args: {
     updatedAtMs: nowMs - 60_000,
   };
   await insertCreationThread(args.destination);
-  await saveScheduledAutomation(getAppContext(), getDb(), automation);
+  await saveScheduledAutomation(
+    getAppContext(),
+    getAppContext().sql.db(),
+    automation,
+  );
   return { id };
 }
 
@@ -249,7 +253,7 @@ export async function insertEventAutomation(args: {
   const identity = await insertSlackIdentity(author);
   const id = `evt_${fixtureId("event-automation", 20)}`;
   await insertCreationThread(args.destination);
-  await createEventAutomation(getAppContext(), getDb(), {
+  await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
     id,
     createdAtMs: Date.now() - 60_000,
     createdBy: {
@@ -290,7 +294,8 @@ export async function insertInboxItem(args: {
   const conversationId = await insertCreationThread(args.destination);
   // The item belongs to the Automation whose run owns its Conversation.
   if (args.automationId) {
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorAutomationRuns)
       .values({
         automationId: args.automationId,
@@ -300,18 +305,22 @@ export async function insertInboxItem(args: {
         status: "completed",
       });
   }
-  const item = await insertStoredInboxItem(getAppContext(), getDb(), {
-    owner: { id: conversationId, kind: "conversation" },
-    assignedToEveryone: false,
-    assigneeUserIds: [identity.userId],
-    body: args.body,
-    conversationIds: [conversationId],
-    kind: args.kind,
-    nowMs: Date.now() - 60_000,
-    subject: args.subject,
-    title: args.title,
-    ...(args.request ? { request: args.request } : undefined),
-  });
+  const item = await insertStoredInboxItem(
+    getAppContext(),
+    getAppContext().sql.db(),
+    {
+      owner: { id: conversationId, kind: "conversation" },
+      assignedToEveryone: false,
+      assigneeUserIds: [identity.userId],
+      body: args.body,
+      conversationIds: [conversationId],
+      kind: args.kind,
+      nowMs: Date.now() - 60_000,
+      subject: args.subject,
+      title: args.title,
+      ...(args.request ? { request: args.request } : undefined),
+    },
+  );
   if (!item) throw new Error(`Inbox item ${args.subject.id} is already open`);
   return { id: item.id };
 }
@@ -325,20 +334,27 @@ export async function insertWebInboxItem(args: {
   item: InboxItem;
   viewerEmail: string;
 }): Promise<{ id: string }> {
-  const user = await resolveViewerUserFromSql(getDb(), args.viewerEmail);
+  const user = await resolveViewerUserFromSql(
+    getAppContext().sql.db(),
+    args.viewerEmail,
+  );
   if (!user) throw new Error(`No User for ${args.viewerEmail}`);
-  const item = await insertStoredInboxItem(getAppContext(), getDb(), {
-    owner: { id: args.conversationId, kind: "conversation" },
-    assignedToEveryone: false,
-    assigneeUserIds: [user.id],
-    body: args.item.body,
-    conversationIds: [args.conversationId],
-    kind: args.item.request ? "action" : "notice",
-    nowMs: Date.now() - 60_000,
-    subject: { id: fixtureId("inbox-item", 20), kind: "question" },
-    title: args.item.title,
-    ...(args.item.request ? { request: args.item.request } : undefined),
-  });
+  const item = await insertStoredInboxItem(
+    getAppContext(),
+    getAppContext().sql.db(),
+    {
+      owner: { id: args.conversationId, kind: "conversation" },
+      assignedToEveryone: false,
+      assigneeUserIds: [user.id],
+      body: args.item.body,
+      conversationIds: [args.conversationId],
+      kind: args.item.request ? "action" : "notice",
+      nowMs: Date.now() - 60_000,
+      subject: { id: fixtureId("inbox-item", 20), kind: "question" },
+      title: args.item.title,
+      ...(args.item.request ? { request: args.item.request } : undefined),
+    },
+  );
   if (!item) throw new Error(`Inbox item ${args.item.title} is already open`);
   return { id: item.id };
 }
@@ -422,7 +438,7 @@ export async function insertMemory(args: {
   const store = createMemoryStore(
     // Junior and the plugin type the same Drizzle client with separate schemas.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
-    getDb() as unknown as MemoryDb,
+    getAppContext().sql.db() as unknown as MemoryDb,
     {
       actor: {
         platform: "slack",

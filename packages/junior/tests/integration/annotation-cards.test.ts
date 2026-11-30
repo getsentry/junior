@@ -22,11 +22,7 @@ import {
   createPluginAnnotations,
   listConversationAnnotations,
 } from "@/chat/plugins/annotations";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { juniorConversationAnnotations } from "@/db/schema";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -253,13 +249,17 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   }
 
   // The Annotation stores no state: the card reads it live.
-  const stored = await listConversationAnnotations(getDb(), conversationId);
+  const stored = await listConversationAnnotations(
+    getAppContext().sql.db(),
+    conversationId,
+  );
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
   // The row names the object by its subject. A later change keeps
   // `created`, because the Conversation still created the object.
   await expect(
-    getDb()
+    getAppContext()
+      .sql.db()
       .select({
         action: juniorConversationAnnotations.action,
         subjectId: juniorConversationAnnotations.subjectId,
@@ -633,7 +633,7 @@ it("reads each delivered card once with the access of the person who started the
     await createPluginAnnotations({
       conversationId,
       plugin: "github",
-      db: getDb(),
+      db: getAppContext().sql.db(),
     }).upsert(saved);
     // The Turn that opened the pull request selected its card.
     await getConversationEventStore().append(conversationId, [
@@ -686,7 +686,7 @@ it("reads each delivered card once with the access of the person who started the
       name: "Uploads",
       visibility: "public",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(getAppContext(), space.id);
     await expect(
       setConversationSpace(
         getAppContext(),
@@ -702,7 +702,7 @@ it("reads each delivered card once with the access of the person who started the
     ]);
     // Delivery stores nothing: the Annotation keeps what the tool saved.
     await expect(
-      listConversationAnnotations(getDb(), conversationId),
+      listConversationAnnotations(getAppContext().sql.db(), conversationId),
     ).resolves.toMatchObject([{ title: saved.title }]);
   } finally {
     vi.unstubAllEnvs();

@@ -90,7 +90,7 @@ describe("user approval for child agents", () => {
       // An Inbox answer is a web Message. Web ingress stores the Identity of
       // the signed-in person as the author.
       const deskAnswer = async (email: string, text: string) => {
-        const viewer = await resolveViewerUser(email);
+        const viewer = await resolveViewerUser(getAppContext(), email);
         if (!viewer) throw new Error(`missing viewer for ${email}`);
         const actor = webActorFromUser(viewer);
         await recordRootMessage(slackParentConversationId, {

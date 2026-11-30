@@ -8,7 +8,7 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { patchConfig } from "../fixtures/config";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -92,7 +92,8 @@ async function saveLegacyAnnotation(
     url: string;
   },
 ): Promise<void> {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
@@ -111,7 +112,8 @@ async function saveLegacyAnnotation(
 }
 
 async function annotationsOf(conversationId: string) {
-  return await getDb()
+  return await getAppContext()
+    .sql.db()
     .select({
       action: juniorConversationAnnotations.action,
       key: juniorConversationAnnotations.key,
@@ -165,7 +167,8 @@ async function runTool(
           { status: name === "github_createIssue" ? 201 : 200 },
         ),
     },
-    resolveActorIdentity: async () => await readActorIdentity(person),
+    resolveActorIdentity: async () =>
+      await readActorIdentity(getAppContext(), person),
     source: { kind: "parent_message" },
     turnTools: turnBehavior({
       kind: "task",
@@ -578,7 +581,8 @@ describe("a GitHub issue of a renamed repository", () => {
         url: "https://github.com/getsentry/junior-next/issues/4254",
       },
     ]);
-    const [saved] = await getDb()
+    const [saved] = await getAppContext()
+      .sql.db()
       .select({ annotation: juniorConversationAnnotations.annotation })
       .from(juniorConversationAnnotations)
       .where(
@@ -684,13 +688,15 @@ describe("a GitHub issue of a renamed repository", () => {
 
     // With no row of its own here, the issue takes its key's stale row as
     // a new Annotation: the other issue's time and created action go.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversationAnnotations)
       .set({ action: "created" })
       .where(
         eq(juniorConversationAnnotations.key, "getsentry/junior-next#4254"),
       );
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorConversationAnnotations)
       .where(
         and(
@@ -718,7 +724,8 @@ describe("a GitHub issue of a renamed repository", () => {
         subjectId: "4254000",
       }),
     ]);
-    const [taken] = await getDb()
+    const [taken] = await getAppContext()
+      .sql.db()
       .select({ createdAt: juniorConversationAnnotations.createdAt })
       .from(juniorConversationAnnotations)
       .where(

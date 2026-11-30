@@ -98,7 +98,7 @@ export const OTHER_WEB_VIEWER_EMAIL = "bea@example.com";
 
 /** Build the web Actor of one dashboard person, as the dashboard API does. */
 export async function webViewerActor(email: string): Promise<WebActor> {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`No dashboard user for ${email}`);
   return webActorFromUser(viewer, { userName: email.split("@")[0] });
 }

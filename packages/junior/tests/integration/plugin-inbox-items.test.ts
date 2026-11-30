@@ -7,7 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
@@ -61,10 +61,11 @@ async function conversation(
 async function person(
   email: string,
 ): Promise<{ identityId: string; user: User }> {
-  const user = await resolveViewerUserFromSql(getDb(), email);
+  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const identityId = `identity:${email}`;
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorIdentities)
     .values({
       createdAt: new Date(1),
@@ -84,7 +85,8 @@ async function participant(
   rootConversationId: string,
   user: User,
 ): Promise<void> {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1),
@@ -147,7 +149,9 @@ describe("plugin inbox items", () => {
       askedIdentityIds: [ana.identityId],
       assigneeIdentityIds: [ana.identityId],
     });
-    expect(await listWaitingConversations(getDb(), ana.user.id)).toEqual([]);
+    expect(
+      await listWaitingConversations(getAppContext().sql.db(), ana.user.id),
+    ).toEqual([]);
 
     await items.upsert({
       ...NOTICE,
@@ -156,13 +160,15 @@ describe("plugin inbox items", () => {
       waitsOnAssignees: true,
     });
     expect(
-      await getOpenInboxItemBySubject(getDb(), {
+      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       }),
     ).toMatchObject({ kind: "action", status: "open" });
     // The dashboard shows the plugin's mark next to the title.
-    expect(await listWaitingConversations(getDb(), ana.user.id)).toEqual([
+    expect(
+      await listWaitingConversations(getAppContext().sql.db(), ana.user.id),
+    ).toEqual([
       {
         conversationId: "slack:C1:1.000001",
         items: [{ plugin: "github", title: NOTICE.title }],
@@ -170,7 +176,10 @@ describe("plugin inbox items", () => {
       },
     ]);
     expect(
-      await countInboxItemsNeedingUserBySubject(getDb(), ana.user.id),
+      await countInboxItemsNeedingUserBySubject(
+        getAppContext().sql.db(),
+        ana.user.id,
+      ),
     ).toEqual([expect.objectContaining({ decisions: 0, total: 1 })]);
 
     // A reply cannot close it: the plugin closes it when the provider state
@@ -204,7 +213,7 @@ describe("plugin inbox items", () => {
       askedIdentityIds: [ana.identityId],
       assigneeIdentityIds: [ana.identityId],
     });
-    const added = await getOpenInboxItemBySubject(getDb(), {
+    const added = await getOpenInboxItemBySubject(getAppContext().sql.db(), {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
@@ -227,7 +236,7 @@ describe("plugin inbox items", () => {
       title: "Still ready to merge",
     });
     expect(
-      await getOpenInboxItemBySubject(getDb(), {
+      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       }),
@@ -259,7 +268,9 @@ describe("plugin inbox items", () => {
         status: "done",
       }),
     ).resolves.toBe(true);
-    expect(await getInboxItem(getDb(), added!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), added!.id),
+    ).toMatchObject({
       closeReason: "The pull request merged.",
       status: "done",
     });
@@ -271,7 +282,9 @@ describe("plugin inbox items", () => {
         status: "dismissed",
       }),
     ).resolves.toBe(false);
-    expect(await getInboxItem(getDb(), added!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), added!.id),
+    ).toMatchObject({
       closeReason: "The pull request merged.",
     });
     // The add, the update, and the close each show the item. The second
@@ -285,7 +298,7 @@ describe("plugin inbox items", () => {
       show,
     }).upsert({ ...NOTICE, askedIdentityIds: [], assigneeIdentityIds: [] });
     expect(
-      await getOpenInboxItemBySubject(getDb(), {
+      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
         id: NOTICE.subject.id,
         kind: "linear:ready",
       }),
@@ -307,7 +320,7 @@ describe("plugin inbox items", () => {
     });
     const both = [ana.identityId, bo.identityId];
     const open = async () =>
-      await getOpenInboxItemBySubject(getDb(), {
+      await getOpenInboxItemBySubject(getAppContext().sql.db(), {
         id: NOTICE.subject.id,
         kind: "github:ready",
       });
@@ -330,7 +343,7 @@ describe("plugin inbox items", () => {
       [ana.user.id, bo.user.id].sort(),
     );
     const item = await open();
-    await getDb().insert(juniorInboxSnoozes).values({
+    await getAppContext().sql.db().insert(juniorInboxSnoozes).values({
       createdAt: new Date(),
       id: "snooze-bo",
       inboxItemId: item!.id,
@@ -346,7 +359,8 @@ describe("plugin inbox items", () => {
     });
     expect(await assignees()).toEqual([ana.user.id]);
     expect(
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .select({ state: juniorInboxSnoozes.state })
         .from(juniorInboxSnoozes),
     ).toEqual([{ state: "cancelled" }]);
@@ -368,7 +382,9 @@ describe("plugin inbox items", () => {
       assigneeIdentityIds: [cy.identityId],
     });
     expect(await open()).toBeUndefined();
-    expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), item!.id),
+    ).toMatchObject({
       closeReason: "Nobody on the item has an ask now.",
       status: "done",
     });
@@ -404,11 +420,11 @@ describe("plugin inbox items", () => {
       askedIdentityIds: [],
       assigneeIdentityIds: [],
     });
-    const item = await getOpenInboxItemBySubject(getDb(), {
+    const item = await getOpenInboxItemBySubject(getAppContext().sql.db(), {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
-    const changes = createPluginConversationChanges({
+    const changes = createPluginConversationChanges(getAppContext(), {
       plugin: "github",
       show,
     });
@@ -429,7 +445,9 @@ describe("plugin inbox items", () => {
         ],
       }),
     ).rejects.toThrow("belongs to another Conversation than slack:C1:9.000009");
-    expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), item!.id),
+    ).toMatchObject({
       status: "open",
     });
 
@@ -461,7 +479,9 @@ describe("plugin inbox items", () => {
     expect(three.sql.statements).toBe(one.sql.statements);
 
     await changes.apply(merged);
-    expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), item!.id),
+    ).toMatchObject({
       closeReason: "The pull request merged.",
       status: "done",
     });
@@ -489,7 +509,7 @@ describe("plugin inbox items", () => {
         assigneeIdentityIds: [ben.identityId, ana.identityId],
       });
       expect(
-        await getOpenInboxItemBySubject(getDb(), {
+        await getOpenInboxItemBySubject(getAppContext().sql.db(), {
           id: NOTICE.subject.id,
           kind: "github:ready",
         }),

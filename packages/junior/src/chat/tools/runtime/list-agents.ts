@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import {
@@ -15,7 +16,6 @@ import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-fil
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import { agentWatch } from "@/chat/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/chat/fan-out";
 import {
@@ -372,7 +372,7 @@ export function createListAgentsTool(
   return zodTool({
     ...listAgentsToolDefinition(app, channels),
     execute: async (input: ListAgentsInput) => {
-      const db = getDb();
+      const db = app.sql.db();
       // A field that changes what matches asks for a search. A default
       // value or a limit alone still lists the team.
       const searches =
@@ -478,7 +478,7 @@ async function listTeamWithRuns(
   const [members, run] = await Promise.all([
     listTeam(app, context),
     // Only the root of a run is a run.
-    readConversationAutomationRun(context.conversationId),
+    readConversationAutomationRun(getAppContext(), context.conversationId),
   ]);
   if (!run) return { members };
   const runs = await searchConversations(app, db, {

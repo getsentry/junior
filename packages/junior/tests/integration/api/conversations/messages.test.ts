@@ -11,7 +11,6 @@ import {
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { getChatConfig } from "@/chat/config";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
-import { getDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,
@@ -158,7 +157,8 @@ describe("conversation messages API", () => {
     );
     expect(response.status).toBe(200);
 
-    const [starterIdentity] = await getDb()
+    const [starterIdentity] = await getAppContext()
+      .sql.db()
       .select({
         email: juniorIdentities.email,
         userId: juniorIdentities.userId,
@@ -172,7 +172,8 @@ describe("conversation messages API", () => {
       );
     expect(starterIdentity).toEqual({ email: null, userId: null });
     const newcomer = await signedInViewer("newcomer@example.com");
-    const newcomerRoots = await getDb()
+    const newcomerRoots = await getAppContext()
+      .sql.db()
       .select({
         rootConversationId: juniorConversationParticipants.rootConversationId,
       })
@@ -260,7 +261,8 @@ describe("conversation messages on the core Turn engine", () => {
         },
         { conversationStore, queue, state },
       );
-      const [input] = await getDb()
+      const [input] = await getAppContext()
+        .sql.db()
         .select({ source: juniorTurnInbox.source })
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.conversationId, conversationId));

@@ -9,7 +9,6 @@ import {
   automationListSchema,
   automationVersionListSchema,
 } from "@/api/schema/automation";
-import { getDb } from "@/chat/db";
 import {
   getEventAutomation,
   saveEventAutomation,
@@ -418,8 +417,8 @@ describe("Automation edit API", () => {
         ).toBe(404);
         const stored =
           kind === "scheduled"
-            ? await readScheduledAutomation(getDb(), id)
-            : await getEventAutomation(getDb(), id);
+            ? await readScheduledAutomation(getAppContext().sql.db(), id)
+            : await getEventAutomation(getAppContext().sql.db(), id);
         expect(stored).toMatchObject(
           initial.kind === "scheduled"
             ? {
@@ -582,9 +581,9 @@ describe("Automation edit API", () => {
         schedule: initial.kind === "scheduled" ? initial.schedule : {},
         nextRunAtMs: expect.any(Number),
       });
-      const task = await readScheduledAutomation(getDb(), id);
+      const task = await readScheduledAutomation(getAppContext().sql.db(), id);
       if (!task) throw new Error("Missing scheduled Automation");
-      await saveScheduledAutomation(getAppContext(), getDb(), {
+      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         ...task,
         status: "completed",
         nextRunAtMs: undefined,
@@ -714,9 +713,9 @@ describe("Automation edit API", () => {
       expect(await unavailableIds()).toEqual([]);
       // A saved filter that the plugin renamed never matches, so the
       // Automation reports an unavailable trigger and says why.
-      const stored = await getEventAutomation(getDb(), id);
+      const stored = await getEventAutomation(getAppContext().sql.db(), id);
       if (!stored) throw new Error("Missing event Automation");
-      await saveEventAutomation(getAppContext(), getDb(), {
+      await saveEventAutomation(getAppContext(), getAppContext().sql.db(), {
         ...stored,
         trigger: { ...stored.trigger, match: { authorUsername: "dcramer" } },
       });

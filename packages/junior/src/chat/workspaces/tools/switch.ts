@@ -4,7 +4,6 @@ import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
 import { cancelWatch, createWatch } from "@/chat/events/store";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 import { logWarn } from "@/chat/logging";
-import { getDb } from "@/chat/db";
 import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,
   WORKSPACE_SNAPSHOT_READY_EVENT,
@@ -22,9 +21,12 @@ import { workspaceSchema, workspaceView } from "../tool-support";
 import type { Workspace } from "../types";
 
 /** Record optional reporting without changing the switchWorkspace outcome. */
-async function tryRecordWorkspaceSwitchStat(workspace: Workspace) {
+async function tryRecordWorkspaceSwitchStat(
+  app: Pick<AppContext, "sql">,
+  workspace: Workspace,
+) {
   try {
-    await incrementStat({
+    await incrementStat(app, {
       namespace: "junior",
       metric: "workspace_switch",
       name: workspace.id,
@@ -108,7 +110,10 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 
 /** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
 export function createSwitchWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "queue" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+  >,
   context: {
     conversationId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
@@ -118,7 +123,7 @@ export function createSwitchWorkspaceTool(
   return zodTool({
     ...switchWorkspaceToolDefinition,
     async execute({ name }, options) {
-      const workspace = await getWorkspaceByName(app, getDb(), name);
+      const workspace = await getWorkspaceByName(app, app.sql.db(), name);
       if (!workspace)
         throw new ToolInputError(
           `Workspace not found: ${name}. Use listWorkspaces to find its name.`,
@@ -171,7 +176,7 @@ export function createSwitchWorkspaceTool(
             subscription,
           });
         }
-        await tryRecordWorkspaceSwitchStat(workspace);
+        await tryRecordWorkspaceSwitchStat(app, workspace);
         return {
           workspace: workspaceView(workspace),
           status: "ready" as const,

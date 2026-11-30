@@ -6,7 +6,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { resolveObjectLinks } from "@/api/objects/resolve";
@@ -300,7 +300,8 @@ describe("conversation list sidebar annotations", () => {
         title: "Fix the uploads",
         visibility: "public",
       });
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values(
           [alice, bob].map((viewer) => ({
@@ -317,7 +318,7 @@ describe("conversation list sidebar annotations", () => {
       });
       await createPluginAnnotations({
         conversationId: childId,
-        db: getDb(),
+        db: getAppContext().sql.db(),
         plugin: "github",
       }).upsert({
         kind: "object",

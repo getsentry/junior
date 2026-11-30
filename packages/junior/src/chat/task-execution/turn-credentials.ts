@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
@@ -11,6 +12,7 @@ import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
  * sender check, so the child continues the work of the parent's timer Turn.
  */
 export async function verifiedTimerWatchSubject(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   subject: CredentialSubject | undefined,
   fromParent: boolean,
@@ -21,7 +23,7 @@ export async function verifiedTimerWatchSubject(
     watchConversationId !== conversationId &&
     !(
       fromParent &&
-      (await readConversationLineage(conversationId)).some(
+      (await readConversationLineage(app, conversationId)).some(
         (entry) => entry.conversationId === watchConversationId,
       )
     )

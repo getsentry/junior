@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   canReadInboxItem,
@@ -40,7 +40,7 @@ async function conversation(
 }
 
 async function userId(email: string): Promise<string> {
-  const user = await resolveViewerUserFromSql(getDb(), email);
+  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   return user.id;
 }
@@ -64,7 +64,7 @@ async function addItem(input: {
       executionId: `run-${input.key}`,
     });
   }
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: input.key, kind: "question" },
     owner: { id: ownerId, kind: "conversation" },
     assignedToEveryone: false,
@@ -103,7 +103,8 @@ describe("inbox item access", () => {
     await conversation(CONVERTED_CONVERSATION, "public");
     const ana = await userId("ana@example.com");
     const carl = await userId("carl@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values({
         createdAt: new Date(1),
@@ -115,7 +116,8 @@ describe("inbox item access", () => {
         updatedAt: new Date(1),
         userId: carl,
       });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorAutomations)
       .values({
         channelId: "CPUB",
@@ -204,17 +206,20 @@ describe("inbox item access", () => {
     ];
 
     const items = await Promise.all(
-      Object.values(ids).map((id) => getInboxItem(getDb(), id)),
+      Object.values(ids).map((id) =>
+        getInboxItem(getAppContext().sql.db(), id),
+      ),
     );
     const actual: Record<string, { get: string[]; search: string[] }> = {};
     const wanted: Record<string, { get: string[]; search: string[] }> = {};
     for (const [label, reader, expected] of cases) {
       const expectedIds = expected.map((name) => ids[name]).sort();
       wanted[label] = { get: expectedIds, search: expectedIds };
-      const searched = await searchInboxItems(getDb(), reader, {
-        limit: 10,
-        statuses: ["open", "done", "dismissed"],
-      });
+      const searched = await searchInboxItems(
+        getAppContext().sql.db(),
+        reader,
+        { limit: 10, statuses: ["open", "done", "dismissed"] },
+      );
       actual[label] = {
         get: items
           .filter((item) => item && canReadInboxItem(item, reader))

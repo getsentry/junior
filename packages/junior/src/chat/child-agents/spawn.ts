@@ -24,10 +24,11 @@ type SpawnOptions = {
  * that does not end at a root, such as a cycle, cannot start one.
  */
 async function assertCanStartChildAgent(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readConversationLineage(conversationId);
+  const lineage = await readConversationLineage(app, conversationId);
   const root = lineage[0];
   if (
     !root ||
@@ -53,7 +54,11 @@ export function bindSpawnAgent(
     call: { signal?: AbortSignal; toolCallId: string },
   ) => {
     call.signal?.throwIfAborted();
-    await assertCanStartChildAgent(run.conversationId, options.maxAgentDepth);
+    await assertCanStartChildAgent(
+      app,
+      run.conversationId,
+      options.maxAgentDepth,
+    );
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     return await spawnChildAgent(

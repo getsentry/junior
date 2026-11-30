@@ -3,7 +3,6 @@ import type {
   PluginRegistration,
   PluginSandbox,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { withSpan, type SetSpanAttributes } from "@/chat/logging";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -19,7 +18,7 @@ import type {
 
 /** Build the context fields that every plugin hook receives. */
 export function basePluginContext(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginRegistration,
 ) {
   const name = plugin.manifest.name;
@@ -27,7 +26,7 @@ export function basePluginContext(
     plugin: { name },
     cache: createPluginCache(app, name),
     log: createPluginLogger(name),
-    db: getDb(),
+    db: app.sql.db(),
   };
 }
 

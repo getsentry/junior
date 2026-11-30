@@ -33,7 +33,7 @@ import { mapBounded } from "@/chat/fan-out";
 
 /** Create a sandbox container and return a session for it. */
 async function createSession(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const image =
@@ -63,7 +63,7 @@ async function createSession(
 
 /** Return a session for a named sandbox container. Start it if it stopped. */
 async function getSession(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const container = await getContainer(
@@ -99,7 +99,7 @@ async function createWorkspaceSnapshotBuilder(
  * keeps the builder's name. Deleting the builder later removes that tag.
  */
 async function getWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
@@ -197,7 +197,7 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
  * Its sandboxes send credentialed egress through `app`.
  */
 export function createDockerSandboxProvider(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
 ): SandboxProvider {
   return {
     errors: dockerSandboxErrors,

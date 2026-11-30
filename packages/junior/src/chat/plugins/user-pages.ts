@@ -14,7 +14,6 @@ import {
   type PluginUserPageLink,
   type User,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
@@ -77,7 +76,7 @@ export async function readPluginUserPage(
     (candidate) => candidate.id === input.pageId,
   );
   if (!plugin || !page) return undefined;
-  const viewer = await resolveViewerUser(input.email);
+  const viewer = await resolveViewerUser(app, input.email);
   if (!viewer) {
     throw new Error("Authenticated viewer user could not be resolved");
   }
@@ -87,7 +86,7 @@ export async function readPluginUserPage(
   const content = pluginUserPageContentSchema.parse(
     await page.read(
       {
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),

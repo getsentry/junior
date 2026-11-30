@@ -13,7 +13,7 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -142,7 +142,8 @@ async function prepare() {
           );
         },
       },
-      resolveActorIdentity: async () => await readActorIdentity(run.actor!),
+      resolveActorIdentity: async () =>
+        await readActorIdentity(getAppContext(), run.actor!),
       source: { kind: "parent_message" },
       turnTools: turnBehavior({
         kind: "task",
@@ -251,7 +252,8 @@ describe("pull request attribution", () => {
         providerSubjectId: "U1",
         providerTenantId: "T123",
       });
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorAutomations)
         .values({
           channelId: "C1",
@@ -265,7 +267,7 @@ describe("pull request attribution", () => {
           status: "active",
           teamId: "T123",
         });
-      await getDb().insert(juniorAutomationRuns).values({
+      await getAppContext().sql.db().insert(juniorAutomationRuns).values({
         automationId: "sched_1",
         conversationId,
         id: "run_1",

@@ -9,7 +9,6 @@ import { requireAutomationTaskText } from "./instruction-references";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/api/schema/automation";
-import { getDb } from "@/chat/db";
 import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import {
@@ -55,10 +54,11 @@ type OwnedAutomation =
 
 /** Creators and public Destination readers can manage. Others get not found. */
 async function requireEditableAutomation(
+  app: Pick<AppContext, "sql">,
   user: User,
   id: string,
 ): Promise<TaskCandidate> {
-  const candidate = await resolveViewerTaskCandidate(user, id);
+  const candidate = await resolveViewerTaskCandidate(app, user, id);
   if (!candidate) throw new ViewerTaskNotFoundError();
   return candidate;
 }
@@ -125,21 +125,22 @@ function editView(
 
 /** Load exact editable values by ID, independent of list filters. */
 export async function readViewerAutomationEdit(
+  app: Pick<AppContext, "sql">,
   user: User,
   id: string,
 ): Promise<AutomationEdit> {
-  const automation = await requireEditableAutomation(user, id);
+  const automation = await requireEditableAutomation(app, user, id);
   return editView(automation, automation.ownedByViewer);
 }
 
 /** Save a partial edit against the read revision, without dispatching work. */
 export async function updateViewerAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: User,
   id: string,
   input: AutomationUpdate,
 ): Promise<AutomationEdit> {
-  const current = await requireEditableAutomation(user, id);
+  const current = await requireEditableAutomation(app, user, id);
   if (input.kind !== current.kind)
     throw new AutomationEditError("The trigger type cannot change.", "kind");
   requireAutomationRevision(current.task, input.revision);
@@ -155,7 +156,7 @@ export async function updateViewerAutomation(
 
 /** `restored` carries version values that edit input cannot express, such as a cleared title. */
 async function saveViewerEdit(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: User,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -172,7 +173,7 @@ async function saveViewerEdit(
     );
     const task = await saveScheduledAutomation(
       app,
-      getDb(),
+      app.sql.db(),
       restored ? { ...next, ...restored } : next,
       input.revision,
       editedBy,
@@ -190,7 +191,7 @@ async function saveViewerEdit(
     );
     const task = await saveEventAutomation(
       app,
-      getDb(),
+      app.sql.db(),
       restored ? { ...next, title: restored.title } : next,
       input.revision,
       editedBy,
@@ -268,14 +269,14 @@ async function restorableOutcomes(
  * through the same edit rules, so history is never rewritten.
  */
 export async function activateViewerAutomationVersion(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: User,
   id: string,
   input: { version: number; revision: string },
 ): Promise<AutomationEdit> {
-  const current = await requireEditableAutomation(user, id);
+  const current = await requireEditableAutomation(app, user, id);
   requireAutomationRevision(current.task, input.revision);
-  const saved = await readAutomationVersion(getDb(), id, input.version);
+  const saved = await readAutomationVersion(app.sql.db(), id, input.version);
   if (!saved)
     throw new AutomationEditError("This version does not exist.", "version");
   const { definition } = saved;
@@ -325,14 +326,14 @@ export async function activateViewerAutomationVersion(
 
 /** Pause or resume future triggers from the dashboard. */
 export async function changeViewerAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<AutomationEdit> {
   const next = await changeAutomationLifecycle(
     app,
-    await requireEditableAutomation(user, id),
+    await requireEditableAutomation(app, user, id),
     input,
   );
   return editView(next, next.ownedByViewer);
@@ -343,7 +344,7 @@ export async function changeViewerAutomationLifecycle(
  * non-creator cannot resume work that uses creator credentials.
  */
 export async function changeAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -363,7 +364,7 @@ export async function changeAutomationLifecycle(
   if (current.kind === "event") {
     const task = await setEventAutomationStatus(
       app,
-      getDb(),
+      app.sql.db(),
       current.task.id,
       input.action === "pause" ? "paused" : "active",
       input.revision,
@@ -400,7 +401,7 @@ export async function changeAutomationLifecycle(
   }
   const task = await saveScheduledAutomation(
     app,
-    getDb(),
+    app.sql.db(),
     next,
     input.revision,
   );
@@ -413,7 +414,7 @@ export async function changeAutomationLifecycle(
  * Event Automations run only when a matching event arrives.
  */
 export async function runAutomationNow(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   if (current.kind !== "scheduled") {
@@ -435,7 +436,7 @@ export async function runAutomationNow(
     ownedByViewer,
     task: await saveScheduledAutomation(
       app,
-      getDb(),
+      app.sql.db(),
       next,
       automationRevision(task),
     ),
@@ -447,12 +448,12 @@ export async function runAutomationNow(
  * Pause. The person must be able to manage the Automation.
  */
 export async function takeViewerAutomationAlertStep(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   user: User,
   id: string,
   step: "pause" | "run",
 ): Promise<void> {
-  const current = await requireEditableAutomation(user, id);
+  const current = await requireEditableAutomation(app, user, id);
   if (step === "run") {
     await runAutomationNow(app, current);
     return;
@@ -465,11 +466,16 @@ export async function takeViewerAutomationAlertStep(
 
 /** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: User,
   id: string,
 ): Promise<void> {
-  if (!(await deleteAutomation(app, await requireEditableAutomation(user, id))))
+  if (
+    !(await deleteAutomation(
+      app,
+      await requireEditableAutomation(app, user, id),
+    ))
+  )
     throw new ViewerTaskNotFoundError();
 }
 
@@ -480,10 +486,10 @@ export async function deleteViewerTask(
  * deleted.
  */
 export async function deleteAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
-  return await getDb().transaction(async (tx) => {
+  return await app.sql.db().transaction(async (tx) => {
     // The delete takes the lock of the Automation. It holds until this
     // transaction ends, so the dismiss runs under it.
     const dismissItems = () =>

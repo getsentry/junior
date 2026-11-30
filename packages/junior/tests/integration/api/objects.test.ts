@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -55,7 +55,7 @@ async function recordPrivateConversation() {
     title: "Plan the private launch",
     visibility: "private",
   });
-  await storeConversationMetadataFixture(getDb(), {
+  await storeConversationMetadataFixture(getAppContext().sql.db(), {
     conversationId: CONVERSATION_ID,
     summary: PRIVATE_SUMMARY,
   });
@@ -126,7 +126,10 @@ describe("object links API", () => {
     });
     await linkSlackUser("carol@example.com", "UCAROL");
     // No Slack Identity and no User name: another Identity names the person.
-    const dave = await resolveViewerUserFromSql(getDb(), "dave@example.com");
+    const dave = await resolveViewerUserFromSql(
+      getAppContext().sql.db(),
+      "dave@example.com",
+    );
     await upsertLinkedIdentity(getAppContext().sql, dave!.id, {
       displayName: "Dave Example",
       kind: "user",
@@ -812,7 +815,8 @@ describe("object links API", () => {
 
     // A write outside the Identity writers does not clear the cache, so the
     // next viewer gets the cached person.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorIdentities)
       .set({ handle: "renamed" })
       .where(eq(juniorIdentities.providerSubjectId, "1001"));

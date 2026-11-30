@@ -1,6 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
@@ -32,7 +33,7 @@ describe("getConversation MCP tool", () => {
       { role: "user", text: "Roll it back." },
       { role: "assistant", text: "The rollback is done." },
     ]);
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId: CONVERSATION_ID,
       summary: "Relay was rolled back.",
     });
@@ -68,7 +69,8 @@ describe("getConversation MCP tool", () => {
     const idle = await call("getConversation", {
       conversationId: CONVERSATION_ID,
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ executionStatus: "running" })
       .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
@@ -96,12 +98,16 @@ describe("getConversation MCP tool", () => {
       kind: "task",
       parentConversationId: CONVERSATION_ID,
     });
-    await setConversationStatus(getDb(), [CONVERSATION_ID], {
+    await setConversationStatus(getAppContext().sql.db(), [CONVERSATION_ID], {
       status: "done",
     });
-    await setConversationStatus(getDb(), [childConversationId], {
-      status: "needs_input",
-    });
+    await setConversationStatus(
+      getAppContext().sql.db(),
+      [childConversationId],
+      {
+        status: "needs_input",
+      },
+    );
     const call = await connectMcpTools();
 
     const result = await call("getConversation", {

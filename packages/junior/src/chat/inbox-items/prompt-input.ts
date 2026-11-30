@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Prompt inputs for person answers to questions. Each answer is its own
  * prompt part, tied to the `askUserQuestion` call that asked it, and reads
@@ -10,7 +11,6 @@ import type {
   AgentInstruction,
   RuntimeInstructionInput,
 } from "@/chat/agent/types";
-import { getDb } from "@/chat/db";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import {
   formatUserInputAnswer,
@@ -114,10 +114,11 @@ function renderInboxItemAnswer(
  * written.
  */
 export async function loadInboxItemInput(
+  app: Pick<AppContext, "plugins" | "sql">,
   record: InboxItemChangeRecord | undefined,
 ): Promise<RuntimeInstructionInput | undefined> {
   if (record?.kind !== "submitted") return undefined;
-  const item = await getInboxItem(getDb(), record.reviewItemId);
+  const item = await getInboxItem(app.sql.db(), record.reviewItemId);
   return item ? renderInboxItemAnswer(item) : undefined;
 }
 
@@ -127,15 +128,18 @@ export async function loadInboxItemInput(
  * An answer is its Inbox item tag. It is not typed text, so it does not go
  * in `<current-instruction>`.
  */
-export async function savedInputInstruction(args: {
-  runtime: boolean;
-  requestText?: string | undefined;
-  reviewItemChange: InboxItemChangeRecord | undefined;
-  text: string;
-}): Promise<Pick<AgentInstruction, "inputs" | "text">> {
+export async function savedInputInstruction(
+  app: Pick<AppContext, "plugins" | "sql">,
+  args: {
+    runtime: boolean;
+    requestText?: string | undefined;
+    reviewItemChange: InboxItemChangeRecord | undefined;
+    text: string;
+  },
+): Promise<Pick<AgentInstruction, "inputs" | "text">> {
   const inboxItemInput = args.runtime
     ? undefined
-    : await loadInboxItemInput(args.reviewItemChange);
+    : await loadInboxItemInput(app, args.reviewItemChange);
   if (!args.runtime && !inboxItemInput) return { text: args.text };
   return instructionForInputs([
     inboxItemInput ?? {
@@ -153,6 +157,7 @@ export async function savedInputInstruction(args: {
  * the input is the same as on web.
  */
 export async function eventInboxItemInputs(
+  app: Pick<AppContext, "plugins" | "sql">,
   messages: readonly InboundMessage[],
 ): Promise<Map<string, RuntimeInstructionInput>> {
   const rendered = await mapBounded(
@@ -160,7 +165,7 @@ export async function eventInboxItemInputs(
     async (message) =>
       [
         message.inboundMessageId,
-        await loadInboxItemInput(message.input.reviewItemChange),
+        await loadInboxItemInput(app, message.input.reviewItemChange),
       ] as const,
   );
   return new Map(

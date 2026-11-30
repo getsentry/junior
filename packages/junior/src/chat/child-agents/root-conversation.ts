@@ -75,8 +75,11 @@ function messageAuthor(
  * their User, or only the Actor's own Identity when it has no User. A system
  * or local Actor has no user Identity, so this set is empty for it.
  */
-async function actorIdentityIds(actor: Actor): Promise<Set<string>> {
-  const resolved = await readActorIdentity(actor);
+async function actorIdentityIds(
+  app: Pick<AppContext, "sql">,
+  actor: Actor,
+): Promise<Set<string>> {
+  const resolved = await readActorIdentity(app, actor);
   const identities =
     resolved?.user?.identities ?? (resolved ? [resolved.identity] : []);
   return new Set(identities.map((identity) => identity.id));
@@ -182,7 +185,7 @@ async function readOpeningMessage(
  * are its parent agent's tasks and messages.
  */
 export async function readRootConversation(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     actor: Actor | undefined;
     conversationId: string;
@@ -231,7 +234,7 @@ export async function readRootConversation(
       ? { ...pinnedRead.data, text: openingEdit }
       : pinnedRead?.data;
   const personIdentityIds = args.actor
-    ? await actorIdentityIds(args.actor)
+    ? await actorIdentityIds(app, args.actor)
     : new Set<string>();
   const all: Array<RootConversationMessage & { messageId: string }> = [];
   for (const data of byId.values()) {

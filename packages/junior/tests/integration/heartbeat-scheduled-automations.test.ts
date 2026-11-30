@@ -10,7 +10,7 @@ import {
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   getDispatchConversationId,
@@ -80,7 +80,7 @@ async function runAuthorizedHeartbeat(): Promise<void> {
   await waitUntil.flush();
 }
 
-const scheduledAutomationDb = (): JuniorDatabase => getDb();
+const scheduledAutomationDb = (): JuniorDatabase => getAppContext().sql.db();
 async function readScheduledRun(db: JuniorDatabase, id: string) {
   const [row] = await db
     .select()

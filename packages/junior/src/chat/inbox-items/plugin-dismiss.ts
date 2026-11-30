@@ -61,7 +61,7 @@ export async function dismissPluginInboxItem(
       db: app.sql.db(),
       plugin: pluginName,
     }),
-    codeChanges: createPluginCodeChanges(pluginName),
+    codeChanges: createPluginCodeChanges(app, pluginName),
     conversationId,
     ...(handle ? { handle } : undefined),
     nowMs: args.nowMs,

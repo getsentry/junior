@@ -38,7 +38,6 @@ import {
 } from "@/chat/automations/tool-support";
 import type { AutomationDestination } from "@/chat/automations/creator";
 import type { TaskCandidate } from "@/chat/automations/read";
-import { getDb } from "@/chat/db";
 import { sameDestination } from "@/chat/destination";
 import {
   createEventAutomation,
@@ -106,6 +105,7 @@ type NewAutomation = {
 
 /** Compile a schedule in the timezone that the request or creator uses. */
 async function compileSchedule(
+  app: Pick<AppContext, "sql">,
   caller: AutomationToolCaller,
   creator: NewAutomation["creator"],
   destination: AutomationDestination,
@@ -115,7 +115,7 @@ async function compileSchedule(
   const timezone =
     trigger.schedule.timezone ??
     (await resolveUserTimezone({
-      db: getDb(),
+      db: app.sql.db(),
       nowMs,
       slack: {
         teamId: destination.teamId,
@@ -140,13 +140,13 @@ async function compileSchedule(
 }
 
 async function createScheduled(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   next: NewAutomation,
   compiled: Awaited<ReturnType<typeof compileSchedule>>,
 ): Promise<TaskCandidate> {
   const { destination, nowMs } = next;
-  const task = await createScheduledAutomation(app, getDb(), {
+  const task = await createScheduledAutomation(app, app.sql.db(), {
     id: next.id,
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
@@ -172,13 +172,13 @@ async function createScheduled(
 }
 
 async function createEvent(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   next: NewAutomation,
   trigger: EventAutomation["trigger"],
 ): Promise<TaskCandidate> {
   const task = await createEventAutomation(
     app,
-    getDb(),
+    app.sql.db(),
     requireSlackChannelMessageScope({
       id: next.id,
       destinationVisibility:
@@ -199,10 +199,11 @@ async function createEvent(
 
 /** Read the Automation that an earlier attempt of this tool call created. */
 async function readReplayedAutomation(
+  app: Pick<AppContext, "sql">,
   kind: TaskCandidate["kind"],
   id: string,
 ): Promise<TaskCandidate | undefined> {
-  const db = getDb();
+  const db = app.sql.db();
   if (kind === "scheduled") {
     const task = await readScheduledAutomation(db, id);
     return task ? { kind, task, ownedByViewer: true } : undefined;
@@ -220,7 +221,7 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -388,12 +389,13 @@ export function createAutomationTool(
         );
       };
       // Replaying a durable tool call returns its original Automation.
-      const replayed = await readReplayedAutomation(kind, id);
+      const replayed = await readReplayedAutomation(app, kind, id);
       if (replayed) return requireOwnAutomation(replayed);
       const nowMs = context.now?.() ?? Date.now();
       const compiled =
         input.trigger.type === "schedule"
           ? await compileSchedule(
+              app,
               caller,
               creator,
               destination,

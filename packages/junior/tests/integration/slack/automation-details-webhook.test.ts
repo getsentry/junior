@@ -10,7 +10,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import {
@@ -130,7 +130,11 @@ async function saveReminder(): Promise<ScheduledAutomation> {
         "Remind me to drink water.\n\n- Keep the reminder brief.\n- Include **one** useful tip.",
     },
   };
-  await saveScheduledAutomation(getAppContext(), getDb(), task);
+  await saveScheduledAutomation(
+    getAppContext(),
+    getAppContext().sql.db(),
+    task,
+  );
   return task;
 }
 
@@ -165,7 +169,7 @@ describe("Slack Work Object details", () => {
     await createPluginAnnotations({
       conversationId,
       plugin: "objects",
-      db: getDb(),
+      db: getAppContext().sql.db(),
     }).upsert({
       kind: "object",
       key,
@@ -204,7 +208,7 @@ describe("Slack Work Object details", () => {
     await createPluginAnnotations({
       conversationId,
       plugin: "objects",
-      db: getDb(),
+      db: getAppContext().sql.db(),
     }).upsert({
       kind: "object",
       key: "repo#2",
@@ -287,7 +291,7 @@ describe("Slack Work Object details", () => {
       await createPluginAnnotations({
         conversationId,
         plugin: "github",
-        db: getDb(),
+        db: getAppContext().sql.db(),
       }).upsert(annotation);
       const id = renderSlackObjectCard(card, conversationId).entity!
         .external_ref.id;
@@ -338,7 +342,10 @@ describe("Slack Work Object details", () => {
       { task: task.task, fallbackTitle: "Scheduled automation" },
       "created",
     );
-    const stored = await listConversationAnnotations(getDb(), conversationId);
+    const stored = await listConversationAnnotations(
+      getAppContext().sql.db(),
+      conversationId,
+    );
     expect(stored).toMatchObject([{ key: task.id, title: task.title, url }]);
     expect(JSON.stringify(stored)).not.toMatch(/active|Every day|drink/);
     const owner = await signedInViewer("owner@example.com");
@@ -360,7 +367,7 @@ describe("Slack Work Object details", () => {
         url,
       },
     ]);
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "paused",
     });
@@ -422,7 +429,7 @@ describe("Slack Work Object details", () => {
         },
       },
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       title: "Updated reminder",
       status: "blocked",
@@ -479,7 +486,7 @@ describe("Slack Work Object details", () => {
       },
     });
     // A completed Automation does not need attention.
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "completed",
     });
@@ -525,7 +532,7 @@ describe("Slack Work Object details", () => {
       providerTenantId: "T123",
       providerSubjectId: "U999",
     });
-    await createEventAutomation(getAppContext(), getDb(), {
+    await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
       id: "event_public",
       title: "Issue updates",
       createdAtMs: Date.now(),
@@ -589,7 +596,7 @@ describe("Slack Work Object details", () => {
     const reason = "This run needs a connected Linear account.";
     await blockEventAutomation(
       getAppContext(),
-      getDb(),
+      getAppContext().sql.db(),
       "event_public",
       reason,
     );
@@ -626,7 +633,7 @@ describe("Slack Work Object details", () => {
       trigger_id: `trigger-${task.id}`,
       error: { status: "not_found" },
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "deleted",
     });

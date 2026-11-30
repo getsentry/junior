@@ -7,7 +7,7 @@ import { resultAuthorId } from "@/chat/child-agents/sender-actors";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import type { ChildAgentSender } from "@/chat/child-agents/types";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -208,7 +208,8 @@ describe("child Turns on the Conversation loop", () => {
       const threadId = await startIdleChild(harness, "thread");
       const lastMessageAt = async () =>
         (
-          await getDb()
+          await getAppContext()
+            .sql.db()
             .select({ at: juniorConversations.lastMessageAt })
             .from(juniorConversations)
             .where(eq(juniorConversations.conversationId, threadId))
@@ -473,7 +474,10 @@ describe("child Turns on the Conversation loop", () => {
     try {
       const childId = await startIdleChild(harness, "thread");
       const watchTool = createWatchEventsTool(
-        { conversationId: slackParentConversationId } as ToolRuntimeContext,
+        {
+          app: getAppContext(),
+          conversationId: slackParentConversationId,
+        } as ToolRuntimeContext,
         getEventCatalog(getAppContext()),
       );
       // A repeat call gets the same Watch.
@@ -802,7 +806,9 @@ describe("child Turns on the Conversation loop", () => {
       // The dropped reply's queued work ended, so the child does not show
       // as working.
       await expect(
-        readConversationTreeStates(getAppContext(), getDb(), [childId]),
+        readConversationTreeStates(getAppContext(), getAppContext().sql.db(), [
+          childId,
+        ]),
       ).resolves.toEqual(
         new Map([[childId, expect.objectContaining({ treeState: "idle" })]]),
       );

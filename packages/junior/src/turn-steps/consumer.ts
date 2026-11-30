@@ -70,7 +70,7 @@ export async function turnWakeConsumer(
     executor: engineCtx.executor,
     bot,
   });
-  const telemetry = stepTelemetry(engineCtx, bot);
+  const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
   return createWakeConsumer(engineCtx, (message, metadata) =>
     advanceConversation(
       engineCtx,

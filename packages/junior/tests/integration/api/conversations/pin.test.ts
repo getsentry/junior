@@ -15,7 +15,7 @@ import {
   pinConversationResponseSchema,
   reorderPinnedConversationsResponseSchema,
 } from "@/api/schema";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -23,7 +23,7 @@ import {
 } from "@/db/schema";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -50,7 +50,8 @@ async function storeConversation(args: {
 }
 
 async function addParticipant(conversationId: string, userId: string) {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1_000),
@@ -241,7 +242,8 @@ describe("conversation pin API", () => {
     ]);
     expect(secondPage.nextCursor).toBeUndefined();
     // An Automation run has no parent, so it takes its own pin like a root.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ kind: "automation" })
       .where(eq(juniorConversations.conversationId, newer));
@@ -252,7 +254,8 @@ describe("conversation pin API", () => {
       ),
     ).toMatchObject({ kind: "automation", pinnedAt: expect.any(String) });
     // So does a lead.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ kind: "lead" })
       .where(eq(juniorConversations.conversationId, older));

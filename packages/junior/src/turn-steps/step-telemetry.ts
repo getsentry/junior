@@ -2,6 +2,7 @@
 // binds them for an agent run: the Conversation and its privacy, the
 // platform, the people, and the bot. Core's spans and the step's logs and
 // captures inherit it.
+import type { AppContext } from "@/app/context";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
 import {
@@ -33,7 +34,7 @@ import { findTurnRequester } from "./requester";
 
 /** The step hooks that give core's telemetry main's context and reports. */
 export function stepTelemetry(
-  deps: Pick<EngineContext, "executor">,
+  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "sql"> },
   bot: Pick<BotConfig, "userName">,
 ): Required<Pick<AdvanceTurnOptions, "withStepContext" | "captureFailure">> {
   return {

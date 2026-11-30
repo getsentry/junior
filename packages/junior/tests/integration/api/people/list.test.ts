@@ -311,6 +311,7 @@ describe("people list API", () => {
       }
       await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "ana@example.com",
       );
@@ -328,7 +329,11 @@ describe("people list API", () => {
       // in it, on the day of their last Turn, until a later Turn starts.
       const failed = async (email: string) => {
         const { activityDays, locations, totals } =
-          await readPeopleProfileFromSql(getAppContext().sql.db(), email);
+          await readPeopleProfileFromSql(
+            getAppContext(),
+            getAppContext().sql.db(),
+            email,
+          );
         return {
           day: activityDays.find((entry) => entry.date === "2026-06-14")
             ?.failed,

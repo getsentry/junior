@@ -36,11 +36,12 @@ export function readAutomationEventCatalog(
 
 /** Preview a creator's draft with the same clock and compiler used by saving. */
 export async function previewAutomationSchedule(
+  app: Pick<AppContext, "sql">,
   user: User,
   id: string,
   intent: ScheduleIntent,
 ) {
-  const automation = await readViewerAutomationEdit(user, id);
+  const automation = await readViewerAutomationEdit(app, user, id);
   if (automation.kind !== "scheduled")
     throw new AutomationEditError(
       "Only Scheduled automations have a Schedule.",

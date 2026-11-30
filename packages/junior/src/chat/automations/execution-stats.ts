@@ -14,7 +14,6 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { syncAutomationAlert } from "@/chat/automations/alert-items";
-import { getDb } from "@/chat/db";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
 import { conversationCostOf } from "./run-cost";
@@ -148,11 +147,15 @@ export function existingConversationId(conversationId: string): SQL {
  * through this link, so an item that the run adds is the Automation's at
  * once. A run that is linked already keeps its link.
  */
-export async function linkAutomationRunConversation(args: {
-  conversationId: string;
-  runId: string;
-}): Promise<void> {
-  await getDb()
+export async function linkAutomationRunConversation(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    runId: string;
+  },
+): Promise<void> {
+  await app.sql
+    .db()
     .update(juniorAutomationRuns)
     .set({ conversationId: existingConversationId(args.conversationId) })
     .where(
@@ -192,7 +195,7 @@ export async function refreshAutomationLastRun(
  * heartbeat settles a started event run later.
  */
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   automationId: string,
   options: {
     conversationId?: string;
@@ -210,7 +213,7 @@ export async function recordAutomationExecution(
     status,
   };
   try {
-    await getDb().transaction(async (tx) => {
+    await app.sql.db().transaction(async (tx) => {
       await tx
         .insert(juniorAutomationRuns)
         .values({
@@ -252,6 +255,7 @@ export async function recordAutomationExecution(
 
 /** Load usage analytics for the given automations. */
 export async function readAutomationExecutionSummaries(
+  app: Pick<AppContext, "sql">,
   automationIds: string[],
   options: { nowMs?: number } = {},
 ): Promise<Map<string, AutomationExecutionSummary>> {
@@ -261,7 +265,7 @@ export async function readAutomationExecutionSummaries(
   const sevenDaysAgoMs = nowMs - 7 * 24 * 60 * 60 * 1000;
   const thirtyDaysAgoMs = nowMs - 30 * 24 * 60 * 60 * 1000;
   const ninetyDaysAgoMs = nowMs - 90 * 24 * 60 * 60 * 1000;
-  const db = getDb();
+  const db = app.sql.db();
   const costSince = (sinceMs: number) =>
     sql<number>`coalesce(sum(${juniorAutomationRuns.costMicroUsd}) filter (where ${juniorAutomationRuns.completedAtMs} >= ${sinceMs}), 0)::bigint`.mapWith(
       Number,
@@ -293,7 +297,7 @@ export async function readAutomationExecutionSummaries(
     .groupBy(juniorAutomationRuns.automationId);
   const [rows, rowStats] = await Promise.all([
     summaryRows,
-    readAutomationRowStats(automationIds),
+    readAutomationRowStats(app, automationIds),
   ]);
   return new Map(
     rows.map((row) => [
@@ -326,10 +330,11 @@ export async function readAutomationExecutionSummaries(
  * not slow the list. An Automation with no run is absent.
  */
 export async function readAutomationRowStats(
+  app: Pick<AppContext, "sql">,
   automationIds: string[],
 ): Promise<Map<string, AutomationRowStats>> {
   if (automationIds.length === 0) return new Map();
-  const db = getDb();
+  const db = app.sql.db();
   const recent = db
     .select({
       conversationId: juniorAutomationRuns.conversationId,
@@ -401,13 +406,17 @@ function positiveDuration(value: number | null): number | undefined {
 }
 
 /** Load the Automation run linked to one conversation, if any. */
-export async function readAutomationExecutionByConversationId(args: {
-  conversationId: string;
-}): Promise<
+export async function readAutomationExecutionByConversationId(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+  },
+): Promise<
   | { kind: AutomationExecutionType; automationId: string; runId: string }
   | undefined
 > {
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({
       kind: juniorAutomations.kind,
       automationId: juniorAutomationRuns.automationId,
@@ -430,6 +439,7 @@ export async function readAutomationExecutionByConversationId(args: {
  * linked Automation are absent from the result.
  */
 export async function readAutomationTitlesByConversationId(
+  app: Pick<AppContext, "sql">,
   conversations: ReadonlyArray<{
     conversationId: string;
     title?: string | null | undefined;
@@ -440,7 +450,8 @@ export async function readAutomationTitlesByConversationId(
     conversation.title ? [] : [conversation.conversationId],
   );
   if (untitledIds.length === 0) return titles;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       conversationId: juniorAutomationRuns.conversationId,
       task: sql<unknown>`${juniorAutomations.record}->'task'`,
@@ -465,11 +476,15 @@ export async function readAutomationTitlesByConversationId(
 }
 
 /** Load newest-first executions for one automation, with conversation titles when present. */
-export async function readAutomationExecutions(args: {
-  automationId: string;
-  limit: number;
-}): Promise<AutomationExecutionRecord[]> {
-  const rows = await getDb()
+export async function readAutomationExecutions(
+  app: Pick<AppContext, "sql">,
+  args: {
+    automationId: string;
+    limit: number;
+  },
+): Promise<AutomationExecutionRecord[]> {
+  const rows = await app.sql
+    .db()
     .select(executionColumns)
     .from(juniorAutomationRuns)
     .leftJoin(juniorConversations, executionConversation())
@@ -489,12 +504,16 @@ export async function readAutomationExecutions(args: {
 }
 
 /** Load newest-first executions for the supplied viewer-visible automations. */
-export async function readAutomationRuns(args: {
-  automationIds: string[];
-  limit: number;
-}): Promise<AutomationRunRecord[]> {
+export async function readAutomationRuns(
+  app: Pick<AppContext, "sql">,
+  args: {
+    automationIds: string[];
+    limit: number;
+  },
+): Promise<AutomationRunRecord[]> {
   if (args.automationIds.length === 0) return [];
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       ...executionColumns,
       kind: juniorAutomations.kind,
@@ -613,11 +632,14 @@ function mapAutomationExecutionRecord(row: {
 }
 
 /** Load a fixed trailing window of terminal executions for one automation by status. */
-export async function readAutomationExecutionStatusDays(args: {
-  automationId: string;
-  dayCount?: number;
-  nowMs?: number;
-}): Promise<AutomationExecutionStatusDay[]> {
+export async function readAutomationExecutionStatusDays(
+  app: Pick<AppContext, "sql">,
+  args: {
+    automationId: string;
+    dayCount?: number;
+    nowMs?: number;
+  },
+): Promise<AutomationExecutionStatusDay[]> {
   const dayCount = args.dayCount ?? 90;
   const nowMs = args.nowMs ?? Date.now();
   const end = utcDate(nowMs);
@@ -625,7 +647,7 @@ export async function readAutomationExecutionStatusDays(args: {
   const startMs =
     Date.parse(`${end}T00:00:00.000Z`) - (dayCount - 1) * 86_400_000;
   const executionDate = sql<string>`to_char(to_timestamp(${juniorAutomationRuns.completedAtMs} / 1000.0) at time zone 'UTC', 'YYYY-MM-DD')`;
-  const rows = await readExecutionStatusBuckets({
+  const rows = await readExecutionStatusBuckets(app, {
     automationId: args.automationId,
     bucket: executionDate,
     endMs,
@@ -642,11 +664,14 @@ export async function readAutomationExecutionStatusDays(args: {
 }
 
 /** Load a fixed trailing window of terminal executions for one automation by hour. */
-export async function readAutomationExecutionStatusHours(args: {
-  automationId: string;
-  hourCount?: number;
-  nowMs?: number;
-}): Promise<AutomationExecutionStatusDay[]> {
+export async function readAutomationExecutionStatusHours(
+  app: Pick<AppContext, "sql">,
+  args: {
+    automationId: string;
+    hourCount?: number;
+    nowMs?: number;
+  },
+): Promise<AutomationExecutionStatusDay[]> {
   const hourCount = args.hourCount ?? 7 * 24;
   const nowMs = args.nowMs ?? Date.now();
   const end = new Date(nowMs);
@@ -654,7 +679,7 @@ export async function readAutomationExecutionStatusHours(args: {
   const endMs = end.getTime() + 3_599_999;
   const startMs = end.getTime() - (hourCount - 1) * 3_600_000;
   const executionHour = sql<string>`to_char(to_timestamp(${juniorAutomationRuns.completedAtMs} / 1000.0) at time zone 'UTC', 'YYYY-MM-DD"T"HH24')`;
-  const rows = await readExecutionStatusBuckets({
+  const rows = await readExecutionStatusBuckets(app, {
     automationId: args.automationId,
     bucket: executionHour,
     endMs,
@@ -698,13 +723,17 @@ function applyExecutionStatusBuckets(
 }
 
 /** Count one automation's executions and their cost per time bucket and status. */
-async function readExecutionStatusBuckets(args: {
-  automationId: string;
-  bucket: SQL<string>;
-  endMs: number;
-  startMs: number;
-}) {
-  return await getDb()
+async function readExecutionStatusBuckets(
+  app: Pick<AppContext, "sql">,
+  args: {
+    automationId: string;
+    bucket: SQL<string>;
+    endMs: number;
+    startMs: number;
+  },
+) {
+  return await app.sql
+    .db()
     .select({
       count: count(),
       costMicroUsd: sql<

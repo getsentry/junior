@@ -4,7 +4,6 @@
  * call, whose input the results do not show, counts too.
  */
 import { getAppContext } from "@/app/context";
-import { getDb } from "@/chat/db";
 import { listReplyActionItems } from "@/chat/inbox-items/store";
 import { listTodos } from "@/chat/todos/store";
 import type { Todo } from "@/chat/todos/types";
@@ -14,7 +13,11 @@ export async function readAskedRequests(
   conversationId: string,
 ): Promise<unknown[]> {
   return (
-    await listReplyActionItems(getAppContext(), getDb(), conversationId)
+    await listReplyActionItems(
+      getAppContext(),
+      getAppContext().sql.db(),
+      conversationId,
+    )
   ).flatMap((item) => (item.request ? [item.request] : []));
 }
 

@@ -7,7 +7,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { juniorIdentities } from "@/db/schema";
@@ -33,7 +32,8 @@ import { patchConfig } from "../../fixtures/config";
 
 /** Read the Identity id that Slack ingress saved for one author. */
 async function slackIdentityId(userId: string): Promise<string> {
-  const rows = await getDb()
+  const rows = await getAppContext()
+    .sql.db()
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
     .where(

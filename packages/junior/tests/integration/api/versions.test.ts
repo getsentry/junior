@@ -16,7 +16,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
@@ -43,7 +42,7 @@ const SLACK_ACTOR = {
 };
 
 async function authenticatedApi() {
-  const viewer = await resolveViewerUser(SLACK_ACTOR.email);
+  const viewer = await resolveViewerUser(getAppContext(), SLACK_ACTOR.email);
   if (!viewer) throw new Error("missing viewer");
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -221,7 +220,7 @@ describe("versions API", () => {
     expect(feedMoved(withInput, withPin)).toEqual(["pin"]);
     expect(await detailVersion()).toBe(withPin.conversation);
 
-    const item = await insertInboxItem(getDb(), {
+    const item = await insertInboxItem(getAppContext().sql.db(), {
       subject: { id: "versions:approve", kind: "question" },
       owner: { id: OWN, kind: "conversation" },
       assignedToEveryone: false,
@@ -251,7 +250,7 @@ describe("versions API", () => {
       "conversations",
       "inboxItems",
     ]);
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       id: item!.id,
       nowMs: Date.parse("2026-10-01T12:01:00.000Z"),
       status: "done",
@@ -267,7 +266,8 @@ describe("versions API", () => {
     // minute in the past, so the Events below stay in the spend window and
     // in a known minute.
     const nowMs = Math.floor(Date.now() / 60_000) * 60_000 - 120_000;
-    const [root] = await getDb()
+    const [root] = await getAppContext()
+      .sql.db()
       .select({ actorIdentityId: juniorConversations.actorIdentityId })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, OWN));
@@ -453,7 +453,7 @@ describe("versions API", () => {
     // A take changes whom a running Task's item up for grabs waits on. The
     // Conversation is private, so the item has no assignees: it cannot name
     // Everyone yet.
-    const everyone = await insertInboxItem(getDb(), {
+    const everyone = await insertInboxItem(getAppContext().sql.db(), {
       owner: { id: `${OWN}:child`, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],
@@ -476,9 +476,9 @@ describe("versions API", () => {
       title: "Approve the task",
     });
     const withEveryone = await read();
-    const bob = await resolveViewerUser("bob@example.com");
+    const bob = await resolveViewerUser(getAppContext(), "bob@example.com");
     expect(
-      await takeInboxItem(getDb(), {
+      await takeInboxItem(getAppContext().sql.db(), {
         id: everyone!.id,
         nowMs: nowMs + 301_000,
         userId: bob!.id,
@@ -486,7 +486,7 @@ describe("versions API", () => {
     ).toBe(true);
     const taken = await read();
     expect(feedMoved(withEveryone, taken)).toEqual(["threads"]);
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       id: everyone!.id,
       nowMs: nowMs + 302_000,
       status: "done",
@@ -514,7 +514,8 @@ describe("versions API", () => {
     ]);
 
     // Reading moves the read position, which no feed row shows.
-    const [reply] = await getDb()
+    const [reply] = await getAppContext()
+      .sql.db()
       .select({ seq: max(juniorConversationEvents.seq) })
       .from(juniorConversationEvents)
       .where(

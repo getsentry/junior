@@ -7,7 +7,6 @@ import {
   pluginUserPageLinksSchema,
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import { getDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import type { JuniorApiEnv } from "@/api/route";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -74,7 +73,7 @@ function notesPages<Page extends { pluginName: string }>(pages: Page[]) {
 function authenticatedApi(email: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
@@ -240,7 +239,11 @@ describe("plugin user page API", () => {
           .status,
       ).toBe(404);
 
-      await setUserAdminFromSql(getDb(), "viewer@example.com", true);
+      await setUserAdminFromSql(
+        getAppContext().sql.db(),
+        "viewer@example.com",
+        true,
+      );
       const listed = await authenticatedApi("viewer@example.com").request(
         "http://localhost/api/user-pages",
       );
@@ -267,7 +270,11 @@ describe("plugin user page API", () => {
       ]);
 
       // Revoking takes effect on the next request.
-      await setUserAdminFromSql(getDb(), "viewer@example.com", false);
+      await setUserAdminFromSql(
+        getAppContext().sql.db(),
+        "viewer@example.com",
+        false,
+      );
       expect(
         (await authenticatedApi("viewer@example.com").request(adminPageUrl))
           .status,

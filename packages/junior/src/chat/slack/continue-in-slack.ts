@@ -9,7 +9,7 @@ import {
 import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -151,9 +151,11 @@ async function postMovedMessage(
 }
 
 async function readChannelLocationId(
+  app: Pick<AppContext, "sql">,
   channel: ContinueInSlackChannel,
 ): Promise<string> {
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({ id: juniorDestinations.id })
     .from(juniorDestinations)
     .where(
@@ -256,7 +258,7 @@ export async function continueConversationInSlack(
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
   });
-  const locationId = await readChannelLocationId(channel);
+  const locationId = await readChannelLocationId(app, channel);
 
   let threadTaken = false;
   const moved = await moveIdleConversationDestination({

@@ -3,7 +3,7 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   createEventAutomation,
   deleteEventAutomation,
@@ -36,7 +36,7 @@ describe("event automation match data", () => {
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getAppContext(), getDb(), {
+      await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id: automationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -56,7 +56,7 @@ describe("event automation match data", () => {
           namespace: "github",
         },
       });
-      await createEventAutomation(getAppContext(), getDb(), {
+      await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id: pullRequestAutomationId,
         createdAtMs: Date.now(),
         createdBy: { slackUserId: "U123" },
@@ -147,10 +147,14 @@ describe("event automation match data", () => {
         publisher.hasMatch([event("write"), pullRequest8]),
       ).resolves.toBe(true);
     } finally {
-      await deleteEventAutomation(getAppContext(), getDb(), automationId);
       await deleteEventAutomation(
         getAppContext(),
-        getDb(),
+        getAppContext().sql.db(),
+        automationId,
+      );
+      await deleteEventAutomation(
+        getAppContext(),
+        getAppContext().sql.db(),
         pullRequestAutomationId,
       );
       vi.unstubAllEnvs();

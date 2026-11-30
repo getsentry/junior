@@ -4,7 +4,6 @@ import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
@@ -80,7 +79,7 @@ export async function createConversationFixture(): Promise<ConversationFixture> 
   const state = getStateAdapter();
   await state.connect();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(webTestActor.email);
+  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
     actor: { ...webTestActor, userId: viewer.id },
@@ -185,7 +184,7 @@ export async function createConversationWebHarness(
     });
   let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(webTestActor.email);
+  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
   // The dashboard API of the app that the harness drives now.
@@ -306,7 +305,8 @@ export async function storeConversationStop(
   conversationId: string,
   stoppedAtMs = Date.now(),
 ): Promise<void> {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .update(juniorConversations)
     .set({ stoppedAt: new Date(stoppedAtMs) })
     .where(eq(juniorConversations.conversationId, conversationId));

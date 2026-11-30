@@ -19,7 +19,7 @@ beforeEach(() => {
 
 vi.mock("@sentry/junior/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sentry/junior/api")>()),
-  resolveViewerUser: async (email: string) => ({
+  resolveViewerUser: async (_app: unknown, email: string) => ({
     email,
     id: `user:${email}`,
     identities: [],

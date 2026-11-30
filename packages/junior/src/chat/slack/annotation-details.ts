@@ -59,7 +59,7 @@ export async function presentSlackAnnotationDetails(
   }
   const { conversationId, keyDigest } = ref;
   const db = app.sql.db();
-  const identity = await readActorIdentity({
+  const identity = await readActorIdentity(app, {
     platform: "slack",
     teamId,
     userId: parsed.data.user,

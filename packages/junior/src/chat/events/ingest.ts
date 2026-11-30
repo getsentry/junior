@@ -83,7 +83,7 @@ export async function ingestEvent(
   // delivery already gave the Turn this Event. A Watch that the
   // automated-turn limit pauses, or that fails, adds nothing.
   const turnConversations = new Set<string>();
-  const quietIn = await quietConversations(subscriptions, event.eventType);
+  const quietIn = await quietConversations(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
     quietIn.has(subscription.conversationId) &&
     isQuietEvent(subscription, event.eventType);
@@ -147,6 +147,7 @@ export async function ingestEvent(
 
 /** Return the Conversations whose Watches may get this Event quietly. */
 async function quietConversations(
+  app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
 ): Promise<Set<string>> {
@@ -159,7 +160,9 @@ async function quietConversations(
   ];
   const quiet = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Conversation with a Quiet Event, usually one.
-    conversationIds.map(receivesQuietEvents),
+    conversationIds.map((conversationId) =>
+      receivesQuietEvents(app, conversationId),
+    ),
   );
   return new Set(conversationIds.filter((_, index) => quiet[index]));
 }

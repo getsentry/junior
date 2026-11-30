@@ -13,7 +13,7 @@ import { expectSqlBudget } from "../../../fixtures/sql-budget";
 
 /** A dashboard API signed in as one person. */
 async function signedIn(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -131,7 +131,7 @@ async function slackUser(args: {
 
 /** The people picker search as one signed-in person. */
 async function userSearch(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -168,7 +168,10 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(
+      getAppContext(),
+      space.id,
+    );
     await slackUser({
       email: "lucas@example.com",
       fullName: "Bob Lucase",
@@ -246,7 +249,10 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "public",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(
+      getAppContext(),
+      space.id,
+    );
     await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         slackUser({
@@ -289,7 +295,10 @@ describe("user search API", () => {
       name: "Secret",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(space.id);
+    const { conversationId: lead } = await getSpaceRoot(
+      getAppContext(),
+      space.id,
+    );
     await slackUser({
       email: "casey@example.com",
       fullName: "Casey Nguyen",
@@ -334,7 +343,7 @@ describe("user search API", () => {
     // A Slack-workspace Conversation finds every User too: one who is only
     // in another workspace, and one with no Slack account. Invite adds the
     // User that the search found.
-    await resolveViewerUser("carla@example.com");
+    await resolveViewerUser(getAppContext(), "carla@example.com");
     const found = await owner.users({
       conversationId: "slack:C2:1.0",
       q: "ca",

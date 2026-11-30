@@ -772,7 +772,7 @@ export async function readConversationFeedFromSql(
         ),
       })),
     readConversationActivityPreviews(db, conversationIds),
-    readAutomationTitlesByConversationId(conversations),
+    readAutomationTitlesByConversationId(app, conversations),
     readFirstHumanMessageTexts(db, conversations),
     readConversationTreeStates(app, db, conversationIds),
     // A Thread shows only while its root is not archived.

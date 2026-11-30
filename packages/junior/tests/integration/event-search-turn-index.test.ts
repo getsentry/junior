@@ -4,7 +4,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { indexConversationEvents } from "@/chat/conversations/event-embedding";
 import { backfillEventSearchIndex } from "@/chat/conversations/event-search-backfill";
@@ -37,7 +36,8 @@ describe("event search index of ended Turns", () => {
     // Searchable events of one Conversation, and those with stored lexemes.
     const indexed = async (conversationId: string) => {
       const [events, lexemes] = await Promise.all([
-        getDb()
+        getAppContext()
+          .sql.db()
           .select({ seq: juniorConversationEvents.seq })
           .from(juniorConversationEvents)
           .where(
@@ -48,7 +48,8 @@ describe("event search index of ended Turns", () => {
               ]),
             ),
           ),
-        getDb()
+        getAppContext()
+          .sql.db()
           .select({ seq: juniorConversationEventLexemes.seq })
           .from(juniorConversationEventLexemes)
           .where(
@@ -65,7 +66,7 @@ describe("event search index of ended Turns", () => {
       let duringTurn: { lexemes: number; running: number } | undefined;
       harness.onRun(async (run) => {
         const backfill = await backfillEventSearchIndex(getAppContext(), {
-          db: getDb(),
+          db: getAppContext().sql.db(),
           deadlineMs: Date.now() + 10_000,
           nowMs: Date.now(),
           pass: { after: null, conversations: 0, events: 0, skipped: 0 },
@@ -135,7 +136,8 @@ describe("event search index of ended Turns", () => {
         embeddingModelId: "test-embedding-model",
         turnId: "turn-long",
       });
-      const vectors = await getDb()
+      const vectors = await getAppContext()
+        .sql.db()
         .select({ seq: juniorConversationEventEmbeddings.seq })
         .from(juniorConversationEventEmbeddings)
         .where(

@@ -18,7 +18,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -29,7 +28,7 @@ import {
 import { and, eq, isNotNull } from "drizzle-orm";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -45,9 +44,9 @@ async function addParticipant(args: {
   email: string;
   lastMessageAt: Date;
 }) {
-  const viewer = await resolveViewerUser(args.email);
+  const viewer = await resolveViewerUser(getAppContext(), args.email);
   if (!viewer) throw new Error(`missing viewer for ${args.email}`);
-  await getDb().insert(juniorConversationParticipants).values({
+  await getAppContext().sql.db().insert(juniorConversationParticipants).values({
     lastMessageAt: args.lastMessageAt,
     rootConversationId: args.conversationId,
     userId: viewer.id,
@@ -238,11 +237,15 @@ describe("conversation archive API", () => {
     // A Thread uses the access of its root. A non-member gets neither the
     // private root nor its Threads, and a feed read for another person
     // redacts Thread titles.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ title: "Thread secret plan" })
       .where(eq(juniorConversations.conversationId, threadId));
-    const outsider = await resolveViewerUser("thread-outsider@example.com");
+    const outsider = await resolveViewerUser(
+      getAppContext(),
+      "thread-outsider@example.com",
+    );
     if (!outsider) throw new Error("missing outsider viewer");
     const feedTitles = async (
       options: Parameters<typeof readConversationFeedFromSql>[1],
@@ -281,7 +284,8 @@ describe("conversation archive API", () => {
         }),
       ).lastSeenAt;
     const readChildRows = () =>
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({
           archivedAt: juniorConversations.archivedAt,
           conversationId: juniorConversations.conversationId,
@@ -561,7 +565,7 @@ describe("conversation archive API", () => {
       title: "Later root",
     });
 
-    const viewer = (await resolveViewerUser(email))!;
+    const viewer = (await resolveViewerUser(getAppContext(), email))!;
     const { app } = await authenticatedApi(email);
     const archive = await app.request(
       `http://localhost/api/conversations/${conversationId}/archive`,

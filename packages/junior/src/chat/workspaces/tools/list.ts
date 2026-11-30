@@ -1,5 +1,5 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -25,6 +25,7 @@ export const listWorkspacesToolDefinition = zodToolDefinition({
 
 /** Build `listWorkspaces` for the Run's Workspace switcher. */
 export function createListWorkspacesTool(
+  app: Pick<AppContext, "sql">,
   workspaces: NonNullable<ToolRuntimeContext["workspaces"]>,
 ) {
   return zodTool({
@@ -32,7 +33,7 @@ export function createListWorkspacesTool(
     async execute() {
       return {
         active_workspace_id: workspaces.activeWorkspaceId() ?? null,
-        workspaces: (await listWorkspaces(getDb())).map(workspaceView),
+        workspaces: (await listWorkspaces(app.sql.db())).map(workspaceView),
       };
     },
   });

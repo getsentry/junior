@@ -12,7 +12,6 @@ import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-s
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createSpace } from "@/chat/spaces/store";
-import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { cancelWatch, createTimerWatch } from "@/chat/events/store";
 import { spawnChildAgent } from "../../../fixtures/child-agents";
@@ -36,7 +35,9 @@ async function setStatus(
   conversationIds: string[],
   status: StoredConversationStatus,
 ) {
-  await setConversationStatus(getDb(), conversationIds, { status });
+  await setConversationStatus(getAppContext().sql.db(), conversationIds, {
+    status,
+  });
 }
 
 describe("conversation tree roll-up", () => {
@@ -241,7 +242,8 @@ describe("conversation tree roll-up", () => {
       watching: true,
     });
 
-    const [child] = await getDb()
+    const [child] = await getAppContext()
+      .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, childConversationId));
@@ -319,7 +321,7 @@ describe("conversation tree roll-up", () => {
 
   it("shows the roll-up of the Lead's tree in its Space list row", async () => {
     const fixture = await createStatusFixture(failingAgentRunner);
-    const viewer = await resolveViewerUser(webTestActor.email);
+    const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
     const space = await createSpace(getAppContext(), {
       creator: viewer!,
       instructions: null,
@@ -354,7 +356,8 @@ describe("conversation tree roll-up", () => {
     await fixture.drain();
     await expect(spaceTreeState()).resolves.toBe("failed");
 
-    const [row] = await getDb()
+    const [row] = await getAppContext()
+      .sql.db()
       .select({ lastActivityAt: juniorConversations.lastActivityAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));

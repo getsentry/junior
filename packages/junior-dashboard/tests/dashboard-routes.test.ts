@@ -39,17 +39,19 @@ const {
       ...settings,
     }),
   ),
-  resolveViewerUser: vi.fn(async (email: string) => ({
+  resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
     email,
     id: `user:${email}`,
     identities: [] as [],
   })),
-  updateViewerDisplayName: vi.fn(async (id: string, displayName: string) => ({
-    displayName,
-    email: id.slice("user:".length),
-    id,
-    identities: [] as [],
-  })),
+  updateViewerDisplayName: vi.fn(
+    async (_app: unknown, id: string, displayName: string) => ({
+      displayName,
+      email: id.slice("user:".length),
+      id,
+      identities: [] as [],
+    }),
+  ),
 }));
 vi.mock("@sentry/junior/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sentry/junior/api")>()),
@@ -407,7 +409,10 @@ describe("dashboard routes", () => {
         isAdmin: false,
       },
     });
-    expect(resolveViewerUser).toHaveBeenCalledWith("dev@example.com");
+    expect(resolveViewerUser).toHaveBeenCalledWith(
+      getAppContext(),
+      "dev@example.com",
+    );
 
     const create = await app.fetch(
       new Request("http://localhost/api/conversations", {
@@ -539,6 +544,7 @@ describe("dashboard routes", () => {
       },
     });
     expect(updateViewerDisplayName).toHaveBeenCalledWith(
+      getAppContext(),
       "user:person@sentry.io",
       "New Name",
     );
@@ -684,7 +690,10 @@ describe("dashboard routes", () => {
         name: "Dashboard User",
       },
     });
-    expect(readViewerAvatarUrl).toHaveBeenCalledWith("user:person@sentry.io");
+    expect(readViewerAvatarUrl).toHaveBeenCalledWith(
+      getAppContext(),
+      "user:person@sentry.io",
+    );
   });
 
   it("returns safe dashboard config signals", async () => {
