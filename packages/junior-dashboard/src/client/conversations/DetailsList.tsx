@@ -1,5 +1,5 @@
 import { ChevronRight, Ellipsis } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 
 import { SectionTitle } from "../components/layout/SectionTitle";
@@ -10,11 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { Item, ItemContent, ItemMedia } from "../components/ui/item";
-import {
-  cn,
-  dashboardCountClass,
-  dashboardDisclosureChevronClass,
-} from "../styles";
+import { cn, dashboardCountClass } from "../styles";
 import { OutboundIcon } from "../components/OutboundLink";
 
 /**
@@ -51,50 +47,61 @@ export function DetailsCard(props: {
 }
 
 /**
- * Title one section of Conversation details with its rows, and an optional
- * "Show more" disclosure for rows that do not need the reader, such as done
- * work. The section hides when it has no rows at all.
+ * List every item of one kind under group titles, such as Running and
+ * Finished. Empty groups do not show.
+ */
+export function DetailsGroups(props: {
+  groups: ReadonlyArray<{ label: string; rows: readonly ReactElement[] }>;
+}) {
+  return props.groups
+    .filter((group) => group.rows.length > 0)
+    .map((group) => (
+      <DetailsSection key={group.label} rows={group.rows} title={group.label} />
+    ));
+}
+
+/**
+ * Title one section of Conversation details with the rows that can need the
+ * reader. When `hidden` rows exist, such as done work, the title links to
+ * the full list with a count. The section hides when it has no rows at all.
  */
 export function DetailsSection(props: {
-  /** Rows that stay hidden until the reader asks for them. */
-  more?: readonly ReactElement[];
-  /** Keyed rows. The key stays with a row when it moves to more. */
+  /** How many rows only the full list shows. */
+  hidden?: number;
+  onShowAll?: () => void;
+  /** Keyed rows. */
   rows: readonly ReactElement[];
   title: string;
 }) {
-  const [showMore, setShowMore] = useState(false);
-  const more = props.more ?? [];
-  if (props.rows.length === 0 && more.length === 0) return null;
+  const hidden = props.hidden ?? 0;
+  if (props.rows.length === 0 && hidden === 0) return null;
   return (
     <section aria-label={props.title} className="grid min-w-0 gap-2">
-      <SectionTitle>{props.title}</SectionTitle>
-      {/* Rows own their padding, so the hover fill keeps an even inset. The
-          negative margin keeps row text on the panel padding. */}
-      <ul className="-mx-1.5 my-0 grid list-none p-0">
-        {props.rows.map((row) => (
-          <li key={row.key}>{row}</li>
-        ))}
-        {showMore ? more.map((row) => <li key={row.key}>{row}</li>) : null}
-        {more.length > 0 ? (
-          <li>
-            <Button
-              aria-expanded={showMore}
-              className="group flex min-h-8 w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left text-xs leading-5 text-dashboard-text-muted focus-visible:-outline-offset-2"
-              onClick={() => setShowMore((value) => !value)}
-              size="bare"
-              variant="ghost"
-            >
-              <span className="grid size-5 shrink-0 place-items-center">
-                <ChevronRight
-                  aria-hidden="true"
-                  className={dashboardDisclosureChevronClass}
-                />
-              </span>
-              {showMore ? "Show less" : "Show more"}
-            </Button>
-          </li>
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <SectionTitle>{props.title}</SectionTitle>
+        {hidden > 0 && props.onShowAll ? (
+          // Browsers reset buttons to `text-rendering: auto`, which puts the
+          // baseline a pixel off the title's on high-density screens.
+          <Button
+            className="-mr-1.5 inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs tabular-nums text-dashboard-text-muted [text-rendering:inherit] hover:text-dashboard-text"
+            onClick={props.onShowAll}
+            size="bare"
+            variant="ghost"
+          >
+            All {props.rows.length + hidden}
+            <ChevronRight aria-hidden="true" className="size-3.5" />
+          </Button>
         ) : null}
-      </ul>
+      </div>
+      {props.rows.length > 0 ? (
+        // Rows own their padding, so the hover fill keeps an even inset. The
+        // negative margin keeps row text on the panel padding.
+        <ul className="-mx-1.5 my-0 grid list-none p-0">
+          {props.rows.map((row) => (
+            <li key={row.key}>{row}</li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

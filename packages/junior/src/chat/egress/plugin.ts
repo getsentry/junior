@@ -11,19 +11,38 @@ import { resolveSandboxEgressProviderForHost } from "@/chat/sandbox/egress/polic
 import type { SandboxEgressCredentialContext } from "@/chat/sandbox/egress/session";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 
+/** What egress reports when a request has no usable credential. */
+export interface PluginEgressAuthRequired {
+  authorization?: PluginAuthorization;
+  grant: {
+    access: "read" | "write";
+    name: string;
+    reason?: string | undefined;
+    requirements?: string[] | undefined;
+  };
+  kind: "auth_required" | "unavailable";
+  message: string;
+  provider: string;
+}
+
 interface PluginEgressAuth {
-  handleAuthRequired(input: {
-    authorization?: PluginAuthorization;
-    grant: {
-      access: "read" | "write";
-      name: string;
-      reason?: string | undefined;
-      requirements?: string[] | undefined;
-    };
-    kind: "auth_required" | "unavailable";
-    message: string;
-    provider: string;
-  }): Promise<void>;
+  handleAuthRequired(input: PluginEgressAuthRequired): Promise<void>;
+}
+
+/** The `auth_required` tool-result details that plugin auth reads. */
+export function pluginEgressAuthSignal(signal: PluginEgressAuthRequired) {
+  return {
+    auth_required: {
+      ...(signal.authorization
+        ? { authorization: signal.authorization }
+        : undefined),
+      createdAtMs: Date.now(),
+      grant: signal.grant,
+      kind: signal.kind,
+      message: signal.message,
+      provider: signal.provider,
+    },
+  };
 }
 
 interface PluginEgressDeps {

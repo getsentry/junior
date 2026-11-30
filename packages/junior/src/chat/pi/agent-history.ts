@@ -13,11 +13,11 @@
  *   the current list, so Pi still sends the prompt and tools.
  * - Fold with `foldSystemMessages` when a history replacement drops them.
  * - Change named sections with `systemSectionsUpdate`.
+ * - Fold the leading ones into the request with `foldLeadingSystemMessages`.
  */
 import type { AgentTool, StreamFn } from "@earendil-works/pi-agent-core";
 import {
   getCurrentSystemMessage,
-  getSystemMessageText,
   type Api,
   type AssistantMessageEventStream,
   type Context,
@@ -26,6 +26,7 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai/compat";
 import type { PiMessage } from "@/chat/pi/messages";
+import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /**
  * A stream function that takes Junior's request: its system prompt, tools,
@@ -103,36 +104,6 @@ export function systemSectionsUpdate(
         timestamp,
       }
     : undefined;
-}
-
-/**
- * Return the system prompt and messages that Junior sends for this history.
- * Anthropic wants instructions that apply from the start in the top-level
- * system prompt, but Pi sends a later system message only before the next
- * assistant message. So the system messages before the first assistant
- * message fold into the system prompt. They do not change after that Turn,
- * so the cached prefix stays the same. A request that must share the agent
- * call's cached prefix, such as a context summary, builds its context here.
- */
-export function foldLeadingSystemMessages(
-  systemPrompt: string,
-  history: PiMessage[],
-): Pick<Context, "systemPrompt" | "messages"> {
-  const firstAssistant = history.findIndex(
-    (message) => message.role === "assistant",
-  );
-  const end = firstAssistant === -1 ? history.length : firstAssistant;
-  const leading = getCurrentSystemMessage(history.slice(0, end));
-  return {
-    systemPrompt: leading
-      ? [systemPrompt, getSystemMessageText(leading)]
-          .filter((text) => text.length > 0)
-          .join("\n\n")
-      : systemPrompt,
-    messages: history.filter(
-      (message, index) => index >= end || !isSystemMessage(message),
-    ),
-  };
 }
 
 /**

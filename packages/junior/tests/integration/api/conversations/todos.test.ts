@@ -169,7 +169,7 @@ describe("conversation To-dos API", () => {
         .status,
     ).toBe(200);
 
-    // Open To-dos, started or not, come first, then recently closed ones.
+    // Open To-dos, started or not, come first, then every closed one.
     expect(await readTodos(owner.app, conversationId)).toEqual([
       expect.objectContaining({
         title: "Draft the brief",

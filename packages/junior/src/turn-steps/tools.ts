@@ -1,12 +1,29 @@
-// The tools of each step of a core Turn: the current time, and the file and
-// shell tools of the Conversation's sandbox. The sandbox is main's, so it has
-// main's network policy and credential egress. The Turn's requester gives
-// the credentials, and the sandbox starts only on the first sandbox call.
-// Main's Guardian reviews each call that needs review.
-import type { JsonValue } from "@earendil-works/pi-ai";
+// The tools of each step of a core Turn: the current time, `loadSkill`, the
+// web tools, main's sandbox file and shell tools, and main's direct plugin
+// tools. The Turn's requester gives the credentials, and the sandbox starts
+// on the first call that needs it. Plugin hooks run around each call, and
+// main's Guardian reviews each call that needs review.
+import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
-import { createAgentSandbox } from "@/chat/agent/sandbox";
+import {
+  createAgentSandbox,
+  createPluginToolSandbox,
+} from "@/chat/agent/sandbox";
+import {
+  instructionActors,
+  instructionProvenanceFor,
+} from "@/chat/conversations/provenance";
+import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
+import {
+  createPluginHookRunner,
+  toolExecutionInput,
+  type PluginHookRunner,
+  type ToolHookResult,
+} from "@/chat/plugins/hooks/runner";
+import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { planToolExposure } from "@/chat/tool-exposure";
+import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
   getPersistedSandboxState,
@@ -20,7 +37,10 @@ import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
+import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import { createSystemTimeTool } from "@/chat/tools/system-time";
+import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
+import { createWebSearchTool } from "@/chat/tools/web/search";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type {
   StepTools,
@@ -29,8 +49,11 @@ import type {
 } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { withAuthGate } from "./auth-gate";
+import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
 import type { TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
+import { findTurnSkills } from "./skills";
+import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks } from "./tool-hooks";
 import { createTurnToolReview } from "./tool-review";
 import type { TurnContextDeps } from "./turn-context";
@@ -43,34 +66,73 @@ function storedDetails(details: unknown): JsonValue | undefined {
     ? undefined
     : z.json().parse(JSON.parse(JSON.stringify(details)));
 }
-// Each sandbox tool's own schema parsed the input, so it is an object.
-const sandboxInputSchema = z.record(z.string(), z.unknown());
+// Each tool's own schema parsed the input, so it is an object.
+const toolInputSchema = z.record(z.string(), z.unknown());
 
 type RunTool = (
   input: unknown,
   context: ToolExecutionContext,
 ) => Promise<unknown>;
 
-// Adapts one of main's tool definitions to a core tool. A call that may have
-// run already runs again only when main marks the tool idempotent.
+// Main's plugin hooks of one step. As on main, `beforeToolExecute` runs
+// before review, so Guardian decides the input that runs. The call then
+// runs with that input and the hooks' env.
+function stepPluginHooks(pluginHooks: PluginHookRunner) {
+  const prepared = new Map<string, ToolHookResult>();
+  return {
+    async prepareCall(call: ToolCall, tool: AnyToolDefinition) {
+      const before = await pluginHooks.beforeToolExecute({
+        name: call.name,
+        input: toolInputSchema.parse(
+          tool.prepareArguments
+            ? tool.prepareArguments(call.arguments)
+            : call.arguments,
+        ),
+      });
+      prepared.set(call.id, before);
+      return before.input;
+    },
+    prepared(callId: string): ToolHookResult {
+      const before = prepared.get(callId);
+      if (!before) throw new Error(`Tool call ${callId} was not prepared`);
+      return before;
+    },
+    afterToolExecute: pluginHooks.afterToolExecute,
+  };
+}
+
+type StepPluginHooks = ReturnType<typeof stepPluginHooks>;
+
+// Adapts one of main's tool definitions to a core tool. Plugin hooks may
+// add notes to its result. A call that may have run already runs again only
+// when main marks the tool idempotent.
 function coreTool(
   name: string,
   tool: AnyToolDefinition,
   run: RunTool,
+  pluginHooks: StepPluginHooks,
 ): ToolDefinition {
   return {
     name,
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    async execute(args, context) {
-      const input = tool.prepareArguments ? tool.prepareArguments(args) : args;
-      const result = normalizeToolResult(await run(input, context), {
-        requireStructuredResult: Boolean(tool.outputSchema),
-        toolName: name,
+    async execute(_args, context) {
+      const before = pluginHooks.prepared(context.callId);
+      const result = normalizeToolResult(
+        await run(toolExecutionInput(before), context),
+        {
+          requireStructuredResult: Boolean(tool.outputSchema),
+          toolName: name,
+        },
+      );
+      const nudges = await pluginHooks.afterToolExecute({
+        input: before.input,
+        name,
+        signal: context.signal,
       });
       return {
-        content: result.content,
+        content: withToolResultNudges(result, nudges).content,
         details: storedDetails(result.details),
       };
     },
@@ -103,7 +165,7 @@ function sandboxInput(
   input: unknown,
   { deadlineAtMs }: Pick<ToolExecutionContext, "deadlineAtMs">,
 ): Record<string, unknown> {
-  const built = buildSandboxInput(name, sandboxInputSchema.parse(input));
+  const built = buildSandboxInput(name, toolInputSchema.parse(input));
   if (name !== "bash") {
     return built;
   }
@@ -142,38 +204,112 @@ async function turnTools(
   turn: ClaimedTurn,
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const [sandboxRef, { requester, review }] = await Promise.all([
+  const [sandboxRef, { requester, review, skills }] = await Promise.all([
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
-    findTurnRequester(deps, turn).then(async (requester) => ({
-      requester,
-      review: await createTurnToolReview(deps, turn, requester),
-    })),
+    findTurnRequester(deps, turn).then(async (requester) => {
+      const [review, skills] = await Promise.all([
+        createTurnToolReview(deps, turn, requester),
+        findTurnSkills(turn, requester),
+      ]);
+      return { requester, review, skills };
+    }),
   ]);
+  const pluginHookRunner = createPluginHookRunner({
+    actor: requester.requester.payload.actor,
+    actors: () =>
+      instructionActors(
+        requester.inputs.map(({ payload }) =>
+          instructionProvenanceFor(payload.actor),
+        ),
+      ),
+    toolRun: {
+      conversationId: turn.conversationId,
+      models: deps.app.config.bot,
+      turnId: turn.turnId,
+      // Read at call time, after `sandbox` below exists.
+      sandbox: () => ({
+        workspace: sandbox.workspace,
+        workspaceId: () => sandbox.sandboxRef()?.workspaceId,
+      }),
+    },
+  });
   const sandbox = createAgentSandbox({
     sandboxRef,
     // A sandbox that must be made again keeps its Workspace, as main's does.
     workspace: sandboxRef?.workspaceId
       ? await getWorkspace(deps.executor.db(), sandboxRef.workspaceId)
       : undefined,
-    skills: [],
+    skills: skills.available,
     traceContext: { conversationId: turn.conversationId },
     conversationId: turn.conversationId,
     credentialEgress: requester.credentialContext,
     credentialAuditSource: credentialAuditSource(requester.requester.source),
-    prepareSandbox: () => {},
+    prepareSandbox: (workspace) => pluginHookRunner.prepareSandbox(workspace),
+    prepareWorkspace: (workspace, recipe, signal) =>
+      pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
   });
-  const systemTime = createSystemTimeTool();
+  const hostTools = {
+    systemTime: createSystemTimeTool(),
+    // Main reads the loaded skill's metadata, which has its invocation
+    // policy, not the tool's result.
+    loadSkill: createLoadSkillTool(skills.loadable, {
+      onSkillLoaded: (loaded) =>
+        recordLoadedSkill(
+          turn.conversationId,
+          skills.available.find(({ name }) => name === loaded.name) ?? loaded,
+        ),
+    }),
+    webSearch: createWebSearchTool(deps.app.config.bot.webSearchModelId, {
+      conversationId: turn.conversationId,
+      turnId: turn.turnId,
+    }),
+    // Core Turns have no tool that sends files yet, and the result says so.
+    webFetch: createWebFetchTool(
+      { writeGeneratedFiles: (files) => sandbox.writeGeneratedFiles(files) },
+      { canSendFilesToActiveConversation: false },
+    ),
+  };
+  const pluginHooks = stepPluginHooks(pluginHookRunner);
   const sandboxTools = Object.entries(SANDBOX_TOOLS).map(
     ([name, create]) => [name, create()] as const,
   );
+  const toolContext = await buildTurnToolContext(
+    deps,
+    turn,
+    requester,
+    sandbox,
+  );
+  // As on main, a Turn with an `only` list gets no plugin tools.
+  const pluginTools = toolContext.listedTools?.only
+    ? {}
+    : planToolExposure(
+        getPluginTools(
+          toolContext,
+          createPluginToolSandbox(sandbox, {
+            handleAuthSignal: async (details) =>
+              throwSandboxAuthRequired(details),
+          }),
+        ),
+      ).directTools;
+  for (const name of Object.keys(pluginTools)) {
+    if (name in hostTools || name in SANDBOX_TOOLS) {
+      throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
+    }
+  }
   return {
     definitions: [
-      coreTool("systemTime", systemTime, (input, { callId, signal }) =>
-        Promise.resolve(
-          systemTime.execute!(input, { signal, toolCallId: callId }),
+      ...Object.entries(hostTools).map(([name, tool]) =>
+        coreTool(
+          name,
+          tool,
+          (input, { callId, signal }) =>
+            Promise.resolve(
+              tool.execute!(input, { signal, toolCallId: callId }),
+            ),
+          pluginHooks,
         ),
       ),
       ...sandboxTools.map(([name, tool]) =>
@@ -181,12 +317,38 @@ async function turnTools(
           deps,
           turn,
           requester,
-          coreTool(name, tool, (input, context) =>
-            sandbox.tools.execute({
-              toolName: name,
-              input: sandboxInput(name, input, context),
-              signal: context.signal,
-            }),
+          coreTool(
+            name,
+            tool,
+            (input, context) =>
+              sandbox.tools.execute({
+                toolName: name,
+                input: sandboxInput(name, input, context),
+                signal: context.signal,
+              }),
+            pluginHooks,
+          ),
+        ),
+      ),
+      ...Object.entries(pluginTools).map(([name, tool]) =>
+        withAuthGate(
+          deps,
+          turn,
+          requester,
+          withAuthSignalResult(
+            coreTool(
+              name,
+              tool,
+              (input, { callId, signal }) =>
+                Promise.resolve(
+                  tool.execute!(input, {
+                    signal,
+                    toolCallId: callId,
+                    conversationPrivacy: toolContext.conversationPrivacy,
+                  }),
+                ),
+              pluginHooks,
+            ),
           ),
         ),
       ),
@@ -197,9 +359,11 @@ async function turnTools(
       turnId: turn.turnId,
       review,
       tools: new Map<string, AnyToolDefinition>([
-        ["systemTime", systemTime],
+        ...Object.entries(hostTools),
         ...sandboxTools,
+        ...Object.entries(pluginTools),
       ]),
+      prepareCall: pluginHooks.prepareCall,
       workspace: sandbox.workspace,
     }),
     close: () => sandbox.close(),

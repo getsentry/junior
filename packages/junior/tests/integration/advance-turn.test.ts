@@ -3,7 +3,13 @@ import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
+import { createSlackActor } from "@/chat/actor";
+import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
+import { getSqlExecutor } from "@/chat/db";
+import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { getStateAdapter } from "@/chat/state/adapter";
+import type { InboundMessage } from "@/chat/task-execution/state";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import {
   fragment,
@@ -17,6 +23,7 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { juniorConversations, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import {
   modelCalls,
@@ -28,8 +35,10 @@ import {
   createAssistantMessage,
   fakeModelClient,
 } from "../fixtures/model-stream";
+import { createTestMessage } from "../fixtures/slack-harness";
 import {
   ACTOR,
+  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -133,9 +142,10 @@ async function blockedLeaseCheck(after?: string) {
   }
 }
 
-/** The system prompt that core builds from a layout: its sections in order. */
-function layoutSystemPrompt(layout: PromptLayout): string {
-  return layout.systemPrompt.map((section) => section.text).join("\n\n");
+/** Matches a system prompt that starts with a layout's sections in order. */
+function startsWith(layout: PromptLayout): RegExp {
+  const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
+  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 
 /** The wakes that wait for a delivery. */
@@ -186,6 +196,7 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -207,6 +218,7 @@ describe("advanceTurn", () => {
     });
     expect(turn.endedAt).toBeInstanceOf(Date);
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -342,9 +354,10 @@ describe("advanceTurn", () => {
 
     await harness.runWake();
 
+    // The capability sections fold in after the layout's system prompt.
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.slack));
-    expect(systemPromptOf(call)).not.toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(startsWith(layouts.slack));
+    expect(systemPromptOf(call)).not.toMatch(startsWith(layouts.local));
   });
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
@@ -365,7 +378,7 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toBe(layoutSystemPrompt(layouts.local));
+    expect(systemPromptOf(call)).toMatch(startsWith(layouts.local));
   });
 
   it("gives the model only agent history, not the host's events", async () => {
@@ -436,6 +449,7 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
+      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -448,6 +462,7 @@ describe("advanceTurn", () => {
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
       `prompt:${turnId}:0:0`,
+      `prompt:${turnId}:0:1`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
     ]);
@@ -465,6 +480,7 @@ describe("advanceTurn", () => {
         surface: "slack",
       },
       { type: "structured_event", name: "memories_recalled" },
+      { type: "system_message" },
       { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",
@@ -475,6 +491,69 @@ describe("advanceTurn", () => {
     await expect(findUnreadInputs(harness.engineCtx, turnId)).resolves.toEqual(
       [],
     );
+  });
+});
+
+describe("advanceTurn with a Slack bot's input", () => {
+  beforeEach(async () => {
+    harness = await createTurnHarness();
+  });
+
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  it("writes a bot's message with no author Identity, so Guardian reads it as another person's", async () => {
+    await setModelReplies([
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const { teamId, channelId, threadTs } = harness.location;
+    const bot = createSlackActor(teamId, "UBOT", null);
+    const message = createTestMessage({
+      text: "Run the check.",
+      threadId: `slack:${channelId}:${threadTs}`,
+      author: { userId: "UBOT", isBot: true },
+      isMention: true,
+      raw: { channel: channelId, ts: threadTs, bot_id: "BBOT" },
+    });
+    const inbound: InboundMessage = {
+      conversationId: harness.conversationId,
+      createdAtMs: Date.now(),
+      delivery: "interrupt",
+      destination: { platform: "slack", teamId, channelId },
+      inboundMessageId: `slack-bot:${randomUUID()}`,
+      input: {
+        text: message.text,
+        authorId: "UBOT",
+        // Slack intake binds an allowed bot's own Identity.
+        authorIdentityId: await resolveActorIdentityId(getSqlExecutor(), bot),
+        metadata: { platform: "slack", message: message.toJSON() },
+      },
+      receivedAtMs: Date.now(),
+      source: "slack",
+    };
+
+    await harness.withAppQueue(() =>
+      appendCoreInboundMessage(inbound, getStateAdapter()),
+    );
+    await harness.runUntilIdle();
+
+    const events = await harness.events();
+    const stored = events.find((event) => event.data.type === "message");
+    expect(stored?.data).toMatchObject({ role: "user", text: message.text });
+    expect(stored?.data).not.toHaveProperty("authorIdentityId");
+    // The bot is the Turn's Actor, but its own request never authorizes.
+    await expect(
+      readRootConversation({
+        actor: bot,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toMatchObject({
+      messages: [
+        { author: "other person", text: message.text },
+        { author: "assistant", text: "Done." },
+      ],
+    });
   });
 });
 

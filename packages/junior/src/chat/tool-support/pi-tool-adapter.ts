@@ -36,9 +36,12 @@ import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import {
-  renderToolResultNudge,
+  toolExecutionInput,
+  type PluginHookRunner,
+} from "@/chat/plugins/hooks/runner";
+import {
+  withToolResultNudges,
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
@@ -104,27 +107,6 @@ async function untilPreempted<T>(
 }
 
 type NormalizedToolResult = ReturnType<typeof normalizeToolResult>;
-
-/**
- * Add plugin guidance after the tool's own content. Details stay the same, so
- * structured (JSON) output is not changed.
- */
-function withToolResultNudges(
-  result: NormalizedToolResult,
-  nudges: ToolResultNudge[],
-): NormalizedToolResult {
-  if (nudges.length === 0) return result;
-  return {
-    ...result,
-    content: [
-      ...result.content,
-      ...nudges.map((nudge) => ({
-        type: "text" as const,
-        text: renderToolResultNudge(nudge),
-      })),
-    ],
-  };
-}
 
 /** Services that every tool call uses, for direct, catalog, and script calls. */
 export interface ToolPipelineOptions {
@@ -289,21 +271,7 @@ export function createToolPipeline(options: ToolPipelineOptions) {
         })
       : { input: params, env: {} };
     const toolInput = beforeTool.input;
-    const executionInput = {
-      ...toolInput,
-      ...(Object.keys(beforeTool.env).length > 0
-        ? {
-            env: {
-              ...(toolInput["env"] &&
-              typeof toolInput["env"] === "object" &&
-              !Array.isArray(toolInput["env"])
-                ? toolInput["env"]
-                : undefined),
-              ...beforeTool.env,
-            },
-          }
-        : undefined),
-    };
+    const executionInput = toolExecutionInput(beforeTool);
     await onToolCall?.(toolCallId, toolName, toolInput);
     return {
       action: { toolCallId, toolName, tool: toolDef, input: toolInput },

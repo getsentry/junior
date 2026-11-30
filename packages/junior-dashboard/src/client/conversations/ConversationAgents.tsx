@@ -21,9 +21,11 @@ import {
   DetailsRow,
   DetailsRowLine,
   DetailsRowMenu,
+  DetailsGroups,
   DetailsSection,
 } from "./DetailsList";
 import { FeedThreads } from "./feedThreads";
+import { DoneCheck } from "./DoneCheck";
 import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 
 /** Where a child Conversation stands, from its own run only. */
@@ -125,6 +127,10 @@ function childIndicatorState(child: ConversationChildAgent, state: ChildState) {
 export function ConversationAgents(props: {
   /** Children with an open ask that Needs you shows. */
   askingChildIds: ReadonlySet<string>;
+  /** List every child, grouped by state. */
+  all?: boolean;
+  /** Open the full list. Overview links to it with a count. */
+  onShowAll?: () => void;
   canEdit: boolean;
   conversationId: string;
   /** The parent's loaded Events, which hold each child's last update. */
@@ -166,11 +172,29 @@ export function ConversationAgents(props: {
   const open = rows
     .filter((item) => !FINISHED_STATES.has(item.state))
     .sort((left, right) => rank(left.state) - rank(right.state));
+  if (props.all) {
+    const group = (states: readonly ChildState[]) =>
+      rows
+        .filter((item) => states.includes(item.state))
+        .map((item) => item.row);
+    return (
+      <DetailsGroups
+        groups={[
+          {
+            label: "Needs attention",
+            rows: group(["needs_you", "blocked", "failed"]),
+          },
+          { label: "Running", rows: group(["running"]) },
+          { label: "Waiting", rows: group(["watching", "needs_input"]) },
+          { label: "Finished", rows: group(["done", "stopped"]) },
+        ]}
+      />
+    );
+  }
   return (
     <DetailsSection
-      more={rows
-        .filter((item) => FINISHED_STATES.has(item.state))
-        .map((item) => item.row)}
+      hidden={rows.length - open.length}
+      onShowAll={props.onShowAll}
       rows={open.map((item) => item.row)}
       title="Agents"
     />
@@ -196,10 +220,18 @@ function ChildRow(props: {
   return (
     <DetailsRow
       icon={
-        <StatusIndicator
-          className="size-4"
-          state={childIndicatorState(child, props.state)}
-        />
+        props.state === "done" ? (
+          <DoneCheck
+            aria-label="Done"
+            className="size-4 text-dashboard-text-muted"
+            role="img"
+          />
+        ) : (
+          <StatusIndicator
+            className="size-4"
+            state={childIndicatorState(child, props.state)}
+          />
+        )
       }
       menu={menu}
       title={title}
