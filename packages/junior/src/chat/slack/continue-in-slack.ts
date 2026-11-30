@@ -260,6 +260,7 @@ export async function continueConversationInSlack(
 
   let threadTaken = false;
   const moved = await moveIdleConversationDestination({
+    state: app.state,
     conversationId,
     destination,
     move: async () => {

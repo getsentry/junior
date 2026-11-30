@@ -419,7 +419,7 @@ export async function appendAndEnqueueWebMessage(
       conversationStore: options.conversationStore,
       nowMs,
       queue: options.queue,
-      state: options.state,
+      state: options.state ?? app.state,
     });
   let result: Awaited<ReturnType<typeof enqueueTo>>;
   try {

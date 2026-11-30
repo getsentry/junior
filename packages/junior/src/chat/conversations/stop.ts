@@ -60,7 +60,7 @@ export async function stopConversation(
       await claimInboundMessage({
         conversationStore: args.conversationStore,
         message: args.message,
-        state: args.state,
+        state: args.state ?? app.state,
       })
     ).status === "duplicate"
   ) {
@@ -77,7 +77,7 @@ export async function stopConversation(
     // work that this stop cuts, and the report's key makes it send once.
     await reportPersonStopToParent(app, args.conversationId, {
       queue: args.queue,
-      state: args.state,
+      state: args.state ?? app.state,
       stoppedAtMs,
     });
     const result = await stopConversationAndChildAgents(app, {
@@ -100,7 +100,7 @@ export async function stopConversation(
         nowMs,
         queue: args.queue,
         replaceExistingWake: true,
-        state: args.state,
+        state: args.state ?? app.state,
       });
     }
     return result;
@@ -108,7 +108,7 @@ export async function stopConversation(
     if (args.message && !stopSaved) {
       await releaseInboundMessage({
         message: args.message,
-        state: args.state,
+        state: args.state ?? app.state,
       });
     }
     throw error;

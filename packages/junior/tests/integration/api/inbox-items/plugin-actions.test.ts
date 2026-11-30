@@ -281,6 +281,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   ]);
   // The plugin does the work, so the Conversation only records the actions.
   const conversation = await getConversation({
+    state: getAppContext().state,
     conversationId: CONVERSATION_ID,
   });
   expect(conversation?.execution.pendingMessages ?? []).toEqual([]);

@@ -92,8 +92,12 @@ export async function stopAtAutomatedTurnLimit(
     return;
   }
   const pending =
-    (await getConversationWorkState({ conversationId: args.conversationId }))
-      ?.messages ?? [];
+    (
+      await getConversationWorkState({
+        state: app.state,
+        conversationId: args.conversationId,
+      })
+    )?.messages ?? [];
   if (pending.some((message) => isPersonInput(message.source))) {
     return;
   }

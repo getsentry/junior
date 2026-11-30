@@ -249,6 +249,7 @@ describe("Quiet Events from GitHub", () => {
 
     expect(conversationWakes()).toEqual([]);
     const work = await getConversationWorkState({
+      state: getAppContext().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages ?? []).toEqual([]);
@@ -374,7 +375,12 @@ async function ingestPullRequestEvent(
 /** The input texts in the mailbox of one Conversation. */
 async function mailboxTexts(conversationId: string): Promise<string[]> {
   return (
-    (await getConversationWorkState({ conversationId }))?.messages ?? []
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.messages ?? []
   ).map((message) => message.input.text);
 }
 

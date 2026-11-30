@@ -34,6 +34,7 @@ export async function cancelConversationPendingMessagesForViewer(
 
   try {
     const result = await cancelHumanFacingPendingMessages({
+      state: app.state,
       conversationId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }
@@ -44,6 +45,7 @@ export async function cancelConversationPendingMessagesForViewer(
       conversationStore: app.stores.conversations,
     });
     await clearSlackPendingReactions(app, {
+      state: app.state,
       getSlackAdapter: getProductionSlackAdapter,
       messages: result.cancelledMessages,
     });

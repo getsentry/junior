@@ -799,11 +799,13 @@ describe("durable queue contract", () => {
         nowMs: 1_000,
         state: q.state,
       });
-      await recoverConversationWork({
-        nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
-        queue: q.wakes,
-        state: q.state,
-      });
+      await recoverConversationWork(
+        { state: q.state },
+        {
+          nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
+          queue: q.wakes,
+        },
+      );
 
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expectTerminalTurn(q, {

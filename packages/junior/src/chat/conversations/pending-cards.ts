@@ -90,8 +90,9 @@ async function selectChildResultCards(
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
   const events = app.stores.events;
-  const execution = (await getConversationWorkState({ conversationId }))
-    ?.execution;
+  const execution = (
+    await getConversationWorkState({ state: app.state, conversationId })
+  )?.execution;
   const messages = listChildMessages(
     inputMessageIds,
     execution?.messageSenders ?? {},

@@ -66,7 +66,7 @@ import {
 
 interface MetadataOptions {
   conversationStore?: ConversationStore | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }
 
 export type EnsureConversationWakeResult =
@@ -107,7 +107,7 @@ function now(): number {
 async function recordExecutionMetadata(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<void> {
   const conversation = await workState.getConversation({
     conversationId: args.conversationId,
@@ -140,7 +140,7 @@ async function recordExecutionMetadata(args: {
 /** Return a persisted conversation record, if one exists. */
 export async function getConversation(args: {
   conversationId: string;
-  state?: StateAdapter;
+  state: StateAdapter;
 }) {
   return await workState.getConversation(args);
 }
@@ -148,16 +148,17 @@ export async function getConversation(args: {
 /** Return a persisted conversation work record, if one exists. */
 export async function getConversationWorkState(args: {
   conversationId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   return await workState.getConversationWorkState(args);
 }
 
 /** Return the persisted work records of several Conversations in one read. */
 export async function getConversationWorkStates(
+  app: Pick<AppContext, "state">,
   conversationIds: readonly string[],
 ) {
-  return await workState.getConversationWorkStates(conversationIds);
+  return await workState.getConversationWorkStates(app, conversationIds);
 }
 
 /** Count one failed conversation execution and persist its terminal retry state. */
@@ -167,7 +168,7 @@ export async function recordConversationRetry(args: {
   conversationStore?: ConversationStore | undefined;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.recordConversationRetry(args);
   await recordExecutionMetadata(args);
@@ -190,7 +191,7 @@ export async function ensureConversationWake(args: {
   nowMs?: number;
   queue: ConversationWorkQueue;
   replaceExistingWake?: true | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<EnsureConversationWakeResult> {
   const nowMs = args.nowMs ?? now();
   const conversation = await workState.getConversation({
@@ -239,7 +240,7 @@ export async function appendInboundMessage(args: {
   message: InboundMessage;
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter;
+  state: StateAdapter;
 }) {
   const result = await workState.appendInboundMessage(args);
   await recordExecutionMetadata({
@@ -259,7 +260,7 @@ export async function claimInboundMessage(args: {
   message: workState.InboundMessageClaim;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.claimInboundMessage(args);
   if (result.status === "claimed") {
@@ -288,7 +289,7 @@ async function enqueueAfterAppend(args: {
   queue: ConversationWorkQueue;
   queueDelayMs?: number;
   replaceExistingWake?: true;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   const appendResult = args.appendResult;
@@ -366,9 +367,10 @@ export async function appendAndEnqueueInboundMessage(
     /** Render the message text under the mailbox lock. */
     renderText?: workState.RenderInboundText;
     replaceExistingWake?: true;
+
     /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
@@ -407,7 +409,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
     nowMs?: number;
     queue: ConversationWorkQueue;
     replaceExistingWake?: true;
-    state?: StateAdapter;
+    state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
@@ -438,7 +440,7 @@ export async function stopConversationWork(args: {
   onStopSaved?: () => void;
   /** Stop only person input sent at or before this time. */
   sentAtOrBeforeMs?: number | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.stopConversationWork(args);
   if (result.status === "requested") {
@@ -455,7 +457,7 @@ export async function completeConversationStop(args: {
   leaseToken: string;
   nowMs?: number;
   runId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.completeConversationStop(args);
   if (result.status === "cleared") {
@@ -469,7 +471,7 @@ export async function clearConsumedConversationWake(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.clearConsumedConversationWake(args);
   if (result) {
@@ -484,7 +486,7 @@ export async function requestConversationWork(args: {
   destination: InboundMessage["destination"];
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.requestConversationWork(args);
   await recordExecutionMetadata({
@@ -499,7 +501,7 @@ export async function requestConversationWork(args: {
 export async function recordConversationActivity(
   args: Parameters<ConversationStore["recordActivity"]>[0] & {
     conversationStore?: ConversationStore;
-    state?: StateAdapter;
+    state: StateAdapter;
   },
 ) {
   await workState.recordConversationActivity(args);
@@ -515,7 +517,7 @@ async function markConversationWorkEnqueued(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   await workState.markConversationWorkEnqueued(args);
   await recordExecutionMetadata(args);
@@ -526,7 +528,7 @@ export async function startConversationWork(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.startConversationWork(args);
   await recordExecutionMetadata(args);
@@ -541,7 +543,7 @@ export async function checkInConversationWork(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   return await workState.checkInConversationWork(args);
 }
@@ -550,7 +552,7 @@ export async function checkInConversationWork(args: {
 export async function drainConversationMailbox(
   args: Parameters<typeof workState.drainConversationMailbox>[0] & {
     conversationStore?: ConversationStore | undefined;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
 ) {
   const result = await workState.drainConversationMailbox(args);
@@ -566,7 +568,7 @@ export async function claimConversationAttempt(args: {
   inboundMessageIds: readonly string[];
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<workState.ClaimConversationAttemptResult> {
   return await workState.claimConversationAttempt(args);
 }
@@ -578,7 +580,7 @@ export async function ackMessages(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.ackMessages(args);
   await recordExecutionMetadata(args);
@@ -592,7 +594,7 @@ export async function cancelHumanFacingPendingMessages(args: {
   receivedBeforeMs?: number;
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter;
+  state: StateAdapter;
 }) {
   const result = await workState.cancelHumanFacingPendingMessages(args);
   if (result.cancelledInboundMessageIds.length > 0) {
@@ -607,7 +609,7 @@ export async function dropPendingMessages(args: {
   inboundMessageIds: readonly string[];
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const dropped = await workState.dropPendingMessages(args);
   if (dropped.length > 0) {
@@ -621,7 +623,7 @@ export async function takePendingEventMessages(args: {
   conversationId: string;
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<InboundMessage[]> {
   const taken = await workState.takePendingEventMessages(args);
   if (taken.length > 0) {
@@ -636,7 +638,7 @@ export async function steerWebPendingMessages(args: {
   conversationId: string;
   inboundMessageIds: readonly string[];
   nowMs?: number;
-  state?: StateAdapter;
+  state: StateAdapter;
 }) {
   // Delivery mode is not part of execution metadata, so there is nothing to record.
   return await workState.steerWebPendingMessages(args);
@@ -649,7 +651,7 @@ export async function requestAnotherSlice(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.requestAnotherSlice(args);
   await recordExecutionMetadata(args);
@@ -662,7 +664,7 @@ export async function beginConversationResume(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.beginConversationResume(args);
   if (result) {
@@ -677,7 +679,7 @@ export async function releaseConversationWork(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.releaseConversationWork(args);
   await recordExecutionMetadata(args);
@@ -697,7 +699,7 @@ export async function completeConversationWork(
     nowMs?: number;
     /** Keep a raced stop runnable after a stop-aware adapter returns. */
     resumeIfStopped?: boolean;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
 ) {
   const result = await workState.completeConversationWork(args);
@@ -715,7 +717,7 @@ async function runDeferredMove(
   args: {
     conversationId: string;
     getSlackAdapter?: (() => SlackAdapter) | undefined;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
 ): Promise<void> {
   const move = await workState.takeDeferredConversationMove(args);
@@ -739,7 +741,7 @@ export async function recordAttemptFailure(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.recordAttemptFailure(args);
   if (result.status === "recorded") {
@@ -754,7 +756,7 @@ export async function deadLetterAttempt(args: {
   leaseToken: string;
   conversationStore?: ConversationStore | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.deadLetterAttempt(args);
   await recordExecutionMetadata(args);
@@ -767,7 +769,7 @@ export async function clearExpiredConversationLease(args: {
   conversationId: string;
   conversationStore?: ConversationStore;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }) {
   const result = await workState.clearExpiredConversationLease(args);
   await recordExecutionMetadata(args);
@@ -782,7 +784,7 @@ export async function clearExpiredConversationLease(args: {
 export async function pruneActiveConversation(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<void> {
   await workState.pruneActiveConversation({
     ...args,
@@ -794,22 +796,18 @@ export async function pruneActiveConversation(args: {
 }
 
 /** List active conversation ids by oldest execution update first. */
-export async function listActiveConversationIds(
-  args: {
-    limit?: number;
-    staleBeforeMs?: number;
-    state?: StateAdapter | undefined;
-  } = {},
-) {
+export async function listActiveConversationIds(args: {
+  limit?: number;
+  staleBeforeMs?: number;
+  state: StateAdapter;
+}) {
   return await workState.listActiveConversationIds(args);
 }
 
 /** List retained conversations by newest visible activity first. */
-export async function listConversationsByActivity(
-  args: {
-    limit?: number;
-    state?: StateAdapter;
-  } = {},
-) {
+export async function listConversationsByActivity(args: {
+  limit?: number;
+  state: StateAdapter;
+}) {
   return await workState.listConversationsByActivity(args);
 }

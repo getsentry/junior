@@ -59,7 +59,7 @@ export async function stopChildAgent(
   await dropUnreadLoopReplies(
     [args.parentConversationId, ...conversationIds],
     conversationIds,
-    args.state,
+    args.state ?? app.state,
   );
   return { stopped: !wasStopped };
 }
@@ -101,7 +101,7 @@ export async function stopChildAgentsOf(
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(conversationIds, stoppedIds, state);
+  await dropUnreadLoopReplies(conversationIds, stoppedIds, state ?? app.state);
   await dropOwnUnreadLoopReplies(app, conversationId, state);
 }
 
@@ -138,7 +138,7 @@ export async function stopChildAgentsBelow(
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(conversationIds, stoppedIds, state);
+  await dropUnreadLoopReplies(conversationIds, stoppedIds, state ?? app.state);
 }
 
 /**
@@ -153,7 +153,7 @@ export async function stopChildAgentsBelow(
 async function dropUnreadLoopReplies(
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
-  state: StateAdapter | undefined,
+  state: StateAdapter,
 ): Promise<void> {
   const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (conversationId) => {
@@ -185,7 +185,7 @@ async function dropUnreadLoopReplies(
  * is stored: the parent mailbox lock then drops a later reply.
  */
 export async function dropOwnUnreadLoopReplies(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -198,7 +198,7 @@ export async function dropOwnUnreadLoopReplies(
   await dropUnreadLoopReplies(
     parents.flatMap((parent) => (parent.id ? [parent.id] : [])),
     [conversationId],
-    state,
+    state ?? app.state,
   );
 }
 
@@ -226,7 +226,7 @@ async function finishStoppedTree(
  * none of them runs after the stop and no stop request outlives the stop.
  */
 export async function cancelWaitingParentMessages(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
@@ -235,7 +235,7 @@ export async function cancelWaitingParentMessages(
     nowMs: options.nowMs,
     state: options.state,
   });
-  await dropWaitingParentMessages(conversationId, options.state);
+  await dropWaitingParentMessages(conversationId, options.state ?? app.state);
 }
 
 /**
@@ -252,7 +252,7 @@ export async function reportPersonStopToParent(
   conversationId: string,
   options: {
     queue: ConversationWorkQueue;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
     stoppedAtMs: number;
   },
 ): Promise<void> {
@@ -265,7 +265,7 @@ export async function reportPersonStopToParent(
   }
   const work = await getConversationWorkState({
     conversationId,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   const runId = work?.execution.runId;
   if (

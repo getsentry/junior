@@ -147,6 +147,7 @@ export async function recordFailedDispatchTurn(
 
 /** Wake the conversation worker for a paused turn. */
 export async function wakePausedTurn(
+  app: Pick<AppContext, "state">,
   request: PausedTurnRequest,
   options: TurnWakeOptions = {},
 ): Promise<void> {
@@ -162,7 +163,7 @@ export async function wakePausedTurn(
         ? undefined
         : request.destination,
     nowMs,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   const queue = options.queue ?? getVercelConversationWorkQueue();
   await ensureConversationWake({
@@ -176,7 +177,7 @@ export async function wakePausedTurn(
     ].join(":"),
     nowMs,
     queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
 }
 
@@ -191,7 +192,7 @@ export function createPausedTurns(
         ...args,
         conversationStore: options.conversationStore,
       }),
-    wake: (request) => wakePausedTurn(request, options),
+    wake: (request) => wakePausedTurn(app, request, options),
   };
 }
 
@@ -202,5 +203,5 @@ export async function wakeAuthorizedTurn(
   queue?: ConversationWorkQueue,
 ): Promise<void> {
   const request = await recordTurnAuthorization(app, args);
-  if (request) await wakePausedTurn(request, { queue });
+  if (request) await wakePausedTurn(app, request, { queue });
 }

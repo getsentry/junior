@@ -126,6 +126,7 @@ async function parentMessages() {
   return (
     (
       await getConversationWorkState({
+        state: getAppContext().state,
         conversationId: slackParentConversationId,
       })
     )?.messages ?? []

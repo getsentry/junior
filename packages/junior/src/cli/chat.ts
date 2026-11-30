@@ -245,6 +245,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
       queue: localConversationWork.queue,
     });
     await processConversationWork(app, message, {
+      state: app.state,
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
       run: async (context) => {

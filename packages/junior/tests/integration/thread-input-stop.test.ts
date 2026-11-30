@@ -105,6 +105,7 @@ describe("Thread input stop", () => {
 
         // A sign-in that completes later does not resume the stopped Thread.
         await wakePausedTurn(
+          getAppContext(),
           {
             conversationId: threadId,
             destination: slackDestination,

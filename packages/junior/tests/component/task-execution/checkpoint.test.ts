@@ -555,6 +555,7 @@ describe("turn checkpoint", () => {
         visibility: "public",
       });
       await appendInboundMessage({
+        state: app.state,
         message: {
           input: {
             authorId: "U123",

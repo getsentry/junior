@@ -91,7 +91,7 @@ async function signInAndWake(
     turnId,
   });
   if (!request) throw new Error("Expected a sign-in wake request");
-  await wakePausedTurn(request, {
+  await wakePausedTurn(getAppContext(), request, {
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state: harness.state,
@@ -140,11 +140,13 @@ async function leaveExpiredLease(harness: Harness, threadId: string) {
 /** Expire the lease of a worker that died mid-Turn, as the heartbeat does. */
 async function expireLostWorker(harness: Harness, threadId: string) {
   await leaveExpiredLease(harness, threadId);
-  await recoverConversationWork({
-    nowMs: Date.now(),
-    queue: harness.queue,
-    state: harness.state,
-  });
+  await recoverConversationWork(
+    { state: harness.state },
+    {
+      nowMs: Date.now(),
+      queue: harness.queue,
+    },
+  );
 }
 
 /** End a run as blocked on a sign-in it cannot ask for. */

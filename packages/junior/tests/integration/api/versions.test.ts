@@ -186,6 +186,7 @@ describe("versions API", () => {
     // Input that waits in the mailbox of an idle Conversation is part of its
     // detail, so it moves the tree token.
     await appendInboundMessage({
+      state: getAppContext().state,
       message: {
         conversationId: OWN,
         createdAtMs: 10,

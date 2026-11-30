@@ -557,6 +557,7 @@ export async function GET(
         }),
       });
       await wakePausedTurn(
+        app,
         {
           conversationId: stored.resumeConversationId!,
           destination: stored.destination!,

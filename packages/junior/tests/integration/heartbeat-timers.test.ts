@@ -113,8 +113,10 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
 
   clock.mockReturnValue(clock() + 60_000);
   await runTestHeartbeat(queue, clock());
-  const pending = (await getConversationWorkState({ conversationId }))!
-    .execution.pendingMessages;
+  const pending = (await getConversationWorkState({
+    conversationId,
+    state: getAppContext().state,
+  }))!.execution.pendingMessages;
   const watch = readTurnWatch(
     pending.filter((message) => message.source === "event"),
   );
@@ -177,7 +179,10 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   expect(queue.sentRecords()).toEqual([
     expect.objectContaining({ conversationId, delayMs: 30_000 }),
   ]);
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: getAppContext().state,
+    conversationId,
+  });
   expect(work?.execution.pendingMessages).toHaveLength(1);
   expect(work?.execution.pendingMessages[0]).toMatchObject({
     source: "event",
@@ -199,8 +204,12 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
   expect(await execute(tools["watchTimer"]!, input, "timer-1")).toEqual(timer);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toHaveLength(1);
   expect(await takeDueTimerWatches(getAppContext(), clock())).toEqual([]);
   await drain();
@@ -243,15 +252,23 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
     runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue }),
   ).rejects.toThrow("Timer Watch delivery failed");
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toHaveLength(1);
   queue.allowSends();
   clock.mockReturnValue(clock() + 120_000);
   await runTestHeartbeat(queue, clock());
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toHaveLength(1);
   expect(queue.sentRecords()).toHaveLength(1);
   expect(await execute(tools["listWatches"]!, {})).toEqual({
@@ -267,8 +284,12 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
   expect(await takeDueTimerWatches(getAppContext(), clock())).toEqual([]);
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toHaveLength(1);
 });
 
@@ -291,8 +312,12 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   clock.mockReturnValue(clock() + 60_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toHaveLength(1);
 
   // While the root is stopped, an event that already arrived, a later one,
@@ -644,8 +669,12 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
     stoppedConversationMessageTexts(conversationId),
   ).resolves.toEqual([expect.stringContaining("Check the deployment.")]);
   expect(
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages,
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages,
   ).toEqual([]);
 });
 
@@ -663,8 +692,12 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
   clock.mockReturnValue(clock() + 120_000);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
   const pending = async () =>
-    (await getConversationWorkState({ conversationId }))?.execution
-      .pendingMessages ?? [];
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.execution.pendingMessages ?? [];
   const [running, waiting] = await pending();
   expect(running && waiting).toBeTruthy();
 

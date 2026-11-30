@@ -183,7 +183,7 @@ export async function stopConversationTree(
       conversationId,
       conversationStore: options.conversationStore,
       nowMs: options.nowMs,
-      state: options.state,
+      state: options.state ?? app.state,
     });
     if (pending.length > 0) {
       await saveHeldInput(conversationId, pending);
@@ -201,7 +201,7 @@ export async function stopConversationTree(
       nowMs: options.nowMs,
       onStopSaved: options.onStopSaved,
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-      state: options.state,
+      state: options.state ?? app.state,
     });
   });
 }

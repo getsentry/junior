@@ -221,7 +221,7 @@ export async function enqueueAgentDispatch(
     conversationStore: options.conversationStore,
     nowMs,
     queue: options.queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   await confirmDispatchMailboxAppend(app, claimedDispatch.id);
 }

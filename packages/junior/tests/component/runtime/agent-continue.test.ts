@@ -76,6 +76,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -92,7 +93,10 @@ describe("paused turn scheduling", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       destination: SLACK_DESTINATION,
@@ -106,6 +110,7 @@ describe("paused turn scheduling", () => {
     const conversationId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -117,6 +122,7 @@ describe("paused turn scheduling", () => {
     queue.clearSentRecords();
 
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -128,7 +134,10 @@ describe("paused turn scheduling", () => {
 
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -180,6 +189,7 @@ describe("paused turn scheduling", () => {
 
     const queue = createConversationWorkQueueTestAdapter();
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,

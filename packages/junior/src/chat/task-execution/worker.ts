@@ -122,7 +122,7 @@ export interface ProcessConversationWorkOptions {
   queue: ConversationWorkQueue;
   run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
   softYieldAfterMs?: number | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }
 
 function now(options: ProcessConversationWorkOptions): number {
