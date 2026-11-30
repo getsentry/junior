@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
@@ -23,7 +22,7 @@ import { useDatabase } from "../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -37,7 +36,7 @@ const destination = {
 
 async function createDispatch(idempotencyKey: string) {
   return (
-    await createOrGetDispatch(getAppContext(), {
+    await createOrGetDispatch(testApp(), {
       nowMs: Date.now(),
       options: {
         destination,
@@ -100,7 +99,7 @@ describe("agent dispatch worker contract", () => {
       `authority-${overrides.conversationId ?? "destination"}`,
     );
     const runTurn = vi.fn();
-    const worker = createAgentDispatchConversationWorker(getAppContext(), {
+    const worker = createAgentDispatchConversationWorker(testApp(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -115,7 +114,7 @@ describe("agent dispatch worker contract", () => {
   it("fails the dispatch when the runtime leaves no turn record", async () => {
     const dispatch = await createDispatch("missing-turn");
     const runTurn = vi.fn(async () => undefined);
-    const worker = createAgentDispatchConversationWorker(getAppContext(), {
+    const worker = createAgentDispatchConversationWorker(testApp(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -126,7 +125,7 @@ describe("agent dispatch worker contract", () => {
     });
     expect(ack).toHaveBeenCalledOnce();
     await expect(
-      getDispatchRecord(getAppContext(), dispatch.id),
+      getDispatchRecord(testApp(), dispatch.id),
     ).resolves.toMatchObject({
       errorMessage: "Dispatch turn record is missing",
       status: "failed",
@@ -135,7 +134,7 @@ describe("agent dispatch worker contract", () => {
 
   it("blocks a system-credential dispatch that needs a sign-in", async () => {
     const dispatch = await createDispatch("system-credentials-auth");
-    const worker = createAgentDispatchConversationWorker(getAppContext(), {
+    const worker = createAgentDispatchConversationWorker(testApp(), {
       resumeTurn: vi.fn(),
       runTurn: vi.fn(async () => {
         throw new AuthorizationFlowDisabledError("plugin", "github");
@@ -148,7 +147,7 @@ describe("agent dispatch worker contract", () => {
     });
     expect(ack).toHaveBeenCalledOnce();
     await expect(
-      getDispatchRecord(getAppContext(), dispatch.id),
+      getDispatchRecord(testApp(), dispatch.id),
     ).resolves.toMatchObject({
       errorMessage:
         "This run uses system credentials, which have no github access. Switch it to creator credentials and connect a github account.",
@@ -159,7 +158,7 @@ describe("agent dispatch worker contract", () => {
   it("retries when the runtime leaves its turn running", async () => {
     const dispatch = await createDispatch("still-running");
     const runTurn = vi.fn(async () => {
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         actor: dispatch.actor,
         conversationId: getDispatchConversationId(dispatch),
         destination: dispatch.destination,
@@ -173,7 +172,7 @@ describe("agent dispatch worker contract", () => {
       });
       return undefined;
     });
-    const worker = createAgentDispatchConversationWorker(getAppContext(), {
+    const worker = createAgentDispatchConversationWorker(testApp(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -184,7 +183,7 @@ describe("agent dispatch worker contract", () => {
     );
     expect(ack).not.toHaveBeenCalled();
     await expect(
-      getDispatchRecord(getAppContext(), dispatch.id),
+      getDispatchRecord(testApp(), dispatch.id),
     ).resolves.toMatchObject({
       status: "running",
     });
@@ -197,11 +196,11 @@ describe("agent dispatch worker contract", () => {
       const conversationId = getDispatchConversationId(dispatch);
       const turnId = getDispatchTurnId(dispatch.id);
       if (sessionState === "awaiting_resume") {
-        await markDispatchAwaitingResume(getAppContext(), dispatch.id);
+        await markDispatchAwaitingResume(testApp(), dispatch.id);
       } else {
-        await markDispatchRunning(getAppContext(), dispatch.id);
+        await markDispatchRunning(testApp(), dispatch.id);
       }
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         actor: dispatch.actor,
         conversationId,
         destination: dispatch.destination,
@@ -215,7 +214,7 @@ describe("agent dispatch worker contract", () => {
       });
       const runTurn = vi.fn();
       const resumeTurn = vi.fn(async () => {
-        await recordTurnSummary(getAppContext(), {
+        await recordTurnSummary(testApp(), {
           actor: dispatch.actor,
           conversationId,
           destination: dispatch.destination,
@@ -229,7 +228,7 @@ describe("agent dispatch worker contract", () => {
           surface: "api",
         });
       });
-      const worker = createAgentDispatchConversationWorker(getAppContext(), {
+      const worker = createAgentDispatchConversationWorker(testApp(), {
         resumeTurn,
         runTurn,
       });
@@ -243,7 +242,7 @@ describe("agent dispatch worker contract", () => {
       expect(resumeTurn).toHaveBeenCalledOnce();
       expect(ack).toHaveBeenCalledOnce();
       await expect(
-        getDispatchRecord(getAppContext(), dispatch.id),
+        getDispatchRecord(testApp(), dispatch.id),
       ).resolves.toMatchObject({
         status: "completed",
       });
@@ -252,7 +251,7 @@ describe("agent dispatch worker contract", () => {
 
   it("uses a delivery receipt without starting or resuming a turn", async () => {
     const dispatch = await createDispatch("delivery-receipt-fence");
-    await recordTurnSummary(getAppContext(), {
+    await recordTurnSummary(testApp(), {
       actor: dispatch.actor,
       conversationId: getDispatchConversationId(dispatch),
       destination: dispatch.destination,
@@ -267,7 +266,7 @@ describe("agent dispatch worker contract", () => {
     });
     const runTurn = vi.fn();
     const resumeTurn = vi.fn();
-    const worker = createAgentDispatchConversationWorker(getAppContext(), {
+    const worker = createAgentDispatchConversationWorker(testApp(), {
       resumeTurn,
       runTurn,
     });
@@ -281,7 +280,7 @@ describe("agent dispatch worker contract", () => {
     expect(resumeTurn).not.toHaveBeenCalled();
     expect(ack).toHaveBeenCalledOnce();
     await expect(
-      getDispatchRecord(getAppContext(), dispatch.id),
+      getDispatchRecord(testApp(), dispatch.id),
     ).resolves.toMatchObject({
       resultMessageTs: "1700000000.000012",
       status: "completed",
@@ -294,49 +293,38 @@ describe("agent dispatch worker contract", () => {
       const dispatch = await createDispatch(`terminal-${terminalStatus}`);
       if (terminalStatus === "blocked") {
         await markDispatchBlocked(
-          getAppContext(),
+          testApp(),
           dispatch.id,
           "Authorization required",
         );
       } else if (terminalStatus === "completed") {
         await markDispatchCompleted(
-          getAppContext(),
+          testApp(),
           dispatch.id,
           "1700000000.000010",
         );
       } else {
-        await markDispatchFailed(
-          getAppContext(),
-          dispatch.id,
-          "Provider failed",
-        );
+        await markDispatchFailed(testApp(), dispatch.id, "Provider failed");
       }
-      const terminalRecord = await getDispatchRecord(
-        getAppContext(),
-        dispatch.id,
-      );
+      const terminalRecord = await getDispatchRecord(testApp(), dispatch.id);
 
-      await markDispatchRunning(getAppContext(), dispatch.id);
-      await markDispatchAwaitingResume(getAppContext(), dispatch.id);
+      await markDispatchRunning(testApp(), dispatch.id);
+      await markDispatchAwaitingResume(testApp(), dispatch.id);
       await markDispatchBlocked(
-        getAppContext(),
+        testApp(),
         dispatch.id,
         "Stale blocked projection",
       );
-      await markDispatchCompleted(
-        getAppContext(),
-        dispatch.id,
-        "1700000000.000011",
-      );
+      await markDispatchCompleted(testApp(), dispatch.id, "1700000000.000011");
       await markDispatchFailed(
-        getAppContext(),
+        testApp(),
         dispatch.id,
         "Stale failed projection",
       );
 
-      await expect(
-        getDispatchRecord(getAppContext(), dispatch.id),
-      ).resolves.toEqual(terminalRecord);
+      await expect(getDispatchRecord(testApp(), dispatch.id)).resolves.toEqual(
+        terminalRecord,
+      );
     },
   );
 });

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateAdapter } from "chat";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
@@ -63,7 +62,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const OTHER_SLACK_DESTINATION = {
   platform: "slack",
@@ -118,38 +117,38 @@ describe("conversation work execution", () => {
   });
 
   it("deletes a conversation mailbox and all index entries", async () => {
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await deleteConversationState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
 
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toBeUndefined();
     await expect(
       listActiveConversationIds({
-        state: getAppContext().state,
+        state: testApp().state,
       }),
     ).resolves.not.toContain(CONVERSATION_ID);
     await expect(
       listConversationsByActivity({
-        state: getAppContext().state,
+        state: testApp().state,
       }),
     ).resolves.not.toContainEqual(
       expect.objectContaining({ conversationId: CONVERSATION_ID }),
     );
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 2_000,
       }),
@@ -159,16 +158,16 @@ describe("conversation work execution", () => {
   it("stores inbound mailbox messages idempotently without duplicate queue attempts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
       }),
     ).resolves.toMatchObject({ status: "appended", queueMessageId: "queue-1" });
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 3_000,
         queue,
@@ -178,7 +177,7 @@ describe("conversation work execution", () => {
     });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.execution.inboundMessageIds).toEqual(["m1"]);
@@ -192,8 +191,8 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
 
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         conversationStore: failingMetadataStore(),
         message: inboundMessage("m1"),
         nowMs: 2_000,
@@ -202,7 +201,7 @@ describe("conversation work execution", () => {
     ).rejects.toThrow("metadata unavailable");
 
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toHaveLength(1);
@@ -224,8 +223,8 @@ describe("conversation work execution", () => {
     };
 
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         conversationStore: metadataEventsStore(events),
         message: inboundMessage("m1"),
         nowMs: 2_000,
@@ -237,7 +236,7 @@ describe("conversation work execution", () => {
   });
 
   it("does not overwrite malformed persisted conversation work", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const legacyMessage = {
       ...(inboundMessage("legacy") as Record<string, unknown>),
@@ -257,7 +256,7 @@ describe("conversation work execution", () => {
     await state.set(CONVERSATION_WORK_STATE_KEY, legacyWork);
 
     await expect(
-      appendInboundMessage(getAppContext(), {
+      appendInboundMessage(testApp(), {
         message: inboundMessage("m2"),
         nowMs: 2_000,
         state,
@@ -270,9 +269,9 @@ describe("conversation work execution", () => {
   });
 
   it("rejects unknown mailbox delivery without dropping pending work", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("unknown-delivery"),
       nowMs: 1_000,
       state,
@@ -291,15 +290,15 @@ describe("conversation work execution", () => {
 
   it("repairs duplicate inbound work when no queue marker was recorded", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_000,
     });
 
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 62_000,
         queue,
@@ -319,8 +318,8 @@ describe("conversation work execution", () => {
   });
 
   it("upgrades a still-pending twin payload that adds file attachments", async () => {
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -336,15 +335,15 @@ describe("conversation work execution", () => {
       },
     });
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: twinWithFiles,
         nowMs: 2_000,
       }),
     ).resolves.toEqual({ status: "duplicate" });
 
     let work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toEqual([
@@ -361,22 +360,22 @@ describe("conversation work execution", () => {
 
     // A later attachment-less twin must not downgrade the stored payload.
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 3_000,
       }),
     ).resolves.toEqual({ status: "duplicate" });
     work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages[0]?.input.attachments).toEqual([{ id: "F123" }]);
   });
 
   it("promotes duplicate mention metadata without dropping attachments", async () => {
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1", {
         delivery: "defer",
         input: {
@@ -389,8 +388,8 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
     });
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1", {
           delivery: "interrupt",
           input: {
@@ -404,7 +403,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "duplicate" });
 
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages[0]).toMatchObject({
@@ -418,10 +417,10 @@ describe("conversation work execution", () => {
 
   it("retries transient conversation work index lock contention", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = delayIndexLockOnce(getAppContext().state);
+    const state = delayIndexLockOnce(testApp().state);
 
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
+      appendAndEnqueueInboundMessage(testApp(), {
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -443,10 +442,10 @@ describe("conversation work execution", () => {
     const state = delayMutationLockUntil({
       conversationId: CONVERSATION_ID,
       readyAtMs: 3_500,
-      state: getAppContext().state,
+      state: testApp().state,
     });
 
-    const append = appendAndEnqueueInboundMessage(getAppContext(), {
+    const append = appendAndEnqueueInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 2_000,
       queue,
@@ -464,16 +463,16 @@ describe("conversation work execution", () => {
   it("recovers an expired lease after the mutation lock ttl elapses", async () => {
     vi.useFakeTimers({ now: 1_000 });
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
-    const lease = await startConversationWork(getAppContext(), {
+    const lease = await startConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       nowMs: 1_000,
       state,
@@ -490,7 +489,7 @@ describe("conversation work execution", () => {
 
     const recoveryNowMs = Date.now() + 10_001;
     const recovery = recoverConversationWork(
-      { ...getAppContext(), state },
+      { ...testApp(), state },
       {
         nowMs: recoveryNowMs,
         queue,
@@ -521,8 +520,8 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     queue.rejectSends();
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -531,7 +530,7 @@ describe("conversation work execution", () => {
 
     queue.allowSends();
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 62_000,
         queue,
       }),
@@ -545,7 +544,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps stale active conversation ids when the active index exceeds the activity feed cap", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const staleConversationId = "conversation-stale";
     await state.set(
@@ -557,7 +556,7 @@ describe("conversation work execution", () => {
       60_000,
     );
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: staleConversationId,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -577,7 +576,7 @@ describe("conversation work execution", () => {
   });
 
   it("normalizes malformed emulated conversation indexes", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     await state.set(CONVERSATION_ACTIVE_INDEX_KEY, "not-an-index", 60_000);
     await state.set(CONVERSATION_BY_ACTIVITY_INDEX_KEY, "not-an-index", 60_000);
@@ -589,7 +588,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps pending mailbox records in the active index after activity refresh", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     await state.set(CONVERSATION_WORK_STATE_KEY, {
@@ -608,7 +607,7 @@ describe("conversation work execution", () => {
       updatedAtMs: 1_000,
     });
 
-    await recordConversationActivity(getAppContext(), {
+    await recordConversationActivity(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 2_000,
@@ -629,7 +628,7 @@ describe("conversation work execution", () => {
   });
 
   it("rejects an idle execution that still has pending messages", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     const stored = {
@@ -650,7 +649,7 @@ describe("conversation work execution", () => {
     await state.set(CONVERSATION_WORK_STATE_KEY, stored);
 
     await expect(
-      recordConversationActivity(getAppContext(), {
+      recordConversationActivity(testApp(), {
         conversationId: CONVERSATION_ID,
         destination: SLACK_DESTINATION,
         nowMs: 2_000,
@@ -663,9 +662,9 @@ describe("conversation work execution", () => {
   });
 
   it("keeps failed execution metadata when pending mailbox work remains", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
@@ -690,7 +689,7 @@ describe("conversation work execution", () => {
   });
 
   it("rejects pending messages with a different conversation destination", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     await state.set(CONVERSATION_WORK_STATE_KEY, {
@@ -721,7 +720,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps stored trace context and author Identity ids, and strips unknown trace keys through rewrites", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const traceContext = {
       sentryTrace: "0123456789abcdef0123456789abcdef-0123456789abcdef-1",
@@ -762,7 +761,7 @@ describe("conversation work execution", () => {
       updatedAtMs: 1_000,
     });
 
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m4", { createdAtMs: 2_000 }),
       nowMs: 2_000,
       state,
@@ -796,7 +795,7 @@ describe("conversation work execution", () => {
 
   it("drops malformed trace context and still processes the message", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     await state.set(CONVERSATION_WORK_STATE_KEY, {
       schemaVersion: 2,
@@ -825,7 +824,7 @@ describe("conversation work execution", () => {
       updatedAtMs: 1_000,
     });
 
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m3", { createdAtMs: 2_000 }),
       nowMs: 2_000,
       state,
@@ -840,8 +839,8 @@ describe("conversation work execution", () => {
 
     const attempted: string[] = [];
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           attempted.push(
@@ -858,15 +857,15 @@ describe("conversation work execution", () => {
   });
 
   it("appends destinationless work onto a provider conversation", async () => {
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: {
           ...inboundMessage("m2"),
           destination: undefined,
@@ -878,7 +877,7 @@ describe("conversation work execution", () => {
 
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({
@@ -895,8 +894,8 @@ describe("conversation work execution", () => {
 
   it("defers duplicate queue nudges while a conversation lease is active", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -905,10 +904,10 @@ describe("conversation work execution", () => {
     let runs = 0;
 
     const first = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         queue,
         run: async (context) => {
           runs += 1;
@@ -922,8 +921,8 @@ describe("conversation work execution", () => {
     await entered.promise;
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async () => {
           runs += 1;
@@ -946,8 +945,8 @@ describe("conversation work execution", () => {
   it("wakes fresh inbound work after a consumed deferred nudge left a recent marker", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -955,10 +954,10 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
 
     const first = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -973,8 +972,8 @@ describe("conversation work execution", () => {
 
     currentNowMs = 2_000;
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -987,8 +986,8 @@ describe("conversation work execution", () => {
 
     currentNowMs = 4_000;
     await expect(
-      processConversationWork(getAppContext(), queue.takeMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), queue.takeMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -998,8 +997,8 @@ describe("conversation work execution", () => {
     queue.clearSentRecords();
     currentNowMs = 5_000;
     await expect(
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendAndEnqueueInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m2", {
           createdAtMs: 5_000,
           receivedAtMs: 5_000,
@@ -1026,16 +1025,16 @@ describe("conversation work execution", () => {
       await context.attempt.ack();
       return { status: "completed" as const };
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     try {
       await expect(
-        processConversationWork(getAppContext(), conversationQueueMessage(), {
-          state: getAppContext().state,
+        processConversationWork(testApp(), conversationQueueMessage(), {
+          state: testApp().state,
           queue,
           run,
         }),
@@ -1053,7 +1052,7 @@ describe("conversation work execution", () => {
       "gen_ai.conversation.id": CONVERSATION_ID,
     });
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work).toMatchObject({ destination: SLACK_DESTINATION });
@@ -1061,14 +1060,14 @@ describe("conversation work execution", () => {
   });
 
   it("rejects continuation requests that change a conversation destination", async () => {
-    await requestConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await requestConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
-    const lease = await startConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    const lease = await startConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
     });
@@ -1078,8 +1077,8 @@ describe("conversation work execution", () => {
     }
 
     await expect(
-      requestAnotherSlice(getAppContext(), {
-        state: getAppContext().state,
+      requestAnotherSlice(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         destination: OTHER_SLACK_DESTINATION,
         leaseToken: lease.leaseToken,
@@ -1087,8 +1086,8 @@ describe("conversation work execution", () => {
       }),
     ).rejects.toThrow("Conversation destination changed");
     await expect(
-      requestAnotherSlice(getAppContext(), {
-        state: getAppContext().state,
+      requestAnotherSlice(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         destination: undefined,
         leaseToken: lease.leaseToken,
@@ -1097,7 +1096,7 @@ describe("conversation work execution", () => {
     ).resolves.toBe(true);
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({
@@ -1106,14 +1105,14 @@ describe("conversation work execution", () => {
   });
 
   it("preserves a requested turn resume when completion races with new work", async () => {
-    await requestConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await requestConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
-    const lease = await startConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    const lease = await startConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
     });
@@ -1121,8 +1120,8 @@ describe("conversation work execution", () => {
     if (lease.status !== "acquired") {
       return;
     }
-    await requestAnotherSlice(getAppContext(), {
-      state: getAppContext().state,
+    await requestAnotherSlice(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       leaseToken: lease.leaseToken,
@@ -1130,15 +1129,15 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      completeConversationWork(getAppContext(), {
-        state: getAppContext().state,
+      completeConversationWork(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         leaseToken: lease.leaseToken,
         nowMs: 4_000,
       }),
     ).resolves.toBe("pending");
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work).toMatchObject({
@@ -1153,15 +1152,15 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     let runs = 0;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1169,8 +1168,8 @@ describe("conversation work execution", () => {
           await context.attempt.drain(async () => {});
           if (runs === 1) {
             currentNowMs = 2_000;
-            await requestConversationWork(getAppContext(), {
-              state: getAppContext().state,
+            await requestConversationWork(testApp(), {
+              state: testApp().state,
               conversationId: context.conversationId,
               destination: context.destination,
               nowMs: currentNowMs,
@@ -1182,7 +1181,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(runs).toBe(2);
@@ -1196,15 +1195,15 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     let runs = 0;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1213,7 +1212,7 @@ describe("conversation work execution", () => {
           if (runs === 1) {
             currentNowMs = 2_000;
             await wakePausedTurn(
-              getAppContext(),
+              testApp(),
               {
                 conversationId: context.conversationId,
                 destination: context.destination ?? SLACK_DESTINATION,
@@ -1229,7 +1228,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(runs).toBe(2);
@@ -1243,15 +1242,15 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     let runs = 0;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1260,7 +1259,7 @@ describe("conversation work execution", () => {
           if (runs === 1) {
             currentNowMs = 2_000;
             await wakePausedTurn(
-              getAppContext(),
+              testApp(),
               {
                 conversationId: context.conversationId,
                 destination: context.destination ?? SLACK_DESTINATION,
@@ -1269,8 +1268,8 @@ describe("conversation work execution", () => {
               },
               { queue, nowMs: currentNowMs },
             );
-            await appendInboundMessage(getAppContext(), {
-              state: getAppContext().state,
+            await appendInboundMessage(testApp(), {
+              state: testApp().state,
               message: inboundMessage("m2", {
                 createdAtMs: 2_100,
                 receivedAtMs: 2_100,
@@ -1284,7 +1283,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(runs).toBe(3);
@@ -1297,13 +1296,13 @@ describe("conversation work execution", () => {
   it("keeps publishExternally out of worker input", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const attempts: string[][] = [];
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_000,
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2", {
         createdAtMs: 2_000,
         destination: undefined,
@@ -1313,8 +1312,8 @@ describe("conversation work execution", () => {
       }),
       nowMs: 2_000,
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m3", {
         createdAtMs: 3_000,
         delivery: "defer",
@@ -1324,7 +1323,7 @@ describe("conversation work execution", () => {
       nowMs: 3_000,
     });
 
-    const state = getAppContext().state;
+    const state = testApp().state;
     const stored = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
       execution: { pendingMessages: Array<Record<string, unknown>> };
     };
@@ -1335,8 +1334,8 @@ describe("conversation work execution", () => {
     ]);
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           attempts.push(
@@ -1358,15 +1357,15 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     const attempts: string[][] = [];
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -1377,7 +1376,7 @@ describe("conversation work execution", () => {
           await context.attempt.ack();
           currentNowMs = 2_000;
           await wakePausedTurn(
-            getAppContext(),
+            testApp(),
             {
               conversationId: context.conversationId,
               destination: context.destination ?? SLACK_DESTINATION,
@@ -1392,8 +1391,8 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "yielded" });
 
     currentNowMs = 2_100;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2", {
         createdAtMs: currentNowMs,
         delivery: "defer",
@@ -1404,8 +1403,8 @@ describe("conversation work execution", () => {
 
     currentNowMs = 3_000;
     await expect(
-      processConversationWork(getAppContext(), queue.takeMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), queue.takeMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1424,8 +1423,8 @@ describe("conversation work execution", () => {
   it("uses fresh queue idempotency keys for repeated worker requeues", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await requestConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await requestConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: currentNowMs,
@@ -1434,8 +1433,8 @@ describe("conversation work execution", () => {
     async function runSlice(nowMs: number): Promise<void> {
       currentNowMs = nowMs;
       await expect(
-        processConversationWork(getAppContext(), conversationQueueMessage(), {
-          state: getAppContext().state,
+        processConversationWork(testApp(), conversationQueueMessage(), {
+          state: testApp().state,
           nowMs: () => currentNowMs,
           queue,
           run: async () => ({ status: "yielded" }),
@@ -1455,16 +1454,16 @@ describe("conversation work execution", () => {
   it("acknowledges failed worker runs after one nudge instead of a queue retry", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await requestConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await requestConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: currentNowMs,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async () => {
@@ -1475,7 +1474,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "failed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -1492,22 +1491,22 @@ describe("conversation work execution", () => {
   it("queues recovery when a resumed run fails", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
           await context.attempt.drain(async () => {});
           currentNowMs = 2_000;
           await wakePausedTurn(
-            getAppContext(),
+            testApp(),
             {
               conversationId: context.conversationId,
               destination: context.destination ?? SLACK_DESTINATION,
@@ -1522,7 +1521,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "failed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -1539,8 +1538,8 @@ describe("conversation work execution", () => {
   it("dead-letters a message that exceeds the delivery attempt limit", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -1549,8 +1548,8 @@ describe("conversation work execution", () => {
     // handling the attempted message, which requeued forever before
     // attempts were bounded.
     const runSlice = () =>
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -1566,7 +1565,7 @@ describe("conversation work execution", () => {
         status: "pending_requeued",
       });
       const state = await getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       });
       expect(state?.messages).toEqual([
@@ -1582,7 +1581,7 @@ describe("conversation work execution", () => {
     await expect(runSlice()).resolves.toEqual({ status: "failed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.execution.lastProgressAtMs).toBeUndefined();
@@ -1594,21 +1593,21 @@ describe("conversation work execution", () => {
     expect(queue.sentRecords()).toEqual([]);
     await expect(
       listActiveConversationIds({
-        state: getAppContext().state,
+        state: testApp().state,
       }),
     ).resolves.toEqual([]);
 
     // Source retries of the consumed message stay duplicates.
     await expect(
-      appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage("m1"),
         nowMs: 10_000,
       }),
     ).resolves.toEqual({ status: "duplicate" });
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({ messages: [] });
@@ -1616,7 +1615,7 @@ describe("conversation work execution", () => {
 
   it("acknowledges deliveries for conversation records that fail validation as rejected", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     await state.set(CONVERSATION_WORK_STATE_KEY, {
       schemaVersion: 2,
@@ -1630,7 +1629,7 @@ describe("conversation work execution", () => {
     const run = vi.fn(async () => ({ status: "completed" as const }));
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
+      processConversationWork(testApp(), conversationQueueMessage(), {
         queue,
         run,
         state,
@@ -1648,15 +1647,15 @@ describe("conversation work execution", () => {
   it("releases and requeues runnable work when the runner reports lost lease", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async () => {
@@ -1667,7 +1666,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "lost_lease" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -1686,8 +1685,8 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     const beforeWorkStops = vi.fn(async () => {});
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -1695,8 +1694,8 @@ describe("conversation work execution", () => {
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       currentNowMs = attempt * 1_000;
       await expect(
-        processConversationWork(getAppContext(), conversationQueueMessage(), {
-          state: getAppContext().state,
+        processConversationWork(testApp(), conversationQueueMessage(), {
+          state: testApp().state,
           beforeWorkStops,
           nowMs: () => currentNowMs,
           queue,
@@ -1706,7 +1705,7 @@ describe("conversation work execution", () => {
     }
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.execution.status).toBe("failed");
@@ -1722,16 +1721,16 @@ describe("conversation work execution", () => {
 
   it("drains pending messages and completes the leased conversation", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
     const injected: InboundMessage[][] = [];
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           injected.push(await context.attempt.drain(async () => {}));
@@ -1744,7 +1743,7 @@ describe("conversation work execution", () => {
       [expect.objectContaining({ inboundMessageId: "m1" })],
     ]);
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -1755,13 +1754,13 @@ describe("conversation work execution", () => {
   it("keeps unacknowledged drained messages pending for a later slice", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2", {
         createdAtMs: 2_000,
         receivedAtMs: 2_100,
@@ -1771,8 +1770,8 @@ describe("conversation work execution", () => {
     const injected: string[][] = [];
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -1789,7 +1788,7 @@ describe("conversation work execution", () => {
 
     expect(injected).toEqual([["m1", "m2"]]);
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.needsRun).toBe(true);
@@ -1800,13 +1799,13 @@ describe("conversation work execution", () => {
 
   it("drains interrupt delivery while defer delivery stays queued", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2", {
         createdAtMs: 2_000,
         delivery: "defer",
@@ -1814,8 +1813,8 @@ describe("conversation work execution", () => {
       }),
       nowMs: 2_100,
     });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m3", {
         createdAtMs: 3_000,
         delivery: "defer",
@@ -1836,15 +1835,15 @@ describe("conversation work execution", () => {
       });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           runs += 1;
           await drain(context);
           // A queued message steered after the attempt started joins it.
           await steerWebPendingMessages({
-            state: getAppContext().state,
+            state: testApp().state,
             authorIds: ["dashboard:reader"],
             conversationId: CONVERSATION_ID,
             inboundMessageIds: ["m3"],
@@ -1857,7 +1856,7 @@ describe("conversation work execution", () => {
 
     expect(drained).toEqual(["1:m1", "1:m3"]);
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.messages).toEqual([
@@ -1871,15 +1870,15 @@ describe("conversation work execution", () => {
   it("gives each message with no known author its own attempt", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     for (const id of ["n1", "n2"]) {
-      await appendInboundMessage(getAppContext(), {
-        state: getAppContext().state,
+      await appendInboundMessage(testApp(), {
+        state: testApp().state,
         message: inboundMessage(id, { input: { text: id } }),
         nowMs: 1_000,
       });
     }
     const attempts: string[][] = [];
-    await processConversationWork(getAppContext(), conversationQueueMessage(), {
-      state: getAppContext().state,
+    await processConversationWork(testApp(), conversationQueueMessage(), {
+      state: testApp().state,
       queue,
       run: async (context) => {
         attempts.push(
@@ -1902,26 +1901,26 @@ describe("conversation work execution", () => {
         input: { authorId, text: id },
         source: "web",
       });
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: webMessage("a1", "dashboard:a"),
       nowMs: 1_000,
     });
     const attempts: string[][] = [];
-    await processConversationWork(getAppContext(), conversationQueueMessage(), {
-      state: getAppContext().state,
+    await processConversationWork(testApp(), conversationQueueMessage(), {
+      state: testApp().state,
       queue,
       run: async (context) => {
         attempts.push(
           context.attempt.messages.map((message) => message.inboundMessageId),
         );
         await context.attempt.ack();
-        await appendInboundMessage(getAppContext(), {
-          state: getAppContext().state,
+        await appendInboundMessage(testApp(), {
+          state: testApp().state,
           message: webMessage("b1", "dashboard:b"),
         });
         await steerWebPendingMessages({
-          state: getAppContext().state,
+          state: testApp().state,
           authorIds: ["dashboard:b"],
           conversationId: CONVERSATION_ID,
           inboundMessageIds: ["b1"],
@@ -1930,8 +1929,8 @@ describe("conversation work execution", () => {
       },
     });
     // A dashboard send arrives as an interrupt after the Turn yields.
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("b2", {
         delivery: "interrupt",
         input: { authorId: "dashboard:b", text: "b2" },
@@ -1939,8 +1938,8 @@ describe("conversation work execution", () => {
       }),
     });
 
-    await processConversationWork(getAppContext(), conversationQueueMessage(), {
-      state: getAppContext().state,
+    await processConversationWork(testApp(), conversationQueueMessage(), {
+      state: testApp().state,
       queue,
       run: async (context) => {
         attempts.push(
@@ -1958,15 +1957,15 @@ describe("conversation work execution", () => {
   it("does not rewrite mailbox state for an empty drain result", async () => {
     const events: string[] = [];
     const conversationStore = metadataEventsStore(events);
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       conversationStore,
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
     });
-    const lease = await startConversationWork(getAppContext(), {
+    const lease = await startConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       conversationStore,
       nowMs: 2_000,
@@ -1976,7 +1975,7 @@ describe("conversation work execution", () => {
     if (lease.status !== "acquired") {
       throw new Error("Expected conversation work lease");
     }
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       conversationStore,
       message: inboundMessage("m2", {
         createdAtMs: 2_100,
@@ -1993,7 +1992,7 @@ describe("conversation work execution", () => {
     const metadataCount = events.length;
 
     await expect(
-      drainConversationMailbox(getAppContext(), {
+      drainConversationMailbox(testApp(), {
         conversationId: CONVERSATION_ID,
         conversationStore,
         handle: async () => [],
@@ -2013,16 +2012,16 @@ describe("conversation work execution", () => {
 
   it("rejects mailbox acknowledgements outside the pending set", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     let drainError: unknown;
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           try {
@@ -2041,7 +2040,7 @@ describe("conversation work execution", () => {
     );
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.messages.map((message) => message.inboundMessageId)).toEqual([
@@ -2054,9 +2053,9 @@ describe("conversation work execution", () => {
     let currentNowMs = 1_000;
     const observed = observeConversationMutationLock({
       conversationId: CONVERSATION_ID,
-      state: getAppContext().state,
+      state: testApp().state,
     });
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state: observed.state,
@@ -2065,7 +2064,7 @@ describe("conversation work execution", () => {
     const finishInjection = deferred<void>();
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
+      processConversationWork(testApp(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -2078,7 +2077,7 @@ describe("conversation work execution", () => {
           });
           await injectionStarted.promise;
 
-          const append = appendInboundMessage(getAppContext(), {
+          const append = appendInboundMessage(testApp(), {
             message: inboundMessage("m2", {
               createdAtMs: 2_000,
               receivedAtMs: 2_100,
@@ -2110,8 +2109,8 @@ describe("conversation work execution", () => {
   it("extends the lease with worker check-ins during long execution", async () => {
     vi.useFakeTimers({ now: 1_000 });
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -2119,10 +2118,10 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
 
     const running = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         checkInIntervalMs: 15_000,
         queue,
         run: async (context) => {
@@ -2135,13 +2134,13 @@ describe("conversation work execution", () => {
     );
     await entered.promise;
     const before = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
 
     await vi.advanceTimersByTimeAsync(15_000);
     const after = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
 
@@ -2160,7 +2159,7 @@ describe("conversation work execution", () => {
     vi.useFakeTimers({ now: 1_000 });
     let currentNowMs = 1_000;
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     const workerGetKeys: string[] = [];
     const workerState = new Proxy(state, {
       get(target, prop) {
@@ -2174,7 +2173,7 @@ describe("conversation work execution", () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     }) as StateAdapter;
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
@@ -2184,7 +2183,7 @@ describe("conversation work execution", () => {
     const finishRun = deferred<void>();
 
     const running = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
         nowMs: () => currentNowMs,
@@ -2214,7 +2213,7 @@ describe("conversation work execution", () => {
     const conversationReadsBeforeStop = workerGetKeys.filter(
       (key) => key === CONVERSATION_WORK_STATE_KEY,
     ).length;
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m2", {
         createdAtMs: 1_500,
         receivedAtMs: 1_500,
@@ -2224,7 +2223,7 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      stopConversationWork(getAppContext(), {
+      stopConversationWork(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 2_000,
         state,
@@ -2239,7 +2238,7 @@ describe("conversation work execution", () => {
       workerGetKeys.includes(`junior:conversation:v2:stop:${CONVERSATION_ID}`),
     ).toBe(true);
 
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m3", {
         // The append happens after the stop. Equal timestamps must not make
         // this later message part of the stop request.
@@ -2264,17 +2263,17 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     const entered = deferred<void>();
     const finish = deferred<void>();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     const first = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         queue,
         run: async (context) => {
           await context.attempt.ack();
@@ -2286,8 +2285,8 @@ describe("conversation work execution", () => {
     );
     await entered.promise;
     await expect(
-      stopConversationWork(getAppContext(), {
-        state: getAppContext().state,
+      stopConversationWork(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         nowMs: 2_000,
       }),
@@ -2295,8 +2294,8 @@ describe("conversation work execution", () => {
     finish.resolve();
     await expect(first).resolves.toEqual({ status: "completed" });
 
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2", {
         createdAtMs: 3_000,
         receivedAtMs: 3_000,
@@ -2304,8 +2303,8 @@ describe("conversation work execution", () => {
       nowMs: 3_000,
     });
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
@@ -2322,8 +2321,8 @@ describe("conversation work execution", () => {
     vi.useFakeTimers({ now: 1_000 });
     let currentNowMs = 1_000;
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -2331,10 +2330,10 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
 
     const running = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -2352,8 +2351,8 @@ describe("conversation work execution", () => {
     await entered.promise;
     currentNowMs = 2_000;
     await expect(
-      stopConversationWork(getAppContext(), {
-        state: getAppContext().state,
+      stopConversationWork(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         nowMs: currentNowMs,
       }),
@@ -2362,21 +2361,21 @@ describe("conversation work execution", () => {
 
     await expect(running).resolves.toEqual({ status: "pending_requeued" });
     const paused = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(paused?.execution.status).toBe("paused");
     await expect(
       hasConversationStop({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         runId: paused!.execution.runId!,
       }),
     ).resolves.toBe(true);
 
     await expect(
-      processConversationWork(getAppContext(), queue.takeMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), queue.takeMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -2389,7 +2388,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({
@@ -2399,7 +2398,7 @@ describe("conversation work execution", () => {
 
   it("resumes a stop written after the adapter returns", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     const completionBlocked = deferred<void>();
     const releaseCompletion = deferred<void>();
     const mutationLockKey = `junior:conversation:v2:mutation:${CONVERSATION_ID}`;
@@ -2421,14 +2420,14 @@ describe("conversation work execution", () => {
       },
     }) as StateAdapter;
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
     const running = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
         queue,
@@ -2445,7 +2444,7 @@ describe("conversation work execution", () => {
 
     await completionBlocked.promise;
     await expect(
-      stopConversationWork(getAppContext(), {
+      stopConversationWork(testApp(), {
         conversationId: CONVERSATION_ID,
         nowMs: 2_000,
         state,
@@ -2468,7 +2467,7 @@ describe("conversation work execution", () => {
     ).resolves.toBe(true);
 
     await expect(
-      processConversationWork(getAppContext(), queue.takeMessage(), {
+      processConversationWork(testApp(), queue.takeMessage(), {
         queue,
         state: workerState,
         run: async (context) => {
@@ -2489,8 +2488,8 @@ describe("conversation work execution", () => {
   it("reports lost lease after periodic check-in loses ownership", async () => {
     vi.useFakeTimers({ now: 1_000 });
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -2500,10 +2499,10 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
 
     const running = processConversationWork(
-      getAppContext(),
+      testApp(),
       conversationQueueMessage(),
       {
-        state: getAppContext().state,
+        state: testApp().state,
         checkInIntervalMs: 15_000,
         queue,
         run: async (context) => {
@@ -2518,14 +2517,14 @@ describe("conversation work execution", () => {
     );
     const runningContext = await entered.promise;
     const leased = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     const leaseToken = leased?.execution.lease?.token;
     expect(leaseToken).toBeDefined();
 
-    await releaseConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    await releaseConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       leaseToken: leaseToken!,
       nowMs: 2_000,
@@ -2539,27 +2538,27 @@ describe("conversation work execution", () => {
 
   it("requeues an expired conversation lease from heartbeat", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
     await expect(
-      startConversationWork(getAppContext(), {
-        state: getAppContext().state,
+      startConversationWork(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         nowMs: 2_000,
       }),
     ).resolves.toMatchObject({ status: "acquired" });
 
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -2574,8 +2573,8 @@ describe("conversation work execution", () => {
 
   it("stops heartbeat recovery after repeated lease expirations", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
@@ -2583,13 +2582,13 @@ describe("conversation work execution", () => {
     for (let retry = 1; retry <= CONVERSATION_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = retry * 100_000;
       await expect(
-        startConversationWork(getAppContext(), {
-          state: getAppContext().state,
+        startConversationWork(testApp(), {
+          state: testApp().state,
           conversationId: CONVERSATION_ID,
           nowMs: acquiredAtMs,
         }),
       ).resolves.toMatchObject({ status: "acquired" });
-      await recoverConversationWork(getAppContext(), {
+      await recoverConversationWork(testApp(), {
         nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
       });
@@ -2597,7 +2596,7 @@ describe("conversation work execution", () => {
     }
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.execution.status).toBe("failed");
@@ -2609,27 +2608,27 @@ describe("conversation work execution", () => {
 
   it("does not reset retries when new input arrives", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
-    await processConversationWork(getAppContext(), conversationQueueMessage(), {
-      state: getAppContext().state,
+    await processConversationWork(testApp(), conversationQueueMessage(), {
+      state: testApp().state,
       nowMs: () => 2_000,
       queue,
       run: async () => ({ status: "lost_lease" }),
     });
 
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m2"),
       nowMs: 3_000,
     });
 
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({
@@ -2639,13 +2638,13 @@ describe("conversation work execution", () => {
 
   it("prioritizes turn recovery after an execution lease expires", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
-    const lease = await startConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    const lease = await startConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
     });
@@ -2653,8 +2652,8 @@ describe("conversation work execution", () => {
     if (lease.status !== "acquired") {
       return;
     }
-    await ackMessages(getAppContext(), {
-      state: getAppContext().state,
+    await ackMessages(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       inboundMessageIds: ["m1"],
       leaseToken: lease.leaseToken,
@@ -2662,14 +2661,14 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
     await expect(
       getConversationWorkState({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
       }),
     ).resolves.toMatchObject({
@@ -2678,8 +2677,8 @@ describe("conversation work execution", () => {
       },
     });
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async () => ({ status: "completed" }),
       }),
@@ -2688,14 +2687,14 @@ describe("conversation work execution", () => {
 
   it("requeues pending mailbox work with no recent queue marker", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 62_000,
         queue,
       }),
@@ -2705,9 +2704,9 @@ describe("conversation work execution", () => {
 
   it("prunes a failed conversation from the active index without a wake", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
@@ -2726,7 +2725,7 @@ describe("conversation work execution", () => {
 
     await expect(
       recoverConversationWork(
-        { ...getAppContext(), state },
+        { ...testApp(), state },
         { nowMs: 62_000, queue },
       ),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 0 });
@@ -2739,20 +2738,20 @@ describe("conversation work execution", () => {
 
   it("uses fresh queue idempotency keys for repeated heartbeat recovery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 62_000,
         queue,
       }),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
     await expect(
-      recoverConversationWork(getAppContext(), {
+      recoverConversationWork(testApp(), {
         nowMs: 122_001,
         queue,
       }),
@@ -2766,11 +2765,11 @@ describe("conversation work execution", () => {
 
   it("removes unreadable conversation records from the active index and repairs the rest", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const unreadableConversationId = "slack:C123:9999.0001";
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: unreadableConversationId,
       destination: SLACK_DESTINATION,
       nowMs: 500,
@@ -2785,7 +2784,7 @@ describe("conversation work execution", () => {
       lastActivityAtMs: 500,
       updatedAtMs: 500,
     });
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
@@ -2793,7 +2792,7 @@ describe("conversation work execution", () => {
 
     await expect(
       recoverConversationWork(
-        { ...getAppContext(), state },
+        { ...testApp(), state },
         { nowMs: 62_000, queue },
       ),
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
@@ -2809,9 +2808,9 @@ describe("conversation work execution", () => {
   });
 
   it("refuses a stale conversation write after the mutation lock is lost", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
@@ -2839,7 +2838,7 @@ describe("conversation work execution", () => {
 
     stealLockOnNextRead = true;
     await expect(
-      appendInboundMessage(getAppContext(), {
+      appendInboundMessage(testApp(), {
         message: inboundMessage("m2", {
           createdAtMs: 2_000,
           receivedAtMs: 2_100,
@@ -2862,14 +2861,14 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     const records: EmittedLogRecord[] = [];
     const unregister = registerLogRecordSink((record) => records.push(record));
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     try {
-      await runTestHeartbeat(getAppContext(), queue, 62_000);
+      await runTestHeartbeat(testApp(), queue, 62_000);
     } finally {
       unregister();
     }
@@ -2891,22 +2890,22 @@ describe("conversation work execution", () => {
 
   it("injects messages that arrive during active execution at a safe boundary", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
     const injected: string[][] = [];
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           const first = await context.attempt.drain(async () => {});
           injected.push(first.map((message) => message.inboundMessageId));
-          await appendInboundMessage(getAppContext(), {
-            state: getAppContext().state,
+          await appendInboundMessage(testApp(), {
+            state: testApp().state,
             message: inboundMessage("m2", {
               createdAtMs: 2_000,
               receivedAtMs: 2_100,
@@ -2925,20 +2924,20 @@ describe("conversation work execution", () => {
 
   it("clears the run marker after draining messages that arrived during active execution", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         queue,
         run: async (context) => {
           await context.attempt.drain(async () => {});
-          await appendInboundMessage(getAppContext(), {
-            state: getAppContext().state,
+          await appendInboundMessage(testApp(), {
+            state: testApp().state,
             message: inboundMessage("m2", {
               createdAtMs: 2_000,
               receivedAtMs: 2_100,
@@ -2952,7 +2951,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.needsRun).toBe(false);
@@ -2962,23 +2961,23 @@ describe("conversation work execution", () => {
   it("requeues instead of completing when final mailbox work remains", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
         run: async (context) => {
           await context.attempt.drain(async () => {});
           currentNowMs = 2_100;
-          await appendInboundMessage(getAppContext(), {
-            state: getAppContext().state,
+          await appendInboundMessage(testApp(), {
+            state: testApp().state,
             message: inboundMessage("m2", {
               createdAtMs: 2_000,
               receivedAtMs: 2_100,
@@ -3000,15 +2999,15 @@ describe("conversation work execution", () => {
   it("yields cooperatively and leaves the conversation resumable", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 240_000,
@@ -3022,7 +3021,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "yielded" });
 
     const state = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(state?.lease).toBeUndefined();
@@ -3038,22 +3037,22 @@ describe("conversation work execution", () => {
   it("does not count unattempted interrupt delivery when soft yield fails", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
-        state: getAppContext().state,
+      processConversationWork(testApp(), conversationQueueMessage(), {
+        state: testApp().state,
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
         run: async (context) => {
           await context.attempt.ack();
           await wakePausedTurn(
-            getAppContext(),
+            testApp(),
             {
               conversationId: context.conversationId,
               destination: context.destination ?? SLACK_DESTINATION,
@@ -3062,8 +3061,8 @@ describe("conversation work execution", () => {
             },
             { queue, nowMs: currentNowMs },
           );
-          await appendInboundMessage(getAppContext(), {
-            state: getAppContext().state,
+          await appendInboundMessage(testApp(), {
+            state: testApp().state,
             message: inboundMessage("m2", {
               createdAtMs: 2_000,
               receivedAtMs: 2_000,
@@ -3078,7 +3077,7 @@ describe("conversation work execution", () => {
     ).rejects.toThrow("queue unavailable");
 
     const work = await getConversationWorkState({
-      state: getAppContext().state,
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work).toMatchObject({
@@ -3092,13 +3091,13 @@ describe("conversation work execution", () => {
   });
 
   it("keeps lease mutations token-bound", async () => {
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
-    const lease = await startConversationWork(getAppContext(), {
-      state: getAppContext().state,
+    const lease = await startConversationWork(testApp(), {
+      state: testApp().state,
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
     });
@@ -3109,15 +3108,15 @@ describe("conversation work execution", () => {
 
     await expect(
       checkInConversationWork({
-        state: getAppContext().state,
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         leaseToken: "wrong-token",
         nowMs: 3_000,
       }),
     ).resolves.toBe(false);
     await expect(
-      drainConversationMailbox(getAppContext(), {
-        state: getAppContext().state,
+      drainConversationMailbox(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         leaseToken: "wrong-token",
         handle: async () => {},
@@ -3125,16 +3124,16 @@ describe("conversation work execution", () => {
       }),
     ).rejects.toThrow("lease is not held");
     await expect(
-      completeConversationWork(getAppContext(), {
-        state: getAppContext().state,
+      completeConversationWork(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         leaseToken: "wrong-token",
         nowMs: 3_000,
       }),
     ).resolves.toBe("lost_lease");
     await expect(
-      ackMessages(getAppContext(), {
-        state: getAppContext().state,
+      ackMessages(testApp(), {
+        state: testApp().state,
         conversationId: CONVERSATION_ID,
         inboundMessageIds: ["m1"],
         leaseToken: "wrong-token",
@@ -3173,23 +3172,23 @@ describe("conversation work execution", () => {
   });
 
   it("verifies signed Vercel Queue callback payloads", () => {
-    useConfig(getAppContext(), {
+    const configured = useConfig(testApp(), {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     const signedAtMs = 12_345;
     const maxSkewMs = 60 * 60 * 1000;
     const signed = signConversationQueueMessage(
-      getAppContext(),
+      configured,
       conversationQueueMessage(),
       signedAtMs,
     );
 
     expect(
-      verifySignedConversationQueueMessage(getAppContext(), signed, signedAtMs),
+      verifySignedConversationQueueMessage(configured, signed, signedAtMs),
     ).toEqual(conversationQueueMessage());
     expect(
       verifySignedConversationQueueMessage(
-        getAppContext(),
+        configured,
         {
           ...signed,
           conversationId: "slack:C123:forged",
@@ -3199,7 +3198,7 @@ describe("conversation work execution", () => {
     ).toBeUndefined();
     expect(
       verifySignedConversationQueueMessage(
-        getAppContext(),
+        configured,
         {
           ...signed,
           signature: "deadbeef",
@@ -3209,14 +3208,14 @@ describe("conversation work execution", () => {
     ).toBeUndefined();
     expect(
       verifySignedConversationQueueMessage(
-        getAppContext(),
+        configured,
         signed,
         signedAtMs + maxSkewMs + 1,
       ),
     ).toBeUndefined();
     expect(
       verifySignedConversationQueueMessage(
-        getAppContext(),
+        configured,
         signed,
         signedAtMs - maxSkewMs - 1,
       ),
@@ -3224,19 +3223,19 @@ describe("conversation work execution", () => {
   });
 
   it("keeps queue signatures valid across default visibility redelivery", () => {
-    useConfig(getAppContext(), {
+    const configured = useConfig(testApp(), {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     const signedAtMs = 12_345;
     const signed = signConversationQueueMessage(
-      getAppContext(),
+      configured,
       conversationQueueMessage(),
       signedAtMs,
     );
 
     expect(
       verifySignedConversationQueueMessage(
-        getAppContext(),
+        configured,
         signed,
         signedAtMs + 330_000,
       ),
@@ -3245,28 +3244,22 @@ describe("conversation work execution", () => {
 
   it("processes Vercel Queue payloads through the leased worker", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    await appendInboundMessage(getAppContext(), {
-      state: getAppContext().state,
+    await appendInboundMessage(testApp(), {
+      state: testApp().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,
     });
     const injected: string[] = [];
 
     await expect(
-      processConversationQueueMessage(
-        getAppContext(),
-        conversationQueueMessage(),
-        {
-          queue,
-          run: async (context) => {
-            const messages = await context.attempt.drain(async () => {});
-            injected.push(
-              ...messages.map((message) => message.inboundMessageId),
-            );
-            return { status: "completed" };
-          },
+      processConversationQueueMessage(testApp(), conversationQueueMessage(), {
+        queue,
+        run: async (context) => {
+          const messages = await context.attempt.drain(async () => {});
+          injected.push(...messages.map((message) => message.inboundMessageId));
+          return { status: "completed" };
         },
-      ),
+      }),
     ).resolves.toEqual({ status: "completed" });
 
     expect(injected).toEqual(["m1"]);
@@ -3280,7 +3273,7 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
 
     await expect(
-      processConversationQueueMessage(getAppContext(), message, {
+      processConversationQueueMessage(testApp(), message, {
         queue,
         run: async () => ({ status: "completed" }),
       }),

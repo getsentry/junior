@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { buildSteeringPiMessage } from "@/chat/agent/prompt";
 import { loadConversationProjection } from "@/chat/conversations/projection";
@@ -15,7 +14,7 @@ import { useDatabase } from "../../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const TEAM_ID = "T123";
 
@@ -56,7 +55,7 @@ function steering(queued: QueuedTurnMessage) {
 
 /** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
-  const projection = await loadConversationProjection(getAppContext(), {
+  const projection = await loadConversationProjection(testApp(), {
     conversationId,
   });
   return projection.messages.map((message, index) => ({
@@ -76,20 +75,20 @@ describe("saveSteeringMessages", () => {
     );
 
     await expect(
-      saveSteeringMessages(getAppContext(), {
+      saveSteeringMessages(testApp(), {
         conversationId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     await expect(
-      saveSteeringMessages(getAppContext(), {
+      saveSteeringMessages(testApp(), {
         conversationId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     // A repeated mailbox delivery has the saved message and a new one.
     await expect(
-      saveSteeringMessages(getAppContext(), {
+      saveSteeringMessages(testApp(), {
         conversationId,
         messages: [first, second],
       }),
@@ -104,7 +103,7 @@ describe("saveSteeringMessages", () => {
   it("keeps the author of each message as its instruction actor", async () => {
     const conversationId = "slack:C0STEERAUTHOR:1700000000.000";
 
-    await saveSteeringMessages(getAppContext(), {
+    await saveSteeringMessages(testApp(), {
       conversationId,
       messages: [
         steering(
@@ -143,14 +142,14 @@ describe("saveSteeringMessages", () => {
 
   it("saves nothing while a resumed Run holds the Conversation lock", async () => {
     const conversationId = "slack:C0STEERLOCK:1700000000.000";
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const lock = await acquireActiveLock(state, conversationId);
     if (!lock) throw new Error("Expected the Conversation lock");
 
     try {
       await expect(
-        saveSteeringMessages(getAppContext(), {
+        saveSteeringMessages(testApp(), {
           conversationId,
           messages: [
             steering(

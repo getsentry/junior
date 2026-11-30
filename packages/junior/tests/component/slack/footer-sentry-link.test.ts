@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type MockDsn = {
@@ -31,7 +30,7 @@ import {
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function mockSentryClient(args: MockSentryClient) {
   sentryClient.current = args;
@@ -39,12 +38,12 @@ function mockSentryClient(args: MockSentryClient) {
 
 beforeEach(() => {
   sentryClient.current = {};
-  useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: undefined });
+  useConfig(testApp(), {}, { SENTRY_ORG_SLUG: undefined });
 });
 
 describe("Slack footer Sentry links", () => {
   it("links to the conversations page using org slug subdomain for SaaS", () => {
-    useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",
@@ -53,7 +52,7 @@ describe("Slack footer Sentry links", () => {
       },
     });
 
-    const footer = buildSlackReplyFooter(getAppContext(), {
+    const footer = buildSlackReplyFooter(configured, {
       conversationId: "slack:C123:1700000000.000100",
     });
 
@@ -85,7 +84,7 @@ describe("Slack footer Sentry links", () => {
     });
 
     expect(
-      buildSlackReplyFooter(getAppContext(), {
+      buildSlackReplyFooter(testApp(), {
         conversationId: "conversation-1",
       }),
     ).toEqual({
@@ -99,7 +98,7 @@ describe("Slack footer Sentry links", () => {
   });
 
   it("uses /organizations/{slug}/ for self-hosted DSN", () => {
-    useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: "my-org" });
+    const configured = useConfig(testApp(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",
@@ -109,7 +108,7 @@ describe("Slack footer Sentry links", () => {
     });
 
     expect(
-      buildSlackReplyFooter(getAppContext(), {
+      buildSlackReplyFooter(configured, {
         conversationId: "conversation-1",
       }),
     ).toEqual({
@@ -133,7 +132,7 @@ describe("Slack footer Sentry links", () => {
     });
 
     expect(
-      buildSlackReplyFooter(getAppContext(), {
+      buildSlackReplyFooter(testApp(), {
         conversationId: "conversation-1",
       }),
     ).toEqual({

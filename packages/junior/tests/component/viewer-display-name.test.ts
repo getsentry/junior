@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
@@ -12,7 +11,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("viewer user", () => {
   it("resolves a known user with its linked identities and no new row", async () => {
@@ -21,7 +20,7 @@ describe("viewer user", () => {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
       const created = await resolveViewerUserFromSql(
-        getAppContext(),
+        testApp(),
         db,
         "Person@Example.com",
       );
@@ -40,7 +39,7 @@ describe("viewer user", () => {
       );
 
       const known = await resolveViewerUserFromSql(
-        getAppContext(),
+        testApp(),
         db,
         "person@example.com",
       );
@@ -65,14 +64,14 @@ describe("viewer user", () => {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
       const viewer = await resolveViewerUserFromSql(
-        getAppContext(),
+        testApp(),
         db,
         "person@example.com",
       );
       expect(viewer).toBeDefined();
 
       const updated = await updateViewerDisplayNameFromSql(
-        getAppContext(),
+        testApp(),
         db,
         viewer!.id,
         "Person Example",

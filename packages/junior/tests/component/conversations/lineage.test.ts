@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +15,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const ROOT_ID = "slack:C123:1700000000.000100";
 const CHILD_ID = "agent:child";
@@ -27,9 +26,9 @@ describe("Conversation lineage", () => {
   let store: SqlStore;
 
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    store = createSqlStore(fixture.sql, getAppContext().state);
+    store = createSqlStore(fixture.sql, testApp().state);
     await store.recordActivity({
       conversationId: ROOT_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
@@ -62,7 +61,7 @@ describe("Conversation lineage", () => {
 
   it("reads the parent chain root first", async () => {
     await expect(
-      readConversationLineage(getAppContext(), GRANDCHILD_ID),
+      readConversationLineage(testApp(), GRANDCHILD_ID),
     ).resolves.toEqual([
       { conversationId: ROOT_ID, kind: "thread" },
       { conversationId: CHILD_ID, kind: "task", parentConversationId: ROOT_ID },
@@ -75,11 +74,11 @@ describe("Conversation lineage", () => {
   });
 
   it("reads a root as a chain of one and a missing Conversation as no chain", async () => {
+    await expect(readConversationLineage(testApp(), ROOT_ID)).resolves.toEqual([
+      { conversationId: ROOT_ID, kind: "thread" },
+    ]);
     await expect(
-      readConversationLineage(getAppContext(), ROOT_ID),
-    ).resolves.toEqual([{ conversationId: ROOT_ID, kind: "thread" }]);
-    await expect(
-      readConversationLineage(getAppContext(), "agent:missing"),
+      readConversationLineage(testApp(), "agent:missing"),
     ).resolves.toEqual([]);
   });
 
@@ -111,10 +110,7 @@ describe("Conversation lineage", () => {
       })
       .where(eq(juniorConversations.conversationId, ROOT_ID));
 
-    const lineage = await readConversationLineage(
-      getAppContext(),
-      GRANDCHILD_ID,
-    );
+    const lineage = await readConversationLineage(testApp(), GRANDCHILD_ID);
 
     expect(lineage.map((entry) => entry.conversationId)).toEqual([
       ROOT_ID,

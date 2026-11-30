@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +14,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const redis = vi.hoisted(() => {
   const defaultSendCommand = async (
@@ -60,7 +59,7 @@ describe("conversation index Redis storage", () => {
   it("writes conversation indexes with Redis sorted set commands", async () => {
     redis.state = createMemoryState();
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
@@ -99,7 +98,7 @@ describe("conversation index Redis storage", () => {
   it("reads conversation indexes with Redis sorted set commands", async () => {
     redis.state = createMemoryState();
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,

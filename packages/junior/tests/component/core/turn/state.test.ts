@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type {
@@ -32,7 +31,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
@@ -49,9 +48,9 @@ describe("Turn state", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: getAppContext().queue,
-      queueSecret: getAppContext().config.secrets.juniorSecret,
-      state: getAppContext().state,
+      queue: testApp().queue,
+      queueSecret: testApp().config.secrets.juniorSecret,
+      state: testApp().state,
       owner: "worker-a",
       leaseMs: LEASE_MS,
     };
@@ -77,7 +76,7 @@ describe("Turn state", () => {
       priority: 0,
     });
     // The queue is the external edge: stopTurns publishes the Turn.
-    vi.spyOn(getAppContext().queue, "send").mockResolvedValue({});
+    vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
 
   afterEach(async () => {
@@ -97,7 +96,7 @@ describe("Turn state", () => {
   async function loadHistory() {
     const events = await createSqlConversationEventStore(
       fixture.sql,
-      getAppContext().state,
+      testApp().state,
     ).loadCurrentHistory(CONVERSATION_ID);
     return {
       types: events.map((event) => event.data.type),
@@ -421,7 +420,7 @@ describe("Turn state", () => {
 
     const events = await createSqlConversationEventStore(
       fixture.sql,
-      getAppContext().state,
+      testApp().state,
     ).loadCurrentHistory(CONVERSATION_ID);
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `inbox:${inputId}`,

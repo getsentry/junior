@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import * as z from "zod";
@@ -60,7 +59,7 @@ function rules(
   };
 }
 
-useAppContext();
+const testApp = useAppContext();
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   let fixture: LocalJuniorSqlFixture;
@@ -71,9 +70,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: getAppContext().queue,
-      queueSecret: getAppContext().config.secrets.juniorSecret,
-      state: getAppContext().state,
+      queue: testApp().queue,
+      queueSecret: testApp().config.secrets.juniorSecret,
+      state: testApp().state,
       owner: "worker-a",
       leaseMs: 60_000,
     };
@@ -92,7 +91,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
     sent = [];
     // The queue is the external edge, so the test takes its sends.
-    vi.spyOn(getAppContext().queue, "send").mockImplementation(
+    vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {
         sent.push({ topic, payload, delaySeconds: options?.delaySeconds });
         return {};

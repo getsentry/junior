@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,7 +188,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const ORIGINAL_STATE_ADAPTER = process.env["JUNIOR_STATE_ADAPTER"];
 
@@ -241,8 +240,8 @@ describe("tool timeout continuation composition", () => {
 
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
-    await recordTurnStart(getAppContext(), conversationId, turnId);
-    const firstSlicePromise = executeAgentRun(getAppContext(), {
+    await recordTurnStart(testApp(), conversationId, turnId);
+    const firstSlicePromise = executeAgentRun(testApp(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -275,14 +274,10 @@ describe("tool timeout continuation composition", () => {
       abortedRead("read-call-2"),
     ];
     expect(firstSlice.status).toBe("suspended");
-    const firstRecord = await getTurnRecord(
-      getAppContext(),
-      conversationId,
-      turnId,
-    );
+    const firstRecord = await getTurnRecord(testApp(), conversationId, turnId);
     expect(firstRecord?.piMessages.slice(-2)).toEqual(abortedBatch);
 
-    const suspendedPromise = executeAgentRun(getAppContext(), {
+    const suspendedPromise = executeAgentRun(testApp(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,
     });
@@ -299,7 +294,7 @@ describe("tool timeout continuation composition", () => {
     expect(observations.toolAborted).toBe(true);
     expect(suspended.status).toBe("suspended");
     const suspendedRecord = await getTurnRecord(
-      getAppContext(),
+      testApp(),
       conversationId,
       turnId,
     );

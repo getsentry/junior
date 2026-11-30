@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
@@ -16,8 +15,10 @@ useDatabase();
 
 describe("GitHub tool text", () => {
   it("sends no Slack mention syntax to GitHub", async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const linked = await upsertIdentity(getAppContext(), getAppContext().sql, {
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const linked = await upsertIdentity(created.context, created.context.sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -26,8 +27,8 @@ describe("GitHub tool text", () => {
       emailVerified: true,
     });
     await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
+      created.context,
+      created.context.sql,
       linked.userId!,
       {
         kind: "user",
@@ -36,7 +37,7 @@ describe("GitHub tool text", () => {
         handle: "Requester",
       },
     );
-    await upsertIdentity(getAppContext(), getAppContext().sql, {
+    await upsertIdentity(created.context, created.context.sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -45,7 +46,7 @@ describe("GitHub tool text", () => {
     });
     const sent: unknown[] = [];
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: created.context,
       turnTools: turnBehavior({
         kind: "thread",
         hasParent: false,

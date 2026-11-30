@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq } from "drizzle-orm";
@@ -47,7 +47,21 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+let keys: ReturnType<typeof webPush.generateVAPIDKeys>;
+// Each test's app gets fresh web push keys.
+const testApp = useAppContext(() => {
+  keys = webPush.generateVAPIDKeys();
+  return {
+    options: {
+      dashboard: { baseURL: "https://junior.example.com" },
+      webPush: {
+        privateKey: keys.privateKey,
+        publicKey: keys.publicKey,
+        subject: "mailto:junior@example.com",
+      },
+    },
+  };
+});
 
 const EMAIL = "alice@example.com";
 const PUSH_ORIGIN = "https://fcm.googleapis.com/fcm/send";
@@ -77,19 +91,19 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 
 /** The Junior API as the signed-in dashboard user. */
 async function viewerApp() {
-  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
+  const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
 /** The Conversation routes as the viewer, with a test work queue. */
 async function viewerMessagesApp() {
-  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
+  const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer!);
@@ -98,7 +112,7 @@ async function viewerMessagesApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
-      app: getAppContext(),
+      app: testApp(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -138,7 +152,7 @@ async function readConversation(conversationId: string, lastReadSeq: number) {
 
 /** The reply notices of one Conversation, oldest first. */
 async function replyNotices(conversationId: string) {
-  const rows = await getAppContext()
+  const rows = await testApp()
     .sql.db()
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)
@@ -150,13 +164,13 @@ async function replyNotices(conversationId: string) {
     )
     .orderBy(juniorInboxItems.createdAt);
   return await Promise.all(
-    rows.map((row) => getInboxItem(getAppContext().sql.db(), row.id)),
+    rows.map((row) => getInboxItem(testApp().sql.db(), row.id)),
   );
 }
 
 /** Add an open question for the starter, as the agent's card does. */
 async function addQuestion(conversationId: string, userId: string) {
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(testApp().sql.db(), {
     subject: { id: randomUUID(), kind: "question" },
     assignedToEveryone: false,
     assigneeUserIds: [userId],
@@ -183,7 +197,7 @@ async function addQuestion(conversationId: string, userId: string) {
 
 /** Act on one Inbox item as the viewer, as the Inbox does. */
 async function actOnItem(id: string, action: "dismiss") {
-  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
+  const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -192,7 +206,7 @@ async function actOnItem(id: string, action: "dismiss") {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -232,6 +246,7 @@ async function viewerApi() {
  * no-reply Turn saves none.
  */
 async function completeDashboardTurn(
+  app: AppContext,
   reply: string,
   stored: { text: string } | null = { text: reply },
   {
@@ -252,7 +267,7 @@ async function completeDashboardTurn(
 ): Promise<string[]> {
   const source = createWebSource(conversationId, "private");
   const destination = { platform: "local" as const, conversationId };
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination,
     nowMs: Date.now(),
@@ -261,9 +276,9 @@ async function completeDashboardTurn(
     title: "Deploy status",
     visibility: "private",
   });
-  const user = await resolveViewerUser(getAppContext(), EMAIL);
+  const user = await resolveViewerUser(app, EMAIL);
   if (!user) throw new Error("Test user was not created");
-  await upsertTurnRecord(getAppContext(), {
+  await upsertTurnRecord(app, {
     actor: webActorFromUser({ ...user, displayName: "Alice Example" }),
     conversationId,
     destination,
@@ -292,7 +307,7 @@ async function completeDashboardTurn(
     turnId,
   });
   if (stored) {
-    await getAppContext().stores.events.append(conversationId, [
+    await app.stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -307,33 +322,23 @@ async function completeDashboardTurn(
   await beforeTasks?.(conversationId);
   const scheduled: string[] = [];
   await scheduleSessionCompletedPluginTasks(
-    getAppContext(),
+    app,
     { conversationId, sessionId: turnId },
     async (message) => {
       // The Conversation metadata task is out of scope here.
       if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
-      await processPluginTask(message, { app: getAppContext() });
+      await processPluginTask(message, { app: app });
     },
   );
   return scheduled;
 }
 
 describe("reply notification task", () => {
-  let keys: ReturnType<typeof webPush.generateVAPIDKeys>;
   let pushes: Request[];
 
   beforeEach(async () => {
-    keys = webPush.generateVAPIDKeys();
-    useConfig(getAppContext(), {
-      dashboard: { baseURL: "https://junior.example.com" },
-      webPush: {
-        privateKey: keys.privateKey,
-        publicKey: keys.publicKey,
-        subject: "mailto:junior@example.com",
-      },
-    });
-    await getAppContext().state.connect();
+    await testApp().state.connect();
     pushes = [];
     mswServer.use(
       http.post(`${PUSH_ORIGIN}/phone`, ({ request }) => {
@@ -381,7 +386,7 @@ describe("reply notification task", () => {
     });
 
     await expect(
-      completeDashboardTurn("The deploy finished."),
+      completeDashboardTurn(testApp(), "The deploy finished."),
     ).resolves.toEqual([
       "event-search.indexEvents",
       "memory.processSession",
@@ -396,7 +401,7 @@ describe("reply notification task", () => {
     expect(after?.deviceCount).toBe(1);
 
     // A Turn with no reply notifies nobody.
-    await completeDashboardTurn("Nothing to send.", null);
+    await completeDashboardTurn(testApp(), "Nothing to send.", null);
     expect(pushes).toHaveLength(1);
   });
 
@@ -432,17 +437,17 @@ describe("reply notification task", () => {
       start: "09:00",
       end: "18:00",
     });
-    const user = await resolveViewerUser(getAppContext(), EMAIL);
+    const user = await resolveViewerUser(testApp(), EMAIL);
     const conversationId = `local:web:${randomUUID()}`;
 
-    await completeDashboardTurn("The deploy started.", undefined, {
+    await completeDashboardTurn(testApp(), "The deploy started.", undefined, {
       conversationId,
     });
     // The starter takes part in the private Conversation, so they can read it.
-    await recordConversationParticipant(getAppContext().sql, {
+    await recordConversationParticipant(testApp().sql, {
       actorIdentityId: (await resolveActorIdentityId(
-        getAppContext(),
-        getAppContext().sql,
+        testApp(),
+        testApp().sql,
         webActorFromUser({ ...user!, displayName: "Alice Example" }),
       ))!,
       atMs: Date.now(),
@@ -474,7 +479,7 @@ describe("reply notification task", () => {
     ]);
 
     // The next reply replaces the notice's content and pushes again.
-    await completeDashboardTurn("The deploy finished.", undefined, {
+    await completeDashboardTurn(testApp(), "The deploy finished.", undefined, {
       conversationId,
       earlierReplies: ["The deploy started."],
       turnId: "turn-2",
@@ -501,11 +506,16 @@ describe("reply notification task", () => {
     });
 
     // A reply after the read is a new notice. Its push closes the old one.
-    await completeDashboardTurn("The deploy rolled back.", undefined, {
-      conversationId,
-      earlierReplies: ["The deploy started.", "The deploy finished."],
-      turnId: "turn-3",
-    });
+    await completeDashboardTurn(
+      testApp(),
+      "The deploy rolled back.",
+      undefined,
+      {
+        conversationId,
+        earlierReplies: ["The deploy started.", "The deploy finished."],
+        turnId: "turn-3",
+      },
+    );
     const notices = await replyNotices(conversationId);
     expect(notices.map((item) => item?.status)).toEqual(["done", "open"]);
     expect(decrypted[2]).toMatchObject({
@@ -519,7 +529,7 @@ describe("reply notification task", () => {
 
     // A starter who reads the reply before its task runs gets no notice and
     // no push.
-    await completeDashboardTurn("A bad migration.", undefined, {
+    await completeDashboardTurn(testApp(), "A bad migration.", undefined, {
       beforeTasks: (id) => readConversation(id, Number.MAX_SAFE_INTEGER),
       conversationId,
       earlierReplies: [
@@ -536,7 +546,7 @@ describe("reply notification task", () => {
 
     // A follow-up that waits as pending, with no event yet, still means the
     // starter saw the reply.
-    await completeDashboardTurn("It ran twice.", undefined, {
+    await completeDashboardTurn(testApp(), "It ran twice.", undefined, {
       beforeTasks: (id) => postFollowUp(id, "follow-up-2"),
       conversationId,
       earlierReplies: [
@@ -566,11 +576,11 @@ describe("reply notification task", () => {
       start: "09:00",
       end: "18:00",
     });
-    const user = await resolveViewerUser(getAppContext(), EMAIL);
+    const user = await resolveViewerUser(testApp(), EMAIL);
     const conversationId = `local:web:${randomUUID()}`;
     const replies: string[] = [];
     const turn = async (reply: string, turnSource?: Source): Promise<void> => {
-      await completeDashboardTurn(reply, undefined, {
+      await completeDashboardTurn(testApp(), reply, undefined, {
         conversationId,
         earlierReplies: [...replies],
         turnId: `turn-${replies.length + 1}`,
@@ -653,7 +663,7 @@ describe("reply notification task", () => {
   });
 
   it("signs pushes with the Vercel URL when no subject or base URL is set", async () => {
-    useConfig(getAppContext(), {
+    const configured = useConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example.com" },
       deployment: { vercelProductionUrl: "junior.example.com" },
       webPush: { privateKey: keys.privateKey, publicKey: keys.publicKey },
@@ -671,7 +681,7 @@ describe("reply notification task", () => {
       end: "18:00",
     });
 
-    await completeDashboardTurn("The deploy finished.");
+    await completeDashboardTurn(configured, "The deploy finished.");
 
     expect(pushes).toHaveLength(1);
     const token = /t=([^,]+)/.exec(
@@ -705,7 +715,7 @@ describe("reply notification task", () => {
       timezoneSource: "manual",
     });
 
-    await completeDashboardTurn("Done while you were away.");
+    await completeDashboardTurn(testApp(), "Done while you were away.");
 
     expect(pushes).toHaveLength(0);
   });
@@ -717,8 +727,8 @@ describe("reply notification task", () => {
     const nextMinute = () => vi.setSystemTime(Date.now() + 60_000);
     const api = await viewerApi();
     await resolveActorIdentityId(
-      getAppContext(),
-      getAppContext().sql,
+      testApp(),
+      testApp().sql,
       createSlackActor("T123", "U0ALICE", { email: EMAIL }),
     );
     await api(
@@ -738,7 +748,7 @@ describe("reply notification task", () => {
     };
     const settings = await api("PUT", "/api/notifications/schedule", anyTime);
     expect(settings?.slackPausedNow).toBe(false);
-    await completeDashboardTurn("Slack says you are around.");
+    await completeDashboardTurn(testApp(), "Slack says you are around.");
     expect(pushes).toHaveLength(1);
     expect(getCapturedSlackApiCalls("dnd.info")).toEqual([
       expect.objectContaining({ params: { user: "U0ALICE" } }),
@@ -749,7 +759,7 @@ describe("reply notification task", () => {
     queueSlackApiResponse("dnd.info", {
       body: dndInfoOk({ startMs: nowMs - 60_000, endMs: nowMs + 3_600_000 }),
     });
-    await completeDashboardTurn("Slack is paused.");
+    await completeDashboardTurn(testApp(), "Slack is paused.");
     expect(pushes).toHaveLength(1);
 
     nextMinute();
@@ -758,7 +768,7 @@ describe("reply notification task", () => {
       error: "missing_scope",
       needed: "dnd:read",
     });
-    await completeDashboardTurn("Slack cannot answer.");
+    await completeDashboardTurn(testApp(), "Slack cannot answer.");
     expect(pushes).toHaveLength(2);
 
     nextMinute();
@@ -771,7 +781,7 @@ describe("reply notification task", () => {
       timezone: "UTC",
     };
     await api("PUT", "/api/notifications/schedule", closedHours);
-    await completeDashboardTurn("Slack says you are around again.");
+    await completeDashboardTurn(testApp(), "Slack says you are around again.");
     expect(pushes).toHaveLength(3);
 
     nextMinute();
@@ -779,7 +789,7 @@ describe("reply notification task", () => {
       ...closedHours,
       followSlack: false,
     });
-    await completeDashboardTurn("Slack is ignored.");
+    await completeDashboardTurn(testApp(), "Slack is ignored.");
     expect(pushes).toHaveLength(3);
   });
 });

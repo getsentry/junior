@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   afterAll,
@@ -33,7 +32,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const TEST = vi.hoisted(() => ({
   calls: [] as Array<{ modelId: string; prompt: string }>,
@@ -133,7 +132,7 @@ async function recordCompletedTurn(args: {
   const turnPiMessages = piMessages(args.instruction, args.turnId);
   const allPiMessages = [...previousPiMessages, ...turnPiMessages];
   const messageId = `${args.turnId}:message`;
-  await getAppContext().stores.events.append(args.conversationId, [
+  await testApp().stores.events.append(args.conversationId, [
     {
       data: {
         type: "message",
@@ -159,7 +158,7 @@ async function recordCompletedTurn(args: {
   ]);
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord(getAppContext(), {
+  await upsertTurnRecord(testApp(), {
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     actor: {
@@ -176,28 +175,25 @@ async function recordCompletedTurn(args: {
     surface: "internal",
   });
 
-  const appended = await getAppContext().stores.events.append(
-    args.conversationId,
-    [
-      {
-        data: {
-          type: "message",
-          messageId: `${args.turnId}:answer`,
-          role: "assistant",
-          text: "Done. See https://docs.example.com/runbook.",
-        },
-        createdAtMs: 5,
+  const appended = await testApp().stores.events.append(args.conversationId, [
+    {
+      data: {
+        type: "message",
+        messageId: `${args.turnId}:answer`,
+        role: "assistant",
+        text: "Done. See https://docs.example.com/runbook.",
       },
-      {
-        data: {
-          type: "turn_completed",
-          turnId: args.turnId,
-          outcome: "success",
-        },
-        createdAtMs: 6,
+      createdAtMs: 5,
+    },
+    {
+      data: {
+        type: "turn_completed",
+        turnId: args.turnId,
+        outcome: "success",
       },
-    ],
-  );
+      createdAtMs: 6,
+    },
+  ]);
   return { piMessages: allPiMessages, throughSeq: appended.at(-1)!.seq };
 }
 
@@ -230,7 +226,7 @@ describe("Conversation metadata task", () => {
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const conversationId = `local:metadata:${idSuffix}`;
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1,
@@ -243,7 +239,7 @@ describe("Conversation metadata task", () => {
       params: { conversationId: id, sessionId: turnId },
     });
     const readMetadata = async (id = conversationId) => {
-      const [row] = await getAppContext()
+      const [row] = await testApp()
         .sql.db()
         .select({
           metadataThroughSeq: juniorConversations.metadataThroughSeq,
@@ -254,7 +250,7 @@ describe("Conversation metadata task", () => {
       return row;
     };
     const readEmbeddings = () =>
-      getAppContext()
+      testApp()
         .sql.db()
         .select({
           conversationId: juniorConversationEmbeddings.conversationId,
@@ -272,18 +268,18 @@ describe("Conversation metadata task", () => {
       await import("@/chat/plugins/task-runner");
     const send = vi.fn();
     await scheduleSessionCompletedPluginTasks(
-      getAppContext(),
+      testApp(),
       task("turn-1").params,
       send,
     );
     expect(send).toHaveBeenCalledWith(task("turn-1"));
-    await processPluginTask(task("turn-1"), { app: getAppContext() });
+    await processPluginTask(task("turn-1"), { app: testApp() });
 
     await expect(readMetadata()).resolves.toEqual({
       metadataThroughSeq: firstTurn.throughSeq,
       summary: "Metadata summary 1.",
     });
-    expect(TEST.calls[0]?.modelId).toBe(getAppContext().config.bot.fastModelId);
+    expect(TEST.calls[0]?.modelId).toBe(testApp().config.bot.fastModelId);
     // The embedded document is the title and the summary.
     expect(TEST.embedCalls).toEqual([
       { inputType: "document", texts: ["Metadata task\nMetadata summary 1."] },
@@ -291,12 +287,12 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toEqual([
       {
         conversationId,
-        model: getAppContext().config.bot.embeddingModelId,
+        model: testApp().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
     ]);
     // The model cost goes to the Conversation as a `junior` cost event.
-    const costEvents = await getAppContext()
+    const costEvents = await testApp()
       .sql.db()
       .select({ payload: juniorConversationEvents.payload })
       .from(juniorConversationEvents)
@@ -311,7 +307,7 @@ describe("Conversation metadata task", () => {
     ]);
 
     // A retry of a finished Turn calls no model.
-    await processPluginTask(task("turn-1"), { app: getAppContext() });
+    await processPluginTask(task("turn-1"), { app: testApp() });
     expect(TEST.calls).toHaveLength(1);
     expect(TEST.embedCalls).toHaveLength(1);
 
@@ -325,7 +321,7 @@ describe("Conversation metadata task", () => {
     // embeds the stored metadata without generating it again.
     TEST.failNextEmbed = true;
     await expect(
-      processPluginTask(task("turn-2"), { app: getAppContext() }),
+      processPluginTask(task("turn-2"), { app: testApp() }),
     ).rejects.toThrow("embedding provider unavailable");
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: secondTurn.throughSeq,
@@ -334,7 +330,7 @@ describe("Conversation metadata task", () => {
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: firstTurn.throughSeq },
     ]);
-    await processPluginTask(task("turn-2"), { app: getAppContext() });
+    await processPluginTask(task("turn-2"), { app: testApp() });
     expect(TEST.calls).toHaveLength(2);
     await expect(readEmbeddings()).resolves.toMatchObject([
       { throughSeq: secondTurn.throughSeq },
@@ -357,8 +353,8 @@ describe("Conversation metadata task", () => {
       previousPiMessages: thirdTurn.piMessages,
       turnId: "turn-4",
     });
-    await processPluginTask(task("turn-4"), { app: getAppContext() });
-    await processPluginTask(task("turn-3"), { app: getAppContext() });
+    await processPluginTask(task("turn-4"), { app: testApp() });
+    await processPluginTask(task("turn-3"), { app: testApp() });
     expect(TEST.calls).toHaveLength(3);
     await expect(readMetadata()).resolves.toMatchObject({
       metadataThroughSeq: fourthTurn.throughSeq,
@@ -366,7 +362,7 @@ describe("Conversation metadata task", () => {
     });
 
     const purgedConversationId = `local:metadata-purged:${idSuffix}`;
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: purgedConversationId,
       destination: {
         platform: "local",
@@ -382,17 +378,17 @@ describe("Conversation metadata task", () => {
       instruction: "Do not summarize after private transcript purge.",
       turnId: "purged-turn",
     });
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ transcriptPurgedAt: new Date(30) })
       .where(eq(juniorConversations.conversationId, purgedConversationId));
     await processPluginTask(task("purged-turn", purgedConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
     expect(TEST.calls).toHaveLength(3);
     await expect(
-      writeConversationMetadata(getAppContext().sql.db(), {
+      writeConversationMetadata(testApp().sql.db(), {
         conversationId: purgedConversationId,
         summary: "Late summary.",
         throughSeq: 1,
@@ -400,7 +396,7 @@ describe("Conversation metadata task", () => {
     ).rejects.toThrow("purged non-public Conversation");
 
     const childConversationId = `local:metadata-child:${idSuffix}`;
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       kind: "task",
       childConversationId,
       parentConversationId: conversationId,
@@ -413,7 +409,7 @@ describe("Conversation metadata task", () => {
       turnId: "child-turn",
     });
     await processPluginTask(task("child-turn", childConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
     expect(TEST.calls).toHaveLength(3);
     await expect(readMetadata(childConversationId)).resolves.toMatchObject({
@@ -422,7 +418,7 @@ describe("Conversation metadata task", () => {
 
     // A Thread's Turns come from its parent agent, and it gets a summary.
     const threadConversationId = `agent:metadata-thread:${idSuffix}`;
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       kind: "thread",
       childConversationId: threadConversationId,
       parentConversationId: conversationId,
@@ -436,7 +432,7 @@ describe("Conversation metadata task", () => {
       turnId: "thread-turn",
     });
     await processPluginTask(task("thread-turn", threadConversationId), {
-      app: getAppContext(),
+      app: testApp(),
     });
     expect(TEST.calls).toHaveLength(4);
     await expect(readMetadata(threadConversationId)).resolves.toMatchObject({
@@ -451,7 +447,7 @@ describe("Conversation metadata task", () => {
     // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
       const conversationId = `local:metadata-budget:${randomUUID()}`;
-      await getAppContext().stores.conversations.recordActivity({
+      await testApp().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "local", conversationId },
         nowMs: 1,
@@ -460,7 +456,7 @@ describe("Conversation metadata task", () => {
         visibility: "public",
       });
       for (let start = 0; start < texts.length; start += 500) {
-        await getAppContext().stores.events.append(
+        await testApp().stores.events.append(
           conversationId,
           texts.slice(start, start + 500).map((text, offset) => ({
             data: {
@@ -483,7 +479,7 @@ describe("Conversation metadata task", () => {
           ...CONVERSATION_METADATA_TASK,
           params: { conversationId, sessionId: "turn-1" },
         },
-        { app: getAppContext() },
+        { app: testApp() },
       );
       const prompt = TEST.calls.at(-1)!.prompt;
       expect(prompt.split(CLOSE)).toHaveLength(2);

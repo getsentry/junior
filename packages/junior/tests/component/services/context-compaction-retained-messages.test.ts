@@ -1,10 +1,9 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -219,8 +218,8 @@ describe("context compaction retained messages", () => {
   });
 
   it("uses configured model context windows for runtime thresholds", async () => {
-    useConfig(
-      getAppContext(),
+    const configured = useConfig(
+      testApp(),
       {},
       {
         AI_MODEL: "openai/gpt-5.4",
@@ -239,19 +238,19 @@ describe("context compaction retained messages", () => {
     expect(
       getAgentContextCompactionTriggerTokens(
         "openai/gpt-5.4",
-        getAppContext().config.bot.contextWindowTokens,
+        configured.config.bot.contextWindowTokens,
       ),
     ).toBe(180_000);
     expect(
       getModelContextBudget(
         "openai/gpt-5.4",
-        getAppContext().config.bot.contextWindowTokens,
+        configured.config.bot.contextWindowTokens,
       ),
     ).toMatchObject({
       contextWindow: 200_000,
     });
     expect(
-      getConversationContextCompactionTriggerTokens(getAppContext().config.bot),
+      getConversationContextCompactionTriggerTokens(configured.config.bot),
     ).toBe(
       calculateContextCompactionTriggerTokens({
         ...resolveGatewayModel("openai/gpt-5.4-mini"),
@@ -261,8 +260,8 @@ describe("context compaction retained messages", () => {
   });
 
   it("never raises an active model's advertised context window", async () => {
-    useConfig(
-      getAppContext(),
+    const configured = useConfig(
+      testApp(),
       {},
       { AI_MODEL_CONTEXT_WINDOW_TOKENS: "900000" },
     );
@@ -272,10 +271,8 @@ describe("context compaction retained messages", () => {
     const model = resolveGatewayModel("anthropic/claude-haiku-4.5");
 
     expect(
-      getModelContextBudget(
-        model.id,
-        getAppContext().config.bot.contextWindowTokens,
-      ).contextWindow,
+      getModelContextBudget(model.id, configured.config.bot.contextWindowTokens)
+        .contextWindow,
     ).toBe(model.contextWindow);
   });
 

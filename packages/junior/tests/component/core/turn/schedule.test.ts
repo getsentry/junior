@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as z from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +42,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
@@ -103,9 +102,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     fixture = await createJuniorSqlFixture();
     engineCtx = {
       executor: fixture.sql,
-      queue: getAppContext().queue,
-      queueSecret: getAppContext().config.secrets.juniorSecret,
-      state: getAppContext().state,
+      queue: testApp().queue,
+      queueSecret: testApp().config.secrets.juniorSecret,
+      state: testApp().state,
       owner: "worker-a",
       leaseMs: LEASE_MS,
     };
@@ -131,7 +130,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     publishes = [];
     ended = [];
     // The queue is the external edge, so the test takes its sends.
-    vi.spyOn(getAppContext().queue, "send").mockImplementation(
+    vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload) => {
         if (topic === TURN_WAKE_TOPIC) {
           const { conversationId } = wakeMessageSchema.parse(payload);
@@ -288,7 +287,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: null, source: LOCAL_SOURCE, delivery: "interrupt" },
     ]);
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-1"] }]);
-    expect(vi.mocked(getAppContext().queue.send)).toHaveBeenCalledWith(
+    expect(vi.mocked(testApp().queue.send)).toHaveBeenCalledWith(
       TURN_WAKE_TOPIC,
       expect.anything(),
       expect.objectContaining({
@@ -304,7 +303,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     await expect(readInputs()).resolves.toHaveLength(1);
     const keys = vi
-      .mocked(getAppContext().queue.send)
+      .mocked(testApp().queue.send)
       .mock.calls.map(([, , options]) => options?.idempotencyKey);
     expect(keys).toEqual([
       `wake:${CONVERSATION_ID}:event-1`,
@@ -314,7 +313,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   it("keeps the input when the wake fails, and the retry wakes", async () => {
     // Injected fault: the queue rejects the send after the insert.
-    vi.mocked(getAppContext().queue.send).mockRejectedValueOnce(
+    vi.mocked(testApp().queue.send).mockRejectedValueOnce(
       new Error("Queue unavailable"),
     );
 
@@ -721,7 +720,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const running = await place("event-1");
     await claim(running.turnId);
     await place("event-2", { sentAt: at(2) });
-    vi.mocked(getAppContext().queue.send).mockRejectedValue(
+    vi.mocked(testApp().queue.send).mockRejectedValue(
       new Error("queue unavailable"),
     );
 

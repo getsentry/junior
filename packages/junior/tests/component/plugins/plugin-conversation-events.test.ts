@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
@@ -49,13 +49,16 @@ function completedMessages(): PiMessage[] {
   ];
 }
 
-async function recordCompletedSession(args: {
-  conversationId: string;
-  sessionId: string;
-}): Promise<void> {
+async function recordCompletedSession(
+  app: AppContext,
+  args: {
+    conversationId: string;
+    sessionId: string;
+  },
+): Promise<void> {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord(getAppContext(), {
+  await upsertTurnRecord(app, {
     actor: {
       fullName: "Local CLI",
       platform: "local",
@@ -136,16 +139,16 @@ describe("plugin conversation events", () => {
     });
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
-    installTestAppContext({ plugins: [plugin] });
-    await recordCompletedSession({ conversationId, sessionId });
-    const eventStore = getAppContext().stores.events;
+    const builtApp = installTestAppContext({ plugins: [plugin] });
+    await recordCompletedSession(builtApp, { conversationId, sessionId });
+    const eventStore = builtApp.stores.events;
     await eventStore.append(conversationId, [
       turnContext("prompt-event-demo"),
       turnContext("other-plugin"),
     ]);
     const request = {
       context: {
-        app: getAppContext(),
+        app: builtApp,
         conversationId,
         destination: { platform: "local" as const, conversationId },
         source: createLocalSource(conversationId),
@@ -154,7 +157,7 @@ describe("plugin conversation events", () => {
       turnId: sessionId,
     };
 
-    await getPluginUserPromptContributions(getAppContext(), request);
+    await getPluginUserPromptContributions(builtApp, request);
     await eventStore.replaceHistory(conversationId, {
       createdAtMs: 2_000,
       data: {
@@ -163,12 +166,12 @@ describe("plugin conversation events", () => {
         replacementHistory: [],
       },
     });
-    await getPluginUserPromptContributions(getAppContext(), request);
+    await getPluginUserPromptContributions(builtApp, request);
     await eventStore.append(conversationId, [
       turnContext("prompt-event-demo", 3_000),
     ]);
     // Another Turn of the same Conversation emits its own event.
-    await getPluginUserPromptContributions(getAppContext(), {
+    await getPluginUserPromptContributions(builtApp, {
       ...request,
       turnId: `${sessionId}:next`,
     });
@@ -231,7 +234,7 @@ describe("plugin conversation events", () => {
         params: { conversationId, sessionId },
         plugin: "prompt-event-demo",
       },
-      { app: getAppContext() },
+      { app: builtApp },
     );
     expect(taskEvents).toEqual([
       expect.objectContaining({
@@ -284,18 +287,18 @@ describe("plugin conversation events", () => {
     const { getPluginOperationalReports } =
       await import("@/chat/plugins/hooks/reports");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    installTestAppContext({ plugins: [plugin] });
-    await recordCompletedSession({ conversationId, sessionId });
+    const builtApp = installTestAppContext({ plugins: [plugin] });
+    await recordCompletedSession(builtApp, { conversationId, sessionId });
     await processPluginTask(
       {
         name: "processSession",
         params: { conversationId, sessionId },
         plugin: "event-cost-demo",
       },
-      { app: getAppContext() },
+      { app: builtApp },
     );
 
-    await getPluginOperationalReports(getAppContext(), Date.now());
+    await getPluginOperationalReports(builtApp, Date.now());
 
     expect(observedDays).toHaveLength(7);
     expect(observedDays?.at(-1)).toEqual({
@@ -316,13 +319,13 @@ describe("plugin conversation events", () => {
       },
     });
     const threeDaysAgoMs = Date.now() - 3 * 24 * 60 * 60 * 1_000;
-    await getAppContext().stores.events.append(
+    await builtApp.stores.events.append(
       conversationId,
       [costEvent(threeDaysAgoMs), costEvent(Date.now())],
       { activity: "preserve" },
     );
 
-    await getPluginOperationalReports(getAppContext(), Date.now());
+    await getPluginOperationalReports(builtApp, Date.now());
 
     expect(observedDays?.at(-4)).toEqual({
       costUsd: 0,
@@ -383,9 +386,11 @@ describe("plugin conversation events", () => {
         },
       });
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    installTestAppContext({ plugins: [plugin([completedEventV1])] });
-    await recordCompletedSession({ conversationId, sessionId });
-    const db = getAppContext().sql.db();
+    const builtApp = installTestAppContext({
+      plugins: [plugin([completedEventV1])],
+    });
+    await recordCompletedSession(builtApp, { conversationId, sessionId });
+    const db = builtApp.sql.db();
     await db
       .update(juniorConversations)
       .set({
@@ -412,16 +417,15 @@ describe("plugin conversation events", () => {
       plugin: "task-event-demo",
     };
 
-    await processPluginTask(message, { app: getAppContext() });
+    await processPluginTask(message, { app: builtApp });
     emittedVersion = 2;
-    installTestAppContext({
+    const secondApp = installTestAppContext({
       plugins: [plugin([completedEventV1, completedEventV2])],
     });
-    await processPluginTask(message, { app: getAppContext() });
+    await processPluginTask(message, { app: secondApp });
 
     expect(await readConversationState()).toEqual(conversationState);
-    const events =
-      await getAppContext().stores.events.loadHistory(conversationId);
+    const events = await secondApp.stores.events.loadHistory(conversationId);
     expect(
       events.filter((event) => event.data.type === "structured_event"),
     ).toEqual([

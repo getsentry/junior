@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSpawnedChildConversationId } from "@/chat/child-agents/ids";
 import { createEventInboundMessage } from "@/chat/events/notification";
@@ -14,7 +13,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("Event Turn delivery to a Location", () => {
   afterEach(async () => {
@@ -23,7 +22,7 @@ describe("Event Turn delivery to a Location", () => {
 
   it("saves a child's Event reply and posts nothing to its root's Location", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture(getAppContext());
+      await createConversationFixture(testApp());
     const rootConversationId = "slack:C123";
     const destination = {
       platform: "slack" as const,
@@ -51,7 +50,7 @@ describe("Event Turn delivery to a Location", () => {
         location: expect.objectContaining({ channelId: "C123" }),
       }),
     );
-    await appendAndEnqueueInboundMessage(getAppContext(), {
+    await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
       // Production sends a child to its own worker before this one. Here the
       // Turn worker gets a child with a Destination, to check that it still
@@ -79,7 +78,7 @@ describe("Event Turn delivery to a Location", () => {
       providerMessageId: "1712346.0002",
     }));
     const worker = createConversationTurnWorker(
-      getAppContext(),
+      testApp(),
       {
         run: async (run) => {
           await deliverAssistantMessagesForTest(run, [
@@ -102,26 +101,19 @@ describe("Event Turn delivery to a Location", () => {
       deliverMessage,
     );
 
-    await consumeConversationQueueMessage(
-      getAppContext(),
-      queue.takeMessage(),
-      {
-        messageId: "msg_child_event",
-        queue,
-        run: async (context) => {
-          const resolved = await resolveMailboxTurnWork(
-            getAppContext(),
-            context,
-          );
-          if (!resolved) throw new Error("Expected Conversation mailbox work");
-          return await worker(context, resolved);
-        },
+    await consumeConversationQueueMessage(testApp(), queue.takeMessage(), {
+      messageId: "msg_child_event",
+      queue,
+      run: async (context) => {
+        const resolved = await resolveMailboxTurnWork(testApp(), context);
+        if (!resolved) throw new Error("Expected Conversation mailbox work");
+        return await worker(context, resolved);
       },
-    );
+    });
 
     expect(deliverMessage).not.toHaveBeenCalled();
     const replies = (
-      await getAppContext().stores.events.loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(conversationId)
     ).flatMap((event) =>
       event.data.type === "message" && event.data.role === "assistant"
         ? [event.data.text]

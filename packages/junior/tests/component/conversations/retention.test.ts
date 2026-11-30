@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -56,7 +55,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,
@@ -152,7 +151,7 @@ async function seedTurn(
 describe("retention purge job", () => {
   let fixture: LocalJuniorSqlFixture;
   // Retention reads the app's SQL executor, so point it at this fixture.
-  const purgeApp = () => ({ ...getAppContext(), sql: fixture.sql });
+  const purgeApp = () => ({ ...testApp(), sql: fixture.sql });
 
   beforeEach(async () => {
     fixture = await createJuniorSqlFixture();
@@ -602,7 +601,7 @@ describe("retention purge job", () => {
 
     await expect(
       purgeConversationTree(
-        { ...getAppContext(), sql: racingExecutor },
+        { ...testApp(), sql: racingExecutor },
         {
           rootConversationId: "racing-root",
           nowMs,
