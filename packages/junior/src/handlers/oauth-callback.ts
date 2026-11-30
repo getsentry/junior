@@ -475,13 +475,18 @@ export async function GET(
   // A core Turn that waits on this sign-in continues, and its reply is the
   // answer, so no "connected" notice posts.
   const { coreTurn } = stored;
-  const resumesCoreTurn =
-    coreTurn && options.engineCtx
-      ? await resumeSignInTurn(options.engineCtx, coreTurn, {
-          provider,
-          userId: stored.userId,
-        })
-      : false;
+  let resumesCoreTurn = false;
+  if (coreTurn) {
+    if (!options.engineCtx) {
+      throw new Error(
+        "The OAuth callback of a core Turn's sign-in needs an engine context.",
+      );
+    }
+    resumesCoreTurn = await resumeSignInTurn(options.engineCtx, coreTurn, {
+      provider,
+      userId: stored.userId,
+    });
+  }
   if (coreTurn && stored.source?.kind === "web") {
     // Also when the Turn ended: a late sign-in must not leave the prompt.
     await deleteWebAuthorization({

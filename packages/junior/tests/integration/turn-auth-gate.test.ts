@@ -53,7 +53,7 @@ import { mswServer } from "../msw/server";
 // model are fakes.
 
 const PROVIDER = "eval-oauth";
-const REASON = `auth:plugin:${PROVIDER}`;
+const REASON = `auth:plugin:${PROVIDER}:${ACTOR.userId}`;
 const LINK_TTL_MS = 10 * 60_000;
 
 // A `bash` that gives what the sandbox's `bash` gives when egress finds no
@@ -178,19 +178,24 @@ async function linkState(webActorId?: string): Promise<string> {
   return new URL(url!).searchParams.get("state")!;
 }
 
+function signInRequest(state: string): Request {
+  return new Request(
+    `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${state}&code=${EVAL_OAUTH_CODE}`,
+  );
+}
+
+const callbackOptions = () => ({
+  botName: getAppContext().config.bot.userName,
+  catalog: getAppContext().catalog,
+});
+
 /** The person finishes the sign-in: the provider redirects to the callback. */
 async function completeSignIn(state: string) {
   const response = await oauthCallback(
-    new Request(
-      `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${state}&code=${EVAL_OAUTH_CODE}`,
-    ),
+    signInRequest(state),
     PROVIDER,
     testWaitUntil,
-    {
-      botName: getAppContext().config.bot.userName,
-      catalog: getAppContext().catalog,
-      engineCtx: harness.engineCtx,
-    },
+    { ...callbackOptions(), engineCtx: harness.engineCtx },
   );
   for (const callback of waitUntilCallbacks.splice(0)) {
     await callback();
@@ -408,7 +413,7 @@ describe("the sign-in gate of a core Turn", () => {
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "waiting",
-      waitReasons: [REASON],
+      waitReasons: [`auth:plugin:${PROVIDER}:${actor.userId}`],
     });
     await expect(
       getWebAuthorization({
@@ -535,24 +540,31 @@ describe("the sign-in gate of a core Turn", () => {
     ]);
   });
 
-  it("keeps the Turn waiting when the link's user did not ask for the sign-in", async () => {
+  it("resumes no Turn when the link's user did not ask in the link's Turn", async () => {
     await startHarness();
-    await setModelReplies([bashCallReply()]);
-    const { turnId } = await harness.send({ text: "List my issues." });
+    await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
+    const mine = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
     const state = await linkState();
+    const theirs = await harness.send({
+      text: "List mine too.",
+      actor: { ...ACTOR, userId: "U456" },
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
     const key = `oauth-state:${state}`;
     const stored = (await getStateAdapter().get(key)) as object;
-    await getStateAdapter().set(key, { ...stored, userId: "U-OTHER" });
+    await getStateAdapter().set(key, { ...stored, userId: "U456" });
 
     await completeSignIn(state);
     await harness.runUntilIdle();
 
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "waiting",
-      waitReasons: [REASON],
-    });
-    await expect(modelCalls()).resolves.toHaveLength(1);
+    for (const { turnId } of [mine, theirs]) {
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "waiting",
+      });
+    }
+    await expect(modelCalls()).resolves.toHaveLength(2);
   });
 
   it("queues instead of waiting when the sign-in ends before the step commits", async () => {
@@ -576,6 +588,115 @@ describe("the sign-in gate of a core Turn", () => {
       state: "completed",
     });
     await expect(resumeNote()).resolves.toEqual(SIGN_IN_NOTE);
+  });
+
+  it("keeps each person's sign-in wait when two people need the same sign-in", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
+    const first = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+
+    const second = await harness.send({
+      text: "List mine too.",
+      actor: { ...ACTOR, userId: "U456" },
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(first.turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+    });
+    await expect(harness.turn(second.turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [`auth:plugin:${PROVIDER}:U456`],
+    });
+  });
+
+  it("continues the person's newer waiting Turn when they use the older Turn's link", async () => {
+    await startHarness();
+    await setModelReplies([
+      bashCallReply(),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const older = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    const olderLink = await linkState();
+    const newer = await harness.send({
+      text: "List my issues again.",
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+
+    await completeSignIn(olderLink);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({ text: "Done." }),
+    ]);
+    expect(connectedNotices()).toEqual([]);
+    await expect(
+      authorizationEvents("authorization_completed"),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        authorizationId: `${newer.turnId}:plugin:${PROVIDER}`,
+      }),
+    ]);
+  });
+
+  it("sends a new link and closes each sign-in when the same Turn needs it again", async () => {
+    await startHarness();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    await completeSignIn(await linkState());
+    await harness.runUntilIdle();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(2);
+
+    await completeSignIn(await linkState());
+
+    await expect(conversationStatus()).resolves.toBe("working");
+    await expect(
+      authorizationEvents("authorization_completed"),
+    ).resolves.toHaveLength(2);
+    await harness.runUntilIdle();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+
+  it("fails the callback of a core Turn's link with no engine context after it stores the token", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+
+    await expect(
+      oauthCallback(
+        signInRequest(await linkState()),
+        PROVIDER,
+        testWaitUntil,
+        callbackOptions(),
+      ),
+    ).rejects.toThrow("needs an engine context");
+    await expect(
+      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+    ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
   });
 
   it.each([

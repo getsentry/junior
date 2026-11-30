@@ -653,10 +653,15 @@ export async function recordAuthorizationCompleted(args: {
   provider: string;
   actorId: string;
   authorizationId: string;
+  /** A core request's link expiry: the completion closes that request. */
+  expiresAtMs?: number;
 }): Promise<void> {
   await appendHostFactOnce({
     conversationId: args.conversationId,
-    idempotencyKey: `authorization_completed:${args.authorizationId}`,
+    idempotencyKey:
+      args.expiresAtMs === undefined
+        ? `authorization_completed:${args.authorizationId}`
+        : `authorization_completed:${args.authorizationId}:${args.expiresAtMs}`,
     data: {
       type: "authorization_completed",
       kind: args.kind,
