@@ -25,7 +25,7 @@ import {
   promptModeTurnTools,
   type TurnBehavior,
 } from "@/chat/conversations/kind-behavior";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -134,7 +134,7 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
 const hasEvents = ({ app }: ToolRegistryScope) =>
-  hasEventCatalogEntries(getEventCatalog(app));
+  hasEventCatalogEntries(buildEventCatalog(app));
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -169,11 +169,11 @@ const CORE_TOOLS = {
   searchEventTypes: {
     when: hasEvents,
     definition: ({ app }) =>
-      searchEventTypesToolDefinition(getEventCatalog(app)),
+      searchEventTypesToolDefinition(buildEventCatalog(app)),
   },
   watchEvents: {
     when: hasEvents,
-    definition: ({ app }) => watchEventsToolDefinition(getEventCatalog(app)),
+    definition: ({ app }) => watchEventsToolDefinition(buildEventCatalog(app)),
   },
   listWatches: always(listWatchesToolDefinition),
   stopWatchingResources: always(stopWatchingResourcesToolDefinition),

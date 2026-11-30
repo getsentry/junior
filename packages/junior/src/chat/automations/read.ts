@@ -62,7 +62,7 @@ import {
   type StoredEventAutomation,
 } from "@/chat/event-automations/store";
 import { describeEventAutomationTrigger } from "@/chat/event-automations/tool-support";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { parseScheduledAutomationRow } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import {
@@ -346,7 +346,7 @@ function eventAutomationListItem(
     );
   }
   const description = automationTaskDescription(task.task);
-  const catalog = getEventCatalog(app);
+  const catalog = buildEventCatalog(app);
   return {
     createdAt: new Date(task.createdAtMs).toISOString(),
     createdBy: creatorLabel(task.createdBy),
@@ -856,7 +856,7 @@ export async function readViewerAutomationVersions(
   );
   const current = automationDefinition(candidate.task);
   const listed = versions.slice(0, AUTOMATION_VERSION_LIST_LIMIT);
-  const catalog = getEventCatalog(app);
+  const catalog = buildEventCatalog(app);
   return {
     versions: listed.map((version) =>
       version.kind === "event"

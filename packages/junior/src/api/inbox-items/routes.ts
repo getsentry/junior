@@ -62,7 +62,7 @@ import {
   listWaitingConversations,
 } from "@/chat/inbox-items/waiting";
 import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   clearInboxWakeReasons,
   readViewerInboxSnoozes,
@@ -220,7 +220,7 @@ function subjectPayload(
   const objectType = url && readLinkObjectType(app, url);
   const snoozeUrl = url ?? questionLinks(item)[0];
   const resource =
-    snoozeUrl && snoozeSubjectResource(getEventCatalog(app), snoozeUrl);
+    snoozeUrl && snoozeSubjectResource(buildEventCatalog(app), snoozeUrl);
   return {
     id: subject.id,
     kind: subject.kind,
@@ -258,7 +258,7 @@ function eventPhrase(
   namespace: string,
   eventType: string,
 ) {
-  return getEventCatalog(app)[namespace]?.events[eventType]?.phrase;
+  return buildEventCatalog(app)[namespace]?.events[eventType]?.phrase;
 }
 
 function wakePayload(

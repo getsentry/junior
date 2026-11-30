@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
@@ -148,7 +148,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for new top-level messages in its own channel and replies in their threads", async () => {
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -261,7 +261,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for bot posts only when its match names the bot", async () => {
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -312,7 +312,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for app integration posts that have no user only when its match names the bot ID", async () => {
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -420,7 +420,7 @@ describe("Slack channel-message automations", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(channelContext),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         instruction: "Review each new report.",
@@ -494,7 +494,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("runs for thread replies only when its match names the thread location", async () => {
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",
@@ -557,7 +557,7 @@ describe("Slack channel-message automations", () => {
   });
 
   it("watches only the channel where the automation posts", async () => {
-    const catalog = getEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
       "U123",
       "C123",

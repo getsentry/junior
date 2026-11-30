@@ -3,7 +3,7 @@ import {
   automationEventCatalog,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eventAutomationTriggerSchema } from "@/chat/event-automations/types";
 import type { AutomationViewer } from "./creator";
 import {
@@ -153,7 +153,7 @@ async function unavailableEventAutomationIds(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ): Promise<string[]> {
-  const catalog = automationEventCatalog(getEventCatalog(app));
+  const catalog = automationEventCatalog(buildEventCatalog(app));
   const rows = await app.sql
     .db()
     .select({ id: collection.id, trigger: collection.trigger })

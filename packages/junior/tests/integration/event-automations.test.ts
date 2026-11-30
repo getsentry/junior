@@ -23,7 +23,7 @@ import { mockTitleModel } from "../fixtures/title-model";
 import { createJuniorApi } from "@/api";
 import { conversationDetailReportSchema } from "@/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { asc, eq } from "drizzle-orm";
 import {
   getDispatchRecord,
@@ -142,7 +142,7 @@ describe("event automations", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(taskContext),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -310,7 +310,7 @@ describe("event automations", () => {
       createDeleteAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       { automation_id: created.automation.id },
     );
@@ -548,7 +548,7 @@ describe("event automations", () => {
           automationToolContext(
             context("U123", channelId, sourceVisibility, "1700000000.000100"),
           ),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           instruction: "Address the requested changes.",
@@ -639,7 +639,7 @@ describe("event automations", () => {
         createAutomationTool(
           getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(getAppContext()),
+          buildEventCatalog(getAppContext()),
         ),
         {
           instruction: "Handle issue closure.",
@@ -659,7 +659,7 @@ describe("event automations", () => {
       createSearchAutomationsTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {},
     )) as {
@@ -672,7 +672,7 @@ describe("event automations", () => {
     const createTool = createAutomationTool(
       getAppContext(),
       automationToolContext(context()),
-      getEventCatalog(getAppContext()),
+      buildEventCatalog(getAppContext()),
     );
     const createProperties = (
       createTool.inputSchema as { properties?: Record<string, unknown> }
@@ -717,7 +717,7 @@ describe("event automations", () => {
     const updateTool = createUpdateAutomationTool(
       getAppContext(),
       automationToolContext(context()),
-      getEventCatalog(getAppContext()),
+      buildEventCatalog(getAppContext()),
     );
     const updateProperties = (
       updateTool.inputSchema as { properties?: Record<string, unknown> }
@@ -781,7 +781,7 @@ describe("event automations", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(getAppContext()),
+        buildEventCatalog(getAppContext()),
       ),
       {
         instruction: "Address the requested changes.",

@@ -27,7 +27,7 @@ import {
   EVENT_WAIT_MS,
   type EventNotification,
 } from "@/chat/events/notification";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { renderTaskInput } from "@/chat/task-input";
@@ -84,7 +84,7 @@ export async function deliverAgentUpdate(
     trustedSummary: SUMMARIES[args.update.status],
   };
   const appGuidance = eventGuidance(
-    getEventCatalog(app),
+    buildEventCatalog(app),
     CORE_EVENT_NAMESPACE,
     AGENT_UPDATE_EVENT_TYPE,
   );

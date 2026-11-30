@@ -18,7 +18,7 @@ import {
  * `junior` namespace, Slack channel-message events under the `slack`
  * namespace, plus every enabled plugin registration. Plugins may not use the `junior` or `slack` namespaces.
  */
-export function getEventCatalog(
+export function buildEventCatalog(
   app: Pick<AppContext, "config" | "plugins">,
 ): EventCatalog {
   const snapshot = workspaceSnapshotEvents();

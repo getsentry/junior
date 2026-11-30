@@ -10,7 +10,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { EventAutomationRecord } from "@/chat/event-automations/types";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -72,7 +72,7 @@ describe("event automations with no identifier", () => {
       ]),
     });
     try {
-      const catalog = getEventCatalog(getAppContext());
+      const catalog = buildEventCatalog(getAppContext());
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
           createAutomationTool(
@@ -317,7 +317,7 @@ describe("event automations with no identifier", () => {
     vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
     try {
-      const catalog = getEventCatalog(getAppContext());
+      const catalog = buildEventCatalog(getAppContext());
       const trigger = {
         type: "event",
         namespace: "sentry",

@@ -1,7 +1,7 @@
 /** Read-only editor support. Core owns schedules; plugins own Event choices. */
 import type { AppContext } from "@/app/context-types";
 import { automationEventCatalog } from "@/chat/events/catalog";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   compileScheduleIntent,
   ScheduleIntentError,
@@ -18,7 +18,7 @@ import type { User } from "@sentry/junior-plugin-api";
 export function readAutomationEventCatalog(
   app: Pick<AppContext, "config" | "plugins">,
 ) {
-  return Object.entries(automationEventCatalog(getEventCatalog(app))).map(
+  return Object.entries(automationEventCatalog(buildEventCatalog(app))).map(
     ([namespace, registration]) => ({
       namespace,
       displayName: registration.displayName ?? namespace,

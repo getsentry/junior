@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { listOwnedWatches } from "@/chat/events/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { throwApiError } from "../http";
 import { type ConversationWatchesReport } from "../schema/watch";
 import { readConversationAccessFromSql } from "./access";
@@ -31,7 +31,7 @@ export async function requireConversationWatches(
   const canExposePayload =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
 
-  const catalog = getEventCatalog(app);
+  const catalog = buildEventCatalog(app);
   const watches = owned.map(({ childAgent, watch }) => {
     const url = canExposePayload
       ? catalog[watch.namespace]?.resourceUrl?.({
