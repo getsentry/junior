@@ -24,7 +24,10 @@ import {
   OAUTH_STATE_TTL_MS,
   startOAuthFlow,
 } from "@/chat/oauth-flow";
-import { missingAuthorizationReason } from "@/chat/services/auth-pause";
+import {
+  AUTH_WAIT_REASON_PREFIX,
+  missingAuthorizationReason,
+} from "@/chat/services/auth-pause";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
@@ -45,17 +48,20 @@ import { readTurnDestination, type TurnContextDeps } from "./turn-context";
  * reason, and another person's sign-in waits on its own.
  */
 export function pluginWaitReason(provider: string, userId: string): string {
-  return `auth:plugin:${provider}:${userId}`;
+  return `${AUTH_WAIT_REASON_PREFIX}plugin:${provider}:${userId}`;
 }
 
 /** The kind, provider and user of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
 ): { kind: AuthorizationKind; provider: string; userId: string } | undefined {
+  if (!reason.startsWith(AUTH_WAIT_REASON_PREFIX)) return undefined;
   // Provider names have no `:`; the user id after them may.
-  const [prefix, kind, provider, ...userId] = reason.split(":");
+  const [kind, provider, ...userId] = reason
+    .slice(AUTH_WAIT_REASON_PREFIX.length)
+    .split(":");
   const parsed = authorizationKindSchema.safeParse(kind);
-  return prefix === "auth" && parsed.success && provider && userId.length > 0
+  return parsed.success && provider && userId.length > 0
     ? { kind: parsed.data, provider, userId: userId.join(":") }
     : undefined;
 }

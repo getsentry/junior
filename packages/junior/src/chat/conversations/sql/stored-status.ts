@@ -2,9 +2,10 @@
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
-import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
-import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationEvents,
@@ -147,15 +148,13 @@ export async function setConversationStatus(
 }
 
 /**
- * The Conversations where a core Turn waits on a sign-in and no core Turn is
- * queued or running. The sign-in gate's wait reasons start with `auth:`.
- * Main's paused Turns are not in `junior_turns`, so main never matches.
+ * The Conversations where a core Turn waits on a sign-in. Main's paused
+ * Turns are not in `junior_turns`, so main never matches.
  */
 async function waitingOnSignIn(
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ): Promise<string[]> {
-  const open = alias(juniorTurns, "open_turn");
   const rows = await db
     .selectDistinct({ conversationId: juniorTurns.conversationId })
     .from(juniorTurns)
@@ -163,18 +162,7 @@ async function waitingOnSignIn(
       and(
         inArray(juniorTurns.conversationId, [...conversationIds]),
         eq(juniorTurns.state, "waiting"),
-        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like 'auth:%')`,
-        notExists(
-          db
-            .select({ id: open.id })
-            .from(open)
-            .where(
-              and(
-                eq(open.conversationId, juniorTurns.conversationId),
-                inArray(open.state, ["queued", "running"]),
-              ),
-            ),
-        ),
+        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
       ),
     );
   return rows.map((row) => row.conversationId);
