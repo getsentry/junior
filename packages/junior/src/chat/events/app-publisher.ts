@@ -11,7 +11,7 @@ import {
   collectEventMatchKeys,
   findMatchingWatches,
 } from "@/chat/events/store";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   collectInboxSnoozeMatchKeys,
   fireInboxSnoozeTriggers,
@@ -74,7 +74,7 @@ export function createEventAppPublisher(
               app.sql.db(),
               events,
               eventAutomationTeamId,
-              getEventCatalog(app),
+              buildEventCatalog(app),
             )
           : Promise.resolve([]),
         hasInboxSnoozeMatch(app.sql.db(), events),
@@ -96,7 +96,7 @@ export function createEventAppPublisher(
         }),
         eventAutomationTeamId
           ? collectEventAutomationMatchKeys(app.sql.db(), {
-              catalog: getEventCatalog(app),
+              catalog: buildEventCatalog(app),
               ...(input.data ? { data: input.data } : undefined),
               eventTypes: input.eventTypes,
               identifiers: input.identifiers,

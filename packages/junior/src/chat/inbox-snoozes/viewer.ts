@@ -3,7 +3,7 @@ import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { mapBounded } from "@/chat/fan-out";
-import { getEventCatalog } from "@/chat/events/runtime-catalog";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   canActOnInboxItem,
   canUserReadInboxItem,
@@ -209,7 +209,7 @@ async function namedResources(
   const urls = [
     ...new Set(triggers.flatMap((trigger) => trigger.resourceUrl ?? [])),
   ];
-  const catalog = getEventCatalog(app);
+  const catalog = buildEventCatalog(app);
   const resources = await mapBounded(urls, (url) =>
     viewerSnoozeResource(app, user, catalog, url),
   );
@@ -239,7 +239,7 @@ function itemTriggers(
 ): InboxSnoozeTriggerInput[] | undefined {
   const subject =
     item.subjectUrl &&
-    snoozeSubjectResource(getEventCatalog(app), item.subjectUrl);
+    snoozeSubjectResource(buildEventCatalog(app), item.subjectUrl);
   const aimed: InboxSnoozeTriggerInput[] = [];
   for (const trigger of triggers) {
     const resource = trigger.resourceUrl
