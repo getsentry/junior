@@ -76,6 +76,7 @@ import { spacePath } from "../../spaces/spaceRoutes";
 import { ConversationIcon } from "../../conversations/ConversationIcon";
 import { formatCompactAge } from "../../time";
 import { fadeTextClass } from "../../textFade";
+import { isSpaceRoot } from "../../spaces/spaceRoot";
 
 /** A page row before it is matched: a nav item or another page. */
 type PageRow = {
@@ -464,16 +465,16 @@ function paletteItems(input: {
     ...input.feed.map((conversation) => conversation.id),
     ...inRepository,
   ]);
-  // A Space is its Lead, which only the server search finds.
+  // A Space is its root, which only the server search finds.
   const matchedSpaces = others(input.searched).flatMap((conversation) =>
-    conversation.kind === "lead" && conversation.space
+    isSpaceRoot(conversation) && conversation.space
       ? [spaceItem(conversation, conversation.space, query)]
       : [],
   );
   const more = others(input.searched)
     .filter(
       (conversation) =>
-        conversation.kind !== "lead" && !shown.has(conversation.id),
+        !isSpaceRoot(conversation) && !shown.has(conversation.id),
     )
     .slice(0, MORE_LIMIT)
     .map((conversation) =>
@@ -587,7 +588,7 @@ function automationItem(
 }
 
 function spaceItem(
-  lead: Conversation,
+  root: Conversation,
   space: SpaceRefReport,
   query: string,
 ): PaletteItem {
@@ -597,10 +598,10 @@ function spaceItem(
     id: `space-${space.id}`,
     label: space.name,
     matches: match?.indices,
-    meta: lead.archivedAt ? "Archived" : undefined,
-    // The server matched the Lead's text, so the row stays.
+    meta: root.archivedAt ? "Archived" : undefined,
+    // The server matched the root's text, so the row stays.
     score: match?.score ?? 1,
-    space: { ...space, visibility: lead.visibility },
+    space: { ...space, visibility: root.visibility },
     to: spacePath(space.id),
   };
 }

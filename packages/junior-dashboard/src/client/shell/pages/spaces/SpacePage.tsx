@@ -16,7 +16,7 @@ export function SpacePage(props: {
 }) {
   const { spaceId } = useParams();
   const space = useSpaceData(spaceId);
-  const leadId = space.data?.leadConversationId;
+  const leadId = space.data?.rootConversationId;
   if (leadId) {
     return (
       <section

@@ -15,6 +15,7 @@ import {
   isNull,
   lte,
   ne,
+  not,
   or,
   sql,
   type SQL,
@@ -28,6 +29,7 @@ import {
 } from "@/chat/plugins/unfinished-work";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { resolveRootConversationId } from "@/chat/conversations/sql/participants";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
 import {
   juniorConversationParticipants,
@@ -172,8 +174,9 @@ function noParticipantKeepsRoot() {
 }
 
 /**
- * True when the participant row's root is not archived and is not a Lead.
- * The Lead is the dashboard home, not a feed row, so it is never archived.
+ * True when the participant row's root is not archived and is not a Space's
+ * root. The Space's root is its home, not a feed row, so it is never
+ * archived.
  */
 function rootIsArchivable() {
   const root = alias(juniorConversations, "archive_root");
@@ -187,7 +190,7 @@ function rootIsArchivable() {
           juniorConversationParticipants.rootConversationId,
         ),
         isNull(root.archivedAt),
-        or(isNull(root.kind), ne(root.kind, "lead")),
+        not(isSpaceRoot(root)),
       ),
     );
   return sql`exists (${eligible})`;

@@ -24,7 +24,7 @@ import type {
 } from "@/chat/configuration/types";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
@@ -87,7 +87,7 @@ async function moveTo(
 async function leadOf(app: Hono<JuniorApiEnv>, spaceId: string) {
   const response = await send(app, "GET", `/${spaceId}`);
   expect(response.status).toBe(200);
-  return spaceSchema.parse(await response.json()).leadConversationId;
+  return spaceSchema.parse(await response.json()).rootConversationId;
 }
 
 async function leave(app: Hono<JuniorApiEnv>, conversationId: string) {
@@ -122,7 +122,7 @@ async function listNames(
     .spaces.map((space) => space.name);
 }
 
-/** The Spaces that the viewer's Conversation search finds, by their Leads. */
+/** The Spaces that the viewer's Conversation search finds, by their roots. */
 async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   const response = await request(
     app,
@@ -133,7 +133,7 @@ async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   return conversationFeedSchema
     .parse(await response.json())
     .conversations.flatMap((row) => {
-      if (row.kind !== "lead") return [];
+      if (!row.space || row.parentConversationId) return [];
       // The palette shows only the Space, so its Threads are not read.
       expect(row.threads).toBeUndefined();
       return [row.space?.name];
@@ -488,7 +488,7 @@ describe("Spaces API", () => {
       move({ conversation_id: conversationId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
     // A Lead moves it into its own Space with no Space named.
-    const lead = await getSpaceLead(first.id);
+    const lead = await getSpaceRoot(first.id);
     expect(
       await move(
         { conversation_id: conversationId },

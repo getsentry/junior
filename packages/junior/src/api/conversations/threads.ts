@@ -70,7 +70,7 @@ export async function readFeedThreadRecords(
     .where(
       and(
         // A child Thread below a listed row. A Space's feed lists the
-        // Lead's children, which have a parent too.
+        // root's children, which have a parent too.
         eq(juniorConversations.kind, "thread"),
         isNotNull(juniorConversations.parentConversationId),
         notInArray(juniorConversations.conversationId, rootIds),
