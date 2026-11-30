@@ -3,6 +3,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -18,6 +19,7 @@ import {
   readLiveCards,
   recordOutboundRequests,
 } from "../../../fixtures/object-cards";
+import { patchConfig } from "../../../fixtures/config";
 import { measureRedis } from "../../../fixtures/redis-budget";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
@@ -151,6 +153,66 @@ describe("conversation list card reads", () => {
       expect(large).toEqual(small);
     } finally {
       vi.unstubAllEnvs();
+      await closeDb();
+    }
+  });
+
+  test("reads the Conversation cards of a page that has no kept cards in the same SQL statements for any number of rows", async () => {
+    try {
+      await createApp();
+      patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+      const store = getConversationStore();
+      // Kept cards belong to one viewer, so a new viewer has none.
+      const readPage = async (count: number, email: string) => {
+        const viewer = await signedInViewer(email);
+        const ids = Array.from(
+          { length: count },
+          (_, index) => `slack:C123:${email}-${index}`,
+        );
+        for (const conversationId of ids) {
+          await store.recordActivity({
+            conversationId,
+            destination: {
+              channelId: "C123",
+              platform: "slack",
+              teamId: "T123",
+            },
+            nowMs: Date.now(),
+            source: "slack",
+            title: `Row ${conversationId}`,
+            visibility: "public",
+          });
+          await getDb().insert(juniorConversationParticipants).values({
+            lastMessageAt: new Date(),
+            rootConversationId: conversationId,
+            userId: viewer.id,
+          });
+          await createPluginAnnotations({
+            conversationId,
+            db: getDb(),
+            plugin: "junior",
+          }).upsert({
+            kind: "object",
+            objectType: "conversation",
+            key: conversationId,
+            title: "Stored title",
+            url: getDashboardConversationLink(conversationId) ?? "",
+          });
+        }
+        const {
+          result: { conversations },
+          sql,
+        } = await measureSql(() => readConversationFeedFromSql({ viewer }));
+        expect(
+          conversations.map((row) => row.sidebarAnnotations?.[0]?.label),
+        ).toEqual(ids.map((id) => `Row ${id}`).reverse());
+        return sql.statements;
+      };
+
+      expect(await readPage(8, "bob@example.com")).toBe(
+        await readPage(2, "carol@example.com"),
+      );
+    } finally {
       await closeDb();
     }
   });

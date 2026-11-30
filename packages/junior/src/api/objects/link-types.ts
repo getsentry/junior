@@ -25,6 +25,21 @@ export interface ObjectLinkRead {
   signal?: AbortSignal;
 }
 
+/** A card that a prefetch read with its access check. */
+export interface PrefetchedObjectCard {
+  canView: boolean;
+  /** Missing for a link to no object. */
+  object?: ObjectAnnotation;
+}
+
+/**
+ * What a prefetch read for one URL: an outcome for its own read, or its
+ * card, so the URL needs no read of its own.
+ */
+export type ObjectLinkPrefetched =
+  | ObjectLinkPrefetchOutcome
+  | PrefetchedObjectCard;
+
 /** One link type of core or a plugin, with the viewer-scoped resolver. */
 export interface ObjectLinkType {
   /**
@@ -53,13 +68,15 @@ export interface ObjectLinkType {
   owner: string;
   /**
    * Load the objects of many URLs in one call, before each is resolved.
-   * Returns the outcome of each URL whose read must know it, by `href`.
+   * Returns what each URL's read must know, by `href`. A link type with
+   * `cacheCards` is prefetched only in a page read, for its URLs with no
+   * kept card.
    */
   prefetch?(
     viewer: User,
     urls: URL[],
     read?: ObjectLinkRead,
-  ): Promise<ReadonlyMap<string, ObjectLinkPrefetchOutcome> | void>;
+  ): Promise<ReadonlyMap<string, ObjectLinkPrefetched> | void>;
   /** The tool that reads the object live, for a Turn after an attach. */
   readTool?(object: ObjectAnnotation): string | undefined;
   resolve(
