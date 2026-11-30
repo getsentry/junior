@@ -652,6 +652,40 @@ describe("the sign-in gate of a core Turn", () => {
     ]);
   });
 
+  it("also continues the person's waiting Turn when the sign-in ends before the link's step commits", async () => {
+    let signInDuringStep = false;
+    await startHarness(
+      () => bash,
+      async () => {
+        if (signInDuringStep) {
+          signInDuringStep = false;
+          await completeSignIn(await linkState());
+        }
+      },
+    );
+    await setModelReplies([
+      bashCallReply(),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "Done." }),
+      createAssistantMessage({ type: "text", text: "Done too." }),
+    ]);
+    const waiting = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    signInDuringStep = true;
+
+    const inFlight = await harness.send({
+      text: "List my issues again.",
+      actorIdentityId: await harness.addActor(),
+    });
+    await harness.runUntilIdle();
+
+    for (const { turnId } of [waiting, inFlight]) {
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "completed",
+      });
+    }
+  });
+
   it("sends a new link and closes each sign-in when the same Turn needs it again", async () => {
     await startHarness();
     await setModelReplies([

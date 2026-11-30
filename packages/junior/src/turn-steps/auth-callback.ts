@@ -3,6 +3,7 @@
 // Turn that waits on it: its wait clears, and it runs again from its history
 // with the token.
 import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { mapBounded } from "@/chat/fan-out";
 import { recordAuthorizationCompleted } from "@/chat/conversations/projection";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
@@ -12,10 +13,10 @@ import { juniorTurns } from "@/db/schema";
 import { pluginWaitReason } from "./auth-gate";
 
 /**
- * After the callback stored the token, continues the person's Turn that
- * waits on this sign-in, such as their newer Turn that replaced the link's
- * Turn. The link's user must have asked in the link's Turn. True when a
- * Turn continues and gives the answer.
+ * After the callback stored the token, continues each of the person's Turns
+ * that this sign-in covers: the one that waits on it, and the link's Turn
+ * while it still runs. The link's user must have asked in the link's Turn.
+ * True when a Turn continues and gives the answer.
  */
 export async function resumeSignInTurn(
   ctx: EngineContext,
@@ -38,44 +39,43 @@ export async function resumeSignInTurn(
     return false;
   }
   const reason = pluginWaitReason(provider, userId);
-  const target = await signInTurn(ctx, { conversationId, turnId }, reason);
-  if (!target) {
-    return false;
-  }
-  const request = requests
-    .filter((request) => request.turnId === target)
-    .at(-1);
-  if (request) {
-    // Recorded before the wait clears: the resumed Turn can end before a
-    // later write, and a completion recorded after its end would show it
-    // as working.
-    await recordAuthorizationCompleted({
-      conversationId,
-      kind: "plugin",
-      provider,
-      actorId: userId,
-      authorizationId: request.authorizationId,
-      ...(request.expiresAtMs === undefined
-        ? undefined
-        : { expiresAtMs: request.expiresAtMs }),
-    });
-  }
-  // A Turn still running, before its step asked to wait, keeps the clear, so
-  // that step queues instead of waiting.
-  await clearWait(ctx, { conversationId, turnId: target, reason });
-  return true;
+  const targets = await signInTurns(ctx, { conversationId, turnId }, reason);
+  await mapBounded(targets, async (target) => {
+    const request = requests
+      .filter((request) => request.turnId === target)
+      .at(-1);
+    if (request) {
+      // Recorded before the wait clears: the resumed Turn can end before
+      // a later write, and a completion recorded after its end would show
+      // it as working.
+      await recordAuthorizationCompleted({
+        conversationId,
+        kind: "plugin",
+        provider,
+        actorId: userId,
+        authorizationId: request.authorizationId,
+        ...(request.expiresAtMs === undefined
+          ? undefined
+          : { expiresAtMs: request.expiresAtMs }),
+      });
+    }
+    // A Turn still running, before its step asked to wait, keeps the
+    // clear, so that step queues instead of waiting.
+    await clearWait(ctx, { conversationId, turnId: target, reason });
+  });
+  return targets.length > 0;
 }
 
-// The Turn that waits on `reason`, else the link's Turn while it is queued
-// or running.
-async function signInTurn(
+// The Turn that waits on `reason`, and the link's Turn while it is queued or
+// running, such as in the step that asked for the sign-in.
+async function signInTurns(
   ctx: EngineContext,
   link: CoreTurnLink,
   reason: string,
-): Promise<string | undefined> {
+): Promise<string[]> {
   const turns = await ctx.executor
     .db()
-    .select({ id: juniorTurns.id, state: juniorTurns.state })
+    .select({ id: juniorTurns.id })
     .from(juniorTurns)
     .where(
       and(
@@ -92,5 +92,5 @@ async function signInTurn(
         ),
       ),
     );
-  return (turns.find((turn) => turn.state === "waiting") ?? turns[0])?.id;
+  return turns.map((turn) => turn.id);
 }
