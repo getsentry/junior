@@ -446,7 +446,9 @@ export function InboxItemAskRow(props: {
       {sheet && mobile ? (
         <InboxItemSheet
           context={waiting ? <InboxItemTurnMessage item={item} /> : undefined}
-          item={item}
+          // The sheet shuts when the server closes the item, so a failed
+          // action keeps it open with the form.
+          item={data ?? item}
           onClose={() => setSheet(false)}
         />
       ) : null}
