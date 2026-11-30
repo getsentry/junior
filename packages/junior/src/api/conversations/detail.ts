@@ -154,7 +154,13 @@ function projectConversationDetail(args: {
 async function readConversationDetailFromSql(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   options: {
@@ -422,7 +428,13 @@ const DETAIL_LATEST_TURNS = 3;
 export async function readConversationDetail(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   options: {

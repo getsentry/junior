@@ -110,7 +110,6 @@ import {
 import {
   createProductionConversationWorkOptions,
   createProductionSlackWebhookServices,
-  getProductionSlackAdapter,
 } from "@/chat/app/production";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
@@ -559,7 +558,7 @@ async function mountApp({
     events,
     // The queue is chosen below, before any route runs.
     sendPluginTask: (message, options) => sendPluginTask(message, options),
-    showInboxItem: createInboxItemShow(context, getProductionSlackAdapter),
+    showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
@@ -586,7 +585,7 @@ async function mountApp({
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
-      showInboxItem: createInboxItemShow(context, getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     }),
   );
   const sendPluginTask: SendPluginTask = pluginTaskQueue
@@ -836,7 +835,7 @@ async function mountApp({
   const turnEnds = turnEndedConsumer(
     engineCtx,
     createDeploymentDelivery(context, {
-      getSlackAdapter: getProductionSlackAdapter,
+      getSlackAdapter: () => context.slackAdapter(),
     }),
     chatConfig.bot.userName,
   );
@@ -852,7 +851,7 @@ async function mountApp({
       app: context,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(context, getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     });
     return pluginTaskPOST(c.req.raw);
   });
@@ -914,7 +913,7 @@ async function mountApp({
       dispatchForIdentity,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(context, getProductionSlackAdapter),
+      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
         await sweepTurns(engineCtx);
         await sweepDeliveries(engineCtx);

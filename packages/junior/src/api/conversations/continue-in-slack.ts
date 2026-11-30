@@ -1,6 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -49,7 +48,7 @@ async function readSlackChannelLocation(
 
 /** Move a participant's public dashboard Conversation to a new Slack thread. */
 export async function continueConversationInSlackForViewer(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: ContinueConversationInSlackBody,
@@ -77,7 +76,7 @@ export async function continueConversationInSlackForViewer(
   if (!channel) throwApiError(404, "Channel not found.");
 
   const result = await runWithSlackInstallation(app, {
-    adapter: getProductionSlackAdapter(),
+    adapter: app.slackAdapter(),
     installation: { teamId: channel.teamId },
     task: () =>
       continueConversationInSlack(app, {

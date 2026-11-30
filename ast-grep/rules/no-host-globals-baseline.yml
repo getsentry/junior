@@ -14,17 +14,9 @@ message: "Do not read an app service from a module getter or a global. Take it f
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/api.ts
-  - packages/junior/src/api/acp/conversations.ts
-  - packages/junior/src/api/conversations/attachments.ts
-  - packages/junior/src/api/conversations/cancel-pending-messages.ts
-  - packages/junior/src/api/conversations/continue-in-slack.ts
   - packages/junior/src/api/conversations/create.ts
   - packages/junior/src/api/conversations/cursor.ts
-  - packages/junior/src/api/conversations/delivery.ts
   - packages/junior/src/api/conversations/space.ts
-  - packages/junior/src/api/conversations/stop.ts
-  - packages/junior/src/api/objects/slack-message.ts
   - packages/junior/src/api/service-accounts/routes.ts
   - packages/junior/src/api/user-customization/routes.ts
   - packages/junior/src/app.ts
@@ -33,7 +25,6 @@ ignores:
   - packages/junior/src/chat/agent/index.ts
   - packages/junior/src/chat/agent/prompt.ts
   - packages/junior/src/chat/agent/tools.ts
-  - packages/junior/src/chat/app/production.ts
   - packages/junior/src/chat/app/services.ts
   - packages/junior/src/chat/cache-warming/backfill.ts
   - packages/junior/src/chat/cache-warming/definitions.ts
@@ -173,26 +164,17 @@ ignores:
   - packages/junior/src/turn-steps/tools.ts
 metadata:
   baseline:
-    packages/junior/src/api.ts: 2
-    packages/junior/src/api/acp/conversations.ts: 2
-    packages/junior/src/api/conversations/attachments.ts: 2
-    packages/junior/src/api/conversations/cancel-pending-messages.ts: 2
-    packages/junior/src/api/conversations/continue-in-slack.ts: 2
-    packages/junior/src/api/conversations/create.ts: 4
+    packages/junior/src/api/conversations/create.ts: 2
     packages/junior/src/api/conversations/cursor.ts: 2
-    packages/junior/src/api/conversations/delivery.ts: 2
-    packages/junior/src/api/conversations/space.ts: 4
-    packages/junior/src/api/conversations/stop.ts: 2
-    packages/junior/src/api/objects/slack-message.ts: 2
+    packages/junior/src/api/conversations/space.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 2
     packages/junior/src/api/user-customization/routes.ts: 2
-    packages/junior/src/app.ts: 15
+    packages/junior/src/app.ts: 9
     packages/junior/src/app/context.ts: 2
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 4
     packages/junior/src/chat/agent/index.ts: 2
     packages/junior/src/chat/agent/prompt.ts: 2
     packages/junior/src/chat/agent/tools.ts: 2
-    packages/junior/src/chat/app/production.ts: 12
     packages/junior/src/chat/app/services.ts: 2
     packages/junior/src/chat/cache-warming/backfill.ts: 2
     packages/junior/src/chat/cache-warming/definitions.ts: 5

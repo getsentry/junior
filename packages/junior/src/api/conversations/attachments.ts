@@ -3,7 +3,6 @@ import {
   INPUT_IMAGE_TYPES,
 } from "@/chat/attachments/media";
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import {
   AttachmentDownloadError,
   readAttachmentContent,
@@ -75,7 +74,7 @@ function parseRangeHeader(
  * seek in these files.
  */
 async function slackFileResponse(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "slackAdapter" | "state">,
   args: {
     attachment: AttachmentRecord;
     download: boolean;
@@ -102,7 +101,7 @@ async function slackFileResponse(
   try {
     file = teamId
       ? await runWithSlackInstallation(app, {
-          adapter: getProductionSlackAdapter(),
+          adapter: app.slackAdapter(),
           installation: { teamId },
           task: read,
         })
@@ -139,7 +138,7 @@ async function slackFileResponse(
  * row that ingest created there.
  */
 export async function conversationAttachmentResponse(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "slackAdapter" | "sql" | "state">,
   args: {
     attachmentId: string;
     conversationId: string;
