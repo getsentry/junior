@@ -268,7 +268,7 @@ async function readConversationDetailFromSql(
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(getDb(), [conversationId], options.viewer?.id),
+    readConversationTreeStates(getDb(), [conversationId]),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from

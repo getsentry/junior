@@ -546,6 +546,7 @@ async function runLocalAgentTurnInContext(
       conversationId: input.conversationId,
       createdAtMs: Date.now(),
       outcome: assistantMessageDelivered ? "success" : "no_reply",
+      ...(reply.awaitingAnswer ? { awaitingAnswer: true } : undefined),
       turnId,
     });
   } else {

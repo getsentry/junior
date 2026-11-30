@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fc5c4ff6-bac2-4526-ba77-5334ac3781ed",
+  "prevIds": ["ccea2350-d932-4393-b353-c63378d20c7e"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turns",
+        "resumed_wait_reasons"
+      ],
+      "writes": [
+        "s|col|public.junior_turns.resumed_wait_reasons",
+        "n|col|public.junior_turns.resumed_wait_reasons",
+        "e|col|public.junior_turns.resumed_wait_reasons"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "resumed_wait_reasons",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

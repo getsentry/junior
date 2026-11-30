@@ -74,17 +74,22 @@ export type StepInput<T> = {
  */
 export class StepDeadlineError extends Error {}
 
+/** What a waiting Turn waits on: any of `reasons`, until `untilMs`. */
+export type TurnWait = { reasons: string[]; untilMs: number };
+
 /**
  * What the step adds to the history, and what the Turn does next. `continue`:
- * run another step. `completed` ends the Turn. `failed`: the model request
- * failed or its reply is cut off or empty, and the step adds nothing. `reply`
- * is the failed reply, so the caller can retry the step or end the Turn.
+ * run another step. `completed` ends the Turn. `waiting`: a tool batch asked
+ * the Turn to wait. `failed`: the model request failed or its reply is cut
+ * off or empty, and the step adds nothing. `reply` is the failed reply, so
+ * the caller can retry the step or end the Turn.
  */
 export type StepResult =
   | {
       outcome: "continue" | "completed";
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
+  | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
   | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure };
 
 /**
@@ -277,11 +282,27 @@ async function finishToolCalls(
   // must not reach the history, so the step throws as it does for an aborted
   // model request.
   throwIfLeaseLost(input.signal);
+  const messages = results.map(({ result, call }) =>
+    toResultMessage(call, result),
+  );
+  const waits = results.flatMap(({ result }) =>
+    result.waits ? [result.waits] : [],
+  );
+  if (waits.length > 0) {
+    return {
+      outcome: "waiting",
+      messages,
+      wait: {
+        reasons: [...new Set(waits.map((wait) => wait.reason))],
+        untilMs: Math.min(...waits.map((wait) => wait.untilMs)),
+      },
+    };
+  }
   return {
     outcome: results.every(({ result }) => result.endsTurn === true)
       ? "completed"
       : "continue",
-    messages: results.map(({ result, call }) => toResultMessage(call, result)),
+    messages,
   };
 }
 

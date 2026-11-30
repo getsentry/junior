@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import type { ChatConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { getConversationStore } from "@/chat/db";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
@@ -120,12 +120,13 @@ async function lastAssistantText(
  * engine, and returns the reply when its Turn ends.
  */
 export async function runCoreEnginePrompt(
-  config: ChatConfig,
+  app: AppContext,
   args: {
     conversationId: string;
     message: string;
   },
 ): Promise<CoreEngineResult> {
+  const { config } = app;
   const engineCtx = createEngineContext(config);
   const { apiUrl } = config.queue;
   const port = apiUrl ? Number(new URL(apiUrl).port) : 0;
@@ -136,9 +137,10 @@ export async function runCoreEnginePrompt(
   }
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
+      app,
       client: createGatewayModelClient(),
       bot: config.bot,
-      tools: createTurnTools(config.bot),
+      tools: createTurnTools({ executor: engineCtx.executor, app }, config.bot),
     }),
   );
   // The server stops its pushes when it closes, so the CLI waits until the

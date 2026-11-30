@@ -624,24 +624,20 @@ export function parseCheckSuitePublishTargets(body: unknown):
  * True when a Watch or event automation may want `pull_request.checks.passed`
  * for this check suite, so the webhook reads the other suites on the commit
  * only then. A filter on a value that loads later counts as a match, so the
- * check never drops an Event that someone wants.
+ * check never drops an Event that someone wants. `matchKeys` are the keys for
+ * every event type that the suite may publish.
  */
 export async function wantsCheckSuitePassed(args: {
   body: unknown;
   deliveryId: string;
   hasMatch: EventPublisher["hasMatch"];
-  neededMatchKeys: EventPublisher["neededMatchKeys"];
+  matchKeys: readonly string[];
 }): Promise<boolean> {
   const targets = parseCheckSuitePublishTargets(args.body);
   if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_PASSED)) {
     return false;
   }
-  const keys =
-    (await args.neededMatchKeys?.({
-      ...targets,
-      eventTypes: [CHECKS_PASSED],
-    })) ?? [];
-  if (keys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
+  if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
     normalizeCheckSuiteEvents(args.deliveryId, args.body, {
       allCheckSuitesPassed: true,

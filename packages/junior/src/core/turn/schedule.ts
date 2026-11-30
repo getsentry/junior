@@ -44,8 +44,9 @@ import {
   type PlacementPlan,
   type PlacementRules,
 } from "@/core/turn/place";
+import { resumeTurns } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
-import { juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
 /**
  * Stores an input to wait for placement, then wakes its Conversation, whose
@@ -147,6 +148,9 @@ async function applyPlacement(
     heldAt: sql`coalesce(${juniorTurnInbox.heldAt}, now())`,
   });
   await update(plan.unhold, { heldAt: null });
+  if (plan.resume) {
+    await resumeTurns({ executor }, inArray(juniorTurns.id, plan.resume));
+  }
   const created = new Map<string, string>();
   const ended: string[] = [];
   const turnOf = (planned: string) =>
@@ -394,7 +398,7 @@ export async function reconcileTurn(
   if (!turn) {
     return;
   }
-  if (turn.state !== "queued" && turn.state !== "running") {
+  if (turn.endedAt) {
     await publishTurnEnded(
       { queue },
       { conversationId: turn.conversationId, turnId },

@@ -1,5 +1,5 @@
 // The host code that core runs around the tool calls of a core Turn step.
-import { reviewToolActions } from "@/chat/guardian/gate";
+import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -9,13 +9,15 @@ import { checkTurnLimits, type TurnLimits } from "./limits";
 
 /**
  * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. Core has no Guardian yet, so a call that needs review gets main's
- * "review unavailable" error and does not run. Calls that need no review run.
+ * run. `review` decides each call that needs review, and a rejected call does
+ * not run. Its rejection goes into the call's saved result, so the next
+ * step's review restores it.
  */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
   limits: TurnLimits;
   turnId: string;
+  review: ToolActionReview;
   /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
   /** Where a cut result's full text goes. */
@@ -47,7 +49,11 @@ export function turnToolHooks(options: {
             tool,
             input: call.arguments,
           };
-          const results = await reviewToolActions([action], undefined, signal);
+          const results = await reviewToolActions(
+            [action],
+            options.review,
+            signal,
+          );
           return [call.id, results.get(call.id)] as const;
         }),
       );
@@ -68,7 +74,7 @@ export function turnToolHooks(options: {
       );
     },
     afterCall: (call, result) =>
-      capToolResult(result, {
+      capToolResult(options.review.projectToolResult(call.id, result), {
         toolCallId: call.id,
         workspace: options.workspace,
       }),

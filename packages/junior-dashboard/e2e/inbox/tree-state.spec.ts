@@ -8,12 +8,13 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The API derives each state from the whole tree for the viewer.
+    // The API rolls up each state from the whole tree.
     const release = "slack:CQA456:1770021600.000600";
     const treeStates: Record<string, object> = {
       [release]: { treeState: "working", watching: true },
-      "slack:CQA456:1770025200.000700": { treeState: "needs_you" },
+      "slack:CQA456:1770025200.000700": { treeState: "needs_input" },
       "internal:dashboard-qa": { treeState: "done", watching: true },
+      "slack:CQA999:1770010800.000400": { treeState: "done" },
     };
     await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
@@ -53,7 +54,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(
       flightRow(/Quarterly reliability review/).getByRole("img", {
-        name: "Waiting on you",
+        name: "Needs input",
       }),
     ).toBeVisible();
     // A done tree that watches for an Event or a Timer is in flight, and
@@ -96,9 +97,7 @@ test.describe("new UI", () => {
       })
       .first();
     const meta = row.locator('[data-inbox-slot="meta"]').first();
-    await expect(
-      meta.getByRole("img", { name: "Waiting on you" }),
-    ).toBeVisible();
+    await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
 
     // So does the Conversation header.
     await flightRow(/Package release and self-update/)

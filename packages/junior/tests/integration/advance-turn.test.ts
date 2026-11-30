@@ -32,6 +32,8 @@ import {
   ACTOR,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
+  personText,
+  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import {
@@ -184,7 +186,8 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
   });
@@ -204,7 +207,8 @@ describe("advanceTurn", () => {
     });
     expect(turn.endedAt).toBeInstanceOf(Date);
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
     expect(pendingWakes()).toBe(0);
@@ -328,6 +332,7 @@ describe("advanceTurn", () => {
 
   it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
+      { executor: harness.engineCtx.executor, app: getAppContext() },
       getAppContext().config.bot.userName,
     );
     await setModelReplies([
@@ -344,6 +349,7 @@ describe("advanceTurn", () => {
 
   it("gives a Turn with no Location the local layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
+      { executor: harness.engineCtx.executor, app: getAppContext() },
       getAppContext().config.bot.userName,
     );
     await harness.engineCtx.executor
@@ -430,14 +436,18 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      userText("How many Turns?"),
+      turnContext(),
+      personText("How many Turns?"),
       storedReply(reply),
     ]);
     const events = await harness.events();
-    // Compat: main's visible message and turn_started come first.
+    // Compat: main's visible message and turn_started come first. Memory
+    // recall then records what the Turn context recalled.
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `message:inbox:${inputId}`,
       `turn:${turnId}:started`,
+      `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
+      `prompt:${turnId}:0:0`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
     ]);
@@ -454,6 +464,8 @@ describe("advanceTurn", () => {
         inputMessageIds: [`inbox:${inputId}`],
         surface: "slack",
       },
+      { type: "structured_event", name: "memories_recalled" },
+      { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",
         provenance: { authority: "instruction", actor: ACTOR },

@@ -44,9 +44,13 @@ import {
   contextProvenance,
   instructionActors,
   instructionProvenanceFor,
-  sameActorIdentity,
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
+import {
+  EMPTY_USER_INTENT,
+  isRequesterInstruction,
+  requesterIntentParts,
+} from "@/chat/agent/user-intent";
 import { isUserActor, type Actor } from "@/chat/actor";
 import {
   actorLogContext,
@@ -77,6 +81,7 @@ import {
 } from "@/chat/runtime/turn";
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import {
+  asksPerson,
   buildTurnResult,
   isCutOffStopReason,
 } from "@/chat/services/turn-result";
@@ -142,7 +147,6 @@ import {
   type AgentRun,
 } from "@/chat/agent/types";
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
-import { readParentAgentTask } from "@/chat/input-tags";
 import { loadTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
@@ -556,13 +560,6 @@ async function executeAgentRunInPrivacyContext(
     // Whose instructions this Run follows: its Actor, or nothing when an
     // agent wrote them. Only the requester's instructions are user intent.
     const requester = turnStartProvenance.actor;
-    const isRequesterInstruction = (
-      provenance: ConversationMessageProvenance | undefined,
-    ): boolean =>
-      provenance?.authority === "instruction" &&
-      (provenance.actor
-        ? sameActorIdentity(provenance.actor, requester)
-        : !requester);
     const committedInstructionProvenance: ConversationMessageProvenance[] = [
       ...(existingSessionRecord?.piMessageProvenance ?? []),
       ...(existingSessionRecord?.actors ?? []).map(instructionProvenanceFor),
@@ -576,7 +573,7 @@ async function executeAgentRunInPrivacyContext(
     const currentTurnMessages = savedTurn.map(({ message }) => message);
     const promptSaved = existingSessionRecord?.promptSaved === true;
     const guardianIntentParts = savedTurn.flatMap(({ message, provenance }) => {
-      if (!isRequesterInstruction(provenance)) {
+      if (!isRequesterInstruction(provenance, requester)) {
         return [];
       }
       const text = getUserMessageInstructionText(message);
@@ -586,14 +583,11 @@ async function executeAgentRunInPrivacyContext(
       // Bare @mentions are normal Slack "continue this thread" nudges. After
       // bot-mention strip the instruction is empty; keep a non-blank marker so
       // action review can still run against thread evidence.
-      // An input that is not an instruction, such as a nested result, is
-      // evidence only.
-      const text = isRequesterInstruction(turnStartProvenance)
-        ? userInput.trim()
-        : "";
-      guardianIntentParts.push(
-        readParentAgentTask(text) ?? (text || "[empty]"),
+      const [text] = requesterIntentParts(
+        [{ text: userInput, provenance: turnStartProvenance }],
+        requester,
       );
+      guardianIntentParts.push(text ?? EMPTY_USER_INTENT);
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
     resume = createResumeState({
@@ -1043,12 +1037,9 @@ async function executeAgentRunInPrivacyContext(
           committedInstructionProvenance.push(
             ...messages.map((message) => message.provenance),
           );
-          for (const message of messages) {
-            const text = message.text.trim();
-            if (isRequesterInstruction(message.provenance) && text) {
-              guardianIntentParts.push(readParentAgentTask(text) ?? text);
-            }
-          }
+          guardianIntentParts.push(
+            ...requesterIntentParts(messages, requester),
+          );
           for (const message of piMessages) {
             agent!.steer(message);
           }
@@ -1786,6 +1777,7 @@ async function executeAgentRunInPrivacyContext(
     // ── Build turn result ────────────────────────────────────────────
     const result = buildTurnResult({
       newMessages,
+      ...(asksPerson(turnMessages()) ? { awaitingAnswer: true } : undefined),
       userInput,
       toolCalls,
       sandboxRef: wiring.getSandboxRef(),
@@ -1853,6 +1845,9 @@ async function executeAgentRunInPrivacyContext(
         status: "completed",
         result: buildTurnResult({
           newMessages: piMessages.slice(resume.beforeMessageCount),
+          ...(asksPerson(resume.turnMessages(piMessages))
+            ? { awaitingAnswer: true }
+            : undefined),
           userInput,
           toolCalls,
           sandboxRef: getSandboxRef?.() ?? lastKnownSandboxRef,

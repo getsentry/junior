@@ -164,14 +164,6 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     detail,
     status: async (conversationId: string) =>
       (await detail(conversationId)).status,
-    feedTurnActive: async (conversationId: string) => {
-      const response = await request("/api/conversations");
-      return conversationFeedSchema
-        .parse(await response.json())
-        .conversations.find(
-          (conversation) => conversation.conversationId === conversationId,
-        )?.turnActive;
-    },
     tree: async (conversationId: string) => {
       const response = await request(detailPath(conversationId));
       expect(response.status).toBe(200);
@@ -299,5 +291,5 @@ export async function watchDeployment(conversationId: string) {
   });
 }
 
-/** The tree state of a tree that waits on nothing. */
-export const DONE = { treeState: "done", watching: false };
+/** The roll-up of a tree where nothing has happened yet. */
+export const IDLE = { treeState: "idle", watching: false };

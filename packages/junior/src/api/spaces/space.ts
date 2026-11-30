@@ -18,7 +18,7 @@ import {
   spaceReport,
   spaceResponse,
 } from "./access";
-import { readSpaceStates } from "./state";
+import { readConversationRollUps } from "../conversations/tree-state";
 
 /** Create the routes that list, create, read, and change Spaces. */
 export function createSpaceRoutes(): Hono<JuniorApiEnv> {
@@ -29,17 +29,19 @@ export function createSpaceRoutes(): Hono<JuniorApiEnv> {
     requireViewer,
     validateRequest("query", spaceListQuerySchema, "Invalid query parameters."),
     async (context) => {
-      const viewerUserId = context.get("viewer").id;
-      const spaces = await listSpaces(viewerUserId, context.req.valid("query"));
-      const states = await readSpaceStates(
+      const spaces = await listSpaces(
+        context.get("viewer").id,
+        context.req.valid("query"),
+      );
+      // A Space shows the roll-up of its Lead's tree.
+      const trees = await readConversationRollUps(
         getDb(),
-        spaces.map((space) => space.id),
-        viewerUserId,
+        spaces.map((space) => space.leadConversationId),
       );
       return jsonResponse(spaceListSchema, {
         spaces: spaces.map((space) => ({
           ...spaceReport(space),
-          ...states.get(space.id),
+          treeState: trees.get(space.leadConversationId),
         })),
       });
     },

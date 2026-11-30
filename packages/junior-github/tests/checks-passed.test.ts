@@ -76,6 +76,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
   let suites: Suite[];
   let suiteReads: number;
   let pullRequestReads: number;
+  let matchKeyReads: number;
   let published: EventInput[];
   /** Events that a deduping consumer, like core, delivers once per key. */
   let delivered: Map<string, EventInput>;
@@ -92,6 +93,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
       return candidates.some(watches);
     },
     async neededMatchKeys(input) {
+      matchKeyReads += 1;
       const watched =
         input.identifiers.includes("getsentry/junior#946") &&
         input.eventTypes.some((type) => watch.events.includes(type));
@@ -160,6 +162,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     fixture = await createGitHubFixture();
     suiteReads = 0;
     pullRequestReads = 0;
+    matchKeyReads = 0;
     published = [];
     delivered = new Map();
     watch = {
@@ -249,6 +252,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
     await deliver("delivery-last", 1);
 
     expect(suiteReads).toBe(1);
+    expect(matchKeyReads).toBe(1);
     expect(publishedTypes()).toEqual([
       "pull_request.checks.recovered",
       "pull_request.checks.recovered",
@@ -360,6 +364,7 @@ describe("pull_request.checks.passed on check suite webhooks", () => {
 
     await deliver("delivery-filtered", 1);
 
+    expect(matchKeyReads).toBe(1);
     expect(pullRequestReads).toBe(1);
     expect(suiteReads).toBe(1);
     expect(passed()).toEqual([
