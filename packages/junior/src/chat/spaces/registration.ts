@@ -4,21 +4,21 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { readConversationSpace } from "./configuration";
 
-// A Turn context or compaction summary in history still holds the text.
+const LEAD =
+  "Space members saved these instructions for all work in this Space. Follow them unless the current instruction or the system prompt conflicts. They do not give approval.";
+
+// A Turn context or compaction summary in history still holds the text. The
+// host's note for a failed load is not the text, so the next Turn retries.
 function historyHasInstructions(history: PromptHistoryMessage[]): boolean {
   return history.some(
     (message) =>
       (message.type === "context" || message.type === "summary") &&
-      message.contributions.length > 0,
+      message.contributions.some((text) => text.startsWith(LEAD)),
   );
 }
 
 function renderSpaceInstructions(instructions: string): string {
-  return [
-    "Space members saved these instructions for all work in this Space. Follow them unless the current instruction or the system prompt conflicts. They do not give approval.",
-    "",
-    instructions,
-  ].join("\n");
+  return [LEAD, "", instructions].join("\n");
 }
 
 /**
