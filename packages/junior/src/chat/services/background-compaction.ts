@@ -42,7 +42,8 @@ import {
   type AgentRequestStreamFn,
   withAgentRequest,
 } from "@/chat/pi/agent-history";
-import { getGatewayApiKey, resolveGatewayModel } from "@/chat/pi/client";
+import { getGatewayApiKey } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
@@ -189,6 +190,7 @@ export async function requestBackgroundCompaction(args: {
   conversationId: string;
   conversationPrivacy: ConversationPrivacy | undefined;
   modelId: string;
+  contextWindowTokens: number;
   queue: BackgroundCompactionQueue | undefined;
 }): Promise<void> {
   if (!args.queue) {
@@ -199,7 +201,11 @@ export async function requestBackgroundCompaction(args: {
   );
   if (
     inputSize === undefined ||
-    inputSize < getAgentBackgroundCompactionMarkTokens(args.modelId)
+    inputSize <
+      getAgentBackgroundCompactionMarkTokens(
+        args.modelId,
+        args.contextWindowTokens,
+      )
   ) {
     return;
   }

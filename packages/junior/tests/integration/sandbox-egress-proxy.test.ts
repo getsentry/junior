@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -14,6 +15,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import * as z from "zod";
 import {
   createPluginAppFixture,
@@ -23,14 +25,13 @@ import { githubPlugin } from "@sentry/junior-github";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import type { EmittedLogRecord } from "@/chat/logging";
 import { mswServer } from "../msw/server";
+import { resetTestEnv } from "../fixtures/stub-env";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
   hasParent: false,
   personInput: true,
 }).tools;
-
-const ORIGINAL_ENV = { ...process.env };
 const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/sandbox-egress",
@@ -70,6 +71,7 @@ interface LoadedModules {
 
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
+  await installFreshAppContext();
   const [logging, policy, vercel, session, state] = await Promise.all([
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),
@@ -290,13 +292,16 @@ async function registerGitHubPlugin(
 }
 
 function configureGitHubAppEnv() {
-  process.env["GITHUB_APP_ID"] = "123";
-  process.env["GITHUB_INSTALLATION_ID"] = "456";
-  process.env["GITHUB_APP_PRIVATE_KEY"] = generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-  })
-    .privateKey.export({ type: "pkcs8", format: "pem" })
-    .toString();
+  vi.stubEnv("GITHUB_APP_ID", "123");
+  vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
+  vi.stubEnv(
+    "GITHUB_APP_PRIVATE_KEY",
+    generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString(),
+  );
 }
 
 function mockGitHubInstallationToken() {
@@ -353,13 +358,12 @@ describe("sandbox egress proxy integration", () => {
   let pluginApp: PluginAppFixture | undefined;
 
   beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       JUNIOR_BASE_URL: BASE_URL,
       JUNIOR_SECRET: "integration-secret",
       JUNIOR_STATE_ADAPTER: "memory",
       SANDBOX_EGRESS_TEST_TOKEN: "integration-egress-token",
-    };
+    });
     pluginApp = await createPluginAppFixture([FIXTURE_PLUGIN_ROOT]);
     modules = await loadModules();
   });
@@ -368,7 +372,7 @@ describe("sandbox egress proxy integration", () => {
     await modules?.state.disconnectStateAdapter();
     await pluginApp?.cleanup();
     pluginApp = undefined;
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
   });
 
   it("injects provider credentials through real plugin and broker wiring without command session state", async () => {
@@ -413,12 +417,53 @@ describe("sandbox egress proxy integration", () => {
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("fails a stalled upstream at its deadline instead of waiting on it", async () => {
+    const credentialToken = modules.session.createSandboxEgressCredentialToken({
+      credentials: { actor: { type: "user", userId: ACTOR_ID } },
+      egressId: EGRESS_ID,
+      ttlMs: 600_000,
+    });
+    const forwardURL = forwardUrlFor(
+      buildVercelNetworkPolicy({ credentialToken }),
+      PROVIDER_HOST,
+    );
+    // The upstream never answers. Only the deadline ends the request.
+    const stalledFetch = (_url: URL | string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        );
+      });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const response = modules.vercel
+        .proxyVercelSandboxEgressRequest(proxiedRequest({ forwardURL }), {
+          fetch: stalledFetch as typeof fetch,
+          verifyOidc: async () => ({ sandbox_id: EGRESS_ID }),
+        })
+        .then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        );
+      let settled = false;
+      void response.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(119_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await response).toMatchObject({
+        error: { name: "UpstreamDeadlineExceeded" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns auth-required via canonical egress credential error when broker has no user token", async () => {
     // Broker-backed provider (sandbox-egress-test fixture) with no stored user OAuth token.
     // Since the fixture has no `oauth` section, the broker throws CredentialUnavailableError
     // for the missing-env-token case. This should be normalized to an egress credential error
     // before reaching the proxy, and the proxy should return the canonical auth-required 401.
-    delete process.env["SANDBOX_EGRESS_TEST_TOKEN"]; // remove env token so broker has no credential
+    vi.stubEnv("SANDBOX_EGRESS_TEST_TOKEN", undefined); // remove env token so broker has no credential
     const records: EmittedLogRecord[] = [];
     const unregister = modules.logging.registerLogRecordSink((record) => {
       records.push(record);
@@ -467,7 +512,7 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("records OAuth authorization metadata for broker credential gaps", async () => {
-    delete process.env["OAUTH_BROKER_ACCESS_TOKEN"];
+    vi.stubEnv("OAUTH_BROKER_ACCESS_TOKEN", undefined);
     await registerOAuthBrokerPlugin();
 
     const credentialToken = modules.session.createSandboxEgressCredentialToken({
@@ -509,7 +554,7 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("uses OAuth broker credentials when a credential hook returns no grant", async () => {
-    delete process.env["OAUTH_BROKER_ACCESS_TOKEN"];
+    vi.stubEnv("OAUTH_BROKER_ACCESS_TOKEN", undefined);
     await registerOAuthBrokerPlugin({
       grantForEgress: (ctx) =>
         ctx.request.method === "GET"
@@ -934,6 +979,7 @@ describe("sandbox egress proxy integration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId,
         destination: {
@@ -956,7 +1002,10 @@ describe("sandbox egress proxy integration", () => {
 
     const agentTools = createPiAgentTools(tools, new SkillSandbox([], []), {
       spanContext: {},
-      searchToolsCost: { owner: "none" },
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
     });
     const executeTool = agentTools.find(
       (candidate) => candidate.name === "executeTool",
@@ -2112,9 +2161,9 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("returns a controlled egress auth response when GitHub App setup is unavailable", async () => {
-    delete process.env["GITHUB_APP_ID"];
-    delete process.env["GITHUB_APP_PRIVATE_KEY"];
-    delete process.env["GITHUB_INSTALLATION_ID"];
+    vi.stubEnv("GITHUB_APP_ID", undefined);
+    vi.stubEnv("GITHUB_APP_PRIVATE_KEY", undefined);
+    vi.stubEnv("GITHUB_INSTALLATION_ID", undefined);
     await registerGitHubPlugin();
     const credentialToken = modules.session.createSandboxEgressCredentialToken({
       credentials: { actor: { type: "user", userId: ACTOR_ID } },

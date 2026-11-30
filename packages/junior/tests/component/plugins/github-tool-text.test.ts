@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,6 +44,7 @@ describe("GitHub tool text", () => {
     });
     const sent: unknown[] = [];
     const tools = getPluginTools({
+      app: getAppContext(),
       turnTools: turnBehavior({
         kind: "thread",
         hasParent: false,

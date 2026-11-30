@@ -673,8 +673,6 @@ test.describe("new UI", () => {
     expect(await mounted.count()).toBeLessThan(80);
     await details.getByRole("button", { name: "Close event details" }).click();
     await expect(details).toBeHidden();
-    // Move the pointer off the toolbar, so no tooltip covers the capture.
-    await entry(1000).hover();
     await screenshot(page, "conversation-event-log-virtual");
 
     // ⌘K reads every loaded event, not only the mounted rows.
@@ -906,8 +904,19 @@ test.describe("new UI", () => {
             type: "tool_calls",
             calls: [
               {
-                input: { kind: "action", title: item.title },
-                name: "addInboxItem",
+                input: {
+                  questions: [
+                    {
+                      question: item.title,
+                      header: "Decision",
+                      options: [
+                        { label: "Yes", description: "Go ahead." },
+                        { label: "No", description: "Stop here." },
+                      ],
+                    },
+                  ],
+                },
+                name: "askUserQuestion",
                 output: JSON.stringify({ item: { id: item.id } }),
                 status: "completed",
                 toolCallId: "review-1",

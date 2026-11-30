@@ -19,7 +19,7 @@ import { recordJuniorPullRequest } from "./code-index";
 import { conversationChangesThrough } from "./conversation-changes";
 import type { GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
-import { memoryState } from "./plugin-harness";
+import { memoryState, passThroughHttpCache } from "./plugin-harness";
 
 export const PULL_URL = "https://github.com/getsentry/junior/pull/946";
 /** The subject of the pull request's item: GitHub's id of #946. */
@@ -161,10 +161,13 @@ export function pullRequestAction(
   merged = false,
   /** The reviewer of a `review_requested` event. */
   requestedReviewer?: string,
+  /** The `changes` of an `edited` event. */
+  changes?: Record<string, unknown>,
 ) {
   return signedRequest(
     {
       action,
+      ...(changes ? { changes } : undefined),
       ...(requestedReviewer
         ? { requested_reviewer: { login: requestedReviewer } }
         : undefined),
@@ -186,9 +189,31 @@ export function pullRequestAction(
   );
 }
 
+// GitHub returns the later of the last queue removal and force push.
+function lastRemovalOrForcePush(github: GitHubState) {
+  const removal = github.mergeQueueRemoval;
+  const forcePushedAt = github.forcePushedAt;
+  if (forcePushedAt && (!removal || forcePushedAt > removal.at)) {
+    return [{ __typename: "HeadRefForcePushedEvent" }];
+  }
+  return removal
+    ? [
+        {
+          __typename: "RemovedFromMergeQueueEvent",
+          createdAt: removal.at,
+          reason: removal.reason,
+        },
+      ]
+    : [];
+}
+
 /** GitHub state that the mocked REST and GraphQL APIs return. */
 export interface GitHubState {
   autoMerge?: boolean | undefined;
+  /** The base branch of the pull request. Defaults to `main`. */
+  baseRefName?: string;
+  /** The head branches of the other open pull requests in the repo. */
+  openPullRequestHeads?: string[];
   /** Conversation comments on the pull request, oldest first. */
   comments?: Array<{ at: string; login: string }>;
   draft: boolean;
@@ -196,6 +221,12 @@ export interface GitHubState {
   headSha?: string;
   /** When the head commit was made, as the time of the last push. */
   headCommittedAt?: string;
+  /** A person added the pull request to the merge queue. */
+  inMergeQueue?: boolean;
+  /** The last time the merge queue removed the pull request, and why. */
+  mergeQueueRemoval?: { at: string; reason: string };
+  /** When a person last force-pushed the head branch. */
+  forcePushedAt?: string;
   /** Each pull request read takes the next value. The last one repeats. */
   mergeableStates: Array<string | null>;
   /** When set, the next pull request read waits for it. */
@@ -539,13 +570,23 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
       if (operationName === "PullRequestNextAction") {
         requests.push("pull");
         const mergeableState = await readPull(github);
+        const baseRefName = github.baseRefName ?? "main";
         return HttpResponse.json({
           data: {
             repository: {
+              defaultBranchRef: { name: "main" },
               pullRequest: {
                 autoMergeRequest: github.autoMerge
                   ? { enabledAt: "2026-07-02T00:00:00Z" }
                   : null,
+                baseRef: {
+                  associatedPullRequests: {
+                    totalCount: (github.openPullRequestHeads ?? []).filter(
+                      (head) => head === baseRefName,
+                    ).length,
+                  },
+                },
+                baseRefName,
                 commits: {
                   nodes: github.headCommittedAt
                     ? [{ commit: { committedDate: github.headCommittedAt } }]
@@ -553,6 +594,10 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                 },
                 headRefOid: github.headSha ?? "head-1",
                 isDraft: github.draft,
+                isInMergeQueue: github.inMergeQueue ?? false,
+                queueRemovalOrForcePush: {
+                  nodes: lastRemovalOrForcePush(github),
+                },
                 mergeStateStatus: (mergeableState ?? "unknown").toUpperCase(),
                 reviewRequests: {
                   nodes: [
@@ -595,6 +640,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                   ],
                 },
                 title: github.title ?? "Add the Inbox notice",
+                updatedAt: "2026-07-01T12:00:00Z",
                 url: PULL_URL,
               },
             },
@@ -735,6 +781,11 @@ export function route(
   const inboxItems: PluginConversationInboxItems = {
     forConversation(conversationId) {
       return {
+        // Only the merge conflict policy reads the history, and these
+        // webhooks add no merge conflict items.
+        async history() {
+          return [];
+        },
         async upsert(notice) {
           if (!isReady(notice.subject)) return;
           const on = new Set(open?.assigneeIdentityIds);
@@ -778,6 +829,12 @@ export function route(
   // The requester's repository access stays cached across webhooks.
   const cached = new Map<string, unknown>();
   const annotations: PluginConversationAnnotations = {
+    async listObjects() {
+      return [];
+    },
+    async nameObject() {},
+    async objectsMoved() {},
+    async objectChanged() {},
     forConversation() {
       return {
         async upsert() {},
@@ -792,8 +849,9 @@ export function route(
     agent: { dispatchForIdentity: unused },
     annotations,
     codeChanges: fixture.codeIndex.codeChanges,
+    // Core owns the HTTP cache. These reads go to GitHub as they are.
+    httpCache: passThroughHttpCache,
     conversationChanges: conversationChangesThrough({
-      annotations,
       inboxItems,
     }),
     db: fixture.db(),
@@ -813,6 +871,7 @@ export function route(
       async update() {},
       delete: unused,
       get: unused,
+      getMany: unused,
       async getOrLoad<T>(key: string, load: () => Promise<{ value: T }>) {
         if (!cached.has(key)) cached.set(key, (await load()).value);
         return cached.get(key) as T;

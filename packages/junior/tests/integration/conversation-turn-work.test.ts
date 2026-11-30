@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createEventSource,
@@ -141,6 +142,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         return createModelStream([
@@ -282,6 +284,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         return createModelStream([
@@ -335,6 +338,7 @@ describe("Conversation mailbox Turn work", () => {
     stop.abort(new DOMException("Turn cancelled", "AbortError"));
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         return createModelStream([
@@ -407,6 +411,7 @@ describe("Conversation mailbox Turn work", () => {
       ).filter((event) => event.data.type === "compaction").length;
     let dashboardStarted = false;
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         if (run.turnId === dashboardTurnId && !dashboardStarted) {
@@ -538,6 +543,7 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     let firstRun = true;
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         if (firstRun) {
@@ -694,6 +700,7 @@ describe("Conversation mailbox Turn work", () => {
       providerMessageId: "1712346.0001",
     }));
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         if (firstRun) {
@@ -800,6 +807,7 @@ describe("Conversation mailbox Turn work", () => {
     });
     const slackAuthTurnId = "turn-slack-auth";
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
       turnId: slackAuthTurnId,
@@ -870,6 +878,7 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     const deliverMessage = vi.fn(async () => ({}));
     const worker = createConversationTurnWorker(
+      getAppContext(),
       createModelAgentRunnerForRun((run) => {
         agentRuns.push(run);
         return createModelStream([

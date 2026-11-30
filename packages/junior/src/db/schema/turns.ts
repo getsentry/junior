@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   check,
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
@@ -13,6 +15,7 @@ import type {
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
 } from "@/chat/conversations/history";
+import type { UsageTokens } from "@/usage-schema";
 import { juniorConversations } from "./conversations";
 import { timestamptz } from "./timestamps";
 
@@ -20,6 +23,7 @@ import { timestamptz } from "./timestamps";
 export type TurnState =
   | "queued"
   | "running"
+  | "waiting"
   | "completed"
   | "failed"
   | "cancelled";
@@ -51,11 +55,35 @@ export const juniorTurns = pgTable(
     failureReason:
       text("failure_reason").$type<ConversationTurnFailureReason>(),
     failureEventId: text("failure_event_id"),
+    // Model replies that the Turn paid for but did not keep, such as a failed
+    // reply before a retry. Its history holds the usage of every kept reply.
+    discardedCostMicroUsd: bigint("discarded_cost_micro_usd", {
+      mode: "number",
+    })
+      .default(0)
+      .notNull(),
+    // Token counts only. The cost is in `discarded_cost_micro_usd`.
+    discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
     // Set by the first claim. A Turn that ends while queued never starts.
     startedAt: timestamptz("started_at"),
     endedAt: timestamptz("ended_at"),
+    // A queued Turn is not claimed before this time, such as during a retry
+    // backoff.
+    notBefore: timestamptz("not_before"),
+    // A waiting Turn holds no lease and blocks no other Turn. It waits until
+    // any of these opaque reasons clears, or until `wait_until`. Core only
+    // compares the reasons.
+    waitReasons: jsonb("wait_reasons").$type<string[]>(),
+    waitUntil: timestamptz("wait_until"),
+    // Reasons that cleared while the Turn was queued or running, before it
+    // could wait on them. Its next step that asks to wait reads them and
+    // sets them to null.
+    clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
+    // Reasons whose clear queued the Turn again. The host's prompt layout
+    // reads them on the next step. Its next commit sets them to null.
+    resumedWaitReasons: jsonb("resumed_wait_reasons").$type<string[]>(),
   },
   (table) => [
     foreignKey({
@@ -65,7 +93,11 @@ export const juniorTurns = pgTable(
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",
-      sql`${table.state} in ('queued', 'running', 'completed', 'failed', 'cancelled')`,
+      sql`${table.state} in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')`,
+    ),
+    check(
+      "junior_turns_wait_check",
+      sql`(${table.state} = 'waiting') = (${table.waitReasons} is not null) and (${table.state} = 'waiting') = (${table.waitUntil} is not null)`,
     ),
     // A lease exists exactly while a step runs.
     check(
@@ -97,5 +129,13 @@ export const juniorTurns = pgTable(
     index("junior_turns_queued_updated_idx")
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
+    // The waiting Turns of a Conversation.
+    index("junior_turns_waiting_conversation_idx")
+      .on(table.conversationId)
+      .where(sql`${table.state} = 'waiting'`),
+    // Sweeper: waits past their `wait_until`.
+    index("junior_turns_waiting_until_idx")
+      .on(table.waitUntil)
+      .where(sql`${table.state} = 'waiting'`),
   ],
 );

@@ -5,12 +5,12 @@
  * Calls the real `matchReplyToInboxItems` with the configured decision
  * model. It does not run the agent, Slack ingress, Postgres, or Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createHarness,
   type DescribeEvalOptions,
   type JsonValue,
 } from "vitest-evals";
-import { botConfig } from "@/chat/config";
 import {
   matchReplyToInboxItems,
   type ReplyMatchItem,
@@ -65,7 +65,7 @@ export const inboxItemReplyHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: botConfig.decisionModelId,
+        model: getAppContext().config.bot.decisionModelId,
       },
     };
   },

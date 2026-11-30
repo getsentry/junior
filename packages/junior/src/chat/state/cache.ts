@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { CacheEntry, PluginCache } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
+import { mapBounded } from "@/chat/fan-out";
+import type { BatchedReads } from "@/chat/state/batched-reads";
 import { withLock } from "@/chat/state/locks";
 
 const MAX_CACHE_KEY_LENGTH = 512;
-// A caller that waits longer than this loads the value itself.
+// A caller that waits longer than this for another load gets the stale
+// entry, or loads the value itself.
 const LOAD_WAIT_MS = 10_000;
 // How long a `staleIfError` entry outlives its TTL as the last good value.
 const LAST_GOOD_MS = 24 * 60 * 60 * 1000;
@@ -15,7 +18,14 @@ const WRITE_MARK_TTL_MS = 60 * 60 * 1000;
 interface StoredEntry<T> {
   /** Set on `staleIfError` entries: after this time, the entry is stale. */
   freshUntilMs?: number;
+  /** When the entry was stored. An entry of an older release has none. */
+  storedAtMs?: number;
   value: T;
+}
+
+// An entry that `storeEntry` wrote. Its value has the type that was stored.
+function isStoredEntry<T>(value: unknown): value is StoredEntry<T> {
+  return typeof value === "object" && value !== null && "value" in value;
 }
 
 function isFresh(entry: StoredEntry<unknown>): boolean {
@@ -31,7 +41,11 @@ async function storeEntry<T>(
   await state.set<StoredEntry<T>>(
     cacheKey,
     entry.staleIfError
-      ? { freshUntilMs: Date.now() + entry.ttlMs, value: entry.value }
+      ? {
+          freshUntilMs: Date.now() + entry.ttlMs,
+          storedAtMs: Date.now(),
+          value: entry.value,
+        }
       : { value: entry.value },
     entry.staleIfError ? entry.ttlMs + LAST_GOOD_MS : entry.ttlMs,
   );
@@ -70,12 +84,36 @@ export function cacheKeyPrefix(namespace: string): string {
  * Create a cache in the state adapter under `junior:cache:{namespace}:`.
  * Entries are wrapped, so `null` and `false` values are cache hits. A stale
  * `staleIfError` entry is returned when its reload throws, unless the caller
- * asked for `refresh`.
+ * asked for `refresh`, or to a `stale` get. `onStale` then gets the time
+ * that it was stored.
  */
 export function createCache(
   state: StateAdapter,
   namespace: string,
+  hooks: { onStale?(storedAtMs: number): void; reads?: BatchedReads } = {},
 ): PluginCache {
+  // `reads` serves a read outside a load lock from the request's copy, and
+  // a write drops that copy. Without it, each key is its own read.
+  const readMany = async (cacheKeys: readonly string[]) =>
+    hooks.reads
+      ? await hooks.reads.getMany(cacheKeys)
+      : await mapBounded(cacheKeys, (cacheKey) => state.get(cacheKey));
+  const read = async <T>(cacheKey: string) => {
+    if (!hooks.reads) return await state.get<StoredEntry<T>>(cacheKey);
+    const [hit] = await readMany([cacheKey]);
+    return isStoredEntry<T>(hit) ? hit : null;
+  };
+  // The value of a read entry, as `get` returns it.
+  const valueOf = <T>(
+    hit: StoredEntry<T> | null | undefined,
+    options?: { stale?: boolean },
+  ): T | undefined => {
+    if (!hit) return undefined;
+    if (isFresh(hit)) return hit.value;
+    if (!options?.stale) return undefined;
+    if (hit.storedAtMs !== undefined) hooks.onStale?.(hit.storedAtMs);
+    return hit.value;
+  };
   const stateKey = (key: string) => {
     if (!key.trim()) throw new Error("Cache key is required");
     if (key.length > MAX_CACHE_KEY_LENGTH) {
@@ -84,11 +122,24 @@ export function createCache(
     return `${cacheKeyPrefix(namespace)}${key}`;
   };
   return {
-    async get<T>(key: string): Promise<T | undefined> {
+    async get<T>(
+      key: string,
+      options?: { stale?: boolean },
+    ): Promise<T | undefined> {
       const cacheKey = stateKey(key);
       await state.connect();
-      const hit = await state.get<StoredEntry<T>>(cacheKey);
-      return hit && isFresh(hit) ? hit.value : undefined;
+      return valueOf(await read<T>(cacheKey), options);
+    },
+    async getMany<T>(
+      keys: readonly string[],
+      options?: { stale?: boolean },
+    ): Promise<Array<T | undefined>> {
+      const cacheKeys = keys.map(stateKey);
+      await state.connect();
+      const hits = await readMany(cacheKeys);
+      return hits.map((hit) =>
+        valueOf(isStoredEntry<T>(hit) ? hit : null, options),
+      );
     },
     async getOrLoad<T>(
       key: string,
@@ -96,13 +147,25 @@ export function createCache(
       options?: { refresh?: boolean },
     ): Promise<T> {
       const cacheKey = stateKey(key);
-      const cached = async () =>
-        options?.refresh
-          ? undefined
-          : ((await state.get<StoredEntry<T>>(cacheKey)) ?? undefined);
+      // Under the load lock, read the stored entry, not the request's copy:
+      // another load may have stored it since.
+      const cached = async (current: boolean) => {
+        if (options?.refresh) return undefined;
+        return (
+          (current
+            ? await state.get<StoredEntry<T>>(cacheKey)
+            : await read<T>(cacheKey)) ?? undefined
+        );
+      };
+
+      // Only a stale `staleIfError` entry is still here after its TTL.
+      const stale = (entry: StoredEntry<T>) => {
+        if (entry.storedAtMs !== undefined) hooks.onStale?.(entry.storedAtMs);
+        return entry.value;
+      };
 
       await state.connect();
-      const hit = await cached();
+      const hit = await cached(false);
       if (hit && isFresh(hit)) return hit.value;
 
       try {
@@ -110,7 +173,7 @@ export function createCache(
           state,
           `${cacheKey}:load`,
           async () => {
-            const loadedMeanwhile = await cached();
+            const loadedMeanwhile = await cached(true);
             if (loadedMeanwhile && isFresh(loadedMeanwhile)) {
               return loadedMeanwhile.value;
             }
@@ -121,6 +184,7 @@ export function createCache(
                 ...entry,
                 ttlMs: entry.ttlMs,
               });
+              hooks.reads?.forget(cacheKey);
               // A write that could not wait for this load came meanwhile.
               // This value is older than it, so the next read loads again.
               // A mark that is gone only expired, as each write sets a new one.
@@ -134,12 +198,14 @@ export function createCache(
           { keepAlive: true, waitMs: LOAD_WAIT_MS },
         );
         if (attempt.acquired) return attempt.value;
-        // The cache only saves work, so a stuck load must not block this caller.
-        return (await load()).value;
+        // A slow load makes every waiter time out together. Loading here too
+        // would send them all to the slow provider at once, so a waiter with
+        // a stale entry takes it. Without one, the cache only saves work, so
+        // a stuck load must not block this caller.
+        return hit ? stale(hit) : (await load()).value;
       } catch (error) {
-        // Only a stale `staleIfError` entry is still here after its TTL.
-        if (hit) return hit.value;
-        throw error;
+        if (!hit) throw error;
+        return stale(hit);
       }
     },
     async update<T>(
@@ -153,11 +219,13 @@ export function createCache(
           await storeEntry(state, cacheKey, { ...entry, ttlMs: entry.ttlMs });
         }
       });
+      hooks.reads?.forget(stateKey(key));
     },
     async delete(key: string): Promise<void> {
       await writeUnderLoadLock(state, stateKey(key), async (cacheKey) => {
         await state.delete(cacheKey);
       });
+      hooks.reads?.forget(stateKey(key));
     },
   };
 }

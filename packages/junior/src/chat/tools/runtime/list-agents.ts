@@ -9,10 +9,13 @@ import {
   type ConversationSearchChannelPort,
   type ConversationSearchResult,
 } from "@/chat/conversations/search";
-import { AGENT_STATUSES } from "@/chat/conversations/agent-status";
+import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
+import { readConversationStatuses } from "@/chat/conversations/sql/stored-status";
+import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import { agentWatch } from "@/chat/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
 import { getDb } from "@/chat/db";
+import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/chat/fan-out";
 import {
   loadParentAgentFields,
@@ -96,7 +99,6 @@ const listedAgentFields = z
         z
           .object({
             label: z.string(),
-            status: z.string().optional(),
             url: z.string(),
           })
           .strict(),
@@ -106,11 +108,9 @@ const listedAgentFields = z
       .describe("Top linked resources, such as pull requests"),
     channel_id: z.string().min(1).optional(),
     channel_name: z.string().min(1).optional(),
-    status: z
-      .enum(AGENT_STATUSES)
-      .describe(
-        "What the agent does now. pending: waiting to run. running or paused: working. idle: finished its work and waits for a message. failed: its work stopped on a failure, and a message starts new work. stopped: stopAgent stopped it.",
-      ),
+    status: conversationReportStatusSchema.describe(
+      "What the agent's own work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed, and a message starts new work. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
+    ),
     last_result: z
       .enum(CHILD_AGENT_RESULTS)
       .optional()
@@ -148,20 +148,21 @@ const listedAgentFields = z
   .strict();
 
 type ListedAgent = z.output<typeof listedAgentFields>;
+/** A listed agent before `withStatuses` adds its status. */
+type AgentWithoutStatus = Omit<ListedAgent, "status">;
 
 // Results of a child agent arrive as new tasks, so only a sibling or a
 // match outside the team offers a Watch.
 function listedChildAgent(
   relation: AgentRelation,
   agent: ChildAgent,
-): ListedAgent {
+): AgentWithoutStatus {
   const url = getDashboardConversationLink(agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
-    status: agent.status,
     ...(agent.lastResult ? { last_result: agent.lastResult } : undefined),
     task: truncate(agent.title ?? "", TASK_MAX_LENGTH),
     ...(agent.title ? { title: agent.title } : undefined),
@@ -182,7 +183,7 @@ function listedChildAgent(
 }
 
 // A match outside the team.
-function listedMatch(match: ConversationSearchResult): ListedAgent {
+function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
   const url = getDashboardConversationLink(match.conversationId);
   return {
     relation: "other",
@@ -192,7 +193,6 @@ function listedMatch(match: ConversationSearchResult): ListedAgent {
     ...(match.rootConversationId !== match.conversationId
       ? { root_conversation_id: match.rootConversationId }
       : undefined),
-    status: match.status,
     ...(match.title ? { title: match.title } : undefined),
     ...(url ? { url } : undefined),
     ...(match.archived ? { archived: true as const } : undefined),
@@ -225,7 +225,7 @@ function listAgentsInputSchema(
         .nullable()
         .optional()
         .describe(
-          "Linked resource key, such as owner/repo#123 for a pull request. Matches that key, or nested children that continue with #. Matches a conversation when it or one of its child agents created or changed the resource.",
+          "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository. Matches when the conversation or one of its child agents links it.",
         ),
       conversation_ids: z
         .array(z.string().trim().min(1))
@@ -353,6 +353,7 @@ export function createListAgentsTool(
   return zodTool({
     ...listAgentsToolDefinition(channels),
     execute: async (input: ListAgentsInput) => {
+      const db = getDb();
       // A field that changes what matches asks for a search. A default
       // value or a limit alone still lists the team.
       const searches =
@@ -365,7 +366,9 @@ export function createListAgentsTool(
         input.participating === true ||
         input.roots_only === false ||
         input.include_archived === true;
-      if (!searches) return { agents: await listTeam(context) };
+      if (!searches) {
+        return { agents: await withStatuses(db, await listTeam(context)) };
+      }
       // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
       const beforeMs = input.before ? Date.parse(input.before) : undefined;
@@ -392,12 +395,15 @@ export function createListAgentsTool(
           "`participating` needs a person: this Turn has none. Leave out `participating`.",
         );
       }
-      const matches = await searchConversations(getDb(), {
+      const annotation = input.annotation
+        ? await resolveAnnotationFilter(db, input.annotation)
+        : undefined;
+      const matches = await searchConversations(db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
           ...(afterMs !== undefined ? { afterMs } : undefined),
-          ...(input.annotation ? { annotation: input.annotation } : undefined),
+          ...(annotation ? { annotation } : undefined),
           ...(beforeMs !== undefined ? { beforeMs } : undefined),
           ...(channelId ? { channelId } : undefined),
           ...(input.conversation_ids
@@ -417,30 +423,43 @@ export function createListAgentsTool(
       const members = new Map(
         team.map((agent) => [agent.conversation_id, agent]),
       );
-      return {
-        agents: await mapBounded(matches, async (match) => {
-          const listed =
-            members.get(match.conversationId) ?? listedMatch(match);
-          // Link the dashboard. The provider thread is only a fallback.
-          const channelFields = channels
-            ? await channels.describeMatch(match, { includeUrl: !listed.url })
-            : undefined;
-          return {
-            ...listed,
-            ...channelFields,
-            ...(match.summary
-              ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
-              : undefined),
-            ...(match.excerpt ? { excerpt: match.excerpt } : undefined),
-            ...(match.links.length > 0 ? { links: match.links } : undefined),
-            ...(match.transcriptPurged
-              ? { transcript_purged: true as const }
-              : undefined),
-          };
-        }),
-      };
+      const agents = await mapBounded(matches, async (match) => {
+        const listed = members.get(match.conversationId) ?? listedMatch(match);
+        // Link the dashboard. The provider thread is only a fallback.
+        const channelFields = channels
+          ? await channels.describeMatch(match, { includeUrl: !listed.url })
+          : undefined;
+        return {
+          ...listed,
+          ...channelFields,
+          ...(match.summary
+            ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
+            : undefined),
+          ...(match.excerpt ? { excerpt: match.excerpt } : undefined),
+          ...(match.links.length > 0 ? { links: match.links } : undefined),
+          ...(match.transcriptPurged
+            ? { transcript_purged: true as const }
+            : undefined),
+        };
+      });
+      return { agents: await withStatuses(db, agents) };
     },
   });
+}
+
+/** Add the stored Conversation status of each listed agent. */
+async function withStatuses<T extends AgentWithoutStatus>(
+  db: JuniorDatabase,
+  agents: T[],
+): Promise<Array<T & Pick<ListedAgent, "status">>> {
+  const statuses = await readConversationStatuses(
+    db,
+    agents.map((agent) => agent.conversation_id),
+  );
+  return agents.map((agent) => ({
+    ...agent,
+    status: statuses.get(agent.conversation_id) ?? "idle",
+  }));
 }
 
 type TeamContext = {
@@ -454,7 +473,7 @@ type TeamContext = {
  */
 async function listTeam(
   context: TeamContext,
-): Promise<Array<ListedAgent & Record<string, unknown>>> {
+): Promise<Array<AgentWithoutStatus & Record<string, unknown>>> {
   const { children, parent, self, siblings } =
     await listAgentRelatives(context);
   // listAgentRelatives reads the parent only from the runtime context,
@@ -472,7 +491,6 @@ async function listTeam(
           {
             relation: "parent" as const,
             conversation_id: parent.conversationId,
-            status: parent.status,
             updated_at: new Date(parent.updatedAtMs).toISOString(),
             ...details,
           },

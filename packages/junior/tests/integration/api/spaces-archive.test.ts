@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { getConversationStoppedAtMs } from "@/chat/conversations/session-stop";
+import {
+  getConversationStoppedAtMs,
+  resumeConversationTree,
+} from "@/chat/conversations/stop-state";
 import { getConversationStore } from "@/chat/db";
 import { getSpaceLead } from "@/chat/lead/conversation";
 import { closeConversationFixture } from "../../fixtures/conversation";
@@ -105,11 +108,41 @@ describe("Space archive API", () => {
         .archivedAt,
     ).not.toBeNull();
 
-    // A second archive stops the Space again, though its Lead was stopped.
-    const firstStopMs = await getConversationStoppedAtMs(first);
+    // A retry after a failed stop stops the tree again, though the stop
+    // added activity after what the page saw.
+    await resumeConversationTree(first, Date.now());
+    expect(await getConversationStoppedAtMs(first)).toBeUndefined();
+    expect(
+      (
+        await request(
+          ana,
+          "PATCH",
+          `/conversations/${encodeURIComponent(lead.conversationId)}/archive`,
+          {
+            applyToChildren: true,
+            archived: true,
+            lastSeenAt: new Date(0).toISOString(),
+          },
+        )
+      ).status,
+    ).toBe(200);
+    expect(await getConversationStoppedAtMs(first)).toBeDefined();
+
+    // A second Space archive stops the Space again too.
+    await resumeConversationTree(first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(await getConversationStoppedAtMs(first)).toBeGreaterThan(
-      firstStopMs ?? 0,
-    );
+    expect(await getConversationStoppedAtMs(first)).toBeDefined();
+
+    // A restore of the Lead as any root restores the Space row too.
+    expect(
+      (
+        await request(
+          ana,
+          "PATCH",
+          `/conversations/${encodeURIComponent(lead.conversationId)}/archive`,
+          { archived: false, lastSeenAt: new Date(0).toISOString() },
+        )
+      ).status,
+    ).toBe(200);
   });
 });

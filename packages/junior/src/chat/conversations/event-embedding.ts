@@ -24,12 +24,16 @@ import {
   juniorConversationEvents,
 } from "@/db/schema";
 import { getDb } from "@/chat/db";
-import { logException, logInfo } from "@/chat/logging";
+import { logException, logInfo, withSpan } from "@/chat/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { createConversationEmbedder } from "./embedding";
-import { isEventEmbeddingsEnabled } from "./event-embedding-config";
-import { seqIn, storeConversationEventLexemes } from "./event-lexemes";
+import { eventEmbeddingModelId } from "./event-embedding-config";
+import {
+  DEFAULT_MAX_LEXEME_EVENTS,
+  seqIn,
+  storeConversationEventLexemes,
+} from "./event-lexemes";
 import {
   eventSearchTextSql,
   SEARCHABLE_EVENT_TYPES,
@@ -43,6 +47,9 @@ const EMBEDDING_BATCH_SIZE = 32;
 export const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
 // Longer than the 10 s budget of a heartbeat backfill run.
 const EVENT_INDEX_LOCK_WAIT_MS = 30_000;
+// A Turn indexes inline when it ends, inside the function's time limit, so
+// it starts another run of `MAX_EVENTS_PER_RUN` only within this budget.
+const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
 /**
  * Lock of the event search index of one Conversation. The task and the
@@ -159,55 +166,106 @@ export async function embedConversationEvents(
   return refresh.embedded;
 }
 
+// Embed the missing events of one Conversation in runs of
+// `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
+// `capped` is set when the last run filled its limit, so events may remain.
+async function embedMissingConversationEvents(args: {
+  conversationId: string;
+  modelId: string;
+  turnId: string;
+}): Promise<{ capped: boolean; vectors: number }> {
+  const embedder = createConversationEmbedder({
+    cost: { conversationId: args.conversationId, turnId: args.turnId },
+    modelId: args.modelId,
+    operation: "conversation_embedding",
+  });
+  const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
+  let vectors = 0;
+  let stored: number;
+  do {
+    // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
+    stored = await embedConversationEvents(
+      getDb(),
+      embedder,
+      args.conversationId,
+    );
+    vectors += stored;
+  } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
+  return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
+}
+
 /**
  * Store the missing lexemes of one Conversation's events, and their vectors
- * when `embedEvents` is set, under the Conversation's index lock. A Turn
+ * when `embeddingModelId` is set, under the Conversation's index lock. A Turn
  * that ends calls it, through the event search task or directly. When the
  * lock stays busy, the heartbeat backfill indexes the events later.
  */
 export async function indexConversationEvents(args: {
   conversationId: string;
-  embedEvents: boolean;
+  /** The model that embeds the events. Unset stores only lexemes. */
+  embeddingModelId: string | undefined;
   turnId: string;
 }): Promise<void> {
   const { conversationId, turnId } = args;
-  const attempt = await withLock(
-    getStateAdapter(),
-    eventIndexLockKey(conversationId),
-    async () => {
-      // Wait for both before the lock is released, even when one fails.
-      const [lexemeResult, embeddingResult] = await Promise.allSettled([
-        storeConversationEventLexemes(getDb(), conversationId),
-        args.embedEvents
-          ? embedConversationEvents(
-              getDb(),
-              createConversationEmbedder({
-                cost: { conversationId, turnId },
-                operation: "conversation_embedding",
-              }),
-              conversationId,
-            )
-          : 0,
-      ]);
-      if (lexemeResult.status === "rejected") {
-        throw lexemeResult.reason;
-      }
-      if (embeddingResult.status === "rejected") {
-        throw embeddingResult.reason;
-      }
-      logInfo("event_search.index.completed", {
-        conversationId,
-        embedded: embeddingResult.value,
-        lexemes: lexemeResult.value,
+  await withSpan(
+    "event_search.index",
+    "event_search.index",
+    { conversationId },
+    async (setSpanAttributes) => {
+      const waitStartedAtMs = Date.now();
+      const attempt = await withLock(
+        getStateAdapter(),
+        eventIndexLockKey(conversationId),
+        async () => {
+          setSpanAttributes({
+            "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
+          });
+          // Wait for both before the lock is released, even when one fails.
+          const [lexemeResult, embeddingResult] = await Promise.allSettled([
+            storeConversationEventLexemes(getDb(), conversationId),
+            args.embeddingModelId
+              ? embedMissingConversationEvents({
+                  conversationId,
+                  modelId: args.embeddingModelId,
+                  turnId,
+                })
+              : { capped: false, vectors: 0 },
+          ]);
+          if (lexemeResult.status === "rejected") {
+            throw lexemeResult.reason;
+          }
+          if (embeddingResult.status === "rejected") {
+            throw embeddingResult.reason;
+          }
+          setSpanAttributes({
+            "app.event_search.index.lexeme.count": lexemeResult.value,
+            "app.event_search.index.vector.count":
+              embeddingResult.value.vectors,
+            "app.event_search.index.capped":
+              lexemeResult.value >= DEFAULT_MAX_LEXEME_EVENTS ||
+              embeddingResult.value.capped,
+          });
+          logInfo("event_search.index.completed", {
+            conversationId,
+            embedded: embeddingResult.value.vectors,
+            lexemes: lexemeResult.value,
+          });
+        },
+        // The heartbeat backfill holds the lock for at most its run budget.
+        // Waiting indexes this Turn's events now instead of in a later pass.
+        { ttlMs: EVENT_INDEX_LOCK_TTL_MS, waitMs: EVENT_INDEX_LOCK_WAIT_MS },
+      );
+      setSpanAttributes({
+        "app.event_search.index.lock.acquired": attempt.acquired,
       });
+      if (!attempt.acquired) {
+        setSpanAttributes({
+          "app.event_search.index.lock.wait_ms": Date.now() - waitStartedAtMs,
+        });
+        logInfo("event_search.index.busy", { conversationId });
+      }
     },
-    // The heartbeat backfill holds the lock for at most its run budget.
-    // Waiting indexes this Turn's events now instead of in a later pass.
-    { ttlMs: EVENT_INDEX_LOCK_TTL_MS, waitMs: EVENT_INDEX_LOCK_WAIT_MS },
   );
-  if (!attempt.acquired) {
-    logInfo("event_search.index.busy", { conversationId });
-  }
 }
 
 /**
@@ -223,7 +281,7 @@ export async function indexEndedTurnEvents(args: {
   try {
     await indexConversationEvents({
       conversationId,
-      embedEvents: isEventEmbeddingsEnabled(),
+      embeddingModelId: eventEmbeddingModelId(),
       turnId,
     });
   } catch (error) {
@@ -236,10 +294,10 @@ export async function indexEndedTurnEvents(args: {
 
 /**
  * Core task registration that indexes the events of a completed Turn:
- * lexemes, and vectors when `embedEvents` is set.
+ * lexemes, and vectors when `embeddingModelId` is set.
  */
 export function eventSearchTaskRegistration(options: {
-  embedEvents: boolean;
+  embeddingModelId: string | undefined;
 }): PluginRegistration {
   return {
     manifest: {
@@ -253,7 +311,7 @@ export function eventSearchTaskRegistration(options: {
           const run = await context.run.load();
           await indexConversationEvents({
             conversationId: run.conversationId,
-            embedEvents: options.embedEvents,
+            embeddingModelId: options.embeddingModelId,
             turnId: run.runId,
           });
         },

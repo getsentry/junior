@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import {
   createConversationEmbedder,
   storeConversationEmbedding,
@@ -167,6 +167,9 @@ async function readTurnCompletedSeq(
   return seq;
 }
 
+/** The models that write metadata and its embedding. */
+type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
+
 /**
  * Store the metadata and embedding through one completed Turn unless newer
  * metadata already covers it. Returns the event seq that the metadata covers.
@@ -174,11 +177,17 @@ async function readTurnCompletedSeq(
 async function storeMetadataThroughTurn(
   db: JuniorDatabase,
   executor: ReturnType<typeof getSqlExecutor>,
-  args: { conversationId: string; terminalSeq: number; turnId: string },
+  args: {
+    conversationId: string;
+    models: MetadataModels;
+    terminalSeq: number;
+    turnId: string;
+  },
 ): Promise<number> {
   const { conversationId, terminalSeq, turnId } = args;
   const embed = createConversationEmbedder({
     cost: { conversationId, turnId },
+    modelId: args.models.embeddingModelId,
     operation: "conversation_embedding",
   });
   const previous = await readConversationMetadata(db, conversationId);
@@ -202,7 +211,7 @@ async function storeMetadataThroughTurn(
   );
   // The update runs after the reply and shares no prompt prefix with the
   // Turn, so the main model's cache cannot help.
-  const modelId = botConfig.fastModelId;
+  const modelId = args.models.fastModelId;
   const generated = await generateConversationMetadata({
     completeObject: (request) =>
       completeObject({
@@ -242,6 +251,7 @@ async function storeMetadataThroughTurn(
  */
 export async function updateConversationMetadata(args: {
   conversationId: string;
+  models: MetadataModels;
   turnId: string;
 }): Promise<void> {
   const { conversationId, turnId } = args;
@@ -283,6 +293,7 @@ export async function updateConversationMetadata(args: {
       for (let pass = 1; ; pass++) {
         const throughSeq = await storeMetadataThroughTurn(db, executor, {
           conversationId,
+          models: args.models,
           ...turn,
         });
         // A newer Turn that found this lock held skipped its update. Cover

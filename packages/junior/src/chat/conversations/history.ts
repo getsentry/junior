@@ -8,6 +8,7 @@
  * are validated by the Pi adapter when it restores model context.
  */
 import * as z from "zod";
+import type { ConversationStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyReplacementDataSchema,
@@ -71,6 +72,11 @@ const authorizationRequestedEventDataSchema = z
       z.literal("private_link_sent"),
       z.literal("private_link_reused"),
     ]),
+    // A core Turn's request names its Turn, the scope it asked for, and when
+    // its link expires.
+    turnId: z.string().min(1).optional(),
+    scope: z.string().min(1).optional(),
+    expiresAtMs: z.number().int().nonnegative().optional(),
   })
   .strict();
 
@@ -100,8 +106,13 @@ const guardianActionReviewedEventDataSchema = z
     toolName: z.string().min(1),
     costUsd: z.number().finite().nonnegative().optional(),
     decision: z.enum(["allow", "ask", "deny"]),
-    riskLevel: z.enum(["low", "medium", "high", "critical"]),
-    userAuthorization: z.enum(["high", "medium", "low", "unknown"]),
+    /** Set on decisions recorded since Guardian names one rule. */
+    rule: z.string().min(1).optional(),
+    /** Set on decisions recorded since the record keeps why. */
+    reason: z.string().min(1).optional(),
+    // Older decisions also kept the reviewer's ratings.
+    riskLevel: z.enum(["low", "medium", "high", "critical"]).optional(),
+    userAuthorization: z.enum(["high", "medium", "low", "unknown"]).optional(),
   })
   .strict();
 
@@ -563,6 +574,9 @@ export const newConversationEventSchema = z
 /** An event to append; the store assigns `seq` and current history version. */
 export type NewConversationEvent = z.output<typeof newConversationEventSchema>;
 
+/** Largest event `seq`: the column is a Postgres `integer`. */
+export const MAX_CONVERSATION_EVENT_SEQ = 2_147_483_647;
+
 /** Bounded observational page over the durable conversation event log. */
 export interface ConversationEventQuery {
   /** Exclusive lower bound on `seq`. */
@@ -593,7 +607,11 @@ export interface ConversationEventStore {
   append(
     conversationId: string,
     events: NewConversationEvent[],
-    options?: { activity?: "preserve" },
+    options?: {
+      activity?: "preserve";
+      /** The status that these events set, written only when they are new. */
+      status?: ConversationStatusWrite;
+    },
   ): Promise<Array<Pick<ConversationEvent, "seq" | "historyVersion">>>;
   /**
    * Replace active model history with a compaction event.

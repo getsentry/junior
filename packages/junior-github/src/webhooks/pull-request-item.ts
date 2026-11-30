@@ -20,7 +20,7 @@ import {
   pullRequestSubject,
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
-import type { GitHubPullRequestMergeState } from "./installation-requests.js";
+import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 
@@ -46,9 +46,18 @@ function closeReason(
     if (state.autoMerge) {
       return { reason: "Auto-merge is on.", status: "dismissed" };
     }
+    if (state.inMergeQueue) {
+      return { reason: "It is in the merge queue.", status: "done" };
+    }
     if (mergeAccess === false) {
       return {
         reason: "Only a person with write access can merge it.",
+        status: "dismissed",
+      };
+    }
+    if (state.baseOpen) {
+      return {
+        reason: "It merges after the pull request below it.",
         status: "dismissed",
       };
     }

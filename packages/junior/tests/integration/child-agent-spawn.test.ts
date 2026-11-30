@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
@@ -23,7 +24,7 @@ import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation
 import {
   createEventSource,
   createLocalSource,
-  type ObjectAnnotation,
+  type SavedObjectAnnotation,
 } from "@sentry/junior-plugin-api";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
@@ -109,6 +110,7 @@ describe("child agent spawn and result delivery", () => {
             turnId: "parent-turn",
           },
           {
+            maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
             conversationStore: harness.conversationStore,
             queue: harness.queue,
             state: harness.state,
@@ -186,7 +188,10 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(spawnAgent!, { owner: "none" });
+        const tool = createStartAgentTool(spawnAgent!, {
+          cost: { owner: "none" },
+          modelId: getAppContext().config.bot.fastModelId,
+        });
         return tool.execute!(
           tool.prepareArguments({
             task: "Inspect the failing checks.",
@@ -234,14 +239,12 @@ describe("child agent spawn and result delivery", () => {
     const lifecycle = new ConversationTurnLifecycleService(events, {
       watchQueue: createConversationWorkQueueTestAdapter,
     });
-    const change = (key: string): ObjectAnnotation => ({
+    const change = (key: string): SavedObjectAnnotation => ({
       kind: "object",
       objectType: "code_change",
       key,
-      label: key,
       title: "Fix the parser",
       url: "https://github.com/getsentry/junior/pull/1",
-      status: "open",
     });
     try {
       const childId = await spawn("loop-cards");
@@ -263,7 +266,7 @@ describe("child agent spawn and result delivery", () => {
               toolName: "github_createPullRequest",
               details: {
                 objectCards: await saveObjectAnnotations(childId, "github", [
-                  change(key),
+                  { action: "created", ...change(key) },
                 ]),
               },
               isError: false,
@@ -300,7 +303,10 @@ describe("child agent spawn and result delivery", () => {
       await expect(
         loadPendingMessageCards(slackParentConversationId),
       ).resolves.toEqual([
-        { ...change("getsentry/junior#2"), plugin: "github" },
+        expect.objectContaining({
+          ...change("getsentry/junior#2"),
+          plugin: "github",
+        }),
       ]);
       // The root shows the annotations of every child below it.
       const keys = ["getsentry/junior#1", "getsentry/junior#2"];

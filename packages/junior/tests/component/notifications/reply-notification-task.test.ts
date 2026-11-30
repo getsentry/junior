@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq } from "drizzle-orm";
@@ -22,7 +23,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { webActorFromUser } from "@/chat/conversations/web-input";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import {
   closeDb,
   getConversationEventStore,
@@ -50,6 +50,9 @@ import {
   queueSlackApiResponse,
 } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const EMAIL = "alice@example.com";
 const PUSH_ORIGIN = "https://fcm.googleapis.com/fcm/send";
@@ -85,7 +88,7 @@ async function viewerApp() {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -100,6 +103,7 @@ async function viewerMessagesApp() {
   app.route(
     "/api/conversations",
     createConversationRoutes({
+      app: getAppContext(),
       attachmentStorage: createMemoryAttachmentStorage(),
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -190,6 +194,7 @@ async function actOnItem(id: string, action: "dismiss") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -309,7 +314,7 @@ async function completeDashboardTurn(
       // The Conversation metadata task is out of scope here.
       if (message.plugin === CONVERSATION_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
-      await processPluginTask(message);
+      await processPluginTask(message, { app: getAppContext() });
     },
   );
   return scheduled;
@@ -317,20 +322,17 @@ async function completeDashboardTurn(
 
 describe("reply notification task", () => {
   let keys: ReturnType<typeof webPush.generateVAPIDKeys>;
-  let previousLinks: ReturnType<typeof setDashboardConversationLinkOptions>;
   let pushes: Request[];
 
   beforeEach(async () => {
     keys = webPush.generateVAPIDKeys();
     useConfig({
+      dashboard: { baseURL: "https://junior.example.com" },
       webPush: {
         privateKey: keys.privateKey,
         publicKey: keys.publicKey,
         subject: "mailto:junior@example.com",
       },
-    });
-    previousLinks = setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
     });
     await getStateAdapter().connect();
     pushes = [];
@@ -348,7 +350,6 @@ describe("reply notification task", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    setDashboardConversationLinkOptions(previousLinks);
     await disconnectStateAdapter();
     await closeDb();
   });
@@ -655,6 +656,7 @@ describe("reply notification task", () => {
 
   it("signs pushes with the Vercel URL when no subject or base URL is set", async () => {
     useConfig({
+      dashboard: { baseURL: "https://junior.example.com" },
       deployment: { vercelProductionUrl: "junior.example.com" },
       webPush: { privateKey: keys.privateKey, publicKey: keys.publicKey },
     });

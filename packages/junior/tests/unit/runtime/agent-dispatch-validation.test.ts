@@ -12,6 +12,9 @@ import {
 } from "@/chat/credentials/subject";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const validOptions = {
   idempotencyKey: "run-1",

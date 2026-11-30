@@ -5,14 +5,14 @@ import type { KnownBlock, SectionBlock } from "@slack/types";
 import { readConnectedOAuthTokens } from "@/chat/credentials/connections";
 import { homeDir } from "@/chat/discovery";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { discoverSkills } from "@/chat/skills";
 import type {
   StoredProviderAccount,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { botConfig, getRuntimeMetadata } from "@/chat/config";
+import { getRuntimeMetadata } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 
 interface HomeView {
@@ -107,7 +107,8 @@ export async function buildHomeView(
   const runtimeMetadata = getRuntimeMetadata();
   const descriptionText = loadDescriptionText();
   const skillsSummaryText = await buildSkillsSummaryText();
-  const providers = pluginCatalogRuntime.getProviders();
+  const app = getAppContext();
+  const providers = app.catalog.getProviders();
   const connections = await mapBounded(providers, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
       userId,
@@ -159,7 +160,7 @@ export async function buildHomeView(
         type: "header",
         text: {
           type: "plain_text",
-          text: botConfig.userName,
+          text: app.config.bot.userName,
         },
       },
       {

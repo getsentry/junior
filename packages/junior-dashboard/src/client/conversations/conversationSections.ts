@@ -1,5 +1,5 @@
 import type { Conversation } from "../types";
-import { conversationDisplayState } from "./ConversationStateIcon";
+import { needsViewer, statusIndicatorState } from "./StatusIndicator";
 import {
   calendarDay,
   calendarDaysAgo,
@@ -59,13 +59,10 @@ const ATTENTION_GROUPS = ["needs_you", "working", "waiting", "done"] as const;
 export type AttentionGroup = (typeof ATTENTION_GROUPS)[number];
 
 /** The attention group of one row, and when it last moved. */
-export type Attention = { group: AttentionGroup; time: number };
+type Attention = { group: AttentionGroup; time: number };
 
-/**
- * Sort rows in `ATTENTION_GROUPS` order, each group newest first. In flight
- * and every Threads list use this order.
- */
-export function attentionSort<T>(
+/** Sort rows in `ATTENTION_GROUPS` order, each group newest first. */
+function attentionSort<T>(
   rows: readonly T[],
   attention: (row: T) => Attention,
 ): T[] {
@@ -78,21 +75,20 @@ export function attentionSort<T>(
 }
 
 /**
- * Read a feed row's attention from its tree state and last Message. A failed
- * latest Turn needs the viewer, as on the Space's own row. A tree that
- * watches for an Event or a Timer waits. A pin does not change the group.
+ * Read a feed row's attention from its status indicator and last Message. A
+ * tree that watches for an Event or a Timer waits. A pin does not change the
+ * group.
  */
 function conversationAttention(conversation: Conversation): Attention {
-  const state = conversationDisplayState(conversation);
+  const state = statusIndicatorState(conversation);
   return {
-    group:
-      state === "needs_you" || conversation.latestTurnFailed
-        ? "needs_you"
-        : state === "working"
-          ? "working"
-          : state === "watching"
-            ? "waiting"
-            : "done",
+    group: needsViewer(state)
+      ? "needs_you"
+      : state === "working"
+        ? "working"
+        : conversation.watching
+          ? "waiting"
+          : "done",
     time: activityTime(conversation),
   };
 }

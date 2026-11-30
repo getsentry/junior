@@ -1,14 +1,8 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
 import type { ConversationAgentTreeNode } from "@sentry/junior/api/schema";
 
+import { ActionSheet } from "../../components/BottomSheet";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../styles";
 import {
@@ -50,14 +44,6 @@ const DETAILS_TOGGLE_SHORTCUT = platformShortcut("b", { alt: true });
 
 const NO_ANCHOR = { current: null };
 
-// The sheet opens only after a tap on a phone, so the drawer loads with the
-// first open instead of with the page.
-const ConversationMenuSheet = lazy(() =>
-  import("../../conversations/ConversationMenuSheet").then((module) => ({
-    default: module.ConversationMenuSheet,
-  })),
-);
-
 /**
  * Keep the header to one row: the title and the controls people use most.
  * The summary, cost, repository, and location live in Conversation details.
@@ -75,6 +61,8 @@ export function ConversationHeader(props: {
   onDetailsClick(): void;
   /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
+  /** The Conversation's icon, right before the title. */
+  icon?: ReactNode;
   menu: ConversationMenu;
   /**
    * The Conversation is not created yet. Its actions stay inert until it
@@ -91,10 +79,8 @@ export function ConversationHeader(props: {
   sidebarToggle?: ReactNode | undefined;
   /** A link to the Conversation's Space, after the title. */
   space?: ReactNode;
-  /** The tree state or pin icon, before the title. */
+  /** The status indicator, before the title. */
   state?: ReactNode;
-  /** Status pill of a child Conversation, after its title. */
-  status?: ReactNode;
   title: string;
   view: TranscriptViewMode;
 }) {
@@ -300,6 +286,7 @@ export function ConversationHeader(props: {
     <>
       <MobileHeaderTitlePortal>
         {props.state}
+        {props.icon}
         {props.view === "raw" && !rename?.editing ? (
           // Back leads to the conversation here, so the title is plain text.
           <h1 className="m-0 flex min-w-0 flex-1 items-center gap-1.5">
@@ -352,13 +339,11 @@ export function ConversationHeader(props: {
           <Ellipsis aria-hidden="true" size={20} strokeWidth={2} />
         </Button>
         {sheet.open ? (
-          <Suspense fallback={null}>
-            <ConversationMenuSheet
-              groups={sheetGroups}
-              onClose={sheet.close}
-              title={props.title}
-            />
-          </Suspense>
+          <ActionSheet
+            groups={sheetGroups}
+            onClose={sheet.close}
+            title={props.title}
+          />
         ) : null}
       </MobileHeaderActionsPortal>
       {/* Desktop: above the event log's sticky toolbar, so the `⋯` menu
@@ -385,12 +370,12 @@ export function ConversationHeader(props: {
               <div className="shrink-0 empty:hidden">{props.sidebarToggle}</div>
             ) : null}
             {props.state}
+            {props.icon}
             {props.agentTree ? (
               <ConversationBreadcrumb current={title} nodes={props.agentTree} />
             ) : (
               title
             )}
-            {props.status}
             {childAgentTags}
             {props.space}
             {props.privacy ? (
@@ -448,7 +433,6 @@ export function ConversationHeader(props: {
           <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2 md:hidden">
             <ConversationBreadcrumb nodes={props.agentTree} />
             <div className="flex shrink-0 items-center gap-1.5">
-              {props.status}
               {childAgentTags}
             </div>
           </div>

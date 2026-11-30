@@ -72,7 +72,7 @@ test.describe("new UI", () => {
                 data: {
                   calls: [
                     {
-                      name: "addInboxItem",
+                      name: "askUserQuestion",
                       output: { item: { id: inboxItemId } },
                       status: "completed",
                       toolCallId: "add-inbox-item",
@@ -511,6 +511,7 @@ test.describe("new UI", () => {
         "true",
       );
       await screenshot(page, "inbox-palette-todos", {
+        hover: true,
         lightTheme: true,
         view: view.name,
       });
@@ -588,6 +589,7 @@ test.describe("new UI", () => {
         "true",
       );
       await screenshot(page, "inbox-palette-search", {
+        hover: true,
         lightTheme: true,
         view: view.name,
       });

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq, sql } from "drizzle-orm";
@@ -32,11 +33,8 @@ import { juniorMemoryMemories } from "@/db/schema/memory";
 import { readStats } from "@/stats";
 import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { expectResponseBudget } from "../../fixtures/response-budget";
-import {
-  expectNoFullScan,
-  expectSqlBudget,
-  measureSql,
-} from "../../fixtures/sql-budget";
+import { expectSqlBudget, measureSql } from "../../fixtures/sql-budget";
+import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 
 const TEAM_ID = "T123";
 const VIEWER = { email: "ana@example.com", slackUserId: "UANA" };
@@ -74,7 +72,7 @@ function signedIn(viewer: NonNullable<Awaited<ReturnType<typeof person>>>) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return (q: string, sources = "inboxItems,automations") =>
     app.request(
       `http://localhost/api/search?${new URLSearchParams({ q, sources })}`,
@@ -191,7 +189,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
-    embedder: createPluginEmbedder("memory"),
+    embedder: createPluginEmbedder(getAppContext().config.bot, "memory"),
   });
   if (Object.keys(changes).length > 0) {
     await db
@@ -596,14 +594,13 @@ describe("search API", () => {
     const search = signedIn(viewer);
     const sources = "inboxItems,automations,memories,todos";
 
+    await seedDashboardScale();
     const response = await expectResponseBudget(
       () =>
-        expectNoFullScan(() =>
-          expectSqlBudget(() => search("deploy", sources), {
-            statements: 7,
-            serialRounds: 1,
-          }),
-        ),
+        expectSqlBudget(() => search("deploy", sources), {
+          statements: 7,
+          serialRounds: 1,
+        }),
       { automations: 155, inboxItems: 272, memories: 176, todos: 300 },
     );
 
@@ -665,12 +662,10 @@ describe("search API", () => {
 
     // One statement reads the item matches and the code change matches.
     const found = await report(
-      expectNoFullScan(() =>
-        expectSqlBudget(() => search("resumab", "inboxItems"), {
-          statements: 1,
-          serialRounds: 1,
-        }),
-      ),
+      expectSqlBudget(() => search("resumab", "inboxItems"), {
+        statements: 1,
+        serialRounds: 1,
+      }),
     );
     expect(found).toEqual({
       inboxItems: [

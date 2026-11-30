@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   attentionOrder,
-  attentionSort,
   buildTimeSections,
   pinnedFirst,
 } from "../src/client/conversations/conversationSections";
@@ -69,10 +68,10 @@ describe("conversation activity sections", () => {
     const sections = buildTimeSections(
       [
         conversation("today", "2026-08-03T11:00:00-07:00"),
-        // A Turn parked for authorization leaves the conversation idle.
+        // A Turn that waits for a sign-in needs input.
         {
           ...conversation("connecting", "2026-08-02T10:00:00-07:00"),
-          awaitingAuthorization: true,
+          treeState: "needs_input",
         },
         conversation("saturday", "2026-08-01T12:00:00-07:00"),
       ],
@@ -152,9 +151,9 @@ describe("attention order", () => {
       treeState: "done",
       watching: true,
     },
-    { ...conversation("needs-old", at(1)), treeState: "needs_you" },
+    { ...conversation("needs-old", at(1)), treeState: "needs_input" },
     { ...conversation("working-new", at(10)), treeState: "working" },
-    { ...conversation("failed", at(8)), latestTurnFailed: true },
+    { ...conversation("failed", at(8)), treeState: "failed" },
     {
       ...conversation("pinned-done", at(7)),
       pinnedAt: "2026-08-03T08:00:00-07:00",
@@ -162,29 +161,10 @@ describe("attention order", () => {
     {
       ...conversation("tool-only", at(12)),
       lastMessageAt: at(3),
-      treeState: "needs_you",
+      treeState: "needs_input",
     },
     conversation("done-old", at(4)),
   ];
-
-  it("sorts needs you, working, waiting, then done, each newest first", () => {
-    const rows = [
-      { group: "done", id: "done-old", time: 1 },
-      { group: "waiting", id: "waiting", time: 2 },
-      { group: "needs_you", id: "needs-old", time: 3 },
-      { group: "working", id: "working", time: 4 },
-      { group: "done", id: "done-new", time: 5 },
-      { group: "needs_you", id: "needs-new", time: 6 },
-    ] as const;
-    expect(attentionSort(rows, (row) => row).map((row) => row.id)).toEqual([
-      "needs-new",
-      "needs-old",
-      "working",
-      "waiting",
-      "done-new",
-      "done-old",
-    ]);
-  });
 
   it("orders feed rows by tree state, then last Message", () => {
     expect(attentionOrder(feed).map((item) => item.id)).toEqual([

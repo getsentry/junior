@@ -1,6 +1,8 @@
+import { getAppContext } from "@/app/context";
 import { Buffer } from "node:buffer";
 import { setTimeout as realSetTimeout } from "node:timers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppContext } from "../../fixtures/app-context";
 import { createSlackSource, type Destination } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/chat/pi/messages";
 
@@ -183,19 +185,8 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
-    AGENT_TURN_TIMEOUT_MS: "10000",
-    JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+useAppContext({
+  env: { AGENT_TURN_TIMEOUT_MS: "10000", JUNIOR_STATE_ADAPTER: "memory" },
 });
 
 vi.mock("@/chat/capabilities/factory", () => ({
@@ -228,6 +219,10 @@ vi.mock("@/chat/pi/client", () => ({
     },
   }),
   getGatewayApiKey: () => "test-gateway-key",
+}));
+
+vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
   resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
@@ -268,13 +263,6 @@ vi.mock("@/chat/sandbox/sandbox", () => ({
   }),
 }));
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getMcpProviders: () => [],
-    getProviders: () => [],
-  },
-}));
-
 vi.mock("@/chat/skills", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/skills")>()),
   discoverSkills: async () => [],
@@ -283,7 +271,6 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 }));
 
 import { executeAgentRun } from "@/chat/agent";
-import { botConfig } from "@/chat/config";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
@@ -327,7 +314,7 @@ describe("paused turn composition", () => {
   });
 
   it("stores the last safe boundary and returns a timed-out outcome", async () => {
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-1",
       turnId: "turn-1",
       instruction: {
@@ -379,13 +366,13 @@ describe("paused turn composition", () => {
     await upsertTurnRecord({
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       state: "paused",
       piMessages,
       resumeReason: "timeout",
     });
 
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
       instruction: {
@@ -413,14 +400,14 @@ describe("paused turn composition", () => {
     expect(sessionRecord).toMatchObject({
       state: "failed",
       resumeReason: "timeout",
-      sliceId: botConfig.maxSlicesPerTurn,
+      sliceId: getAppContext().config.bot.maxSlicesPerTurn,
       errorMessage: expect.stringContaining("execution limit"),
     });
   });
 
   it("records the effective request deadline timeout budget", async () => {
     const startedAtMs = Date.now();
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-short-deadline",
       turnId: "turn-short-deadline",
       instruction: {
@@ -448,7 +435,7 @@ describe("paused turn composition", () => {
   });
 
   it("persists omitted-image context in the session-recorded Pi user message", async () => {
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-2",
       turnId: "turn-2",
       instruction: {
@@ -487,7 +474,7 @@ describe("paused turn composition", () => {
 
   it("persists paused turn state when abort does not settle the agent run", async () => {
     promptMode.value = "hangsAfterAbort";
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-hung",
       turnId: "turn-hung",
       instruction: {
@@ -530,7 +517,7 @@ describe("paused turn composition", () => {
 
   it("uses one wall-clock timeout budget across provider retries", async () => {
     promptMode.value = "providerRetryThenHangs";
-    const replyPromise = executeAgentRun({
+    const replyPromise = executeAgentRun(getAppContext(), {
       conversationId: "conversation-retry",
       turnId: "turn-retry",
       instruction: {

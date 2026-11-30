@@ -16,7 +16,6 @@ import {
   type CodemodeResult,
   type CodemodeRun,
 } from "@earendil-works/pi-codemode";
-import { botConfig } from "@/chat/config";
 import {
   MAX_TOOL_ACTION_BATCH,
   type ToolAction,
@@ -81,6 +80,8 @@ export interface CodeModeScriptRun {
   pipeline: Pick<ToolPipeline, "callFromScript" | "reviewScriptCalls">;
   /** Charge one call to the Turn's durable tool-call total; return the total. */
   countToolCall(): number;
+  /** Calls past this total get the wrap-up message instead of running. */
+  maxToolCallsPerTurn: number;
   /** The Run's abort signal. It stops the VM and every pending nested call. */
   signal?: AbortSignal | undefined;
 }
@@ -93,6 +94,7 @@ export interface CodeModeToolOptions {
   pipeline: CodeModeScriptRun["pipeline"];
   /** Charge one nested call to the Turn's durable tool-call total. */
   countToolCall(): number;
+  maxToolCallsPerTurn: number;
 }
 
 function deferred<T>() {
@@ -433,7 +435,7 @@ export async function runCodeModeScript(
       }
       // Past the limit, the call gets the wrap-up message of a blocked
       // direct call, so the model replies with its progress.
-      if (run.countToolCall() > botConfig.maxToolCallsPerTurn) {
+      if (run.countToolCall() > run.maxToolCallsPerTurn) {
         fail(call, host.id, "error", TURN_LIMIT_WRAP_UP_MESSAGE);
         continue;
       }

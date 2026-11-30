@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
@@ -60,6 +61,7 @@ async function pluginEvents(
     ]),
   });
   getPluginTools({
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: SLACK_DESTINATION,

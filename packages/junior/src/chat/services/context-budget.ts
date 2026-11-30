@@ -1,5 +1,5 @@
-import { botConfig } from "@/chat/config";
-import { resolveGatewayModel } from "@/chat/pi/client";
+import type { BotConfig } from "@/chat/config";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 
 const COMPACTION_TRIGGER_RATIO = 0.9;
 const CONTEXT_INPUT_LIMIT_RATIO = 0.95;
@@ -46,27 +46,31 @@ export function calculateContextCompactionTargetTokens(
   return Math.max(1, Math.floor(triggerTokens * COMPACTION_TARGET_RATIO));
 }
 
-/** Cap one model's advertised context capacity with the host bot configuration. */
-export function getModelContextBudget(modelId: string): ModelContextBudget {
+/**
+ * Cap one model's advertised context capacity with the bot's
+ * `contextWindowTokens`.
+ */
+export function getModelContextBudget(
+  modelId: string,
+  contextWindowTokens: number,
+): ModelContextBudget {
   const model = resolveGatewayModel(modelId);
   const advertisedContextWindow = positiveInteger(
     model.contextWindow,
     FALLBACK_CONTEXT_WINDOW_TOKENS,
   );
   return {
-    contextWindow: Math.min(
-      botConfig.contextWindowTokens,
-      advertisedContextWindow,
-    ),
+    contextWindow: Math.min(contextWindowTokens, advertisedContextWindow),
   };
 }
 
 /** Resolve the automatic compaction threshold for the active agent model. */
 export function getAgentContextCompactionTriggerTokens(
   modelId: string,
+  contextWindowTokens: number,
 ): number {
   return calculateContextCompactionTriggerTokens(
-    getModelContextBudget(modelId),
+    getModelContextBudget(modelId, contextWindowTokens),
   );
 }
 
@@ -76,24 +80,32 @@ export function getAgentContextCompactionTriggerTokens(
  */
 export function getAgentBackgroundCompactionMarkTokens(
   modelId: string,
+  contextWindowTokens: number,
 ): number {
   return Math.max(
     1,
     Math.floor(
-      getAgentContextCompactionTriggerTokens(modelId) *
+      getAgentContextCompactionTriggerTokens(modelId, contextWindowTokens) *
         BACKGROUND_COMPACTION_MARK_RATIO,
     ),
   );
 }
 
 /** Resolve the hard input ceiling for the active agent model. */
-export function getAgentContextInputLimitTokens(modelId: string): number {
-  return calculateContextInputLimitTokens(getModelContextBudget(modelId));
+export function getAgentContextInputLimitTokens(
+  modelId: string,
+  contextWindowTokens: number,
+): number {
+  return calculateContextInputLimitTokens(
+    getModelContextBudget(modelId, contextWindowTokens),
+  );
 }
 
 /** Resolve the visible conversation compaction threshold for the auxiliary model. */
-export function getConversationContextCompactionTriggerTokens(): number {
+export function getConversationContextCompactionTriggerTokens(
+  bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId">,
+): number {
   return calculateContextCompactionTriggerTokens(
-    getModelContextBudget(botConfig.fastModelId),
+    getModelContextBudget(bot.fastModelId, bot.contextWindowTokens),
   );
 }

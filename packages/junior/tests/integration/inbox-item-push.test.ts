@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -18,7 +19,6 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import {
   closeDb,
   getConversationStore,
@@ -30,7 +30,8 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import { upsertReplyNotice } from "@/chat/inbox-items/reply-notice";
 import { getInboxItem } from "@/chat/inbox-items/store";
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import {
   saveNotificationSchedule,
@@ -46,7 +47,7 @@ import {
   juniorInboxItemDeliveries,
   juniorInboxItems,
 } from "@/db/schema";
-import { useConfig } from "../fixtures/config";
+import { patchConfig, useConfig } from "../fixtures/config";
 import { createConversationFixture } from "../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { useGitHubEvents } from "../fixtures/event-automations";
@@ -86,6 +87,7 @@ const queue = createConversationWorkQueueTestAdapter();
 const services = createSlackInboxItemToolServices(() => queue);
 const heartbeat = () =>
   runHeartbeat({
+    app: getAppContext(),
     sendPluginTask: sendVercelPluginTask,
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher({
@@ -186,7 +188,7 @@ async function turnTools(
     turnId: "turn-1",
   };
   return {
-    add: createAddInboxItemTool(context, services),
+    add: createAskUserQuestionTool(context, services),
     conversationId,
     update: createUpdateInboxItemTool(context, services),
   };
@@ -211,7 +213,7 @@ async function setDelivery(
     context.set("viewer", ana);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const response = await app.request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/delivery`,
     {
@@ -224,26 +226,30 @@ async function setDelivery(
 }
 
 const ASK = {
-  kind: "action",
-  title: "Approve the deploy?",
-  body: "**Deploy** of `api` waits for you.",
   assignees: ["ana@example.com"],
-  request: {
-    question: "Approve the deploy?",
-    fields: [
-      {
-        id: "decision",
-        kind: "choice",
-        label: "Decision",
-        options: [{ label: "Approve" }, { label: "Reject" }],
-      },
-    ],
-  },
+  questions: [
+    {
+      question: "Approve the **deploy** of `api`?",
+      header: "Decision",
+      options: [
+        { label: "Approve", description: "Deploy it now." },
+        { label: "Reject", description: "Stop the deploy." },
+      ],
+    },
+    {
+      question: "Which regions get it first?",
+      header: "Regions",
+      multiSelect: true,
+      options: [
+        { label: "us", description: "Most traffic." },
+        { label: "eu", description: "Least traffic." },
+      ],
+    },
+  ],
 };
 
 describe("inbox item push", () => {
   let webPushConfig: { privateKey: string; publicKey: string; subject: string };
-  let previousLinks: ReturnType<typeof setDashboardConversationLinkOptions>;
   let pushes: Record<string, unknown>[];
 
   beforeEach(async () => {
@@ -254,8 +260,10 @@ describe("inbox item push", () => {
       subject: "mailto:junior@example.com",
     };
     useConfig({ webPush: webPushConfig });
-    previousLinks = setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    patchConfig({
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
     await getStateAdapter().connect();
     pushes = [];
@@ -275,7 +283,6 @@ describe("inbox item push", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    setDashboardConversationLinkOptions(previousLinks);
     await disconnectStateAdapter();
     await closeDb();
   });
@@ -287,9 +294,9 @@ describe("inbox item push", () => {
     const added = await execute(tools.add, ASK);
     expect(pushes).toEqual([
       {
-        body: "Deploy of api waits for you.",
+        body: "Approve the deploy of api? Which regions get it first?",
         tag: added.item.id,
-        title: "Approve the deploy?",
+        title: "Decision · Regions",
         url: `https://junior.example.com/inbox?item=${added.item.id}`,
       },
     ]);
@@ -297,7 +304,7 @@ describe("inbox item push", () => {
     // A change of the same ask does not push again.
     await execute(tools.update, {
       id: added.item.id,
-      body: "The deploy still waits.",
+      questions: ask("Approve the deploy now?"),
     });
     // Everyone items and notices show only in the Inbox.
     const everyone = await execute(tools.add, {
@@ -311,13 +318,28 @@ describe("inbox item push", () => {
       id: everyone.item.id,
       user: ana,
     });
-    await execute(tools.add, {
-      kind: "notice",
-      title: "The deploy finished",
-      body: "Nothing to do.",
-      assignees: ["ana@example.com"],
-    });
     expect(pushes).toHaveLength(1);
+    // An ask of one question shows it once, as the title.
+    const single = await execute(tools.add, {
+      assignees: ["ana@example.com"],
+      questions: ask("Roll back the deploy?"),
+    });
+    expect(pushes[1]).toMatchObject({
+      body: "",
+      tag: single.item.id,
+      title: "Roll back the deploy?",
+    });
+    // A question too long for the title shows only its cut title.
+    const long = `Roll back the deploy? ${"It failed its canary checks. ".repeat(10)}`;
+    const longAsk = await execute(tools.add, {
+      assignees: ["ana@example.com"],
+      questions: ask(long.trim()),
+    });
+    expect(pushes[2]).toMatchObject({
+      body: "",
+      tag: longAsk.item.id,
+      title: expect.stringMatching(/…$/),
+    });
 
     // Web Push cannot close a notification by itself. The next push tells
     // the phone to close the push of the ask that closed.
@@ -326,7 +348,7 @@ describe("inbox item push", () => {
       status: "dismissed",
       reason: "Deploy rolled back",
     });
-    expect(pushes).toHaveLength(1);
+    expect(pushes).toHaveLength(3);
     // The close clears its deliveries in its own statement. If that failed,
     // the retry of the close shows the item again, and that clears them.
     await getDb()
@@ -335,7 +357,7 @@ describe("inbox item push", () => {
       .where(eq(juniorInboxItemDeliveries.itemId, added.item.id));
     await syncInboxItemPush(added.item.id);
     const next = await execute(tools.add, ASK);
-    expect(pushes[1]).toMatchObject({
+    expect(pushes[3]).toMatchObject({
       close: [added.item.id],
       tag: next.item.id,
     });
@@ -356,11 +378,11 @@ describe("inbox item push", () => {
         }),
       ]),
     });
-    // The app loads config again, without the web push keys, and reads the
-    // dashboard link from its own config.
-    useConfig({ webPush: webPushConfig });
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    // The app loads config again, without the web push keys or the dashboard
+    // link, so install them again.
+    useConfig({
+      webPush: webPushConfig,
+      dashboard: { baseURL: "https://junior.example.com" },
     });
     const ana = await anaWithPhone();
     const identityId = await resolveActorIdentityId(
@@ -400,13 +422,15 @@ describe("inbox item push", () => {
     await items.upsert({
       ...review,
       body: "#946 is approved. Merge it.",
-      title: "Ready to merge · #946",
+      title: "#946 is approved…",
     });
     expect(pushes).toEqual([
       expect.objectContaining({ tag: item!.id }),
+      // A title that ends in "…" but is not the cut body keeps the body.
       expect.objectContaining({
+        body: "#946 is approved. Merge it.",
         tag: item!.id,
-        title: "Ready to merge · #946",
+        title: "#946 is approved…",
       }),
     ]);
     expect(
@@ -566,7 +590,10 @@ describe("inbox item push", () => {
       expect.objectContaining({ params: { user: "U0ANA" } }),
     ]);
     expect(pushes).toEqual([
-      expect.objectContaining({ tag: away.item.id, title: ASK.title }),
+      expect.objectContaining({
+        tag: away.item.id,
+        title: "Decision · Regions",
+      }),
     ]);
     await later(5 * 60_000);
     expect(pushes).toHaveLength(1);
@@ -634,10 +661,11 @@ describe("inbox item push", () => {
     ]);
 
     // The detached thread gets no card, so this item waits on the card in
-    // the other thread, until its own Conversation attaches again.
-    const attached = await execute(first.add, {
-      ...ASK,
-      conversation_ids: [second.conversationId],
+    // the other thread, until the detached Conversation attaches again.
+    const attached = await execute(second.add, ASK);
+    await execute(second.update, {
+      id: attached.item.id,
+      conversation_ids: [first.conversationId],
     });
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({
@@ -667,8 +695,10 @@ describe("inbox item push", () => {
     await useGitHubEvents();
     // The app loads config again, without the web push keys.
     useConfig({ webPush: webPushConfig });
-    setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    patchConfig({
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
     const fixture = await createConversationFixture();
     // A User of the Slack workspace, so she can see the items of its thread.
@@ -681,6 +711,7 @@ describe("inbox item push", () => {
     });
     const heartbeat = (nowMs: number) =>
       runHeartbeat({
+        app: getAppContext(),
         sendPluginTask: sendVercelPluginTask,
         conversationWorkQueue: fixture.queue,
         dispatchForIdentity: createIdentityDispatcher({
@@ -697,8 +728,9 @@ describe("inbox item push", () => {
       occurredAtMs: Date.now(),
       trustedSummary: "Pull request merged.",
     };
+    // The title says it all, so the push repeats no body.
     const wakePush = (id: string) => ({
-      body: "Review acme entry",
+      body: "",
       tag: id,
       title: "Review acme entry",
       url: `https://junior.example.com/inbox?item=${id}`,

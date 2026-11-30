@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createLocalSource,
@@ -7,11 +8,10 @@ import {
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { installTestAppContext } from "../../fixtures/app-context";
 import type { PiMessage } from "@/chat/pi/messages";
 import { juniorConversations } from "@/db/schema";
-
-const ORIGINAL_ENV = { ...process.env };
 
 function completedMessages(): PiMessage[] {
   return [
@@ -73,23 +73,6 @@ async function recordCompletedSession(args: {
   });
 }
 
-beforeEach(() => {
-  process.env = {
-    ...ORIGINAL_ENV,
-    JUNIOR_STATE_ADAPTER: "memory",
-  };
-  vi.resetModules();
-});
-
-afterEach(async () => {
-  const { setPlugins } = await import("@/chat/plugins/hooks/registry");
-  const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-  setPlugins([]);
-  await disconnectStateAdapter();
-  vi.resetModules();
-  process.env = { ...ORIGINAL_ENV };
-});
-
 describe("plugin conversation events", () => {
   it("binds user prompt hooks to the current turn and model history, and deduplicates retries", async () => {
     const runId = randomUUID();
@@ -150,9 +133,8 @@ describe("plugin conversation events", () => {
     });
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { getConversationEventStore } = await import("@/chat/db");
-    setPlugins([plugin]);
+    installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
     const eventStore = getConversationEventStore();
     await eventStore.append(conversationId, [
@@ -161,6 +143,7 @@ describe("plugin conversation events", () => {
     ]);
     const request = {
       context: {
+        app: getAppContext(),
         conversationId,
         destination: { platform: "local" as const, conversationId },
         source: createLocalSource(conversationId),
@@ -240,11 +223,14 @@ describe("plugin conversation events", () => {
 
     // A task reads only the events of the Turn that it processes.
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    await processPluginTask({
-      name: "processSession",
-      params: { conversationId, sessionId },
-      plugin: "prompt-event-demo",
-    });
+    await processPluginTask(
+      {
+        name: "processSession",
+        params: { conversationId, sessionId },
+        plugin: "prompt-event-demo",
+      },
+      { app: getAppContext() },
+    );
     expect(taskEvents).toEqual([
       expect.objectContaining({
         content: { costUsd: 0.0042, memories: [] },
@@ -295,15 +281,17 @@ describe("plugin conversation events", () => {
     });
     const { getPluginOperationalReports } =
       await import("@/chat/plugins/hooks/reports");
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    setPlugins([plugin]);
+    installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
-    await processPluginTask({
-      name: "processSession",
-      params: { conversationId, sessionId },
-      plugin: "event-cost-demo",
-    });
+    await processPluginTask(
+      {
+        name: "processSession",
+        params: { conversationId, sessionId },
+        plugin: "event-cost-demo",
+      },
+      { app: getAppContext() },
+    );
 
     await getPluginOperationalReports(Date.now());
 
@@ -393,10 +381,9 @@ describe("plugin conversation events", () => {
           },
         },
       });
-    const { setPlugins } = await import("@/chat/plugins/hooks/registry");
     const { getConversationEventStore, getDb } = await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    setPlugins([plugin([completedEventV1])]);
+    installTestAppContext({ plugins: [plugin([completedEventV1])] });
     await recordCompletedSession({ conversationId, sessionId });
     const db = getDb();
     await db
@@ -425,10 +412,12 @@ describe("plugin conversation events", () => {
       plugin: "task-event-demo",
     };
 
-    await processPluginTask(message);
+    await processPluginTask(message, { app: getAppContext() });
     emittedVersion = 2;
-    setPlugins([plugin([completedEventV1, completedEventV2])]);
-    await processPluginTask(message);
+    installTestAppContext({
+      plugins: [plugin([completedEventV1, completedEventV2])],
+    });
+    await processPluginTask(message, { app: getAppContext() });
 
     expect(await readConversationState()).toEqual(conversationState);
     const events =

@@ -100,7 +100,6 @@ export function RepositoryConversationsTab(props: { repositoryId: string }) {
           }
           loading={!feed.data}
           timeZone={getDashboardTimeZone()}
-          waitingConversations={waitingConversations}
         />
       )}
       <PagePagination

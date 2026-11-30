@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -60,6 +61,7 @@ async function person(name: string, teamId = "T1") {
   app.route(
     "/",
     createJuniorApi({
+      app: getAppContext(),
       conversationWorkQueue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -138,6 +140,7 @@ async function agentSetsSubscription(actor: Person, subscribed: boolean) {
     providerSubjectId: actor.identityId,
   };
   const context = {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -327,6 +330,20 @@ describe("conversation subscription", () => {
       added: false,
     });
     expect(await ben.feed()).toEqual([]);
+  });
+
+  it("only a Participant may Invite: a reader of a public conversation Joins first", async () => {
+    await sharedThread();
+    const cleo = await person("cleo");
+    const dana = await person("dana");
+
+    const refused = await cleo.invite(dana);
+    expect(refused.status).toBe(403);
+    expect(await dana.feed()).toEqual([]);
+
+    await cleo.setSubscribed(true);
+    expect(await (await cleo.invite(dana)).json()).toEqual({ added: true });
+    expect(await dana.feed()).toEqual([CONVERSATION_ID]);
   });
 
   it("a Message that mentions a person adds nobody: only Invite does", async () => {

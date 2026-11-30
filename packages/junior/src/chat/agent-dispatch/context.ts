@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
   EventPublisher,
@@ -11,7 +12,7 @@ import {
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { getDb } from "@/chat/db";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
 import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
@@ -99,6 +100,7 @@ async function dispatch(args: {
 
 /** Build the plugin-scoped heartbeat context that gates durable dispatch access. */
 export function createHeartbeatContext(args: {
+  app: AppContext;
   conversationWorkQueue: ConversationWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   /** Already bound to the plugin. */
@@ -120,14 +122,10 @@ export function createHeartbeatContext(args: {
   };
   return {
     plugin: { name: pluginName },
-    annotations: {
-      forConversation: (conversationId) =>
-        createPluginAnnotations({
-          conversationId,
-          db: getDb(),
-          plugin: pluginName,
-        }),
-    },
+    annotations: createPluginConversationAnnotations({
+      db: getDb,
+      plugin: pluginName,
+    }),
     cache: createPluginCache(pluginName),
     codeChanges: createPluginCodeChanges(pluginName),
     conversationChanges: createPluginConversationChanges({
@@ -136,7 +134,7 @@ export function createHeartbeatContext(args: {
     }),
     nowMs: args.nowMs,
     db: getDb(),
-    embedder: createPluginEmbedder(pluginName),
+    embedder: createPluginEmbedder(args.app.config.bot, pluginName),
     events: args.events,
     inboxItems: {
       forConversation: (conversationId) =>

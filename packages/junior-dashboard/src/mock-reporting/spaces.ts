@@ -17,6 +17,7 @@ import {
   type ActorIdentity,
   type ConversationDetailReport,
   type ConversationFeed,
+  type ConversationFeedItem,
   type ConversationReportEvent,
   type SpaceRefReport,
   type SpaceReport,
@@ -28,6 +29,7 @@ import {
   NOW_MS,
   readMockConversationDetail,
   readMockConversationFeed,
+  readMockLeadFeedRows,
   setMockConversationArchived,
 } from "./fixtures";
 import { mockLeadEvents } from "./lead-transcript";
@@ -50,6 +52,11 @@ type MockSpace = {
   /** Members other than the viewer. */
   others: MockMember[];
   viewerMember: boolean;
+  /**
+   * Like the API, a Leave of a public Lead keeps the viewer's Participant
+   * row. Only a private Leave drops it.
+   */
+  viewerParticipant: boolean;
   visibility: SpaceVisibilityReport;
 };
 
@@ -91,6 +98,8 @@ function seedSpaces(): MockSpace[] {
       name: "Billing migration",
       others: [AVERY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "public",
     },
     {
@@ -102,6 +111,8 @@ function seedSpaces(): MockSpace[] {
       name: "Mobile app",
       others: [AVERY, RILEY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "public",
     },
     {
@@ -113,6 +124,8 @@ function seedSpaces(): MockSpace[] {
       name: "Docs refresh",
       others: [RILEY],
       viewerMember: false,
+
+      viewerParticipant: false,
       visibility: "public",
     },
     {
@@ -124,6 +137,8 @@ function seedSpaces(): MockSpace[] {
       name: "Pricing launch",
       others: [AVERY],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: "private",
     },
   ];
@@ -194,6 +209,27 @@ export function withMockSpaces(feed: ConversationFeed): ConversationFeed {
   };
 }
 
+/**
+ * The Leads that a search may find: those of the Spaces that the viewer is a
+ * member of, labeled with their Space, as in the API.
+ */
+export function readMockSearchedLeads(): ConversationFeedItem[] {
+  return readMockLeadFeedRows().flatMap((row) => {
+    const space = readMockSpace(mockLeadSpaceId(row.conversationId) ?? "");
+    return space?.viewerMember
+      ? [
+          {
+            ...row,
+            archivedAt: space.archivedAt,
+            displayTitle: space.name,
+            space: { id: space.id, name: space.name },
+            visibility: space.visibility,
+          },
+        ]
+      : [];
+  });
+}
+
 /** Keep the feed rows of one Space. */
 export function filterMockConversationsBySpace(
   feed: ConversationFeed,
@@ -207,16 +243,9 @@ export function filterMockConversationsBySpace(
   };
 }
 
-/** A mock row's tree state. A row with none reads one from its own status. */
+/** A mock row's roll-up. A row with none reads its own status. */
 export function mockTreeState(row: ConversationFeed["conversations"][number]) {
-  return (
-    row.treeState ??
-    (row.status === "needs_input"
-      ? "needs_you"
-      : row.turnActive || row.status === "working"
-        ? "working"
-        : "done")
-  );
+  return row.treeState ?? row.status;
 }
 
 /**
@@ -261,10 +290,10 @@ function leadParticipation(
     })),
   ];
   return {
-    ...(space.visibility === "public" || member
-      ? { canInvite: true as const }
-      : undefined),
-    isParticipant: member,
+    // Match the API: only a Participant may Invite. Set the key either way,
+    // so it replaces the Lead fixture's own canInvite.
+    canInvite: space.viewerParticipant ? true : undefined,
+    isParticipant: space.viewerParticipant,
     participants,
     subscribed: member,
     visibility: space.visibility,
@@ -352,6 +381,7 @@ export function addMockConversationSpaceRoutes(
     if (!space?.viewerMember)
       return errorResponse("Conversation not found.", 404);
     space.viewerMember = false;
+    if (space.visibility === "private") space.viewerParticipant = false;
     return jsonResponse(conversationLeaveResponseSchema, { archivedAt: null });
   });
   app.patch("/conversations/:conversationId/subscription", async (c, next) => {
@@ -364,7 +394,11 @@ export function addMockConversationSpaceRoutes(
       await c.req.json(),
     );
     if (!body.success) return errorResponse("Invalid request body.", 400);
+    // Match the API: only a public Lead takes a Join from a non-Participant.
+    if (!space.viewerParticipant && space.visibility === "private")
+      return errorResponse("Conversation not found.", 404);
     space.viewerMember = body.data.subscribed;
+    if (body.data.subscribed) space.viewerParticipant = true;
     return jsonResponse(conversationSubscriptionResponseSchema, {
       archivedAt: null,
       subscribed: body.data.subscribed,
@@ -487,7 +521,7 @@ function seededLeadEvents(
  * Make the Lead of each mock Space that does not have one yet. The API makes
  * it with its Space, but a mock Lead's first Actor is the signed-in viewer.
  */
-function createMockLeads(viewer: User): void {
+export function createMockLeads(viewer: User): void {
   const actorIdentity = {
     email: viewer.email,
     fullName: viewer.displayName ?? viewer.email,
@@ -502,15 +536,13 @@ function createMockLeads(viewer: User): void {
   }
 }
 
-const TREE_STATE_ORDER = ["needs_you", "working", "done"] as const;
+const TREE_STATE_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
 /**
  * Roll up the state of a Space's active feed rows, as the API's Space list
  * does.
  */
-function spaceState(
-  spaceId: string,
-): Pick<SpaceReport, "latestTurnFailed" | "treeState"> {
+function spaceState(spaceId: string): Pick<SpaceReport, "treeState"> {
   const rows = readMockConversationFeed().conversations.filter(
     (row) =>
       !row.archivedAt &&
@@ -518,7 +550,6 @@ function spaceState(
   );
   const states = rows.map(mockTreeState);
   return {
-    latestTurnFailed: rows.some((row) => row.latestTurnFailed),
     treeState:
       TREE_STATE_ORDER.find((state) => states.includes(state)) ?? "done",
   };
@@ -629,6 +660,8 @@ export function createMockSpaceRoutes(): Hono<{
       name: body.data.name,
       others: [],
       viewerMember: true,
+
+      viewerParticipant: true,
       visibility: body.data.visibility,
     };
     mockSpaces.set(space.id, space);

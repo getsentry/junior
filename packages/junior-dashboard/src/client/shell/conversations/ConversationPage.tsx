@@ -31,10 +31,7 @@ import { useLeaveConversation } from "../../conversations/useLeaveConversation";
 import { LeaveConversationDialog } from "../../conversations/LeaveConversationDialog";
 import { useConversationDelivery } from "../../conversations/useConversationDelivery";
 import { useRenameConversation } from "../../conversations/useRenameConversation";
-import {
-  conversationShowsThinking,
-  isChildConversation,
-} from "../../conversations/transcript";
+import { conversationShowsThinking } from "../../conversations/transcript";
 import {
   ConversationCatchUpContext,
   useConversationCatchUp,
@@ -58,7 +55,9 @@ import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
 import { leadMenuState } from "../../spaces/leadMenuState";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
-import { SpaceChip } from "../../spaces/SpaceTile";
+import { SpaceChip } from "../../spaces/SpaceChip";
+import { ConversationIcon } from "../../conversations/ConversationIcon";
+import { conversationIconId } from "../../conversations/conversationIconMark";
 import { ConversationDetailsPanel } from "./ConversationDetailsPanel";
 import { ConversationDock } from "./ConversationDock";
 import { useConversationDetailsOpen } from "./useConversationDetailsOpen";
@@ -85,12 +84,11 @@ import {
 } from "../../conversations/TranscriptTurnContextView";
 import { DashboardApiError } from "../../http";
 import { ConversationForkLinks } from "../../conversations/ConversationForkLinks";
-import { ChildConversationStatusPill } from "../../conversations/ChildConversationStatus";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../../conversations/ConversationStateIcon";
-import { useInboxItemData } from "../../inbox/queries";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../../conversations/StatusIndicator";
+import { useInboxItemData, useWaitingConversations } from "../../inbox/queries";
 import {
   itemConversationId,
   inboxItemIdFromToolCall,
@@ -113,7 +111,10 @@ import {
   transcriptScrollClassName,
 } from "../../conversations/ChatLayout";
 import type { ConversationComposerHandle } from "../../conversations/ConversationComposer";
-import { ConversationOutline } from "../../conversations/ConversationOutline";
+import {
+  ConversationOutline,
+  useConversationOutline,
+} from "../../conversations/ConversationOutline";
 import {
   QuickQuestionPanel,
   QuickQuestionSelectionButton,
@@ -282,6 +283,15 @@ export function ConversationPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useConversationMemories(conversationId).data;
+  // The outline and the transcript's list of waiting Conversations need
+  // only the id. Start them with the page's other reads, not after the
+  // transcript's first render, which can take longer than those reads.
+  useConversationOutline(
+    conversationId,
+    view === "rich" &&
+      (detail.data?.eventHistory.status ?? "available") === "available",
+  );
+  useWaitingConversations();
   const archive = useArchiveConversation(conversationId);
   const [confirmChildArchive, setConfirmChildArchive] = useState(false);
   const navigate = useNavigate();
@@ -396,8 +406,8 @@ export function ConversationPage(props: {
     { conversation, detail: conversationDetail },
     lead ? leadSpace : undefined,
   );
-  const displayState = conversation
-    ? conversationDisplayState(conversation)
+  const indicatorState = conversation
+    ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
   // A Lead's title is its Space's name, which a rename sets at once.
@@ -407,12 +417,13 @@ export function ConversationPage(props: {
     conversationDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
   // A Task takes input only from its parent agent, and it runs without
-  // interactive auth, so it has no approval to show. Anyone can join a public
-  // Conversation by posting in it (`canAddConversationMessages` in the API).
+  // interactive auth, so it has no approval to show. Only a Participant
+  // posts (`canAddConversationMessages` in the API). A reader of a public
+  // root Joins first.
   const canReply =
     view === "rich" &&
     detail.data !== undefined &&
-    (detail.data.isParticipant || detail.data.visibility === "public") &&
+    detail.data.isParticipant &&
     detail.data.kind !== "task";
   // A navigation can ask for the reply box. Ask the footer once for it, so
   // coming back from the event log does not focus it again.
@@ -717,6 +728,17 @@ export function ConversationPage(props: {
                   openDetails();
                 }
               }}
+              icon={
+                // A Lead shows the icon that its Space shows elsewhere. No
+                // other Conversation shows its icon yet.
+                lead && detail.data ? (
+                  <ConversationIcon
+                    iconId={conversationIconId(detail.data)}
+                    name={title}
+                    size="md"
+                  />
+                ) : null
+              }
               forks={
                 detail.data?.forkedFromConversationId ||
                 detail.data?.forks?.length ? (
@@ -796,13 +818,8 @@ export function ConversationPage(props: {
                 ) : null
               }
               state={
-                displayState ? (
-                  <ConversationStateIcon state={displayState} />
-                ) : null
-              }
-              status={
-                isChildConversation(conversationDetail) && conversation ? (
-                  <ChildConversationStatusPill status={conversation.status} />
+                indicatorState ? (
+                  <StatusIndicator state={indicatorState} />
                 ) : null
               }
               title={title}
@@ -902,6 +919,8 @@ export function ConversationPage(props: {
             <ConversationDock
               canReply={canReply}
               conversationId={conversationId}
+              joining={subscription.isPending}
+              onJoin={() => subscription.mutate(true)}
               detail={detail}
               focusRequest={replyFocusRequest}
               hasNewerPage={Boolean(history.newer)}

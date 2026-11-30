@@ -2,6 +2,7 @@
  * Object link API helpers: a signed-in viewer's card reads, and a GitHub App
  * with webhooks for `getsentry/junior`.
  */
+import { getAppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { Hono } from "hono";
@@ -29,7 +30,7 @@ export async function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return async (...urls: string[]) => {
     const query = new URLSearchParams(urls.map((url) => ["url", url]));
     const response = await app.request(`http://localhost/api/objects?${query}`);
@@ -105,7 +106,7 @@ export async function linkGitHubMember() {
 
 /** Send a signed GitHub webhook through the app route. */
 export async function sendGitHubWebhook(
-  app: Awaited<ReturnType<typeof createApp>>,
+  app: Awaited<ReturnType<typeof createApp>>["app"],
   event: string,
   payload: Record<string, unknown>,
 ) {
@@ -138,7 +139,7 @@ export async function createGitHubApp(
     "pluginTaskQueue"
   > = {},
 ) {
-  const app = await createApp({
+  const { app } = await createApp({
     ...options,
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
@@ -231,9 +232,15 @@ export function stubGraphql(answers: {
         name.startsWith("number") ? [Number(value)] : [],
       );
       queries.push({ numbers, operationName });
+      // A patch read also names each pull request by GitHub's id, as the
+      // `pullRequest` payloads do, and has its review requests.
       const cards =
         operationName === "PullRequestHeadFacts"
-          ? (answers.patches?.shift() ?? [])
+          ? (answers.patches?.shift() ?? []).map((node) => ({
+              databaseId: (node as { number: number }).number * 1000,
+              reviewRequests: { nodes: [] },
+              ...(node as object),
+            }))
           : typeof answers.cards === "function"
             ? answers.cards(numbers)
             : (answers.cards ?? []);
@@ -273,6 +280,7 @@ export function patchQueries(queries: GraphqlQuery[]): GraphqlQuery[] {
 export function cardNode(number: number) {
   return {
     additions: number,
+    assignees: { nodes: [] },
     author: { login: "junior-test[bot]" },
     baseRefName: "main",
     body: "Cache GitHub objects.",

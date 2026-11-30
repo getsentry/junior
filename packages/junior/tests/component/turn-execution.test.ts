@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
 import { AgentRunError, executeTurn } from "@/chat/runtime/turn-execution";
+import { useAppContext } from "../fixtures/app-context";
+
+useAppContext();
 
 const conversationId = "local:test:turn-execution";
 const run = {

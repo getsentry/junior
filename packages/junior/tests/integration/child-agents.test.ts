@@ -19,10 +19,8 @@ import { eq } from "drizzle-orm";
 import { juniorConversations } from "@/db/schema";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import {
-  getConversationStoppedAtMs,
-  stopConversationTree,
-} from "@/chat/conversations/session-stop";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
+import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { getConversationEventStore, getDb } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -341,7 +339,7 @@ describe("child agents", () => {
         agents: [
           expect.objectContaining({
             conversation_id: childId,
-            status: "running",
+            status: "working",
           }),
         ],
       });
@@ -365,8 +363,8 @@ describe("child agents", () => {
       await harness.processUntilRun(childId);
       statuses.push(await listAgents.execute!({}, {}));
       expect(statuses).toEqual([
-        { agents: [expect.objectContaining({ status: "running" })] },
-        { agents: [expect.objectContaining({ status: "running" })] },
+        { agents: [expect.objectContaining({ status: "working" })] },
+        { agents: [expect.objectContaining({ status: "working" })] },
       ]);
 
       await expect(

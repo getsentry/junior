@@ -22,7 +22,7 @@ import { logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import type { AppContext } from "@/app/context-types";
 import {
   buildOAuthTokenRequest,
   parseOAuthTokenResponse,
@@ -61,19 +61,26 @@ import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
-import { botConfig, getChatConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 
 interface OAuthCallbackOptions {
+  /** The bot's `userName`, which brands the callback page. */
+  botName: string;
+  /** Plugin catalog that owns the provider's OAuth config. */
+  catalog: AppContext["catalog"];
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
 }
 
 function htmlErrorResponse(
+  botName: string,
   title: string,
   message: string,
   status: number,
 ): Response {
-  return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status);
+  return htmlCallbackResponse(escapeHtml(title), escapeHtml(message), status, {
+    botName,
+  });
 }
 
 function oauthTokenErrorAttributes(
@@ -212,9 +219,10 @@ export async function GET(
   if (localRelay) {
     return localRelay;
   }
-  const providerConfig = pluginCatalogRuntime.getOAuthConfig(provider);
+  const providerConfig = options.catalog.getOAuthConfig(provider);
   if (!providerConfig) {
     return htmlErrorResponse(
+      options.botName,
       "Unknown provider",
       "The OAuth provider in this link is not recognized.",
       404,
@@ -235,12 +243,14 @@ export async function GET(
 
     if (errorParam === "access_denied") {
       return htmlErrorResponse(
+        options.botName,
         "Authorization declined",
         `You declined the ${providerLabel} authorization request. Return to the conversation and connect your ${providerLabel} account again if you change your mind.`,
         400,
       );
     }
     return htmlErrorResponse(
+      options.botName,
       "Authorization failed",
       `${providerLabel} returned an error: ${errorParam}. Return to the conversation and try again.`,
       400,
@@ -249,6 +259,7 @@ export async function GET(
 
   if (!code || !state) {
     return htmlErrorResponse(
+      options.botName,
       "Invalid request",
       "This authorization link is missing required parameters.",
       400,
@@ -260,6 +271,7 @@ export async function GET(
   const stored = parseOAuthStatePayload(await stateAdapter.get(stateKey));
   if (!stored) {
     return htmlErrorResponse(
+      options.botName,
       "Link expired",
       `This authorization link has expired (links are valid for 10 minutes). Return to the conversation and connect your ${providerLabel} account again to get a new link.`,
       400,
@@ -268,6 +280,7 @@ export async function GET(
 
   if (stored.provider !== provider) {
     return htmlErrorResponse(
+      options.botName,
       "Provider mismatch",
       "This authorization link does not match the expected provider.",
       400,
@@ -280,6 +293,7 @@ export async function GET(
   const clientSecret = process.env[providerConfig.clientSecretEnv]?.trim();
   if (!clientId || !clientSecret) {
     return htmlErrorResponse(
+      options.botName,
       "Configuration error",
       "OAuth client credentials are not configured on the server.",
       500,
@@ -289,6 +303,7 @@ export async function GET(
   const baseUrl = getChatConfig().deployment.baseUrl;
   if (!baseUrl) {
     return htmlErrorResponse(
+      options.botName,
       "Configuration error",
       "The server cannot determine its base URL.",
       500,
@@ -322,6 +337,7 @@ export async function GET(
       oauthTokenErrorAttributes(provider, providerConfig.tokenEndpoint),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "Failed to exchange the authorization code. Please try again.",
       500,
@@ -338,6 +354,7 @@ export async function GET(
       ),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "The token exchange with the provider failed. Please try again.",
       500,
@@ -361,6 +378,7 @@ export async function GET(
       ),
     );
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       "The provider returned an incomplete token response. Please try again.",
       500,
@@ -369,6 +387,7 @@ export async function GET(
 
   if (!hasRequiredOAuthScope(parsedTokenResponse.scope, requestedScope)) {
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       `The ${providerLabel} authorization did not grant the required access. Return to the conversation and connect your ${providerLabel} account again.`,
       400,
@@ -392,6 +411,7 @@ export async function GET(
     }
   } catch {
     return htmlErrorResponse(
+      options.botName,
       "Connection failed",
       `The connected ${providerLabel} account could not be verified. Please try again.`,
       500,
@@ -531,7 +551,7 @@ export async function GET(
     );
   }
 
-  const botName = botConfig.userName;
+  const { botName } = options;
   const statusMessage =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
@@ -548,6 +568,6 @@ export async function GET(
     escapeHtml(`${providerLabel} account connected`),
     escapeHtml(statusMessage),
     200,
-    { footerMessage: escapeHtml(footerMessage) },
+    { botName, footerMessage: escapeHtml(footerMessage) },
   );
 }
