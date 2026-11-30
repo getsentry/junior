@@ -47,12 +47,6 @@ export const juniorConversationParticipants = pgTable(
      * it. The row keeps its access, so it is not deleted.
      */
     unsubscribedAt: timestamptz("unsubscribed_at"),
-    /**
-     * A copy of the root's `last_activity_at`, the feed's sort key. Database
-     * triggers keep it equal to the root's, so a person's feed reads their
-     * rows in feed order from an index and stops at the page.
-     */
-    rootLastActivityAt: timestamptz("root_last_activity_at"),
   },
   (table) => [
     primaryKey({
@@ -64,13 +58,6 @@ export const juniorConversationParticipants = pgTable(
       table.lastMessageAt.desc(),
     ),
     index("junior_conversation_participants_root_idx").on(
-      table.rootConversationId,
-    ),
-    // A person's feed in its order: newest root activity first, then the
-    // smaller root id. `nullsFirst` matches a plain `desc` sort.
-    index("junior_conversation_participants_user_feed_idx").on(
-      table.userId,
-      table.rootLastActivityAt.desc().nullsFirst(),
       table.rootConversationId,
     ),
     // The auto-archive sweep finds users who turned it on for one

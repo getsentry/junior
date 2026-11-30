@@ -176,6 +176,12 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
+    // Roots in feed order. A person's feed walks it and checks each root's
+    // participant row, so it stops at the page without reading child rows.
+    // `nullsFirst` matches a plain `desc` sort.
+    index("junior_conversations_root_activity_idx")
+      .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
+      .where(sql`${table.parentConversationId} is null`),
     index("junior_conversations_active_idx")
       .using(
         "btree",
