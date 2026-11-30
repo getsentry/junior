@@ -676,6 +676,51 @@ describe("Slack webhook Turn engine switch", () => {
     ]);
   });
 
+  // Another app's bot user that the app allows. Slack sends `bot_id` with
+  // the bot's `user`, so the Chat SDK marks the author as a bot.
+  const allowedBotMention = {
+    ...mention,
+    event: { ...mention.event, user: "UBOT", bot_id: "BBOT" },
+  };
+  const allowBot = () =>
+    patchConfig({
+      trust: { ...getChatConfig().trust, allowedBotUserIds: ["UBOT"] },
+    });
+
+  it("binds an allowed bot's Identity to its mention in main's mailbox", async () => {
+    allowBot();
+
+    const { state } = await sendSlack(allowedBotMention);
+
+    const work = await getConversationWorkState({ conversationId, state });
+    expect(work?.execution.pendingMessages).toEqual([
+      expect.objectContaining({
+        input: expect.objectContaining({
+          authorId: "UBOT",
+          authorIdentityId: await slackIdentityId("UBOT"),
+        }),
+      }),
+    ]);
+  });
+
+  it("appends an allowed bot's mention as a core input with the bot's Identity on the core Turn engine", async () => {
+    useCoreEngine();
+    allowBot();
+
+    await sendSlack(allowedBotMention);
+
+    await expect(coreRows(conversationId)).resolves.toMatchObject({
+      inputs: [
+        {
+          actorIdentityId: await slackIdentityId("UBOT"),
+          payload: {
+            actor: { platform: "slack", teamId: "T123", userId: "UBOT" },
+          },
+        },
+      ],
+    });
+  });
+
   it("cancels the running core Turn when the thread stops on the core Turn engine", async () => {
     useCoreEngine();
     const { queue } = await sendSlack(mention);
