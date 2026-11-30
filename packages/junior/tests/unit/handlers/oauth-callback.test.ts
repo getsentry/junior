@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -76,7 +75,7 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
 
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { AppContext } from "@/app/context-types";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -88,28 +87,31 @@ const testWaitUntil: WaitUntilFn = (task) => {
 
 let catalog: AppContext["catalog"];
 
-beforeEach(async () => {
+beforeEach(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-  ({ catalog } = installTestAppContext({
-    env: {
-      JUNIOR_BASE_URL: BASE_URL,
-      JUNIOR_BOT_NAME: "junior",
-      JUNIOR_STATE_ADAPTER: "memory",
-    },
-    pluginConfig: {
-      inlineManifests: [
-        oauthPlugin("sentry", "Sentry", "sentry.io", SENTRY_OAUTH_CONFIG),
-        oauthPlugin(
-          "example",
-          "Example",
-          "api.example.com",
-          EXAMPLE_OAUTH_CONFIG,
-        ),
-        oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
-      ],
-    },
-  }));
-  await getAppContext().state.connect();
+});
+const testApp = useAppContext({
+  env: {
+    JUNIOR_BASE_URL: BASE_URL,
+    JUNIOR_BOT_NAME: "junior",
+    JUNIOR_STATE_ADAPTER: "memory",
+  },
+  pluginConfig: {
+    inlineManifests: [
+      oauthPlugin("sentry", "Sentry", "sentry.io", SENTRY_OAUTH_CONFIG),
+      oauthPlugin(
+        "example",
+        "Example",
+        "api.example.com",
+        EXAMPLE_OAUTH_CONFIG,
+      ),
+      oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
+    ],
+  },
+});
+beforeEach(async () => {
+  catalog = testApp().catalog;
+  await testApp().state.connect();
   lookupSlackActorMock.mockReset();
   lookupSlackActorMock.mockResolvedValue({
     platform: "slack",
@@ -132,15 +134,15 @@ function makeRequest(url: string): Request {
 }
 
 async function putStoredState(key: string, value: unknown): Promise<void> {
-  await getAppContext().state.set(key, value);
+  await testApp().state.set(key, value);
 }
 
 async function getStoredState<T>(key: string): Promise<T | null> {
-  return await getAppContext().state.get<T>(key);
+  return await testApp().state.get<T>(key);
 }
 
 async function getStoredTokens(userId: string, provider: string) {
-  return await createUserTokenStore(getAppContext()).get(userId, provider);
+  return await createUserTokenStore(testApp()).get(userId, provider);
 }
 
 function configureSentryOAuthEnv() {
@@ -228,13 +230,13 @@ function mockInvalidJsonFetch(): CapturedTokenRequest[] {
 describe("oauth callback handler", () => {
   it("returns styled HTML 404 for unknown provider", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/unknown?code=abc&state=xyz",
       ),
       "unknown",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(404);
@@ -245,11 +247,11 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 when code or state is missing", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -260,13 +262,13 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 for expired state", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=nonexistent",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -286,13 +288,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-123",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -316,13 +318,13 @@ describe("oauth callback handler", () => {
     });
 
     await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=auth-code&state=test-state-456",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -342,16 +344,16 @@ describe("oauth callback handler", () => {
       expires_in: 3600,
     });
 
-    await getAppContext().state.disconnect();
+    await testApp().state.disconnect();
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=auth-code&state=cold-start",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -370,13 +372,13 @@ describe("oauth callback handler", () => {
     delete process.env["SENTRY_CLIENT_SECRET"];
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-789",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -402,13 +404,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=exchange-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -449,13 +451,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/example?code=valid-code&state=example-exchange",
       ),
       "example",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -508,13 +510,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-exchange",
       ),
       "github",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -572,13 +574,13 @@ describe("oauth callback handler", () => {
     queueSlackApiError("users.info", { error: "user_not_found" });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-identity-link-failure",
       ),
       "github",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);
@@ -606,13 +608,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=missing-scope",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -633,13 +635,13 @@ describe("oauth callback handler", () => {
     mockFailedFetch(400);
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=fail-exchange",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -659,13 +661,13 @@ describe("oauth callback handler", () => {
     mockInvalidJsonFetch();
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=invalid-token-json",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(500);
@@ -683,13 +685,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=access_denied&state=deny-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -705,13 +707,13 @@ describe("oauth callback handler", () => {
 
   it("returns styled HTML 400 for provider-returned errors", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=server_error&state=some-state",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -722,13 +724,13 @@ describe("oauth callback handler", () => {
 
   it("escapes HTML in provider error parameter to prevent XSS", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cscript%3Ealert(1)%3C/script%3E&state=xss-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -739,13 +741,13 @@ describe("oauth callback handler", () => {
 
   it("escapes HTML in error message content to prevent XSS", async () => {
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&state=xss-msg-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(400);
@@ -780,13 +782,13 @@ describe("oauth callback handler", () => {
     });
 
     const response = await GET(
-      getAppContext(),
+      testApp(),
       makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=code&state=pending-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: getAppContext().config.bot.userName, catalog },
+      { botName: testApp().config.bot.userName, catalog },
     );
 
     expect(response.status).toBe(200);

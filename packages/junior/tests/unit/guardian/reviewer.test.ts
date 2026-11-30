@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { strictProviderSchemaProblems } from "@sentry/junior-testing/structured-output";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -56,7 +55,7 @@ const proposal: ToolActionProposal = {
 };
 
 describe("Guardian action review", () => {
-  useAppContext();
+  const testApp = useAppContext();
 
   beforeEach(() => {
     mocks.logWarn.mockReset();
@@ -80,7 +79,7 @@ describe("Guardian action review", () => {
       },
       costUsd: 0.0042,
     }));
-    const reviewer = createGuardianActionReviewer(getAppContext(), {
+    const reviewer = createGuardianActionReviewer(testApp(), {
       modelId: "test/guardian",
       completeObject: completeObject as never,
     });
@@ -169,7 +168,7 @@ describe("Guardian action review", () => {
           userAuthorization: "high" as const,
         },
       });
-    const reviewer = createGuardianActionReviewer(getAppContext(), {
+    const reviewer = createGuardianActionReviewer(testApp(), {
       modelId: "test/guardian",
       completeObject: completeObject as never,
     });
@@ -247,7 +246,7 @@ describe("Guardian action review", () => {
 
   it("rejects non-JSON action input before model review", async () => {
     const completeObject = vi.fn();
-    const reviewer = createGuardianActionReviewer(getAppContext(), {
+    const reviewer = createGuardianActionReviewer(testApp(), {
       completeObject: completeObject as never,
       modelId: "test/guardian",
     });

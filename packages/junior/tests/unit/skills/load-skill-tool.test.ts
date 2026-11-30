@@ -7,9 +7,8 @@ import { sandboxSkillDir, sandboxSkillFile } from "@/chat/sandbox/paths";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import type { Skill, SkillMetadata } from "@/chat/skills";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("load_skill tool", () => {
   it("loads a skill from host storage and returns instructions", async () => {
@@ -37,7 +36,7 @@ describe("load_skill tool", () => {
     };
     const availableSkills = [firstSkill];
     const loaded: Skill[] = [];
-    const tool = createLoadSkillTool(getAppContext(), availableSkills, {
+    const tool = createLoadSkillTool(testApp(), availableSkills, {
       onSkillLoaded: (skill) => {
         loaded.push(skill);
       },
@@ -112,7 +111,7 @@ describe("load_skill tool", () => {
       description: "Brief",
       skillPath: "/tmp/brief",
     };
-    const tool = createLoadSkillTool(getAppContext(), [review, checks, brief]);
+    const tool = createLoadSkillTool(testApp(), [review, checks, brief]);
 
     const result = await tool.execute!({ skill_name: "launch-review" }, {
       toolCallId: "tool-call-3",
@@ -123,8 +122,8 @@ describe("load_skill tool", () => {
   });
 
   it("rejects an unknown skill name", async () => {
-    const availableSkills = await discoverSkills(getAppContext());
-    const tool = createLoadSkillTool(getAppContext(), availableSkills);
+    const availableSkills = await discoverSkills(testApp());
+    const tool = createLoadSkillTool(testApp(), availableSkills);
     if (typeof tool.execute !== "function") {
       throw new Error("load_skill execute function missing");
     }

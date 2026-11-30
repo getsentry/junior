@@ -7,9 +7,8 @@ import { encryptSecret } from "@/chat/encryption/secret";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("StateAdapterTokenStore", () => {
   function createAdapter(overrides: Partial<StateAdapter> = {}) {
@@ -33,7 +32,7 @@ describe("StateAdapterTokenStore", () => {
 
   it("uses a long-lived ttl for tokens without expiresAt", async () => {
     const adapter = createAdapter();
-    const store = new StateAdapterTokenStore(getAppContext(), adapter);
+    const store = new StateAdapterTokenStore(testApp(), adapter);
 
     await store.set("U123", "notion", {
       accessToken: "access-token",
@@ -51,7 +50,7 @@ describe("StateAdapterTokenStore", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-24T00:00:00Z"));
     const adapter = createAdapter();
-    const store = new StateAdapterTokenStore(getAppContext(), adapter);
+    const store = new StateAdapterTokenStore(testApp(), adapter);
 
     try {
       await store.set("U123", "github", {
@@ -79,7 +78,7 @@ describe("StateAdapterTokenStore", () => {
       .mockResolvedValueOnce(lock);
     const releaseLock = vi.fn(async () => {});
     const adapter = createAdapter({ acquireLock, releaseLock });
-    const store = new StateAdapterTokenStore(getAppContext(), adapter);
+    const store = new StateAdapterTokenStore(testApp(), adapter);
     const callback = vi.fn(async () => "refreshed");
 
     await expect(store.withRefresh("U123", "github", callback)).resolves.toBe(
@@ -98,7 +97,7 @@ describe("StateAdapterTokenStore", () => {
   it("saves tokens encrypted and reads them back", async () => {
     const state = createMemoryState();
     await state.connect();
-    const store = new StateAdapterTokenStore(getAppContext(), state);
+    const store = new StateAdapterTokenStore(testApp(), state);
     const tokens = { accessToken: "access-token", refreshToken: "refresh" };
 
     await store.set("U123", "notion", tokens);
@@ -114,7 +113,7 @@ describe("StateAdapterTokenStore", () => {
     await state.connect();
     const tokens = { accessToken: "access-token", refreshToken: "refresh" };
     await state.set("oauth-token:U123:notion", tokens);
-    const store = new StateAdapterTokenStore(getAppContext(), state);
+    const store = new StateAdapterTokenStore(testApp(), state);
 
     await expect(store.get("U123", "notion")).resolves.toEqual(tokens);
 
@@ -134,13 +133,13 @@ describe("StateAdapterTokenStore", () => {
     await state.set(
       "oauth-token:U123:notion",
       encryptSecret(
-        getAppContext(),
+        testApp(),
         JSON.stringify(tokens),
         "oauth-token:U123:notion",
         oldKeyOnly,
       ),
     );
-    const store = new StateAdapterTokenStore(getAppContext(), state);
+    const store = new StateAdapterTokenStore(testApp(), state);
 
     await expect(store.get("U123", "notion")).resolves.toEqual(tokens);
 

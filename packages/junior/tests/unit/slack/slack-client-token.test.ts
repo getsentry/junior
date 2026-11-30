@@ -7,31 +7,34 @@ import {
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("getSlackClient token resolution", () => {
   it("uses the ambient destination installation token over the env token", () => {
-    useConfig(getAppContext(), { slack: { botToken: "xoxb-env-token" } });
+    const configured = useConfig(testApp(), {
+      slack: { botToken: "xoxb-env-token" },
+    });
 
     const token = runWithSlackInstallationToken(
       "xoxb-installation-token",
-      () => getSlackClient(getAppContext()).token,
+      () => getSlackClient(configured).token,
     );
 
     expect(token).toBe("xoxb-installation-token");
   });
 
   it("falls back to the env token for single-workspace deployments", () => {
-    useConfig(getAppContext(), { slack: { botToken: "xoxb-env-token" } });
+    const configured = useConfig(testApp(), {
+      slack: { botToken: "xoxb-env-token" },
+    });
 
-    expect(getSlackClient(getAppContext()).token).toBe("xoxb-env-token");
+    expect(getSlackClient(configured).token).toBe("xoxb-env-token");
   });
 
   it("fails a workspace-scoped call when no installation token can be resolved", () => {
-    useConfig(
-      getAppContext(),
+    const configured = useConfig(
+      testApp(),
       {},
       { SLACK_BOT_TOKEN: undefined, SLACK_BOT_USER_TOKEN: undefined },
     );
@@ -39,7 +42,7 @@ describe("getSlackClient token resolution", () => {
     runWithWorkspaceTeamId("T0OTHERWORKSPACE", () => {
       let caught: unknown;
       try {
-        getSlackClient(getAppContext());
+        getSlackClient(configured);
       } catch (error) {
         caught = error;
       }

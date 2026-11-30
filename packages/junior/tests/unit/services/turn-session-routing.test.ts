@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type {
@@ -14,7 +13,7 @@ import {
 import type { SessionSource } from "@/chat/source";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -91,7 +90,7 @@ describe("resolveTurnSessionRouting", () => {
     });
 
     await expect(
-      resolveTurnSessionRouting(getAppContext(), {
+      resolveTurnSessionRouting(testApp(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -107,7 +106,7 @@ describe("resolveTurnSessionRouting", () => {
     });
 
     await expect(
-      resolveTurnSessionRouting(getAppContext(), {
+      resolveTurnSessionRouting(testApp(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -119,7 +118,7 @@ describe("resolveTurnSessionRouting", () => {
 
 describe("resolveTurnResumeRouting", () => {
   it("rejects a dispatch that belongs to another conversation", async () => {
-    const { record: dispatch } = await createOrGetDispatch(getAppContext(), {
+    const { record: dispatch } = await createOrGetDispatch(testApp(), {
       nowMs: Date.now(),
       options: {
         destination: DESTINATION,
@@ -132,7 +131,7 @@ describe("resolveTurnResumeRouting", () => {
     });
 
     await expect(
-      resolveTurnResumeRouting(getAppContext(), {
+      resolveTurnResumeRouting(testApp(), {
         conversationId: "agent-dispatch:other",
         conversationStore: conversationStore(),
         dispatchId: dispatch.id,
@@ -171,7 +170,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),
@@ -198,7 +197,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -224,7 +223,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "opaque-root",
         conversationStore: store,
       }),
@@ -258,7 +257,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "local:web:abc",
         conversationStore: store,
       }),
@@ -294,7 +293,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "local:web:dashboard",
         conversationStore: store,
       }),
@@ -328,7 +327,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting(getAppContext(), {
+      resolveConversationRouting(testApp(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),

@@ -1,28 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext({
+  options: {
+    deployment: { configuredBaseUrl: "https://junior.example.com" },
+  },
+});
 
 const FORWARD_URL =
   "https://junior.example.com/api/internal/sandbox-egress/signed-token";
 
 describe("toVercelNetworkPolicy", () => {
-  beforeEach(() => {
-    useConfig(getAppContext(), {
-      deployment: { configuredBaseUrl: "https://junior.example.com" },
-    });
-  });
-
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it("forwards credentialed domains and transforms trace domains", () => {
     expect(
-      toVercelNetworkPolicy(getAppContext(), {
+      toVercelNetworkPolicy(testApp(), {
         credentialEgress: {
           credentialToken: "signed-token",
           domains: ["us.sentry.io", "sentry.io"],
@@ -45,10 +42,8 @@ describe("toVercelNetworkPolicy", () => {
   });
 
   it("keeps every other domain open", () => {
-    expect(toVercelNetworkPolicy(getAppContext(), "allow-all")).toBe(
-      "allow-all",
-    );
-    expect(toVercelNetworkPolicy(getAppContext(), {})).toEqual({
+    expect(toVercelNetworkPolicy(testApp(), "allow-all")).toBe("allow-all");
+    expect(toVercelNetworkPolicy(testApp(), {})).toEqual({
       allow: { "*": [] },
     });
   });
@@ -57,10 +52,10 @@ describe("toVercelNetworkPolicy", () => {
     vi.stubEnv("JUNIOR_BASE_URL", undefined);
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", undefined);
     vi.stubEnv("VERCEL_URL", undefined);
-    useConfig(getAppContext());
+    const configured = useConfig(testApp());
 
     expect(() =>
-      toVercelNetworkPolicy(getAppContext(), {
+      toVercelNetworkPolicy(configured, {
         credentialEgress: {
           credentialToken: "signed-token",
           domains: ["sentry.io"],

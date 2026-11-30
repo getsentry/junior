@@ -1,12 +1,15 @@
-import { getAppContext } from "@/app/context";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CredentialUnavailableError } from "@/chat/credentials/broker";
 import {
   SandboxEgressCredentialError,
   sandboxEgressCredentialLease,
 } from "@/chat/sandbox/egress/credentials";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+  type TestAppContextInput,
+} from "../../fixtures/app-context";
 
 const {
   hasEgressCredentialHooks,
@@ -30,9 +33,9 @@ vi.mock("@/chat/capabilities/factory", () => ({
 
 const PROVIDER = "sentry";
 
-// Install an app whose sentry plugin owns sentry.io, with this OAuth config.
-function installSentryPlugin(oauth?: Partial<PluginOAuthConfig>): void {
-  installTestAppContext({
+// An app whose sentry plugin owns sentry.io, with this OAuth config.
+function sentryPlugin(oauth?: Partial<PluginOAuthConfig>): TestAppContextInput {
+  return {
     pluginConfig: {
       inlineManifests: [
         {
@@ -61,12 +64,10 @@ function installSentryPlugin(oauth?: Partial<PluginOAuthConfig>): void {
         },
       ],
     },
-  });
+  };
 }
 
-beforeEach(() => {
-  installSentryPlugin();
-});
+const testApp = useAppContext(sentryPlugin());
 const EGRESS_ID = "test-egress-id";
 
 function brokerGrant() {
@@ -88,14 +89,15 @@ function credentialContext() {
 describe("sandboxEgressCredentialLease — credential error normalization", () => {
   it("converts broker CredentialUnavailableError to auth_required with OAuth authorization", async () => {
     hasEgressCredentialHooks.mockReturnValue(false);
-    installSentryPlugin({ scope: "event:read org:read" });
+    const app = installTestAppContext(
+      sentryPlugin({ scope: "event:read org:read" }),
+    );
     issueProviderCredentialLease.mockRejectedValue(
       new CredentialUnavailableError(
         PROVIDER,
         "No sentry credentials available.",
       ),
     );
-    const app = getAppContext();
 
     const selection = brokerGrant();
     await expect(
@@ -125,7 +127,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
         "No sentry credentials available.",
       ),
     );
-    const app = getAppContext();
+    const app = testApp();
 
     await expect(
       sandboxEgressCredentialLease(
@@ -147,7 +149,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     hasEgressCredentialHooks.mockReturnValue(false);
     const tokenStoreError = new Error("token store unavailable");
     issueProviderCredentialLease.mockRejectedValue(tokenStoreError);
-    const app = getAppContext();
+    const app = testApp();
 
     await expect(
       sandboxEgressCredentialLease(
@@ -161,12 +163,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
 
   it("converts plugin unavailable results to unavailable credential errors", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
-    installSentryPlugin({ scope: "read" });
+    const app = installTestAppContext(sentryPlugin({ scope: "read" }));
     issuePluginCredential.mockResolvedValue({
       type: "unavailable",
       message: "plugin cannot issue credential for this actor",
     });
-    const app = getAppContext();
 
     const pluginSelection = {
       grant: { name: "user-write", access: "write" as const },
@@ -191,7 +192,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("reuses installation leases across sandboxes", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const app = getAppContext();
+    const app = testApp();
     const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockResolvedValue({
       type: "lease",
@@ -241,7 +242,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("does not remember user grants on the host", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const app = getAppContext();
+    const app = testApp();
     const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
       async (
@@ -301,7 +302,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("issues user grants from the live credential subject on system runs", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const app = getAppContext();
+    const app = testApp();
     const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
       async (input: { credentialSubject?: { userId?: string } }) => ({
