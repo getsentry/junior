@@ -10,6 +10,7 @@ import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
   CONVERSATION_WORK_MAX_RETRIES,
+  CONVERSATION_WORK_STALE_ENQUEUE_MS,
 } from "@/chat/task-execution/state";
 import { startConversationWork } from "@/chat/task-execution/store";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
@@ -73,7 +74,8 @@ describe("conversation status", () => {
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
     const recover = async () =>
       await recoverConversationWork({
-        nowMs: Date.now() + CONVERSATION_WORK_LEASE_TTL_MS + 1,
+        // The first heartbeat that sees the entry as stale.
+        nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
         queue: fixture.queue,
         state: fixture.state,
       });

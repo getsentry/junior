@@ -756,13 +756,12 @@ export async function clearExpiredConversationLease(args: {
 
 /**
  * Remove a stale active index entry. Stored work whose record is missing or
- * invalid can never run, so it fails first unless a worker wrote it within a
- * lease. A failed write keeps the entry for the next heartbeat.
+ * invalid can never run, so it fails first. A failed write keeps the entry
+ * for the next heartbeat.
  */
 export async function pruneActiveConversation(args: {
   conversationId: string;
   conversationStore?: ConversationStore | undefined;
-  nowMs: number;
   state?: StateAdapter | undefined;
 }): Promise<void> {
   await workState.pruneActiveConversation({
@@ -770,7 +769,6 @@ export async function pruneActiveConversation(args: {
     beforeLostPrune: async () =>
       await metadataStore(args).failLostExecution({
         conversationId: args.conversationId,
-        staleBeforeMs: args.nowMs - workState.CONVERSATION_WORK_LEASE_TTL_MS,
       }),
   });
 }

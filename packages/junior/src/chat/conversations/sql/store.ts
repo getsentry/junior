@@ -1,5 +1,5 @@
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelConversation } from "./listed";
 import { rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -544,31 +544,28 @@ export class SqlStore implements ConversationStore {
       }
     });
   }
-  async failLostExecution(args: {
-    conversationId: string;
-    staleBeforeMs: number;
-  }): Promise<void> {
+  async failLostExecution(args: { conversationId: string }): Promise<void> {
     const conversation = juniorConversations;
-    const db = this.executor.db();
-    const failed = await db
-      .update(conversation)
-      .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
-      .where(
-        and(
-          eq(conversation.conversationId, args.conversationId),
-          conversationIsActiveSql(conversation),
-          lt(
-            sql`coalesce(${conversation.executionUpdatedAt}, ${conversation.updatedAt})`,
-            dateFromMs(args.staleBeforeMs),
+    // One transaction, so a failed status write also leaves the execution
+    // active for the next heartbeat to retry.
+    await this.executor.transaction(async () => {
+      const db = this.executor.db();
+      const failed = await db
+        .update(conversation)
+        .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
+        .where(
+          and(
+            eq(conversation.conversationId, args.conversationId),
+            conversationIsActiveSql(conversation),
           ),
-        ),
-      )
-      .returning({ conversationId: conversation.conversationId });
-    await setConversationStatus(
-      db,
-      failed.map((row) => row.conversationId),
-      { status: "failed", replaces: "working" },
-    );
+        )
+        .returning({ conversationId: conversation.conversationId });
+      await setConversationStatus(
+        db,
+        failed.map((row) => row.conversationId),
+        { status: "failed", replaces: "working" },
+      );
+    });
   }
   async listByActivity(
     args: {

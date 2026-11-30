@@ -75,7 +75,6 @@ export async function recoverConversationWork(args: {
         if (!work || !hasRunnableConversationWork(work)) {
           await pruneActiveConversation({
             conversationId,
-            nowMs: args.nowMs,
             state: args.state,
           });
           return;

@@ -269,14 +269,8 @@ export interface ConversationStore {
      */
     visibility?: ConversationPrivacy | undefined;
   }): Promise<void>;
-  /**
-   * Fail queued or running work whose execution record is lost, unless a
-   * worker wrote it at or after `staleBeforeMs`.
-   */
-  failLostExecution(args: {
-    conversationId: string;
-    staleBeforeMs: number;
-  }): Promise<void>;
+  /** Fail queued or running work whose execution record is lost. */
+  failLostExecution(args: { conversationId: string }): Promise<void>;
   listByActivity(args?: {
     limit?: number;
     offset?: number;
