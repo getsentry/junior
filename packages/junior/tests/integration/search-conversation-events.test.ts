@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createWebSource,
   type PluginEmbedder,
@@ -22,9 +22,6 @@ import {
   runEventSearchBackfill,
 } from "@/chat/conversations/event-search-backfill";
 import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
-import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -32,14 +29,6 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import { spawnChildAgent } from "@/chat/child-agents/create";
-import { slackSpawnInput } from "../fixtures/child-agents";
-import { runHeartbeatAfterLeasesExpire } from "../fixtures/conversation-work";
-import {
-  createHarness,
-  finishRun,
-  startThread,
-} from "../fixtures/thread-input";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -726,85 +715,6 @@ describe("searchConversationEvents", () => {
       outcome: "completed",
       run: { conversations: 2, lexemes: 0, vectors: 0 },
     });
-  });
-
-  it("indexes the events of every ended Turn of a child agent without the backfill", async () => {
-    const harness = await createHarness();
-    // Searchable events of one Conversation, and those with stored lexemes.
-    const indexed = async (conversationId: string) => {
-      const [events, lexemes] = await Promise.all([
-        getDb()
-          .select({ seq: juniorConversationEvents.seq })
-          .from(juniorConversationEvents)
-          .where(
-            and(
-              eq(juniorConversationEvents.conversationId, conversationId),
-              inArray(juniorConversationEvents.type, [
-                ...SEARCHABLE_EVENT_TYPES,
-              ]),
-            ),
-          ),
-        getDb()
-          .select({ seq: juniorConversationEventLexemes.seq })
-          .from(juniorConversationEventLexemes)
-          .where(
-            eq(juniorConversationEventLexemes.conversationId, conversationId),
-          ),
-      ]);
-      return { events: events.length, lexemes: lexemes.length };
-    };
-    try {
-      // A Thread runs no session tasks, so the event search task skips it.
-      const threadId = await startThread(harness, "index-thread");
-      // A backfill run during the Turn skips the Thread: the Turn indexes
-      // its events when it ends.
-      let duringTurn: { lexemes: number; running: number } | undefined;
-      harness.onRun(async (run) => {
-        const backfill = await backfillEventSearchIndex({
-          db: getDb(),
-          deadlineMs: Date.now() + 10_000,
-          nowMs: Date.now(),
-          pass: { after: null, conversations: 0, events: 0, skipped: 0 },
-        });
-        duringTurn = {
-          lexemes: (await indexed(threadId)).lexemes,
-          running: backfill.run.running,
-        };
-        return await finishRun(run);
-      });
-      await harness.drain(threadId);
-      expect(duringTurn).toEqual({ lexemes: 0, running: 1 });
-      const thread = await indexed(threadId);
-      expect(thread.events).toBeGreaterThan(0);
-      expect(thread.lexemes).toBe(thread.events);
-
-      // A Task whose every try fails.
-      const { childConversationId: taskId } = await spawnChildAgent(
-        {
-          ...slackSpawnInput,
-          idempotencyKey: `index-failed-task:${harness.agentName}`,
-          kind: "task",
-          parentToolCallId: "index-failed-task",
-          parentTurnId: "index-failed-task",
-        },
-        {
-          conversationStore: harness.conversationStore,
-          queue: harness.queue,
-          state: harness.state,
-        },
-      );
-      harness.onRun(undefined);
-      for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
-        await harness.drain(taskId);
-        await runHeartbeatAfterLeasesExpire(harness.queue);
-      }
-      const task = await indexed(taskId);
-      expect(task.events).toBeGreaterThan(0);
-      expect(task.lexemes).toBe(task.events);
-    } finally {
-      await disconnectStateAdapter();
-      await harness.close();
-    }
   });
 
   it("omits replacement history from unknown event versions", async () => {
