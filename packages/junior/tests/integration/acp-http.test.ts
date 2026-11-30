@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -16,12 +15,15 @@ import {
 } from "../fixtures/acp-http";
 import { deferred, streamReplies } from "../fixtures/conversation-work";
 import { createModelStream } from "../fixtures/model-stream";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockAcpDashboardConfig("Marky");
 
 describe("remote ACP HTTP", () => {
   it("mounts the endpoint without extra app config", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
@@ -35,7 +37,7 @@ describe("remote ACP HTTP", () => {
   });
 
   it("stays mounted without dashboard authentication", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: { disabled: true },
@@ -50,13 +52,13 @@ describe("remote ACP HTTP", () => {
   });
 
   it("initializes with isolated cookies and rejects a valid personal token", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
     const anonymous = await app.fetch(initializeRequest());
-    const token = await createPersonalToken(getAppContext(), {
+    const token = await createPersonalToken(appContext, {
       email: harness.actor.email,
       name: "ACP rejected token",
     });
@@ -99,7 +101,7 @@ describe("remote ACP HTTP", () => {
   });
 
   it("validates JSON-RPC envelopes and initialization", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
@@ -161,12 +163,12 @@ describe("remote ACP HTTP", () => {
   });
 
   it("requires ACP authentication before session methods", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
-    const error = await withAcpClient(getAppContext(), {
+    const error = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -199,10 +201,10 @@ describe("remote ACP HTTP", () => {
 
   it("runs, reloads, and protects a private Conversation across requests", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("First ACP reply."),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const expectedFirstPromptText =
@@ -214,7 +216,7 @@ describe("remote ACP HTTP", () => {
       resolveFirstSession = resolve;
     });
 
-    const firstRun = withAcpClient(getAppContext(), {
+    const firstRun = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch,
@@ -331,7 +333,7 @@ describe("remote ACP HTTP", () => {
     });
     expect(deletedConnection.status).toBe(401);
 
-    const crossActorSessionErrors = await withAcpClient(getAppContext(), {
+    const crossActorSessionErrors = await withAcpClient(appContext, {
       app,
       email: "bob@example.com",
       run: async (context) => {
@@ -375,7 +377,7 @@ describe("remote ACP HTTP", () => {
     const secondPromptStarted = new Promise<void>((resolve) => {
       resolveSecondPrompt = resolve;
     });
-    const secondRun = withAcpClient(getAppContext(), {
+    const secondRun = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch,
@@ -426,14 +428,14 @@ describe("remote ACP HTTP", () => {
 
   it("deduplicates exact retries without colliding payloads or id types", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("Typed id reply."),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
 
-    await withRawAcpConnection(getAppContext(), {
+    await withRawAcpConnection(appContext, {
       app,
       email: harness.actor.email,
       run: async (request) => {
@@ -518,7 +520,7 @@ describe("remote ACP HTTP", () => {
   }, 20_000);
 
   it("coordinates an SSE stream across handoff and request abort", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
@@ -562,7 +564,7 @@ describe("remote ACP HTTP", () => {
   });
 
   it("terminates an SSE stream after it loses its shared lease", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app, context } = await createApp({
       conversationWork: harness.conversationWork,
     });
@@ -610,10 +612,10 @@ describe("remote ACP HTTP", () => {
 
   it("finishes durable work after the ACP connection closes", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("Completed after disconnect."),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const promptAccepted = deferred();
@@ -651,7 +653,7 @@ describe("remote ACP HTTP", () => {
     const session = new Promise<string>((resolve) => {
       resolveSession = resolve;
     });
-    const connected = withAcpClient(getAppContext(), {
+    const connected = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch,
@@ -701,7 +703,7 @@ describe("remote ACP HTTP", () => {
     await harness.drain();
 
     const replayed: acp.SessionUpdate[] = [];
-    await withAcpClient(getAppContext(), {
+    await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       onUpdate: (update) => replayed.push(update),
@@ -736,7 +738,7 @@ describe("remote ACP HTTP", () => {
     const modelStarted = deferred();
     const releaseModel = deferred();
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       createModelStream([
         {
           type: "text",
@@ -746,13 +748,13 @@ describe("remote ACP HTTP", () => {
         },
       ]),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
 
-    const cancelledRun = withAcpClient(getAppContext(), {
+    const cancelledRun = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch: appFetch(app),
@@ -797,13 +799,10 @@ describe("remote ACP HTTP", () => {
     await expect(harness.historyTexts(sessionId)).resolves.toEqual([
       "Cancel this Turn.",
     ]);
-    const terminalEvents = await getAppContext().stores.events.query(
-      sessionId,
-      {
-        limit: 50,
-        types: ["turn_completed", "turn_failed"],
-      },
-    );
+    const terminalEvents = await appContext.stores.events.query(sessionId, {
+      limit: 50,
+      types: ["turn_completed", "turn_failed"],
+    });
     expect(terminalEvents.events).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
@@ -815,7 +814,7 @@ describe("remote ACP HTTP", () => {
 
     harness.setModelStream(streamReplies("Reply after cancellation."));
     const followUpStarted = deferred();
-    const followUp = withAcpClient(getAppContext(), {
+    const followUp = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -850,14 +849,14 @@ describe("remote ACP HTTP", () => {
 
   it("maps one durable failed Turn to a protocol error", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       createModelStream([{ type: "error", errorMessage: "model unavailable" }]),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     let sessionId: string | undefined;
-    const failed = withAcpClient(getAppContext(), {
+    const failed = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -892,7 +891,7 @@ describe("remote ACP HTTP", () => {
     await harness.drain();
     await failedResult;
     if (!sessionId) throw new Error("ACP session was not created");
-    const events = await getAppContext().stores.events.query(sessionId, {
+    const events = await appContext.stores.events.query(sessionId, {
       limit: 50,
       types: ["turn_failed"],
     });
@@ -908,11 +907,11 @@ describe("remote ACP HTTP", () => {
   }, 20_000);
 
   it("rejects unsupported MCP and prompt content at the protocol boundary", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const errors = await withAcpClient(getAppContext(), {
+    const errors = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {

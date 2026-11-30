@@ -6,11 +6,10 @@ import {
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createAgent } from "../fixtures/agent";
 import { mockTitleModel } from "../fixtures/title-model";
-import { getAppContext } from "@/app/context";
 
 describe("a plugin whose Turn context fails", () => {
   async function turnContext(userPrompt: () => PromptMessage[]) {
-    await createApp({
+    const { context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -23,7 +22,7 @@ describe("a plugin whose Turn context fails", () => {
       ]),
     });
     mockTitleModel("Conversation title");
-    const agent = await createAgent(getAppContext(), { responses: ["Reply."] });
+    const agent = await createAgent(appContext, { responses: ["Reply."] });
     await agent.run("first");
     return JSON.stringify(agent.snapshot().messages);
   }
