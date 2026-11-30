@@ -68,6 +68,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "core-timed-stop",
@@ -76,7 +77,7 @@ describe("conversation stop API on the core Turn engine", () => {
       { conversationStore, queue, state },
     );
     const stoppedAtMs = Date.now();
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       message: createEventInboundMessage({
         event: {
           eventKey: "checks-failed-1",
@@ -122,6 +123,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const send = vi.spyOn(getQueueProvider(), "send");
     onTestFinished(() => send.mockRestore());
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       { actor, idempotencyKey: "core-stop-held", message: "Check the deploy." },
       { conversationStore, queue, state },
     );
@@ -139,13 +141,13 @@ describe("conversation stop API on the core Turn engine", () => {
         text,
       });
     // This Event waits out its batching window when the stop comes.
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       message: event("checks-started-held", "The deploy check started."),
       queue,
       state,
     });
     await stopRequest(fixture, created.conversationId, actor.email);
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       message: event("checks-failed-held", "The subscribed check failed."),
       queue,
       state,
@@ -200,6 +202,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toEqual([]);
 
     await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -231,10 +234,12 @@ describe("conversation stop API on the core Turn engine", () => {
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       { actor, idempotencyKey: "core-stop-root", message: "Check the deploy." },
       { conversationStore, queue, state },
     );
     const otherQueued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: webActorFromUser(await signedInViewer("bob@example.com")),
         conversationId: created.conversationId,
@@ -274,6 +279,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "core-stop-waiting",
@@ -319,6 +325,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "core-stop-after-cutoff",
@@ -365,6 +372,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "core-stop-saved",
@@ -373,6 +381,7 @@ describe("conversation stop API on the core Turn engine", () => {
       { conversationStore, queue, state },
     );
     await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -421,6 +430,7 @@ describe("conversation stop API on the core Turn engine", () => {
     // with the message that core sent.
     const send = vi.spyOn(getQueueProvider(), "send");
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "core-stop-claimed",
@@ -440,6 +450,7 @@ describe("conversation stop API on the core Turn engine", () => {
         // The step has claimed its input and shown it when the model runs.
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
+            getAppContext(),
             {
               actor,
               conversationId: created.conversationId,

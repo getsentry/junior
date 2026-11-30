@@ -174,6 +174,7 @@ describe("Lead API", () => {
       updatedAtMs: nowMs,
     });
     const work = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: webActorFromUser(viewer),
         idempotencyKey: "lead-api-lists-work",

@@ -1,10 +1,10 @@
+import type { AppContext } from "@/app/context-types";
 import type { PluginCache } from "@sentry/junior-plugin-api";
 import {
   createBatchedReads,
   type BatchedReads,
 } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 /**
  * Create the cache scoped to one plugin. `onStale` gets the time that a
@@ -12,12 +12,13 @@ import { getStateAdapter } from "@/chat/state/adapter";
  * reads of one request, such as a page of cards.
  */
 export function createPluginCache(
+  app: Pick<AppContext, "state">,
   plugin: string,
   onStale?: (storedAtMs: number) => void,
   reads?: BatchedReads,
 ): PluginCache {
   const cache = () => {
-    const state = getStateAdapter();
+    const state = app.state;
     return createCache(state, `plugin:${plugin}`, {
       ...(onStale ? { onStale } : undefined),
       // Without a request's reads, each call reads its keys in one round

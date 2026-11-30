@@ -62,7 +62,7 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {
@@ -75,7 +75,7 @@ export async function requireConversationTodos(
       [conversationId],
       options.viewer,
     ),
-    listTodos(app.sql, conversationId),
+    listTodos(app, app.sql, conversationId),
   ]);
   const canViewPrivateContent =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
@@ -97,7 +97,7 @@ export async function requireConversationTodos(
  * change in a To-do delta on its next Turn.
  */
 export async function setConversationTodoStatus(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   viewer: User,
   conversationId: string,
   todoId: number,
@@ -112,7 +112,7 @@ export async function setConversationTodoStatus(
   if (!conversationAccess?.isParticipant) {
     throwApiError(404, "Conversation not found.");
   }
-  const todo = await setTodoStatusByUser(app.sql, {
+  const todo = await setTodoStatusByUser(app, app.sql, {
     conversationId,
     id: todoId,
     nowMs: Date.now(),

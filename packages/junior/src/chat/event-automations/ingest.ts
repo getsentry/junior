@@ -107,7 +107,7 @@ function eventInput(
  * limit both use the event key, so it runs and counts once.
  */
 export async function ingestEventAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: unknown,
   options: {
     nowMs?: number;
@@ -152,7 +152,7 @@ export async function ingestEventAutomations(
         event.namespace,
         event.eventKey,
       );
-      const admission = await admitEventAutomationRun({
+      const admission = await admitEventAutomationRun(app, {
         automationId: task.id,
         nowMs,
         runKey: idempotencyKey,
@@ -213,7 +213,7 @@ export async function ingestEventAutomations(
         dispatchId: eventAutomationDispatchId(idempotencyKey),
         nowMs,
       });
-      const dispatch = await dispatchEventAutomation({
+      const dispatch = await dispatchEventAutomation(app, {
         automationId: task.id,
         conversationWorkQueue: options.queue,
         nowMs,

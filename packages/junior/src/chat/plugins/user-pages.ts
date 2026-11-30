@@ -90,7 +90,7 @@ export async function readPluginUserPage(
         db: getDb(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
-        cache: createPluginCache(plugin.manifest.name),
+        cache: createPluginCache(app, plugin.manifest.name),
         viewer,
       },
       input.query,

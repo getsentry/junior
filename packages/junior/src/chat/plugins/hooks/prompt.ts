@@ -216,6 +216,7 @@ export async function getPluginUserPromptContributions(
           async (setSpanAttributes) =>
             await hook({
               ...invocationPluginContext(
+                app,
                 plugin,
                 args.context,
                 setSpanAttributes,

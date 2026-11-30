@@ -186,15 +186,18 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
  * Turn. The parent handles the message like a result. Repeat calls with the
  * same `messageKey` are safe.
  */
-export async function enqueueAgentMessageToParent(args: {
-  actor: Actor;
-  messageKey: string;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  sender: ChildAgentSender;
-  state?: StateAdapter | undefined;
-  text: string;
-}): Promise<void> {
+export async function enqueueAgentMessageToParent(
+  app: Pick<AppContext, "plugins" | "state">,
+  args: {
+    actor: Actor;
+    messageKey: string;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    sender: ChildAgentSender;
+    state?: StateAdapter | undefined;
+    text: string;
+  },
+): Promise<void> {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const inboundMessageId = getAgentMessageId(senderId, args.messageKey);
@@ -206,7 +209,7 @@ export async function enqueueAgentMessageToParent(args: {
     namespace: CORE_EVENT_NAMESPACE,
     trustedSummary: summary,
   });
-  await enqueueAutomatedInput({
+  await enqueueAutomatedInput(app, {
     message: {
       conversationId: args.sender.parentConversationId,
       createdAtMs: nowMs,
@@ -254,7 +257,7 @@ const UPDATE_OUTCOMES = {
  * markers end first.
  */
 export async function enqueueStarterUpdate(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     actor: Actor;
     messageKey: string;
@@ -297,7 +300,7 @@ export async function enqueueStarterUpdate(
       turnId: args.turnId,
     } satisfies InboundMessageSender,
   };
-  await enqueueAutomatedInput({
+  await enqueueAutomatedInput(app, {
     message: {
       conversationId: args.sender.parentConversationId,
       createdAtMs: nowMs,

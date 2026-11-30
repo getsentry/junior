@@ -287,7 +287,7 @@ async function finishClaimedRun(
  * of due Scheduled automations.
  */
 export async function runScheduledAutomationHeartbeat(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;
@@ -300,7 +300,7 @@ export async function runScheduledAutomationHeartbeat(
   /* oxlint-disable no-await-in-loop -- Settle runs in schedule order, so each Automation's runs finish in order. */
   for (const run of await listIncompleteScheduledRuns(db)) {
     if (!run.dispatchId) continue;
-    const dispatch = await getScheduledAutomationDispatch(run.dispatchId);
+    const dispatch = await getScheduledAutomationDispatch(app, run.dispatchId);
     if (!dispatch) {
       await finishClaimedRun(app, {
         db,
@@ -401,7 +401,7 @@ export async function runScheduledAutomationHeartbeat(
 
     let dispatch;
     try {
-      dispatch = await dispatchScheduledAutomation({
+      dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
         conversationWorkQueue: args.conversationWorkQueue,
         nowMs: args.nowMs,

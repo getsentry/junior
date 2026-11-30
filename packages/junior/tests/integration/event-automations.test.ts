@@ -410,7 +410,7 @@ describe("event automations", () => {
     const dispatches = await Promise.all(
       queue.sentRecords().map(async ({ conversationId }) => {
         const id = conversationId.replace(/^agent-dispatch:/, "");
-        return await getDispatchRecord(id);
+        return await getDispatchRecord(getAppContext(), id);
       }),
     );
     expect(dispatches).toEqual(
@@ -587,6 +587,7 @@ describe("event automations", () => {
         getConversationStore().get({ conversationId: conversationId }),
       ).resolves.toMatchObject({ kind: "automation" });
       const dispatch = await getDispatchRecord(
+        getAppContext(),
         conversationId.replace(/^agent-dispatch:/, ""),
       );
       const destination = { platform: "slack", teamId, channelId };
@@ -842,6 +843,7 @@ describe("event automations", () => {
 
     const { conversationId } = queue.sentRecords()[0]!;
     const dispatch = await getDispatchRecord(
+      getAppContext(),
       conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch?.destination).toMatchObject({ teamId });

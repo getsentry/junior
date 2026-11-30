@@ -5,6 +5,7 @@
  * spend. One claim keeps runs apart, and it stays for an interval after each
  * run. Runs and the task lock each Conversation, skip stored rows.
  */
+import type { AppContext } from "@/app/context-types";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { and, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
@@ -13,7 +14,6 @@ import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversations } from "@/db/schema";
 import { getDb } from "@/chat/db";
 import { withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { conversationIsActiveSql } from "./sql/status";
 import {
@@ -143,6 +143,7 @@ async function listActiveConversations(
 // Store the missing lexemes, then the missing vectors, of one Conversation
 // within the room left in the run. `more` is set when rows may remain.
 async function indexConversation(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   args: {
     conversationId: string;
@@ -153,7 +154,7 @@ async function indexConversation(
   },
 ): Promise<ConversationIndexResult> {
   const attempt = await withLock(
-    getStateAdapter(),
+    app.state,
     eventIndexLockKey(args.conversationId),
     async (): Promise<ConversationIndexResult> => {
       let lexemes: number;
@@ -207,13 +208,16 @@ async function indexConversation(
  * until the deadline or the event limits. Return what the run did and the
  * pass to continue next.
  */
-export async function backfillEventSearchIndex(args: {
-  db: JuniorDatabase;
-  deadlineMs: number;
-  embedder?: PluginEmbedder;
-  nowMs: number;
-  pass: EventSearchBackfillPass;
-}) {
+export async function backfillEventSearchIndex(
+  app: Pick<AppContext, "state">,
+  args: {
+    db: JuniorDatabase;
+    deadlineMs: number;
+    embedder?: PluginEmbedder;
+    nowMs: number;
+    pass: EventSearchBackfillPass;
+  },
+) {
   const sinceMs = args.nowMs - ACTIVE_WINDOW_MS;
   const run = {
     conversations: 0,
@@ -251,7 +255,7 @@ export async function backfillEventSearchIndex(args: {
       ) {
         return { outcome: "limit_reached" as const, pass: progress(), run };
       }
-      const result = await indexConversation(args.db, {
+      const result = await indexConversation(app, args.db, {
         conversationId: conversation.conversationId,
         deadlineMs: args.deadlineMs,
         ...(args.embedder ? { embedder: args.embedder } : undefined),
@@ -290,17 +294,20 @@ export async function backfillEventSearchIndex(args: {
  * Index the backlog of event search in recently active Conversations.
  * Vectors only when `embedder` is set.
  */
-export async function runEventSearchBackfill(args: {
-  embedder?: PluginEmbedder;
-  nowMs: number;
-}): Promise<void> {
+export async function runEventSearchBackfill(
+  app: Pick<AppContext, "state">,
+  args: {
+    embedder?: PluginEmbedder;
+    nowMs: number;
+  },
+): Promise<void> {
   const key = `junior:event_search:backfill:${
     args.embedder
       ? `${args.embedder.provider}:${args.embedder.model}`
       : "lexemes"
   }`;
   const passKey = `${key}:pass`;
-  const state = getStateAdapter();
+  const state = app.state;
   if (!(await state.setIfNotExists(key, "running", BACKFILL_CLAIM_TTL_MS))) {
     return;
   }
@@ -314,7 +321,7 @@ export async function runEventSearchBackfill(args: {
       {},
       async (setSpanAttributes) => {
         const stored = backfillPassSchema.safeParse(await state.get(passKey));
-        const result = await backfillEventSearchIndex({
+        const result = await backfillEventSearchIndex(app, {
           db: getDb(),
           deadlineMs,
           ...(args.embedder ? { embedder: args.embedder } : undefined),

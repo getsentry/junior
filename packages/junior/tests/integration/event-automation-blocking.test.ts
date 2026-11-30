@@ -285,7 +285,9 @@ describe("event automation blocking", () => {
       const dispatchId = queue
         .sentRecords()[0]!
         .conversationId.replace(/^agent-dispatch:/, "");
-      await expect(getDispatchRecord(dispatchId)).resolves.toMatchObject({
+      await expect(
+        getDispatchRecord(getAppContext(), dispatchId),
+      ).resolves.toMatchObject({
         skill: "release-check",
       });
 

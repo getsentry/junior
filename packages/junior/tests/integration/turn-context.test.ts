@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   createEventSource,
@@ -148,7 +149,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies(
       Array.from({ length: 5 }, (_, index) => reply(`Reply ${index + 1}.`)),
     );
-    await changeTodos(harness.engineCtx.executor, {
+    await changeTodos(getAppContext(), harness.engineCtx.executor, {
       conversationId: harness.conversationId,
       nowMs: Date.now(),
       change: {

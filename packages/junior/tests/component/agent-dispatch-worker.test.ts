@@ -38,7 +38,7 @@ const destination = {
 
 async function createDispatch(idempotencyKey: string) {
   return (
-    await createOrGetDispatch({
+    await createOrGetDispatch(getAppContext(), {
       nowMs: Date.now(),
       options: {
         destination,
@@ -131,7 +131,9 @@ describe("agent dispatch worker contract", () => {
       status: "completed",
     });
     expect(ack).toHaveBeenCalledOnce();
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       errorMessage: "Dispatch turn record is missing",
       status: "failed",
     });
@@ -151,7 +153,9 @@ describe("agent dispatch worker contract", () => {
       status: "completed",
     });
     expect(ack).toHaveBeenCalledOnce();
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       errorMessage:
         "This run uses system credentials, which have no github access. Switch it to creator credentials and connect a github account.",
       status: "blocked",
@@ -185,7 +189,9 @@ describe("agent dispatch worker contract", () => {
       "is still running after its attempt",
     );
     expect(ack).not.toHaveBeenCalled();
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       status: "running",
     });
   });
@@ -197,9 +203,9 @@ describe("agent dispatch worker contract", () => {
       const conversationId = getDispatchConversationId(dispatch);
       const turnId = getDispatchTurnId(dispatch.id);
       if (sessionState === "awaiting_resume") {
-        await markDispatchAwaitingResume(dispatch.id);
+        await markDispatchAwaitingResume(getAppContext(), dispatch.id);
       } else {
-        await markDispatchRunning(dispatch.id);
+        await markDispatchRunning(getAppContext(), dispatch.id);
       }
       await recordTurnSummary(getAppContext(), {
         actor: dispatch.actor,
@@ -242,7 +248,9 @@ describe("agent dispatch worker contract", () => {
       expect(runTurn).not.toHaveBeenCalled();
       expect(resumeTurn).toHaveBeenCalledOnce();
       expect(ack).toHaveBeenCalledOnce();
-      await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+      await expect(
+        getDispatchRecord(getAppContext(), dispatch.id),
+      ).resolves.toMatchObject({
         status: "completed",
       });
     },
@@ -278,7 +286,9 @@ describe("agent dispatch worker contract", () => {
     expect(runTurn).not.toHaveBeenCalled();
     expect(resumeTurn).not.toHaveBeenCalled();
     expect(ack).toHaveBeenCalledOnce();
-    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), dispatch.id),
+    ).resolves.toMatchObject({
       resultMessageTs: "1700000000.000012",
       status: "completed",
     });
@@ -307,10 +317,13 @@ describe("agent dispatch worker contract", () => {
           "Provider failed",
         );
       }
-      const terminalRecord = await getDispatchRecord(dispatch.id);
+      const terminalRecord = await getDispatchRecord(
+        getAppContext(),
+        dispatch.id,
+      );
 
-      await markDispatchRunning(dispatch.id);
-      await markDispatchAwaitingResume(dispatch.id);
+      await markDispatchRunning(getAppContext(), dispatch.id);
+      await markDispatchAwaitingResume(getAppContext(), dispatch.id);
       await markDispatchBlocked(
         getAppContext(),
         dispatch.id,
@@ -327,9 +340,9 @@ describe("agent dispatch worker contract", () => {
         "Stale failed projection",
       );
 
-      await expect(getDispatchRecord(dispatch.id)).resolves.toEqual(
-        terminalRecord,
-      );
+      await expect(
+        getDispatchRecord(getAppContext(), dispatch.id),
+      ).resolves.toEqual(terminalRecord);
     },
   );
 });

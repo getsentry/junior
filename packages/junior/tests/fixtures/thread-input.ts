@@ -313,6 +313,7 @@ export async function sendPersonMessage(
   idempotencyKey: string,
 ) {
   return await appendAndEnqueueWebMessage(
+    getAppContext(),
     {
       actor: webTestActor,
       conversationId,

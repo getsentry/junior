@@ -339,7 +339,7 @@ export async function createViewerSnooze(
   // Add the timer before the snoozes replace the viewer's earlier ones, so
   // a failed add leaves those snoozes and their timers as they were.
   if (timerId && wakeAtMs !== undefined) {
-    await scheduleInboxSnoozeTimer(timerId, wakeAtMs);
+    await scheduleInboxSnoozeTimer(app, timerId, wakeAtMs);
   }
   const snoozeIds = await snoozeInboxItems(app.sql.db(), {
     items: snoozed.map(({ item, triggers }) => ({

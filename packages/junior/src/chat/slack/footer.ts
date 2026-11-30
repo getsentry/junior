@@ -30,7 +30,7 @@ export function formatReplyAttribution(attribution: ReplyAttribution): string {
  * Detailed turn metrics stay in the dashboard instead of Slack-visible copy.
  */
 export function buildSlackReplyFooter(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     conversationId?: string;
     replyAttribution?: ReplyAttribution | undefined;

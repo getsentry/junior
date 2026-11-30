@@ -59,7 +59,7 @@ export interface PausedTurns {
 
 /** Build the worker input for a paused turn. */
 export async function getPausedTurnRequest(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -84,7 +84,7 @@ export async function getPausedTurnRequest(
   }
   let routing: TurnResumeRouting;
   try {
-    routing = await resolveTurnResumeRouting({
+    routing = await resolveTurnResumeRouting(app, {
       conversationId: args.conversationId,
       conversationStore: args.conversationStore,
       dispatchId: turn.dispatchId,
@@ -116,7 +116,7 @@ export async function getPausedTurnRequest(
  * the dispatch runs the turn again, so a failed write is only logged.
  */
 export async function recordFailedDispatchTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
 ): Promise<void> {
   if (!turn.dispatchId) {
@@ -125,7 +125,7 @@ export async function recordFailedDispatchTurn(
   try {
     // The dispatch record owns the routing of a dispatch Conversation. Its
     // Conversation has no Slack session Source.
-    const dispatch = await getDispatchRecord(turn.dispatchId);
+    const dispatch = await getDispatchRecord(app, turn.dispatchId);
     await recordTurnSummary(app, {
       conversationId: turn.conversationId,
       destination: dispatch?.destination,
@@ -182,7 +182,7 @@ export async function wakePausedTurn(
 
 /** Create paused Turn operations for one app. */
 export function createPausedTurns(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   options: TurnWakeOptions = {},
 ): PausedTurns {
   return {

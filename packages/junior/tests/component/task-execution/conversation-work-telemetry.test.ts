@@ -258,6 +258,7 @@ describe("conversation work telemetry", () => {
         { name: "POST /api/conversations", op: "http.server" },
         () =>
           createAndEnqueueConversation(
+            getAppContext(),
             {
               actor,
               idempotencyKey: "telemetry-1",

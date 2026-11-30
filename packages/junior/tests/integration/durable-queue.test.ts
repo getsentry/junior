@@ -308,7 +308,7 @@ describe("durable queue contract", () => {
         },
         text: "The subscribed check failed.",
       });
-      await appendAndEnqueueInboundMessage({
+      await appendAndEnqueueInboundMessage(getAppContext(), {
         message,
         queue: q.wakes,
         state: q.state,
@@ -379,7 +379,7 @@ describe("durable queue contract", () => {
         },
         text: "The subscribed check recovered.",
       });
-      await appendAndEnqueueInboundMessage({
+      await appendAndEnqueueInboundMessage(getAppContext(), {
         message: followUp,
         queue: q.wakes,
         state: q.state,

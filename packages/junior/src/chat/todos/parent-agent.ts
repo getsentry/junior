@@ -31,7 +31,7 @@ function parentTodo(todo: Todo, conversationId: string) {
  * only close its own.
  */
 export function parentTodosField(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",
@@ -41,7 +41,7 @@ export function parentTodosField(
         `Open To-dos of the parent. Only on the parent. Assignee self is this conversation, which can set those to done or dropped with ${UPDATE_TODOS_TOOL_NAME}; parent is the parent's own agent.`,
       ),
     async load({ conversationId, parentConversationId }) {
-      const todos = (await listTodos(app.sql, parentConversationId))
+      const todos = (await listTodos(app, app.sql, parentConversationId))
         .filter((todo) => isOpenTodoStatus(todo.status))
         .map((todo) => parentTodo(todo, conversationId));
       return todos.length > 0 ? todos : undefined;

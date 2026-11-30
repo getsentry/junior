@@ -39,6 +39,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const first = await createAndEnqueueConversation(
+      getAppContext(),
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
       { conversationStore, queue, state },
     );
@@ -66,6 +67,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
 
     const second = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId,
@@ -148,7 +150,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       text: "Code change checks failed",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       conversationStore,
       message,
       queue,
@@ -209,6 +211,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       await createConversationFixture();
     const startTurn = async (idempotencyKey: string) => {
       const accepted = await createAndEnqueueConversation(
+        getAppContext(),
         { actor, idempotencyKey, message: "Start a dashboard turn." },
         { conversationStore, queue, state },
       );

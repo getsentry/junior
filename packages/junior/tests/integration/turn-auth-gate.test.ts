@@ -90,7 +90,7 @@ async function sendFromSlackBot() {
     },
   };
   await harness.withAppQueue(() =>
-    appendCoreInboundMessage(inbound, {
+    appendCoreInboundMessage(getAppContext(), inbound, {
       conversationStore: getConversationStore(),
       state: getStateAdapter(),
     }),

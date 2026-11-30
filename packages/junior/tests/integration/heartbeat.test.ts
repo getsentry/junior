@@ -424,7 +424,9 @@ describe("plugin heartbeat", () => {
       }).agent.get(result.id),
     ).resolves.toBeUndefined();
 
-    await expect(getDispatchRecord(result.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), result.id),
+    ).resolves.toMatchObject({
       input: "Run the scheduled automation.",
       destination: { channelId: "C123" },
       metadata: { runId: "run-1" },
@@ -576,7 +578,9 @@ describe("plugin heartbeat", () => {
       input: "Run the scheduled automation.",
     });
 
-    await expect(getDispatchRecord(result.id)).resolves.toMatchObject({
+    await expect(
+      getDispatchRecord(getAppContext(), result.id),
+    ).resolves.toMatchObject({
       credentialSubject: {
         type: "user",
         userId: "U123",

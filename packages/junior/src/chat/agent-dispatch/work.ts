@@ -164,11 +164,12 @@ export function buildAgentDispatchInboundMessage(
 
 /** Persist dispatch mailbox work before sending its conversation wake-up. */
 export async function enqueueAgentDispatch(
+  app: Pick<AppContext, "plugins" | "state">,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const claimedDispatch = await claimDispatchMailboxAppend(dispatch.id);
+  const claimedDispatch = await claimDispatchMailboxAppend(app, dispatch.id);
   if (!claimedDispatch) {
     return;
   }
@@ -211,7 +212,7 @@ export async function enqueueAgentDispatch(
       providerConversationId: destination.threadTs,
     });
   }
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
     message: buildAgentDispatchInboundMessage(
       claimedDispatch,
       nowMs,
@@ -222,7 +223,7 @@ export async function enqueueAgentDispatch(
     queue: options.queue,
     state: options.state,
   });
-  await confirmDispatchMailboxAppend(claimedDispatch.id);
+  await confirmDispatchMailboxAppend(app, claimedDispatch.id);
 }
 
 /** Parse dispatch routing metadata from a durable mailbox message. */
@@ -262,6 +263,7 @@ function dispatchIdFromMessages(
  * execution routing authority.
  */
 export async function resolveAgentDispatchId(
+  app: Pick<AppContext, "state">,
   context: ConversationWorkerContext,
 ): Promise<string | undefined> {
   const mailboxDispatchId = dispatchIdFromMessages(context.attempt.messages);
@@ -306,7 +308,7 @@ export async function resolveAgentDispatchId(
   if (!durableDispatchId) {
     return undefined;
   }
-  const dispatch = await getDispatchRecord(durableDispatchId);
+  const dispatch = await getDispatchRecord(app, durableDispatchId);
   return dispatch && !isTerminalDispatchStatus(dispatch.status)
     ? durableDispatchId
     : undefined;
@@ -365,7 +367,7 @@ async function readDispatchTurnResult(
 }
 
 async function projectDispatchTurnResult(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   dispatchId: string,
   result: Exclude<
     DispatchTurnResult,
@@ -374,7 +376,7 @@ async function projectDispatchTurnResult(
 ): Promise<void> {
   switch (result.outcome) {
     case "awaiting_resume":
-      await markDispatchAwaitingResume(dispatchId);
+      await markDispatchAwaitingResume(app, dispatchId);
       break;
     case "blocked":
       await markDispatchBlocked(
@@ -418,7 +420,7 @@ function getDispatchBlockingError(
 }
 
 async function persistBlockedDispatchTurn(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
@@ -457,7 +459,7 @@ export function createAgentDispatchConversationWorker(
   dispatchId: string,
 ) => Promise<ConversationWorkerResult> {
   return async (context, dispatchId) => {
-    const dispatch = await getDispatchRecord(dispatchId);
+    const dispatch = await getDispatchRecord(app, dispatchId);
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
@@ -516,7 +518,7 @@ export function createAgentDispatchConversationWorker(
       return { status: "completed" };
     }
 
-    const runningDispatch = await markDispatchRunning(dispatch.id);
+    const runningDispatch = await markDispatchRunning(app, dispatch.id);
     if (!runningDispatch) {
       throw new Error(`Dispatch record disappeared for ${dispatch.id}`);
     }
@@ -571,7 +573,7 @@ export function createAgentDispatchConversationWorker(
         : { status: "completed" };
     } catch (error) {
       if (isCooperativeTurnYieldError(error)) {
-        await markDispatchAwaitingResume(dispatch.id);
+        await markDispatchAwaitingResume(app, dispatch.id);
         return { status: "yielded" };
       }
       if (isTurnInputCommitLostError(error)) {
@@ -617,7 +619,7 @@ export function createAgentDispatchConversationWorker(
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   conversationId: string,
 ): Promise<void> {
   const dispatchId = getDispatchIdForConversation(conversationId);

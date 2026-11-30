@@ -42,7 +42,7 @@ type ConversationWorkers = {
  * them, such as an empty wake after a stop, completes.
  */
 export async function runConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   context: ConversationWorkerContext,
   workers: ConversationWorkers,
 ): Promise<ConversationWorkerResult> {
@@ -65,7 +65,7 @@ export async function runConversation(
     return result;
   }
   if (workers.runDispatch) {
-    const dispatchId = await resolveAgentDispatchId(context);
+    const dispatchId = await resolveAgentDispatchId(app, context);
     if (dispatchId) {
       return await workers.runDispatch(context, dispatchId);
     }

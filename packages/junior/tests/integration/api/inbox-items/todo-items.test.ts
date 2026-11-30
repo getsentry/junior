@@ -317,7 +317,7 @@ describe("To-dos for a person in the Inbox", () => {
     ]);
     // Done that Ana sent before the move does not close Bob's To-do.
     expect(
-      await setTodoStatusByUser(getSqlExecutor(), {
+      await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
         assignedOnly: true,
         conversationId: ROOT,
         id: Number(todo!.id.replace("TODO-", "")),

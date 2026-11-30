@@ -56,7 +56,7 @@ describe("Event Turn delivery to a Location", () => {
         location: expect.objectContaining({ channelId: "C123" }),
       }),
     );
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       conversationStore,
       // Production sends a child to its own worker before this one. Here the
       // Turn worker gets a child with a Destination, to check that it still

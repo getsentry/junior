@@ -86,7 +86,7 @@ describe("conversation To-dos API", () => {
     const self = { conversationId };
     const {
       todos: [draft, approve],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getSqlExecutor(), {
       conversationId,
       nowMs: 1_000,
       change: {

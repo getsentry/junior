@@ -209,6 +209,7 @@ export function createAcpConversations(
         return { status: "active" };
       }
       const result = await appendAndEnqueueWebMessage(
+        app,
         {
           actor: webActorFromUser(user),
           conversationId,

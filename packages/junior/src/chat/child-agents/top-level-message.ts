@@ -108,7 +108,7 @@ function renderTopLevelMessageInput(args: {
  * with the same `messageKey` are safe.
  */
 export async function enqueueTopLevelAgentMessage(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     messageKey: string;
     nowMs?: number;
@@ -133,7 +133,7 @@ export async function enqueueTopLevelAgentMessage(
       trustedSummary: summary,
     },
   };
-  await enqueueAutomatedInput({
+  await enqueueAutomatedInput(app, {
     message: {
       conversationId: args.to,
       createdAtMs: nowMs,

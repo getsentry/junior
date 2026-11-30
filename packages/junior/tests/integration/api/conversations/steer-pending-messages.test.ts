@@ -38,10 +38,12 @@ describe("conversation steer pending messages API", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const created = await createAndEnqueueConversation(
+      getAppContext(),
       { actor, idempotencyKey: "steer-api-root", message: "first" },
       { conversationStore, queue, state },
     );
     const queued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: created.conversationId,
@@ -52,6 +54,7 @@ describe("conversation steer pending messages API", () => {
     );
     // Input queued before web Actors used the User id stores the legacy id.
     const legacyQueued = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
         conversationId: created.conversationId,

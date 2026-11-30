@@ -147,14 +147,14 @@ describe("conversation work execution", () => {
   it("stores inbound mailbox messages idempotently without duplicate queue attempts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
       }),
     ).resolves.toMatchObject({ status: "appended", queueMessageId: "queue-1" });
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m1"),
         nowMs: 3_000,
         queue,
@@ -177,7 +177,7 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
 
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         conversationStore: failingMetadataStore(),
         message: inboundMessage("m1"),
         nowMs: 2_000,
@@ -207,7 +207,7 @@ describe("conversation work execution", () => {
     };
 
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         conversationStore: metadataEventsStore(events),
         message: inboundMessage("m1"),
         nowMs: 2_000,
@@ -279,7 +279,7 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m1"),
         nowMs: 62_000,
         queue,
@@ -384,7 +384,7 @@ describe("conversation work execution", () => {
     const state = delayIndexLockOnce(getStateAdapter());
 
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -409,7 +409,7 @@ describe("conversation work execution", () => {
       state: getStateAdapter(),
     });
 
-    const append = appendAndEnqueueInboundMessage({
+    const append = appendAndEnqueueInboundMessage(getAppContext(), {
       message: inboundMessage("m1"),
       nowMs: 2_000,
       queue,
@@ -482,7 +482,7 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
     queue.rejectSends();
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -936,7 +936,7 @@ describe("conversation work execution", () => {
     queue.clearSentRecords();
     currentNowMs = 5_000;
     await expect(
-      appendAndEnqueueInboundMessage({
+      appendAndEnqueueInboundMessage(getAppContext(), {
         message: inboundMessage("m2", {
           createdAtMs: 5_000,
           receivedAtMs: 5_000,

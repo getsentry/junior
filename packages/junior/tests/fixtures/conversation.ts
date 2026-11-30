@@ -204,6 +204,7 @@ export async function createConversationWebHarness(
     },
     start: async ({ idempotencyKey, message }) => {
       const accepted = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor,
           idempotencyKey,
@@ -218,6 +219,7 @@ export async function createConversationWebHarness(
     },
     continue: async ({ conversationId, idempotencyKey, message }) => {
       const accepted = await appendAndEnqueueWebMessage(
+        getAppContext(),
         {
           actor,
           conversationId,

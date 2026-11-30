@@ -143,6 +143,7 @@ describe("child agent worker crash", () => {
         if (person) {
           // A person's Message wakes the Thread instead.
           await appendAndEnqueueWebMessage(
+            getAppContext(),
             {
               actor: webTestActor,
               conversationId: childId,

@@ -1302,7 +1302,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 completedState,
               );
               const automatedTurnLimit =
-                await recordFinishedTurnForAutomatedLimit({
+                await recordFinishedTurnForAutomatedLimit(deps.app, {
                   conversationId,
                   maxTurns: bot.maxConsecutiveAutomatedTurns,
                   source,

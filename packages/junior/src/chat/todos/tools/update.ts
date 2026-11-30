@@ -222,7 +222,7 @@ async function splitParentUpdates(
 
 // Change the To-dos of one conversation and return the changed ones.
 async function updateTodos(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -241,7 +241,7 @@ async function updateTodos(
   );
   const update = split.own;
   if (add.length + update.length + remove.length + split.parent.size === 0) {
-    const todos = await listTodos(executor, context.conversationId);
+    const todos = await listTodos(app, executor, context.conversationId);
     return {
       todos: todos
         .filter((todo) => isOpenTodoStatus(todo.status))
@@ -250,7 +250,7 @@ async function updateTodos(
   }
   const own =
     add.length + update.length + remove.length > 0
-      ? await changeTodos(executor, {
+      ? await changeTodos(app, executor, {
           conversationId: context.conversationId,
           nowMs: Date.now(),
           change: {
@@ -283,7 +283,7 @@ async function updateTodos(
       : { todos: [], replacedPersonChanges: [] };
   const closedForParent =
     split.parent.size > 0
-      ? await closeTodosForChild(executor, {
+      ? await closeTodosForChild(app, executor, {
           childConversationId: context.conversationId,
           nowMs: Date.now(),
           statuses: split.parent,
@@ -314,7 +314,7 @@ async function updateTodos(
  * mention names a person through `findMentionedUserId`.
  */
 export function createUpdateTodosTool(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "conversationId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

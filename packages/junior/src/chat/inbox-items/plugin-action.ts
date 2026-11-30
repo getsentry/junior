@@ -36,7 +36,7 @@ export async function runPluginInboxItemAction(
     conversationWork: () => ({ queue: args.delivery.queue }),
   });
   await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     action: args.action,
     codeChanges: createPluginCodeChanges(pluginName),
     conversationId,
@@ -55,7 +55,7 @@ export async function runPluginInboxItemAction(
           show: args.delivery.show,
         }),
     },
-    state: createPluginState(pluginName),
+    state: createPluginState(app, pluginName),
     watches: createPluginConversationWatches(app, plugin, conversationId),
   });
 }

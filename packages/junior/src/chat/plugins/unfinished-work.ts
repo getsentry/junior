@@ -75,7 +75,7 @@ function workOwners(
  * that already read the trees of the candidates passes them as `tree`.
  */
 export async function listConversationWork(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   conversationIds: string[],
   tree?: ReadonlyMap<string, ConversationTreeNode>,
 ): Promise<ConversationWork> {
@@ -107,7 +107,7 @@ export async function listConversationWork(
         db: getDb(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
-        cache: createPluginCache(plugin.manifest.name),
+        cache: createPluginCache(app, plugin.manifest.name),
       });
       for (const workId of result.conversationIds) {
         const conversationId = owners.get(workId);
@@ -161,7 +161,7 @@ export async function listConversationWork(
 
 /** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   conversationIds: string[],
 ): Promise<string[]> {
   return (await listConversationWork(app, conversationIds)).unfinishedIds;

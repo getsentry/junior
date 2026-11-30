@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // An Automation run's Turn on the core Turn engine, from its dispatch to the
 // end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
@@ -69,7 +70,7 @@ async function runDispatch(
     outcomes,
   );
   await harness.withAppQueue(() =>
-    enqueueAgentDispatch(dispatch, {
+    enqueueAgentDispatch(getAppContext(), dispatch, {
       queue: createConversationWorkQueueTestAdapter(),
     }),
   );
@@ -117,7 +118,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     const dispatch = await createAgentDispatchTestRecord(randomUUID());
 
     await run.withAppQueue(() =>
-      enqueueAgentDispatch(dispatch, {
+      enqueueAgentDispatch(getAppContext(), dispatch, {
         queue: createConversationWorkQueueTestAdapter(),
       }),
     );

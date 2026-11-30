@@ -3,6 +3,7 @@
  * its To-dos. Tests read them through the runtime's stores, so a `codemode`
  * call, whose input the results do not show, counts too.
  */
+import { getAppContext } from "@/app/context";
 import { getDb, getSqlExecutor } from "@/chat/db";
 import { listReplyActionItems } from "@/chat/inbox-items/store";
 import { listTodos } from "@/chat/todos/store";
@@ -21,7 +22,9 @@ export async function readAskedRequests(
 export async function readTodosForPeople(
   conversationId: string,
 ): Promise<Todo[]> {
-  return (await listTodos(getSqlExecutor(), conversationId)).filter(
+  return (
+    await listTodos(getAppContext(), getSqlExecutor(), conversationId)
+  ).filter(
     (todo) =>
       todo.assignee.kind === "user" &&
       (todo.status === "open" || todo.status === "in_progress"),

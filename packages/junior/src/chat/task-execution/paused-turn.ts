@@ -271,7 +271,7 @@ function isPausedTurn(summary: TurnSummary): boolean {
 }
 
 async function failPausedTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     errorMessage: string;
@@ -475,7 +475,7 @@ async function runPausedTurnInContext(
         const locationConfiguration =
           getLocationConfigurationService(destination);
         const sandboxRef = getPersistedSandboxState(currentState);
-        const routing = await resolveTurnResumeRouting({
+        const routing = await resolveTurnResumeRouting(options.app, {
           conversationId: payload.conversationId,
           dispatchId,
         });
@@ -700,7 +700,7 @@ async function failStrandedTurnWithFallback(
   if (failed.dispatchId) {
     // The dispatch record owns the routing of a dispatch Conversation. Its
     // Conversation has no Slack session Source.
-    const dispatch = await getDispatchRecord(failed.dispatchId);
+    const dispatch = await getDispatchRecord(app, failed.dispatchId);
     await recordTurnSummary(app, {
       conversationId: args.conversationId,
       destination: dispatch?.destination,
@@ -723,7 +723,7 @@ async function failStrandedTurnWithFallback(
   }
   let routing: TurnResumeRouting;
   try {
-    routing = await resolveTurnResumeRouting({
+    routing = await resolveTurnResumeRouting(app, {
       conversationId: args.conversationId,
       dispatchId: failed.dispatchId,
     });

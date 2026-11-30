@@ -262,7 +262,7 @@ describe("Slack conversation work execution", () => {
       await hooks.ack?.();
     });
 
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       message: buildSlackInboundMessage({
         conversationId: CONVERSATION_ID,
         installation: { teamId: "T123" },

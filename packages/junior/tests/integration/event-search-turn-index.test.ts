@@ -64,7 +64,7 @@ describe("event search index of ended Turns", () => {
       // its events when it ends.
       let duringTurn: { lexemes: number; running: number } | undefined;
       harness.onRun(async (run) => {
-        const backfill = await backfillEventSearchIndex({
+        const backfill = await backfillEventSearchIndex(getAppContext(), {
           db: getDb(),
           deadlineMs: Date.now() + 10_000,
           nowMs: Date.now(),
