@@ -15,9 +15,14 @@ import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import { toolPayloadAttributes } from "@/core/model/span";
-import { withSpan, type CaptureFailure } from "@/core/telemetry";
+import {
+  withSpan,
+  type CaptureFailure,
+  type SpanAttributes,
+} from "@/core/telemetry";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
+  ToolBatchPlan,
   ToolExecutionHooks,
   ToolDefinition,
   ToolResult,
@@ -249,23 +254,24 @@ async function runToolCalls(
   const ready = checked.flatMap((check) =>
     "run" in check ? [] : [check.call],
   );
-  const batchResults =
+  const plan =
     hooks.beforeBatch && ready.length > 0
       ? await beforeDeadline(
           hooks.beforeBatch(ready, input.signal),
           input.signal,
         )
-      : new Map<string, ToolResult>();
-  if (!batchResults) {
+      : {};
+  if (!plan) {
     return finishToolCalls(checked.map(notStarted), hooks, input);
   }
   return finishToolCalls(
     checked.map((check) => {
-      const result = batchResults.get(check.call.id);
+      const result = plan.results?.get(check.call.id);
       return result && !("run" in check) ? replaced(check, result) : check;
     }),
     hooks,
     input,
+    plan.spanAttributes,
   );
 }
 
@@ -274,12 +280,15 @@ async function finishToolCalls(
   checked: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: StepInput<unknown>,
+  spanAttributes?: ToolBatchPlan["spanAttributes"],
 ): Promise<StepResult> {
   // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
   const results = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
-    checked.map((check) => runToolCall(check, hooks, input)),
+    checked.map((check) =>
+      runToolCall(check, hooks, input, spanAttributes?.get(check.call.id)),
+    ),
   );
   // A tool that the lost lease aborted returns an error result. Those results
   // must not reach the history, so the step throws as it does for an aborted
@@ -420,6 +429,7 @@ function runToolCall(
   check: CheckedToolCall,
   { afterCall }: ToolExecutionHooks,
   input: StepInput<unknown>,
+  hostAttributes: SpanAttributes | undefined,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
   const callAttributes = {
@@ -436,6 +446,7 @@ function runToolCall(
       )?.description,
       "gen_ai.tool.type": "function",
       ...toolPayloadAttributes("gen_ai.tool.call.arguments", call.arguments),
+      ...hostAttributes,
     },
     async (span) => {
       const run =

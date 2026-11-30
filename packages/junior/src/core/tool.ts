@@ -67,17 +67,22 @@ export type ToolExecutionHooks = {
     call: ToolCall,
     signal: AbortSignal,
   ): Promise<ToolResult | undefined>;
-  /** Once, before any call runs, with the calls not yet skipped. A result for a call id skips that call. */
-  beforeBatch?(
-    calls: ToolCall[],
-    signal: AbortSignal,
-  ): Promise<Map<string, ToolResult>>;
+  /** Once, before any call runs, with the calls not yet skipped. */
+  beforeBatch?(calls: ToolCall[], signal: AbortSignal): Promise<ToolBatchPlan>;
   /** After each call, skipped ones included. The returned result replaces the call's result. */
   afterCall?(
     call: ToolCall,
     result: ToolResult,
     signal: AbortSignal,
   ): Promise<ToolResult>;
+};
+
+/** What `beforeBatch` gives for the batch's calls, by call id. */
+export type ToolBatchPlan = {
+  /** A result for a call skips that call. */
+  results?: Map<string, ToolResult>;
+  /** Attributes that core sets on the call's `gen_ai.execute_tool` span. */
+  spanAttributes?: Map<string, Record<string, string | number | boolean>>;
 };
 
 /** What one call returns. It becomes a pi-ai `ToolResultMessage`. */

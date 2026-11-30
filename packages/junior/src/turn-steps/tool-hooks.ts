@@ -37,7 +37,7 @@ export function turnToolHooks(options: {
         options.limits,
       );
       if (limited) {
-        return limited;
+        return { results: limited };
       }
       // Each call alone, as main reviews a direct call. One batch of more than
       // MAX_TOOL_ACTION_BATCH would also reject the calls that need no review.
@@ -69,11 +69,13 @@ export function turnToolHooks(options: {
           ] as const;
         }),
       );
-      return new Map(
-        results.flatMap(([callId, result]): [string, ToolResult][] =>
-          result ? [[callId, result]] : [],
+      return {
+        results: new Map(
+          results.flatMap(([callId, result]): [string, ToolResult][] =>
+            result ? [[callId, result]] : [],
+          ),
         ),
-      );
+      };
     },
     afterCall: (call, result) =>
       capToolResult(options.review.projectToolResult(call.id, result), {

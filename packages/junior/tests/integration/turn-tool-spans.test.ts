@@ -12,6 +12,7 @@ import { McpToolError } from "@/chat/mcp/errors";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
+import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
@@ -80,12 +81,20 @@ function lookupTool(failure?: Error): ToolDefinition {
   };
 }
 
-async function runLookup(tools: ToolDefinition[], visibility?: "public") {
+async function runLookup(
+  tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
+  visibility?: "public",
+  queries = ["q-1"],
+) {
   harness = await createTurnHarness({ tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",
-      calls: [{ name: "lookup", arguments: { query: "q-1" }, id: "call-1" }],
+      calls: queries.map((query, index) => ({
+        name: "lookup",
+        arguments: { query },
+        id: `call-${index + 1}`,
+      })),
     }),
     createAssistantMessage({ type: "text", text: "Done." }),
   ]);
@@ -103,10 +112,14 @@ async function runLookup(tools: ToolDefinition[], visibility?: "public") {
   });
 }
 
-function toolSpan() {
-  const found = spans.filter(
+function toolSpans() {
+  return spans.filter(
     (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",
   );
+}
+
+function toolSpan() {
+  const found = toolSpans();
   expect(found).toHaveLength(1);
   return found[0]!;
 }
@@ -181,5 +194,33 @@ describe("the tool-call spans of a core Turn", () => {
         (event) => event.exception?.values?.[0]?.value === "The record is gone",
       ),
     ).toEqual([]);
+  });
+
+  it("sets the span attributes that the host gives for a call on that call's span only", async () => {
+    await runLookup(
+      () =>
+        Promise.resolve({
+          definitions: [lookupTool()],
+          hooks: {
+            beforeBatch: () =>
+              Promise.resolve({
+                spanAttributes: new Map([["call-2", { "app.test.mark": "x" }]]),
+              }),
+          },
+          close: () => {},
+        }),
+      undefined,
+      ["q-1", "q-2"],
+    );
+
+    const byCall = new Map(
+      toolSpans().map((span) => [
+        span.attributes?.["gen_ai.tool.call.id"],
+        span.attributes,
+      ]),
+    );
+    expect(byCall.get("call-2")).toMatchObject({ "app.test.mark": "x" });
+    expect(byCall.get("call-1")).toBeDefined();
+    expect(byCall.get("call-1")).not.toHaveProperty("app.test.mark");
   });
 });
