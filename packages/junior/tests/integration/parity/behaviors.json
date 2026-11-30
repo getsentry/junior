@@ -6903,7 +6903,7 @@
     "id": "model-prompt:action-confirmation-continuation",
     "domain": "model-prompt",
     "area": "loop-continuation",
-    "behavior": "When action review answers \"ask\" and the run ends with no visible reply, the run continues once from the tool-result boundary so the model can tell the person; a deny, a later reply, or a reply/reportBlocked call gets no continuation.",
+    "behavior": "When action review answers \"ask\" and the run ends with no visible reply, the run continues once from the tool-result boundary so the model can tell the person; a deny, a later reply, a question card that awaits an answer, or a reply/reportBlocked call gets no continuation.",
     "sources": [
       "packages/junior/src/chat/agent/action-confirmation-retry.ts:actionConfirmationRetryMessages",
       "packages/junior/src/chat/agent/index.ts:1642-1650"
