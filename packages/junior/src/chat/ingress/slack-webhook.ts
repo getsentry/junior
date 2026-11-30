@@ -531,8 +531,9 @@ async function routeParsedMessage(
         const teamId = args.installation.teamId;
         const userId = parseActorUserId(message.author.userId);
         if (!teamId || !userId) return undefined;
-        return (await readActorIdentity(createSlackActor(teamId, userId, null)))
-          ?.user;
+        return (
+          await readActorIdentity(app, createSlackActor(teamId, userId, null))
+        )?.user;
       },
       text: stripLeadingBotMention(parseContent(message).topLevelText, {
         botUserId: args.adapter.botUserId,

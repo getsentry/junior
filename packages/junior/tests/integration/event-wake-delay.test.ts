@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import { createWatch } from "@/chat/events/store";
 import type { AgentRun } from "@/chat/agent/types";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
@@ -244,8 +244,8 @@ describe("event wake delay", () => {
     expect(userMessages).toHaveLength(2);
     // Ingress sets each Message author. The event Turn stays system-acted.
     expect(userMessages.map((message) => message.authorIdentityId)).toEqual([
-      await findActorIdentityId(getDb(), actor),
-      await findActorIdentityId(getDb(), EVENT_SYSTEM_ACTOR),
+      await findActorIdentityId(getAppContext().sql.db(), actor),
+      await findActorIdentityId(getAppContext().sql.db(), EVENT_SYSTEM_ACTOR),
     ]);
     expect(userMessages.every((message) => message.authorIdentityId)).toBe(
       true,

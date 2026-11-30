@@ -15,7 +15,7 @@ import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support
  * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
   creator?: WatchCreator,
@@ -65,7 +65,7 @@ export function createPluginWatches(
       // Quiet Events never wake the Conversation, so the agent does not
       // count on them. It can still watch them with watchEvents.
       return {
-        events: (await receivesQuietEvents(conversationId))
+        events: (await receivesQuietEvents(app, conversationId))
           ? turnEvents(subscription)
           : subscription.events,
         id: subscription.id,
@@ -79,7 +79,7 @@ export function createPluginWatches(
  * tool call, such as when a person answers one of its Inbox items.
  */
 export function createPluginConversationWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
 ): PluginConversationWatches {

@@ -1,7 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAdmin } from "@/cli/admin";
 import { CLI_USAGE } from "@/cli/run";
-import { getDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
@@ -30,7 +30,10 @@ describe("junior admin CLI", () => {
       // Granting works before the person first signs in.
       await expect(runAdmin(["grant", "Person@Example.com"])).resolves.toBe(0);
       await expect(
-        resolveViewerUserFromSql(getDb(), "person@example.com"),
+        resolveViewerUserFromSql(
+          getAppContext().sql.db(),
+          "person@example.com",
+        ),
       ).resolves.toMatchObject({ isAdmin: true });
 
       await expect(runAdmin(["list"])).resolves.toBe(0);
@@ -51,7 +54,7 @@ describe("junior admin CLI", () => {
         providerSubjectId: "42",
       });
       await expect(runAdmin(["grant", "other@example.com"])).resolves.toBe(0);
-      const admins = await listAdminUsersFromSql(getDb());
+      const admins = await listAdminUsersFromSql(getAppContext().sql.db());
       expect(
         admins.map((admin) => [
           admin.email,
@@ -65,7 +68,7 @@ describe("junior admin CLI", () => {
 
       await expect(runAdmin(["revoke", "person@example.com"])).resolves.toBe(0);
       const revoked = await resolveViewerUserFromSql(
-        getDb(),
+        getAppContext().sql.db(),
         "person@example.com",
       );
       expect(revoked?.isAdmin).toBeUndefined();

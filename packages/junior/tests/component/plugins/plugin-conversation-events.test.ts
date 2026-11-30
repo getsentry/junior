@@ -384,11 +384,11 @@ describe("plugin conversation events", () => {
           },
         },
       });
-    const { getConversationEventStore, getDb } = await import("@/chat/db");
+    const { getConversationEventStore } = await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     installTestAppContext({ plugins: [plugin([completedEventV1])] });
     await recordCompletedSession({ conversationId, sessionId });
-    const db = getDb();
+    const db = getAppContext().sql.db();
     await db
       .update(juniorConversations)
       .set({

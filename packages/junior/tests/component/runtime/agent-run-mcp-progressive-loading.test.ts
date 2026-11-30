@@ -899,7 +899,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       }),
     );
     expect(loadSkillExecutionErrorCount.value).toBe(0);
-    expect(incrementStatMock).toHaveBeenCalledWith({
+    expect(incrementStatMock).toHaveBeenCalledWith(getAppContext(), {
       namespace: "demo",
       metric: "skill_load",
       name: "demo-skill",

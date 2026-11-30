@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
@@ -10,10 +9,11 @@ export async function linkSlackUser(
   email: string,
   slackUserId: string,
 ): Promise<User> {
-  const user = await resolveViewerUserFromSql(getDb(), email);
+  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const now = new Date(1);
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorIdentities)
     .values({
       createdAt: now,

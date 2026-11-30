@@ -192,6 +192,7 @@ export function createPeopleRoutes(options: {
       return jsonResponse(
         actorProfileReportSchema,
         await readPeopleProfileFromSql(
+          options.app,
           options.app.sql.db(),
           email,
           viewer ? { viewer } : {},

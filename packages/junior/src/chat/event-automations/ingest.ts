@@ -139,7 +139,7 @@ export async function ingestEventAutomations(
       if (skill && !(await findAutomationSkill(skill))) {
         const reason = missingAutomationSkillReason(skill);
         if (await blockEventAutomation(app, db, task.id, reason)) {
-          await notifyAutomationBlocked({
+          await notifyAutomationBlocked(app, {
             automationId: task.id,
             kind: "event",
             reason,
@@ -184,7 +184,7 @@ export async function ingestEventAutomations(
               "app.task.id": task.id,
             },
           });
-          await notifyAutomationBlocked({
+          await notifyAutomationBlocked(app, {
             automationId: task.id,
             kind: "event",
             reason,

@@ -18,7 +18,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
@@ -47,7 +46,7 @@ import {
 } from "../../../fixtures/conversation-status";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -63,9 +62,9 @@ async function addParticipant(args: {
   email: string;
   lastMessageAt: Date;
 }) {
-  const viewer = await resolveViewerUser(args.email);
+  const viewer = await resolveViewerUser(getAppContext(), args.email);
   if (!viewer) throw new Error(`missing viewer for ${args.email}`);
-  await getDb().insert(juniorConversationParticipants).values({
+  await getAppContext().sql.db().insert(juniorConversationParticipants).values({
     lastMessageAt: args.lastMessageAt,
     rootConversationId: args.conversationId,
     userId: viewer.id,
@@ -143,7 +142,8 @@ describe("conversation auto-archive API", () => {
       childDoneId,
       childOpenId,
     ]) {
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values({
           lastMessageAt: new Date(nowMs - 48 * hour),
@@ -248,7 +248,8 @@ describe("conversation auto-archive API", () => {
     });
     const archivedIds = async () =>
       (
-        await getDb()
+        await getAppContext()
+          .sql.db()
           .select({ conversationId: juniorConversations.conversationId })
           .from(juniorConversations)
           .where(isNotNull(juniorConversations.archivedAt))
@@ -361,7 +362,8 @@ describe("conversation auto-archive API", () => {
       lastMessageAt: new Date(staleMs),
     });
     for (const conversationId of ids.slice(1)) {
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values({
           autoArchive: conversationId === optedOutId ? false : null,
@@ -371,7 +373,7 @@ describe("conversation auto-archive API", () => {
         });
     }
     // An open action item for the viewer keeps the conversation in the feed.
-    await insertInboxItem(getDb(), {
+    await insertInboxItem(getAppContext().sql.db(), {
       subject: { id: "archive-done:waiting", kind: "question" },
       owner: { id: waitingId, kind: "conversation" },
       assignedToEveryone: false,
@@ -394,7 +396,7 @@ describe("conversation auto-archive API", () => {
       title: "Follow-up",
     });
     // The Turn that asked ended waiting on the answer.
-    await setConversationStatus(getDb(), [waitingId], {
+    await setConversationStatus(getAppContext().sql.db(), [waitingId], {
       status: "needs_input",
     });
     // A Space's Lead is not a feed row, so it stays however long it has
@@ -405,12 +407,14 @@ describe("conversation auto-archive API", () => {
       visibility: "public",
       name: "Follow-ups",
     });
-    const lead = await getSpaceRoot(space.id);
-    await getDb()
+    const lead = await getSpaceRoot(getAppContext(), space.id);
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ lastActivityAt: new Date(staleMs) })
       .where(eq(juniorConversations.conversationId, lead.conversationId));
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(staleMs),
@@ -482,7 +486,8 @@ describe("conversation auto-archive API", () => {
         await readConversationDetail(getAppContext(), doneId, { viewer }),
       ).archivedAt,
     ).toEqual(expect.any(String));
-    const [leadRow] = await getDb()
+    const [leadRow] = await getAppContext()
+      .sql.db()
       .select({ archivedAt: juniorConversations.archivedAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, lead.conversationId));
@@ -561,7 +566,8 @@ describe("conversation auto-archive API", () => {
       lastMessageAt: new Date(nowMs - 3 * hour),
     });
     for (const conversationId of ids.slice(1)) {
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values({
           lastMessageAt: new Date(nowMs - 3 * hour),
@@ -653,21 +659,27 @@ describe("conversation auto-archive API", () => {
       });
     }
     // The starter's message made them a participant.
-    const viewer = await resolveViewerUser(SLACK_VIEWER.email);
+    const viewer = await resolveViewerUser(getAppContext(), SLACK_VIEWER.email);
     if (!viewer) throw new Error("missing starter viewer");
     await updateUserSettings(getAppContext(), viewer.id, {
       autoArchiveDefault: true,
       autoArchiveGraceHours: 1,
     });
 
-    await setConversationStatus(getDb(), [failedId], { status: "failed" });
+    await setConversationStatus(getAppContext().sql.db(), [failedId], {
+      status: "failed",
+    });
     // A question for Everyone waits on a person too. The Turn that asked
     // it ended waiting on the answer.
-    await setConversationStatus(getDb(), [`${childItemId}:child`], {
-      status: "needs_input",
-    });
+    await setConversationStatus(
+      getAppContext().sql.db(),
+      [`${childItemId}:child`],
+      {
+        status: "needs_input",
+      },
+    );
     for (const conversationId of [childItemId, childItemClosedId]) {
-      const item = await insertInboxItem(getDb(), {
+      const item = await insertInboxItem(getAppContext().sql.db(), {
         subject: { id: `archive-needs:${conversationId}`, kind: "question" },
         owner: { id: `${conversationId}:child`, kind: "conversation" },
         assignedToEveryone: true,
@@ -680,14 +692,14 @@ describe("conversation auto-archive API", () => {
         title: "Release",
       });
       if (conversationId === childItemClosedId) {
-        await closeInboxItem(getDb(), {
+        await closeInboxItem(getAppContext().sql.db(), {
           id: item!.id,
           nowMs: quietMs,
           status: "dismissed",
         });
       }
     }
-    await insertInboxItem(getDb(), {
+    await insertInboxItem(getAppContext().sql.db(), {
       subject: { id: "archive-needs:linked", kind: "question" },
       owner: { id: `${childItemId}:child`, kind: "conversation" },
       assignedToEveryone: true,
@@ -707,7 +719,7 @@ describe("conversation auto-archive API", () => {
     });
     for (const conversationId of [stoppedId, stoppedRecentlyId]) {
       const inboundMessageId = `${conversationId}:watch-event`;
-      await saveHeldInput(conversationId, [
+      await saveHeldInput(getAppContext(), conversationId, [
         {
           conversationId,
           createdAtMs: nowMs,
@@ -784,7 +796,8 @@ describe("conversation auto-archive API", () => {
       archived: 7,
       scanned: 7,
     });
-    const archived = await getDb()
+    const archived = await getAppContext()
+      .sql.db()
       .select({ conversationId: juniorConversations.conversationId })
       .from(juniorConversations)
       .where(isNotNull(juniorConversations.archivedAt));

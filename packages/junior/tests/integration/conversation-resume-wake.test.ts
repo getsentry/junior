@@ -198,7 +198,7 @@ describe("Conversation resume wake routing", () => {
       name: "Deploys",
       visibility: "public",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(getAppContext(), space.id);
     // The work of a web root stores its local Destination.
     const [root, child] = await Promise.all(
       ["empty-wake-root", "empty-wake-child"].map(

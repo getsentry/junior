@@ -49,7 +49,7 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
 
 /** Create the tool that deletes one Automation. */
 export function createDeleteAutomationTool(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -57,6 +57,7 @@ export function createDeleteAutomationTool(
     ...deleteAutomationToolDefinition,
     async execute({ automation_id: automationId }) {
       const current = await requireToolAutomation(
+        app,
         await requireToolCaller(context),
         automationId,
       );

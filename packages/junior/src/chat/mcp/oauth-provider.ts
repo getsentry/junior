@@ -59,7 +59,7 @@ function requireEnv(name: string): string {
  * client, or the client that Junior registered for this callback.
  */
 export async function readMcpClientInformation(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   input: {
     callbackUrl: string;
     oauthClient: PluginMcpOAuthClientConfig | undefined;
@@ -105,10 +105,10 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     | (<T>(mutation: () => Promise<T>) => Promise<T>)
     | undefined;
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
-  private readonly app: Pick<AppContext, "state">;
+  private readonly app: Pick<AppContext, "sql" | "state">;
 
   constructor(
-    app: Pick<AppContext, "state">,
+    app: Pick<AppContext, "sql" | "state">,
     authSessionId: string,
     callbackUrl: string,
     sessionContext?: Omit<

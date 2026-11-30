@@ -51,7 +51,7 @@ const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
  * dispatch record is still missing after a short grace fails.
  */
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

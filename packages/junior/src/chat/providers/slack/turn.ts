@@ -489,6 +489,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             const attachments = queued.message.attachments;
             // An answer steers in as its Inbox item tag.
             const inboxItemInput = await loadInboxItemInput(
+              deps.app,
               getMessageInboxItemChange(queued.message),
             );
             return {
@@ -1104,7 +1105,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           const location = (
             await getConversationStore().get({ conversationId })
           )?.location;
-          const savedInput = await savedInputInstruction({
+          const savedInput = await savedInputInstruction(deps.app, {
             runtime: Boolean(options.execution?.dispatch),
             reviewItemChange: getMessageInboxItemChange(message),
             text: effectiveUserText,

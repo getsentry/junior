@@ -7,7 +7,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
@@ -122,7 +122,7 @@ async function legacyItem(
   },
 ) {
   legacyCount += 1;
-  return (await insertInboxItem(getDb(), {
+  return (await insertInboxItem(getAppContext().sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: [assignee.id],
     body: "Stored before askUserQuestion.",
@@ -313,7 +313,7 @@ describe("inbox item related links", () => {
     });
     const start = Date.now();
     for (let index = 1; index <= 210; index += 1) {
-      await insertInboxItem(getDb(), {
+      await insertInboxItem(getAppContext().sql.db(), {
         owner: { id: BUSY_ID, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],

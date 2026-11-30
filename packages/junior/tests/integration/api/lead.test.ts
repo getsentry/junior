@@ -17,11 +17,7 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorCodeRepositories } from "@/db/schema";
@@ -195,7 +191,7 @@ describe("Lead API", () => {
     // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
     // A repository's search has no membership, so it leaves the Lead out.
-    await recordCodeChange(getDb(), "github", {
+    await recordCodeChange(getAppContext().sql.db(), "github", {
       conversationIds: [leadId],
       number: 1,
       openedAt: new Date(nowMs),
@@ -208,7 +204,8 @@ describe("Lead API", () => {
       title: "Release notes",
       updatedAt: new Date(nowMs),
     });
-    const [repository] = await getDb()
+    const [repository] = await getAppContext()
+      .sql.db()
       .select({ id: juniorCodeRepositories.id })
       .from(juniorCodeRepositories)
       .where(eq(juniorCodeRepositories.providerId, "lead-api-lists-repo"));

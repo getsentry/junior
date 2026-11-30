@@ -12,7 +12,7 @@ import { installTestAppContext } from "../../../fixtures/app-context";
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
@@ -35,7 +35,7 @@ describe("people plugin reports API", () => {
       );
       expect(unauthenticated.status).toBe(401);
 
-      await resolveViewerUser("alice@example.com");
+      await resolveViewerUser(getAppContext(), "alice@example.com");
       installTestAppContext({
         plugins: [
           defineJuniorPlugin({

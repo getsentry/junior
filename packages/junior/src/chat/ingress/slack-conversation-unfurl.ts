@@ -9,7 +9,7 @@ import { createSlackActor } from "@/chat/actor";
 import { getConversationIdByProviderConversation } from "@/chat/conversations/sql/bindings";
 import type { Conversation } from "@/chat/conversations/store";
 import { parseDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -122,12 +122,13 @@ function continueHereButton(value: ContinueHereValue): KnownBlock {
 }
 
 async function readPublicConversation(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<Conversation | undefined> {
   const conversation = await getConversationStore().get({ conversationId });
   if (!conversation || conversation.parentConversationId) return undefined;
   const access = (
-    await readConversationAccessFromSql(getDb(), [conversationId])
+    await readConversationAccessFromSql(app.sql.db(), [conversationId])
   ).get(conversationId);
   return access?.visibility === "public" ? conversation : undefined;
 }
@@ -201,7 +202,7 @@ export async function unfurlDashboardConversationLinks(
   const unfurlLink = async (url: string): Promise<void> => {
     const conversationId = parseDashboardConversationLink(url);
     const conversation = conversationId
-      ? await readPublicConversation(conversationId)
+      ? await readPublicConversation(app, conversationId)
       : undefined;
     if (!conversation) return;
     const movable =
@@ -316,7 +317,7 @@ async function continueHere(
     const access = conversation
       ? (
           await readConversationAccessFromSql(
-            getDb(),
+            app.sql.db(),
             [click.conversationId],
             user,
           )
@@ -391,7 +392,7 @@ export async function handleSlackContinueHereClick(
   if (!target || !channelId) {
     throw new Error("Slack Continue here payload is incomplete");
   }
-  const actor = await resolveSlackActingUser({
+  const actor = await resolveSlackActingUser(app, {
     botName: args.botName,
     isAuthorAllowed: args.isAuthorAllowed,
     payload: args.payload,
@@ -423,6 +424,7 @@ export async function continueDeferredSlackClick(
   const task = async () => {
     const user = (
       await readActorIdentity(
+        app,
         createSlackActor(click.teamId, click.slackUserId, undefined),
       )
     )?.user;

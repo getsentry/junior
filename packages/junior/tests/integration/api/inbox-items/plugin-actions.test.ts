@@ -10,11 +10,7 @@ import { afterEach, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { getInboxItem } from "@/chat/inbox-items/store";
@@ -44,7 +40,7 @@ afterEach(async () => {
 async function person(
   email: string,
 ): Promise<{ identityId: string; user: User }> {
-  const user = await resolveViewerUserFromSql(getDb(), email);
+  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const identity = {
     id: `identity:slack:${email}`,
@@ -52,7 +48,8 @@ async function person(
     providerSubjectId: `U-${email}`,
     providerTenantId: "T123",
   };
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorIdentities)
     .values({
       ...identity,
@@ -61,7 +58,8 @@ async function person(
       updatedAt: new Date(1),
       userId: user.id,
     });
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1),
@@ -174,7 +172,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   await items.upsert(notice);
 
   // The kind's action is a button: the item waits on Ana and asks nothing.
-  const [row] = await getDb().select().from(juniorInboxItems);
+  const [row] = await getAppContext().sql.db().select().from(juniorInboxItems);
   const shown = await (await api(fixture, ana.user).get(row!.id)).json();
   expect(shown).toMatchObject({
     canAct: true,
@@ -205,7 +203,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       subject: { id: "api", kind: "deploy_stopped" },
     },
   ]);
-  expect(await getInboxItem(getDb(), row!.id)).toMatchObject({
+  expect(await getInboxItem(getAppContext().sql.db(), row!.id)).toMatchObject({
     closeAction: "resume",
     closedBy: { userId: ana.user.id },
     status: "done",
@@ -219,11 +217,13 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   // runs the action that the old label names by id, and its history reads
   // the same.
   await items.upsert(notice);
-  const [legacy] = await getDb()
+  const [legacy] = await getAppContext()
+    .sql.db()
     .select()
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.status, "open"));
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .update(juniorInboxItems)
     .set({
       request: {
@@ -251,7 +251,8 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   // The item history keeps each Resume, also after a new ask opens, so the
   // plugin keeps no record of what Ana did.
   await items.upsert(notice);
-  const [asked] = await getDb()
+  const [asked] = await getAppContext()
+    .sql.db()
     .select()
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.status, "open"));

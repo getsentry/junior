@@ -1,7 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, gte, lt, lte, min, notInArray, sql } from "drizzle-orm";
-import { getDb } from "@/chat/db";
-import type { JuniorDatabase } from "@/db/db";
 import { juniorStats } from "@/db/schema";
 
 export interface Stat {
@@ -25,10 +23,11 @@ function utcDate(nowMs: number): string {
 // TODO: accept hour keys when junior_stats can store them for 24h workspace usage.
 /** Increment one daily named counter. */
 export async function incrementStat(
+  app: Pick<AppContext, "sql">,
   key: StatKey,
   options: { nowMs?: number } = {},
 ): Promise<void> {
-  await addStats([{ ...key, count: 1 }], options);
+  await addStats(app, [{ ...key, count: 1 }], options);
 }
 
 /**
@@ -36,14 +35,7 @@ export async function incrementStat(
  * `date` adds to the day of `nowMs`. Zero amounts add no row.
  */
 export async function addStats(
-  amounts: Array<StatKey & { count: number; date?: string }>,
-  options: { nowMs?: number } = {},
-): Promise<void> {
-  await insertStats(getDb(), amounts, options);
-}
-
-async function insertStats(
-  db: JuniorDatabase,
+  app: Pick<AppContext, "sql">,
   amounts: Array<StatKey & { count: number; date?: string }>,
   options: { nowMs?: number } = {},
 ): Promise<void> {
@@ -52,7 +44,8 @@ async function insertStats(
     .filter((amount) => amount.count !== 0)
     .map((amount) => ({ ...amount, date: amount.date ?? date }));
   if (!values.length) return;
-  await db
+  await app.sql
+    .db()
     .insert(juniorStats)
     .values(values)
     .onConflictDoUpdate({
@@ -69,8 +62,13 @@ async function insertStats(
 }
 
 /** Read daily counters inside an inclusive UTC date range. */
-export async function readStats(start: string, end: string): Promise<Stat[]> {
-  return await getDb()
+export async function readStats(
+  app: Pick<AppContext, "sql">,
+  start: string,
+  end: string,
+): Promise<Stat[]> {
+  return await app.sql
+    .db()
     .select({
       count: juniorStats.count,
       date: juniorStats.date,
@@ -93,10 +91,12 @@ export async function readStats(start: string, end: string): Promise<Stat[]> {
  * have a `skipDatesWith` counter in the namespace do not count.
  */
 export async function firstStatDate(
+  app: Pick<AppContext, "sql">,
   namespace: string,
   skipDatesWith: string,
 ): Promise<string | undefined> {
-  const skipped = getDb()
+  const skipped = app.sql
+    .db()
     .select({ date: juniorStats.date })
     .from(juniorStats)
     .where(
@@ -105,7 +105,8 @@ export async function firstStatDate(
         eq(juniorStats.metric, skipDatesWith),
       ),
     );
-  const [row] = await getDb()
+  const [row] = await app.sql
+    .db()
     .select({ date: min(juniorStats.date) })
     .from(juniorStats)
     .where(
@@ -139,6 +140,6 @@ export async function replaceStats(
           lt(juniorStats.date, range.end),
         ),
       );
-    await insertStats(executor.db(), amounts);
+    await addStats(app, amounts);
   });
 }

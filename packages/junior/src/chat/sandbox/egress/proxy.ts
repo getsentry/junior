@@ -203,7 +203,7 @@ function credentialRequestInput(
  * credentials and contact the upstream provider.
  */
 export async function executeSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   input: SandboxEgressRequest,
   deps: SandboxEgressProxyDeps = {},
 ): Promise<Response> {

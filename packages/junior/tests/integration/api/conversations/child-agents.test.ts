@@ -9,7 +9,7 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import {
   spawnInput,
@@ -85,11 +85,13 @@ describe("conversation child agents API", () => {
       parentConversationId: slackParentConversationId,
       task: "Pair on the rollout with the team.",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ archivedAt: new Date(4_000) })
       .where(eq(juniorConversations.conversationId, thread));
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({
         archivedAt: new Date(3_500),
@@ -99,7 +101,8 @@ describe("conversation child agents API", () => {
       })
       .where(eq(juniorConversations.conversationId, stopped));
 
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({
         durationMs: 42_000,
@@ -113,7 +116,8 @@ describe("conversation child agents API", () => {
       parentConversationId: reviewer,
       task: "Check one claim.",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({
         durationMs: 8_000,

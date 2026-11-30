@@ -19,7 +19,7 @@ function isStepLabel(
  * step fails, so the person can retry the same answer.
  */
 export async function answerAutomationAlert(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     item: InboxItem;
     user: User;

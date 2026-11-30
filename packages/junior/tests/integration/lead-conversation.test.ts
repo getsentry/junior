@@ -12,11 +12,7 @@ import {
 } from "@/chat/conversations/web-input";
 import { stopConversation } from "@/chat/conversations/stop";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
@@ -61,7 +57,7 @@ async function spaceLead(
     visibility,
     name,
   });
-  return { lead: await getSpaceRoot(space.id), space };
+  return { lead: await getSpaceRoot(getAppContext(), space.id), space };
 }
 
 /** A Turn of `conversationId` that `person` started on the web. */
@@ -112,7 +108,8 @@ async function startAgent(
 
 /** The stored tree columns of some Conversations, by id. */
 async function treeRows(conversationIds: string[]) {
-  const rows = await getDb()
+  const rows = await getAppContext()
+    .sql.db()
     .select({
       conversationId: juniorConversations.conversationId,
       parentConversationId: juniorConversations.parentConversationId,
@@ -142,7 +139,7 @@ describe("Lead", () => {
     });
 
     // Creating the Space made its root, an ordinary Thread.
-    const first = await getSpaceRoot(space.id);
+    const first = await getSpaceRoot(getAppContext(), space.id);
     expect(first).toMatchObject({
       kind: "thread",
       spaceId: space.id,
@@ -579,11 +576,15 @@ describe("Lead", () => {
     // The Lead reads its children. Work outside the Space does not, also
     // when it is public.
     await expect(
-      canReadConversation(getDb(), lead.conversationId, started),
+      canReadConversation(
+        getAppContext().sql.db(),
+        lead.conversationId,
+        started,
+      ),
     ).resolves.toBe(true);
-    await expect(canReadConversation(getDb(), outside, started)).resolves.toBe(
-      false,
-    );
+    await expect(
+      canReadConversation(getAppContext().sql.db(), outside, started),
+    ).resolves.toBe(false);
     // Only a member finds the Space's work in its list.
     const listed = async (viewer: User) =>
       (
@@ -667,9 +668,11 @@ describe("Lead", () => {
     );
 
     // The sidebar rolls up the Lead's tree.
-    const states = await readConversationTreeStates(getAppContext(), getDb(), [
-      lead.conversationId,
-    ]);
+    const states = await readConversationTreeStates(
+      getAppContext(),
+      getAppContext().sql.db(),
+      [lead.conversationId],
+    );
     expect(states.get(lead.conversationId)?.treeState).toBe("working");
 
     // A stop of the Lead stops the whole Space tree.

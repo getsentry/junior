@@ -1,7 +1,8 @@
+import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
@@ -134,7 +135,9 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     // allowed domains and a Slack Connect user cannot answer.
     await choose("UGUEST", "1712345.0002");
     await choose("UEXT", "1712345.0003", "TEXTERNAL");
-    expect((await getInboxItem(getDb(), item.id))?.status).toBe("open");
+    expect(
+      (await getInboxItem(getAppContext().sql.db(), item.id))?.status,
+    ).toBe("open");
 
     // Ben is in the channel but not assigned. He can open the answer form
     // and answer.
@@ -154,7 +157,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     expect(question.hint).toBeUndefined();
     await choose("U456", "1712345.0006");
 
-    const closed = await getInboxItem(getDb(), item.id);
+    const closed = await getInboxItem(getAppContext().sql.db(), item.id);
     expect(closed).toMatchObject({
       closedBy: { email: "ben@example.com" },
       status: "done",

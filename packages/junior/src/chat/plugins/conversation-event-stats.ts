@@ -7,7 +7,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import * as z from "zod";
-import { getDb } from "@/chat/db";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 
@@ -59,13 +58,16 @@ function bucketCacheKey(
   return `plugin-event-costs:v1:${namespace}:${eventName}:${bucket}`;
 }
 
-async function queryCostBuckets(args: {
-  end: Date;
-  eventName: string;
-  namespace: string;
-  start: Date;
-  unit: BucketUnit;
-}): Promise<Map<string, z.output<typeof costRowSchema>>> {
+async function queryCostBuckets(
+  app: Pick<AppContext, "sql">,
+  args: {
+    end: Date;
+    eventName: string;
+    namespace: string;
+    start: Date;
+    unit: BucketUnit;
+  },
+): Promise<Map<string, z.output<typeof costRowSchema>>> {
   const date = sql<string>`TO_CHAR(
     ${juniorConversationEvents.createdAt} AT TIME ZONE 'UTC',
     ${sql.raw(`'${args.unit.sqlFormat}'`)}
@@ -75,7 +77,8 @@ async function queryCostBuckets(args: {
       THEN (${juniorConversationEvents.payload}->'content'->>'costUsd')::double precision
     ELSE 0
   END`;
-  const rows = await getDb()
+  const rows = await app.sql
+    .db()
     .select({
       costUsd: sql<number>`SUM(${cost})::double precision`.mapWith(Number),
       date,
@@ -101,7 +104,7 @@ async function queryCostBuckets(args: {
 }
 
 async function readCostBuckets(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     count: number;
     eventName: string;
@@ -137,7 +140,7 @@ async function readCostBuckets(
 
   const queried =
     queryFrom < count
-      ? await queryCostBuckets({
+      ? await queryCostBuckets(app, {
           end: new Date(startMs + count * unit.ms),
           eventName,
           namespace,
@@ -185,7 +188,7 @@ function registeredEventName(
 
 /** Create aggregate event-cost reads bound to one plugin's registered namespace. */
 export function createPluginConversationEventStats(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
 ): PluginConversationEventStats {

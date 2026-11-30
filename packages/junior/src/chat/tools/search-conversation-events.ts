@@ -14,7 +14,7 @@ import {
   searchConversationEventText,
 } from "@/chat/conversations/event-search";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -178,18 +178,21 @@ export function createSearchConversationEventsTool(
 
       const query = input.query ?? undefined;
       if (query) {
-        const matches = await searchConversationEventText(getDb(), {
-          conversationId,
-          limit,
-          query,
-          ...(conversationId === currentConversationId && context.turnId
-            ? { currentTurnId: context.turnId }
-            : undefined),
-          ...(afterSeq === undefined ? undefined : { afterSeq }),
-          ...(beforeSeq === undefined ? undefined : { beforeSeq }),
-          ...(types === undefined ? undefined : { types }),
-          ...(options.embedder ? { embedder: options.embedder } : undefined),
-        });
+        const matches = await searchConversationEventText(
+          context.app.sql.db(),
+          {
+            conversationId,
+            limit,
+            query,
+            ...(conversationId === currentConversationId && context.turnId
+              ? { currentTurnId: context.turnId }
+              : undefined),
+            ...(afterSeq === undefined ? undefined : { afterSeq }),
+            ...(beforeSeq === undefined ? undefined : { beforeSeq }),
+            ...(types === undefined ? undefined : { types }),
+            ...(options.embedder ? { embedder: options.embedder } : undefined),
+          },
+        );
         return {
           conversation_id: conversationId,
           events: matches.map((match) => ({

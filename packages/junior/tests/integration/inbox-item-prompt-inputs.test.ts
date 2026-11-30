@@ -13,7 +13,7 @@ import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -99,7 +99,7 @@ describe("inbox item prompt inputs", () => {
       visibility: "public",
     });
     const alice = (await resolveViewerUserFromSql(
-      getDb(),
+      getAppContext().sql.db(),
       "alice@example.com",
     )) as User;
     const deployId = await addItem(
@@ -151,7 +151,7 @@ describe("inbox item prompt inputs", () => {
       questions: ask("Delete the stale staging branches?"),
     });
     // Stored before askUserQuestion. Its `ask:` id names no tool call.
-    const legacyId = (await insertInboxItem(getDb(), {
+    const legacyId = (await insertInboxItem(getAppContext().sql.db(), {
       assignedToEveryone: false,
       assigneeUserIds: [alice.id],
       body: "Rotate the token?",
@@ -223,7 +223,10 @@ describe("inbox item prompt inputs", () => {
 
     // The web batch of one Turn, as the Conversation worker reads it.
     const batch = await pendingMessages(WEB_CONVERSATION_ID);
-    const inputs = await webTurnInputs(batch.map((message) => message.input));
+    const inputs = await webTurnInputs(
+      getAppContext(),
+      batch.map((message) => message.input),
+    );
     const parts = promptParts(inputs);
     // Each answer is a runtime tag keyed by the ask's tool call id and named
     // for the person who answered, with escaped text.
@@ -270,7 +273,7 @@ describe("inbox item prompt inputs", () => {
     // A local CLI Conversation has no identity for the person, so the change
     // arrives as a system Event. The model reads the same answer as on web.
     for (const id of [deployId, ownerId]) {
-      const item = await getInboxItem(getDb(), id);
+      const item = await getInboxItem(getAppContext().sql.db(), id);
       await sendInboxItemMessages(getAppContext(), {
         change: { kind: "submitted", user: alice },
         item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
@@ -281,7 +284,7 @@ describe("inbox item prompt inputs", () => {
     const events = await pendingMessages(CLI_CONVERSATION_ID);
     const cliInputs = renderEventBatchInputs(
       events,
-      await eventInboxItemInputs(events),
+      await eventInboxItemInputs(getAppContext(), events),
     );
     expect(promptParts(cliInputs)).toEqual(parts.slice(0, 2));
     expect(
@@ -316,7 +319,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       nowMs: 1,
     });
     const alice = (await resolveViewerUserFromSql(
-      getDb(),
+      getAppContext().sql.db(),
       "alice@example.com",
     )) as User;
     const deployId = await addItem(
@@ -344,7 +347,8 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       user: alice,
     });
 
-    const rows = await getDb()
+    const rows = await getAppContext()
+      .sql.db()
       .select({ payload: juniorTurnInbox.payload })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, WEB_CONVERSATION_ID));

@@ -6,7 +6,7 @@ import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationDeliveryResponseSchema } from "@/api/schema";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -19,7 +19,7 @@ import { chatPostMessageOk } from "../../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -77,7 +77,8 @@ describe("conversation delivery API", () => {
     });
     const owner = await authenticatedApi("detacher@example.com");
     const reader = await authenticatedApi("reader@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values(
         [conversationId, webConversationId].map((rootConversationId) => ({
@@ -150,7 +151,8 @@ describe("conversation delivery API", () => {
     const lead = "local:test:delivery-lead";
     const thread = "local:test:delivery-thread";
     const task = "local:test:delivery-task";
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversations)
       .values([
         buildJuniorSqlConversation({ conversationId: lead, kind: "lead" }),
@@ -167,7 +169,8 @@ describe("conversation delivery API", () => {
         }),
       ]);
     const pause = (conversationId: string, at: Date | null) =>
-      getDb()
+      getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ deliveryPausedAt: at })
         .where(eq(juniorConversations.conversationId, conversationId));

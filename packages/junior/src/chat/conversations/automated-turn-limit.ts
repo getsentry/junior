@@ -32,7 +32,7 @@ export interface AutomatedTurnLimitNotice {
  * holds: new work that already waits ends the loop by itself.
  */
 export async function holdAtAutomatedTurnLimit(args: {
-  app: Pick<AppContext, "sql" | "state" | "stores">;
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
   maxTurns: number;
   /** The Turn that reached the limit. */

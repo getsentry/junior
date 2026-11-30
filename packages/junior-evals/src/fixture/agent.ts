@@ -174,7 +174,7 @@ function createViewerApi(
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (request, next) => {
     const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(app, email);
     if (!viewer) throw new Error(`No dashboard user for ${email}`);
     request.set("viewer", viewer);
     await next();
@@ -201,8 +201,6 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  // The context of the current deployment. Each deployment owns its own.
-  let appContext: AppContext | undefined;
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
@@ -217,13 +215,14 @@ export async function createFixtureAgent(
       }),
       waitUntil: (task) => track(typeof task === "function" ? task() : task),
     });
-    appContext = deployed.context;
     return {
       app: deployed.app,
+      appContext: deployed.context,
       api: createViewerApi(deployed.context, queue),
     };
   };
-  let { app, api } = await deploy(options);
+  // The context of the current deployment. Each deployment owns its own.
+  let { app, api, appContext } = await deploy(options);
   // On the core Turn engine, core's Turn messages reach the current app.
   const turnQueue = await startCoreTurnQueue({
     fetch: async (request) => await app.request(request),
@@ -246,7 +245,7 @@ export async function createFixtureAgent(
       const authors = slack.authors();
       const webUsers = await Promise.all(
         [WEB_VIEWER_EMAIL, ...authors.map(slackAuthorEmail)].map((email) =>
-          findUserByEmail(email),
+          findUserByEmail(appContext, email),
         ),
       );
       await forgetAuthorizations([
@@ -263,7 +262,7 @@ export async function createFixtureAgent(
           state.delete(slackAvatarSavedKey(SLACK_TEAM_ID, author.userId)),
         ),
       );
-      await appContext?.close();
+      await appContext.close();
     }
   };
 
@@ -957,8 +956,8 @@ export async function createFixtureAgent(
     if (closed) throw new Error("redeploy() needs an agent that is not closed");
     await waitForIdle();
     const previousContext = appContext;
-    ({ app, api } = await deploy(next));
-    await previousContext?.close();
+    ({ app, api, appContext } = await deploy(next));
+    await previousContext.close();
   };
 
   const createOtherSpace = (name: string) =>

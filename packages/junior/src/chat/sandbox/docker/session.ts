@@ -196,7 +196,7 @@ export async function commitSnapshot(
 
 /** Junior's sandbox session contract for one running sandbox container. */
 export function adaptSession(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
   options?: SandboxSessionOptions,
 ): SandboxSession {

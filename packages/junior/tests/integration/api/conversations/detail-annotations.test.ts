@@ -15,7 +15,7 @@ import {
 } from "@/api/schema";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { installTestAppContext } from "../../../fixtures/app-context";
@@ -67,7 +67,7 @@ describe("conversation detail annotations", () => {
     });
     const annotations = createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: getAppContext().sql.db(),
       plugin: "github",
     });
     await annotations.upsert({
@@ -75,7 +75,7 @@ describe("conversation detail annotations", () => {
       key: "getsentry/junior#1081",
       url: "https://github.com/getsentry/junior/pull/1081",
     });
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId,
       summary: "The private summary is participant-only.",
     });
@@ -146,7 +146,7 @@ describe("conversation detail annotations", () => {
     // Junior saved the pull request when it opened it.
     await createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: getAppContext().sql.db(),
       plugin: "github",
     }).upsert({
       kind: "object",
@@ -285,7 +285,7 @@ describe("conversation detail annotations", () => {
     });
     await createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: getAppContext().sql.db(),
       plugin: "sentry",
     }).upsert({
       kind: "object",
@@ -492,7 +492,7 @@ async function annotatedPullRequestPage(number: number) {
   });
   await createPluginAnnotations({
     conversationId,
-    db: getDb(),
+    db: getAppContext().sql.db(),
     plugin: "github",
   }).upsert({
     kind: "object",

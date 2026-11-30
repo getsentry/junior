@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -63,7 +64,7 @@ describe("remote ACP HTTP", () => {
     });
 
     const anonymous = await app.fetch(initializeRequest());
-    const token = await createPersonalToken({
+    const token = await createPersonalToken(getAppContext(), {
       email: harness.actor.email,
       name: "ACP rejected token",
     });

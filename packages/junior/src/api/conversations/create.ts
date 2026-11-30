@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentUploadError,
@@ -131,7 +132,9 @@ export async function createConversationForViewer(
   }
   const visibility = space?.visibility ?? body.visibility;
   // Work in a Space starts as a child of its root.
-  const spaceRoot = space ? await getSpaceRoot(space.id) : undefined;
+  const spaceRoot = space
+    ? await getSpaceRoot(getAppContext(), space.id)
+    : undefined;
   const uploads = await verifyUploads(
     app.sql,
     {

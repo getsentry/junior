@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { automationEditSchema } from "@/api/schema/automation";
-import { getDb, getConversationStore } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createEventAutomation } from "@/chat/event-automations/store";
@@ -26,6 +26,7 @@ export function automationEditApiApp(viewerEmail: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     const viewer = await resolveViewerUser(
+      getAppContext(),
       context.req.header("test-viewer") ?? viewerEmail,
     );
     if (!viewer) throw new Error("Missing viewer");
@@ -57,7 +58,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
       visibility: "public",
     });
   }
-  const user = await resolveViewerUser("creator@example.com");
+  const user = await resolveViewerUser(getAppContext(), "creator@example.com");
   if (!user) throw new Error("Missing creator");
   const app = automationEditApiApp(user.email);
   const id = `${kind}_edit_api`;
@@ -78,7 +79,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
     ],
   };
   if (kind === "scheduled") {
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",
@@ -101,7 +102,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
       },
     });
   } else {
-    await createEventAutomation(getAppContext(), getDb(), {
+    await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",

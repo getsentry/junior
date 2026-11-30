@@ -101,7 +101,7 @@ function pluginSpanAttributeSetter(
 }
 
 export function invocationPluginContext(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginRegistration,
   context: Pick<
     ToolRuntimeContext,

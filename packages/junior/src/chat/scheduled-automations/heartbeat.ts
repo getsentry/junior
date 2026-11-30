@@ -15,7 +15,6 @@ import {
   missingAutomationSkillReason,
 } from "@/chat/automations/skill";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
-import { getDb } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
@@ -146,7 +145,7 @@ async function logRunOutcome(args: {
 }
 
 async function applyDispatchResult(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   args: {
     dispatch: Dispatch;
     db: JuniorDatabase;
@@ -190,7 +189,7 @@ async function applyDispatchResult(
     });
     // Notify only when the block is stored, so the dashboard matches.
     if (storedBlock) {
-      await notifyAutomationBlocked({
+      await notifyAutomationBlocked(app, {
         automationId: args.run.taskId,
         dispatchId: args.dispatch.id,
         kind: "scheduled",
@@ -235,7 +234,7 @@ async function applyDispatchResult(
 }
 
 async function finishClaimedRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   args: {
     db: JuniorDatabase;
     errorMessage: string;
@@ -265,7 +264,7 @@ async function finishClaimedRun(
     status: args.status,
   });
   if (storedBlock) {
-    await notifyAutomationBlocked({
+    await notifyAutomationBlocked(app, {
       automationId: args.run.taskId,
       kind: "scheduled",
       reason: args.errorMessage,
@@ -293,7 +292,7 @@ export async function runScheduledAutomationHeartbeat(
     nowMs: number;
   },
 ): Promise<number> {
-  const db = getDb();
+  const db = app.sql.db();
   await settleEventAutomationRuns(app, db, args.nowMs);
   let processedCount = 0;
   let dispatchCount = 0;

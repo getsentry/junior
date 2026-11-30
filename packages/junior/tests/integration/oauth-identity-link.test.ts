@@ -44,7 +44,10 @@ describe("oauth identity link", () => {
       id: "eval-account-1",
       verifiedEmails: ["personal@example.net", "person@example.com"],
     });
-    const person = await resolveViewerUser("person@example.com");
+    const person = await resolveViewerUser(
+      getAppContext(),
+      "person@example.com",
+    );
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "" }),
     });
@@ -115,7 +118,7 @@ describe("oauth identity link", () => {
     );
 
     expect(response.status).toBe(200);
-    const viewer = await readActorIdentity(actor);
+    const viewer = await readActorIdentity(getAppContext(), actor);
     expect(viewer).toMatchObject({
       identity: {
         provider: "junior",
@@ -177,7 +180,7 @@ describe("oauth identity link", () => {
       { id: "google-sub-1", verifiedEmails: ["person@example.com"] },
       "google",
     );
-    await resolveViewerUser("person@example.com");
+    await resolveViewerUser(getAppContext(), "person@example.com");
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "person@example.com" }),
     });

@@ -7,7 +7,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
@@ -166,7 +166,7 @@ describe("Linear MCP create annotations", () => {
           { type: "text", text: expect.stringContaining('"ENG-123"') },
         ]);
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(getAppContext().sql.db(), conversationId),
         ).resolves.toMatchObject([
           {
             kind: "object",
@@ -219,7 +219,7 @@ describe("Linear MCP create annotations", () => {
           {},
         );
         await expect(
-          listConversationAnnotations(getDb(), conversationId),
+          listConversationAnnotations(getAppContext().sql.db(), conversationId),
         ).resolves.toHaveLength(1);
 
         expect(updateResult.details.objectCards).toMatchObject([
@@ -379,7 +379,7 @@ describe("Linear MCP create annotations", () => {
       // A read-only tool's hook gets no annotation store.
       expect(readStores).toEqual([undefined]);
       await expect(
-        listConversationAnnotations(getDb(), conversationId),
+        listConversationAnnotations(getAppContext().sql.db(), conversationId),
       ).resolves.toEqual([]);
     } finally {
       await server.close();

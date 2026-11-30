@@ -179,7 +179,7 @@ async function loadTurnContext(
     }),
     loadNotes(ctx, requester.inputs),
     isUserActor(actor) ? loadUserCustomization(deps.app, context) : undefined,
-    loadAskerTimezone(actor, context),
+    loadAskerTimezone(deps.app, actor, context),
   ]);
   return buildTurnContextPrompt({
     askerTimezone,

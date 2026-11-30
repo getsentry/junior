@@ -41,6 +41,7 @@ describe("location detail API", () => {
       expect(destination).toBeDefined();
 
       const detail = await readLocationDetailFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         destination?.id ?? "",
       );
@@ -73,7 +74,11 @@ describe("location detail API", () => {
         visibility: "public",
       });
       expect(
-        await readLocationDetailFromSql(getAppContext().sql.db(), "dashboard"),
+        await readLocationDetailFromSql(
+          getAppContext(),
+          getAppContext().sql.db(),
+          "dashboard",
+        ),
       ).toMatchObject({
         conversations: 1,
         label: "Dashboard",
@@ -88,6 +93,7 @@ describe("location detail API", () => {
         .where(eq(juniorDestinations.provider, "local"));
       expect(
         await readLocationDetailFromSql(
+          getAppContext(),
           getAppContext().sql.db(),
           localDestination?.id ?? "",
         ),

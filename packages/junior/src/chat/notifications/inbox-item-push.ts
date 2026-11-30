@@ -5,7 +5,6 @@ import {
   getDashboardConversationLink,
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
-import { getDb } from "@/chat/db";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
 import { mapBounded } from "@/chat/fan-out";
 import {
@@ -229,7 +228,7 @@ function pushesToAssignees(item: InboxItem) {
  * it.
  */
 export async function syncInboxItemPush(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   itemId: string,
   options: { slackWaited?: boolean } = {},
 ): Promise<void> {
@@ -237,7 +236,7 @@ export async function syncInboxItemPush(
   if (!config) return;
   await runBestEffort(
     async () => {
-      const db = getDb();
+      const db = app.sql.db();
       const item = await getInboxItem(db, itemId);
       if (!item) return;
       // The close marks its deliveries cleared, but in its own statement.
@@ -309,7 +308,7 @@ function wakePushUrl(item: InboxItem, userId: string): string | undefined {
  * optional UI: a failure is logged, and nothing retries it.
  */
 export async function pushInboxSnoozeWakes(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
   const config = readWebPushConfig();
@@ -317,7 +316,7 @@ export async function pushInboxSnoozeWakes(
   await mapBounded(wakes, (wake) =>
     runBestEffort(
       async () => {
-        const db = getDb();
+        const db = app.sql.db();
         const item = await getInboxItem(db, wake.inboxItemId);
         const url = item && wakePushUrl(item, wake.userId);
         if (!item || !url) return;
@@ -358,13 +357,14 @@ export async function pushInboxSnoozeWakes(
  * second push.
  */
 export async function pushConversationInboxItemsNow(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   rootConversationId: string,
 ): Promise<void> {
   if (!readWebPushConfig()) return;
   await runBestEffort(
     async () => {
-      const rows = await getDb()
+      const rows = await app.sql
+        .db()
         .selectDistinct({ itemId: juniorInboxItemConversations.itemId })
         .from(juniorInboxItemConversations)
         .innerJoin(

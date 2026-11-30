@@ -78,7 +78,7 @@ export interface SandboxProvider {
 
 /** Return the sandbox provider for this deployment. */
 export function getSandboxProvider(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
 ): SandboxProvider {
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
@@ -90,7 +90,7 @@ export function getSandboxProvider(
  * the work can retry from a saved point and reacquire the sandbox.
  */
 export function isRetryableSandboxFailure(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   error: unknown,
 ): boolean {
   const errors = getSandboxProvider(app).errors;

@@ -34,7 +34,7 @@ export const searchAutomationsToolDefinition = zodToolDefinition({
  * to this Conversation.
  */
 export function createSearchAutomationsTool(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {

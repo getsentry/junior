@@ -23,12 +23,14 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 
 async function steeringMessageFromWeb(
+  app: Pick<AppContext, "plugins" | "sql">,
   message: InboundMessage,
   actor: WebActor,
 ): Promise<AgentSteeringMessage> {
   const storedAttachments = readMessageAttachments(message.input.attachments);
   // An answer steers in as its Inbox item tag.
   const inboxItemInput = await loadInboxItemInput(
+    app,
     message.input.reviewItemChange,
   );
   return {
@@ -95,7 +97,7 @@ export function createWebSteeringDrain(
       const messages = withoutSavedSteeringMessages(
         saved,
         await mapBounded(joining, (message) =>
-          steeringMessageFromWeb(message, actor),
+          steeringMessageFromWeb(app, message, actor),
         ),
         buildSteeringPiMessage,
       );

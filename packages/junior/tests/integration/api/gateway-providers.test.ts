@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
@@ -23,7 +23,7 @@ const SERVED: Record<string, string[]> = {
 };
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
@@ -64,9 +64,9 @@ describe("gateway providers API", () => {
         ttlMs: 60 * 60_000,
       }));
     }
-    await resolveViewerUser(ADMIN);
-    await resolveViewerUser(PERSON);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(getAppContext(), ADMIN);
+    await resolveViewerUser(getAppContext(), PERSON);
+    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
   });
 
   afterEach(async () => {

@@ -44,7 +44,7 @@ function slackUserId(name: string): string {
 /** A dashboard viewer who is also a Slack user, by default in this workspace. */
 async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const identityId = await resolveActorIdentityId(getAppContext().sql, {
     email,
@@ -376,7 +376,7 @@ describe("conversation subscription", () => {
   it("Invite adds any User, in another Slack workspace or with no Slack account", async () => {
     const { ana } = await sharedThread();
     const dana = await person("dana", "T2");
-    const eve = await resolveViewerUser("eve@example.com");
+    const eve = await resolveViewerUser(getAppContext(), "eve@example.com");
 
     expect(await (await ana.invite(dana)).json()).toEqual({ added: true });
     expect(await dana.feed()).toEqual([CONVERSATION_ID]);

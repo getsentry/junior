@@ -129,8 +129,8 @@ export function createHeartbeatContext(args: {
       plugin: pluginName,
     }),
     cache: createPluginCache(args.app, pluginName),
-    codeChanges: createPluginCodeChanges(pluginName),
-    conversationChanges: createPluginConversationChanges({
+    codeChanges: createPluginCodeChanges(args.app, pluginName),
+    conversationChanges: createPluginConversationChanges(args.app, {
       plugin: pluginName,
       show: args.showInboxItem ?? (async () => {}),
     }),
@@ -152,7 +152,7 @@ export function createHeartbeatContext(args: {
       send: args.sendPluginTask,
       tasks: typeof args.plugin === "string" ? undefined : args.plugin.tasks,
     }),
-    users: createPluginUsers(pluginName),
+    users: createPluginUsers(args.app, pluginName),
     log: createPluginLogger(pluginName),
     agent: {
       async dispatch(options) {

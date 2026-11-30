@@ -133,7 +133,7 @@ export async function readSavingsRefill(
  * when a job is still pending or running.
  */
 export async function startSavingsRefill(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   nowMs = Date.now(),
 ): Promise<{ started: boolean; refill: SavingsRefillStatus }> {
   const state = await connectedState(app);
@@ -146,17 +146,17 @@ export async function startSavingsRefill(
       return { started: false, refill: toStatus(current, nowMs) };
     }
     const windowStartMs = Date.parse(utcDate(nowMs - REFILL_DAYS * DAY_MS));
-    const warmingStartMs = await firstWarmupMs();
+    const warmingStartMs = await firstWarmupMs(app);
     const job: RefillJob = {
       id: randomUUID(),
       status: "pending",
       startedAtMs: nowMs,
       leaseExpiresAtMs: nowMs + LEASE_MS,
       windowStartMs,
-      liveStartDate: (await firstLiveSavingsDate()) ?? utcDate(nowMs),
+      liveStartDate: (await firstLiveSavingsDate(app)) ?? utcDate(nowMs),
       ...(warmingStartMs !== undefined ? { warmingStartMs } : undefined),
       scannedConversations: 0,
-      totalConversations: await countHistoryConversations(windowStartMs),
+      totalConversations: await countHistoryConversations(app, windowStartMs),
       sums: {},
     };
     await state.set(JOB_KEY, job, JOB_TTL_MS);
@@ -241,7 +241,7 @@ export async function runSavingsRefillSlice(
         // Live recording started before the window: no day to fill.
         const scan =
           range.start < range.end
-            ? await scanIdlePeriodSlice({
+            ? await scanIdlePeriodSlice(app, {
                 windowStartMs: job.windowStartMs,
                 nowMs,
                 budgetMs: args.budgetMs ?? SLICE_BUDGET_MS,
@@ -281,7 +281,7 @@ export async function runSavingsRefillSlice(
           } satisfies Partial<RefillJob>);
         } else if (complete) {
           if (range.start < range.end) {
-            const costs = await warmupCostUsdByDay(range);
+            const costs = await warmupCostUsdByDay(app, range);
             for (const [date, costUsd] of Object.entries(costs)) {
               addHistoryWarmupCost(job.sums, date, costUsd);
             }

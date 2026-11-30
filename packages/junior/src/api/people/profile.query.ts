@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -239,6 +240,7 @@ function rootBucketRows(
 
 /** Load one complete person profile while bounding only its recent-conversation list. */
 export async function readPeopleProfileFromSql(
+  app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
   email: string,
   options: { viewer?: User } = {},
@@ -327,7 +329,7 @@ export async function readPeopleProfileFromSql(
   ] = await Promise.all([
     readConversationAccessFromSql(db, recentConversationIds, options.viewer),
     readConversationTreeMetricsFromSql(db, recentConversationIds),
-    readAutomationTitlesByConversationId(recentRows),
+    readAutomationTitlesByConversationId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);
 

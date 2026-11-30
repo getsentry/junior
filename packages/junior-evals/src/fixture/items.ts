@@ -4,7 +4,6 @@
  * call, whose input the results do not show, counts too.
  */
 import { getAppContext } from "@/app/context";
-import { getDb } from "@/chat/db";
 import { listReplyActionItems } from "@/chat/inbox-items/store";
 import { listTodos } from "@/chat/todos/store";
 import type { Todo } from "@/chat/todos/types";
@@ -13,9 +12,9 @@ import type { Todo } from "@/chat/todos/types";
 export async function readAskedRequests(
   conversationId: string,
 ): Promise<unknown[]> {
-  return (await listReplyActionItems(getDb(), conversationId)).flatMap((item) =>
-    item.request ? [item.request] : [],
-  );
+  return (
+    await listReplyActionItems(getAppContext().sql.db(), conversationId)
+  ).flatMap((item) => (item.request ? [item.request] : []));
 }
 
 /** The open To-dos of the Conversation that are assigned to a person. */

@@ -8,7 +8,6 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getDb } from "@/chat/db";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
@@ -98,7 +97,8 @@ async function publicChannelLocationId(
     destination: SLACK_DESTINATION,
     visibility: "public",
   });
-  const [row] = await getDb()
+  const [row] = await getAppContext()
+    .sql.db()
     .select({ id: juniorDestinations.id })
     .from(juniorDestinations)
     .where(
@@ -258,7 +258,8 @@ describe("continue a dashboard conversation in Slack", () => {
       locationId,
     );
     expect(response.status).toBe(200);
-    const rows = await getDb()
+    const rows = await getAppContext()
+      .sql.db()
       .select({
         conversationId: juniorConversations.conversationId,
         destinationId: juniorConversations.destinationId,

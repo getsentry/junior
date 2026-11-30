@@ -10,7 +10,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getDb } from "@/chat/db";
 import { juniorInboxItems } from "@/db/schema";
 import {
   createEventAutomation,
@@ -201,7 +200,11 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), task);
+    await saveScheduledAutomation(
+      getAppContext(),
+      getAppContext().sql.db(),
+      task,
+    );
     // An item that a Conversation owns is not an Automation alert.
     await addItem(ROOT, [creator], "Approve the digest rollout");
 
@@ -234,7 +237,7 @@ describe("Automation alerts", () => {
     });
 
     // A resume fixes it, so the alert closes and Snoozed empties.
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "active",
       statusReason: undefined,
@@ -261,11 +264,11 @@ describe("Automation alerts", () => {
     // A dismissed alert hides the Automation's alerts until it recovers,
     // even for a new failure or a new block.
     expect((await asCreator.dismiss(failed!.id)).status).toBe(200);
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "paused",
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "active",
     });
@@ -274,7 +277,7 @@ describe("Automation alerts", () => {
       nowMs: NOW_MS + 1,
       status: "failed",
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "blocked",
       statusReason: "Slack access expired.",
@@ -287,7 +290,7 @@ describe("Automation alerts", () => {
     // A resume and a run that completes recover it. The next problem opens a
     // fresh alert.
     vi.setSystemTime(NOW_MS + HOUR_MS);
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       ...task,
       status: "active",
     });
@@ -327,7 +330,11 @@ describe("Automation alerts", () => {
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const task = scheduled(creator);
-    await saveScheduledAutomation(getAppContext(), getDb(), task);
+    await saveScheduledAutomation(
+      getAppContext(),
+      getAppContext().sql.db(),
+      task,
+    );
     const steps = (alert: Alert | undefined) =>
       alert?.request?.fields[0]?.options.map((option) => option.label);
 
@@ -343,7 +350,9 @@ describe("Automation alerts", () => {
     // Run again queues a run now, as a manual run does, and closes the
     // alert. Only a new problem opens another one.
     expect((await asCreator.step(failed!.id, "Run again")).status).toBe(200);
-    expect(await readScheduledAutomation(getDb(), task.id)).toMatchObject({
+    expect(
+      await readScheduledAutomation(getAppContext().sql.db(), task.id),
+    ).toMatchObject({
       runNowAtMs: NOW_MS,
       status: "active",
     });
@@ -358,7 +367,7 @@ describe("Automation alerts", () => {
     expect(
       await blockScheduledAutomation(
         getAppContext(),
-        getDb(),
+        getAppContext().sql.db(),
         task.id,
         "The token expired.",
       ),
@@ -366,8 +375,8 @@ describe("Automation alerts", () => {
     expect(
       (await asCreator.alerts(task.id)).map((alert) => alert.body),
     ).toEqual(["Blocked: The token expired. Fix the problem, then resume it."]);
-    await saveScheduledAutomation(getAppContext(), getDb(), {
-      ...(await readScheduledAutomation(getDb(), task.id))!,
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+      ...(await readScheduledAutomation(getAppContext().sql.db(), task.id))!,
       status: "active",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
@@ -381,7 +390,9 @@ describe("Automation alerts", () => {
     const [again] = await asCreator.alerts(task.id);
     expect(again!.id).not.toBe(failed!.id);
     expect((await asCreator.step(again!.id, "Pause")).status).toBe(200);
-    expect(await readScheduledAutomation(getDb(), task.id)).toMatchObject({
+    expect(
+      await readScheduledAutomation(getAppContext().sql.db(), task.id),
+    ).toMatchObject({
       status: "paused",
     });
     expect(await asCreator.alerts(task.id)).toEqual([]);
@@ -390,7 +401,7 @@ describe("Automation alerts", () => {
     // An event Automation runs only on its events, so it can only pause.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await createEventAutomation(getAppContext(), getDb(), {
+    await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -417,7 +428,9 @@ describe("Automation alerts", () => {
     const [eventAlert] = await asCreator.alerts("event_digest");
     expect(steps(eventAlert)).toEqual(["Pause"]);
     expect((await asCreator.step(eventAlert!.id, "Pause")).status).toBe(200);
-    expect(await getEventAutomation(getDb(), "event_digest")).toMatchObject({
+    expect(
+      await getEventAutomation(getAppContext().sql.db(), "event_digest"),
+    ).toMatchObject({
       status: "paused",
     });
     expect(await asCreator.alerts("event_digest")).toEqual([]);
@@ -440,7 +453,11 @@ describe("Automation alerts", () => {
       source: "slack",
       visibility: "private",
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), task);
+    await saveScheduledAutomation(
+      getAppContext(),
+      getAppContext().sql.db(),
+      task,
+    );
 
     const [alert] = await alertApi(fixture, creator).alerts(task.id);
     expect(alert).toMatchObject({ visibility: "private" });
@@ -454,9 +471,14 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "GitHub access expired.",
     });
-    await saveScheduledAutomation(getAppContext(), getDb(), task);
+    await saveScheduledAutomation(
+      getAppContext(),
+      getAppContext().sql.db(),
+      task,
+    );
     // Before the cutover, a blocked Automation had no Inbox item.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorInboxItems)
       .where(eq(juniorInboxItems.subjectId, task.id));
     expect(await asCreator.alerts(task.id)).toEqual([]);
@@ -481,7 +503,7 @@ describe("Automation alerts", () => {
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const unavailable = (id: string) =>
-      createEventAutomation(getAppContext(), getDb(), {
+      createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id,
         createdAtMs: NOW_MS,
         createdBy: { slackUserId: `U-${creator.email}` },
@@ -523,7 +545,7 @@ describe("Automation alerts", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const creator = await user("creator@example.com");
     const asCreator = alertApi(fixture, creator);
-    await createEventAutomation(getAppContext(), getDb(), {
+    await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
       id: "event_digest",
       createdAtMs: NOW_MS,
       createdBy: { slackUserId: `U-${creator.email}` },
@@ -576,10 +598,13 @@ describe("Automation alerts", () => {
     // A pause needs no alert, but it is no recovery: the trigger still
     // cannot work after a resume.
     for (const status of ["paused", "active"] as const) {
-      const current = await getEventAutomation(getDb(), "event_digest");
+      const current = await getEventAutomation(
+        getAppContext().sql.db(),
+        "event_digest",
+      );
       await setEventAutomationStatus(
         getAppContext(),
-        getDb(),
+        getAppContext().sql.db(),
         "event_digest",
         status,
         automationRevision(current!),
@@ -595,7 +620,11 @@ describe("Automation alerts", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
     await heartbeat();
     expect(await asCreator.alerts("event_digest")).toHaveLength(1);
-    await deleteEventAutomation(getAppContext(), getDb(), "event_digest");
+    await deleteEventAutomation(
+      getAppContext(),
+      getAppContext().sql.db(),
+      "event_digest",
+    );
     expect(await asCreator.alerts("event_digest")).toEqual([]);
   });
 });

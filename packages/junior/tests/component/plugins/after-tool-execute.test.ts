@@ -3,7 +3,6 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import { describe, expect, it, vi } from "vitest";
-import { getDb } from "@/chat/db";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
@@ -24,7 +23,7 @@ const TURN_ID = "turn-1";
 
 async function insertWorkspace() {
   const now = new Date("2026-11-04T00:00:00.000Z");
-  const db = getDb();
+  const db = getAppContext().sql.db();
   await db.insert(juniorWorkspaces).values({
     id: WORKSPACE_ID,
     name: "junior",

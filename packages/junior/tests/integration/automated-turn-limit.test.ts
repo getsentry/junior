@@ -12,7 +12,7 @@ import {
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
@@ -195,17 +195,20 @@ describe("automated-turn limit", () => {
     // `needs_input`.
     const storedStatus = async () =>
       (
-        await getDb()
+        await getAppContext()
+          .sql.db()
           .select({ status: juniorConversations.status })
           .from(juniorConversations)
           .where(eq(juniorConversations.conversationId, conversationId))
       )[0]?.status;
     await expect(storedStatus()).resolves.toBe("needs_input");
-    await setConversationStatus(getDb(), [conversationId], {
+    await setConversationStatus(getAppContext().sql.db(), [conversationId], {
       status: "working",
     });
     await expect(storedStatus()).resolves.toBe("working");
-    await setConversationStatus(getDb(), [conversationId], { status: "idle" });
+    await setConversationStatus(getAppContext().sql.db(), [conversationId], {
+      status: "idle",
+    });
     await expect(storedStatus()).resolves.toBe("needs_input");
     await postAutomatedTurnLimitNotice(getAppContext(), {
       conversationId,

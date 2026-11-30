@@ -17,9 +17,9 @@ const sandboxEgressRouters = new WeakMap<
 
 /** Create the user token store used by OAuth-backed credential brokers. */
 export function createUserTokenStore(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
 ): UserTokenStore {
-  return withLegacyWebTokens(new StateAdapterTokenStore(app.state));
+  return withLegacyWebTokens(app, new StateAdapterTokenStore(app.state));
 }
 
 function createProviderCredentialRouter(
@@ -42,14 +42,14 @@ function createProviderCredentialRouter(
 }
 
 function getSandboxEgressRouter(
-  app: Pick<AppContext, "catalog" | "state">,
+  app: Pick<AppContext, "catalog" | "sql" | "state">,
 ): ProviderCredentialRouter {
   const stateAdapter = app.state;
   let router = sandboxEgressRouters.get(stateAdapter);
   if (!router) {
     router = createProviderCredentialRouter(
       app,
-      withLegacyWebTokens(new StateAdapterTokenStore(stateAdapter)),
+      withLegacyWebTokens(app, new StateAdapterTokenStore(stateAdapter)),
     );
     sandboxEgressRouters.set(stateAdapter, router);
   }
@@ -58,7 +58,7 @@ function getSandboxEgressRouter(
 
 /** Issue one provider credential lease for host-side sandbox egress proxying. */
 export async function issueProviderCredentialLease(
-  app: Pick<AppContext, "catalog" | "state">,
+  app: Pick<AppContext, "catalog" | "sql" | "state">,
   input: {
     context: CredentialContext;
     operation?: string;

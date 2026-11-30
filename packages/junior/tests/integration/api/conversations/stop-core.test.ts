@@ -23,7 +23,7 @@ import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
@@ -100,7 +100,8 @@ describe("conversation stop API on the core Turn engine", () => {
       stoppedAtMs,
     });
 
-    const turns = await getDb()
+    const turns = await getAppContext()
+      .sql.db()
       .select({ state: juniorTurns.state })
       .from(juniorTurns)
       .where(eq(juniorTurns.conversationId, created.conversationId));
@@ -194,7 +195,8 @@ describe("conversation stop API on the core Turn engine", () => {
         .map((message) => message.meta?.eventType),
     ).toEqual(["pull_request.checks.failed", "pull_request.checks.failed"]);
     await expect(
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({ id: juniorTurns.id })
         .from(juniorTurns)
         .where(eq(juniorTurns.conversationId, created.conversationId)),
@@ -287,11 +289,13 @@ describe("conversation stop API on the core Turn engine", () => {
       { conversationStore, queue, state },
     );
     // The input waits for placement with no Turn, as a returned input does.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorTurnInbox)
       .set({ turnId: null })
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorTurns)
       .where(eq(juniorTurns.conversationId, created.conversationId));
 
@@ -309,7 +313,8 @@ describe("conversation stop API on the core Turn engine", () => {
         { inboundMessageId: created.messageId, text: "Check the deploy." },
       ],
     });
-    const [input] = await getDb()
+    const [input] = await getAppContext()
+      .sql.db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
@@ -333,14 +338,17 @@ describe("conversation stop API on the core Turn engine", () => {
       { conversationStore, queue, state },
     );
     // The input waits for placement with no Turn, as a returned input does.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorTurnInbox)
       .set({ turnId: null })
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorTurns)
       .where(eq(juniorTurns.conversationId, created.conversationId));
-    const [waiting] = await getDb()
+    const [waiting] = await getAppContext()
+      .sql.db()
       .select({ sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
@@ -356,7 +364,8 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBeUndefined();
-    const [input] = await getDb()
+    const [input] = await getAppContext()
+      .sql.db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.conversationId));
@@ -389,14 +398,16 @@ describe("conversation stop API on the core Turn engine", () => {
       },
       { conversationStore, queue, state },
     );
-    const [first, second] = await getDb()
+    const [first, second] = await getAppContext()
+      .sql.db()
       .select({ id: juniorTurnInbox.id, sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, created.conversationId))
       .orderBy(juniorTurnInbox.createdAt);
     const cutoffMs = first!.sentAt.getTime();
     // The second input is sent after the cutoff, so the stop returns it.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorTurnInbox)
       .set({ sentAt: new Date(cutoffMs + 1_000) })
       .where(eq(juniorTurnInbox.id, second!.id));

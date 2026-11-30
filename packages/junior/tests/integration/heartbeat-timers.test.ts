@@ -20,7 +20,7 @@ import {
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
 import { readTurnWatch } from "@/chat/events/turn-watch";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
   claimConversationAttempt,
@@ -90,7 +90,10 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     {
       createdAtMs: clock(),
       data: {
-        authorIdentityId: await findActorIdentityId(getDb(), actor),
+        authorIdentityId: await findActorIdentityId(
+          getAppContext().sql.db(),
+          actor,
+        ),
         messageId: "request",
         role: "user",
         text: request,

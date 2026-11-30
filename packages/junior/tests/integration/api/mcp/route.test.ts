@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -290,7 +291,7 @@ describe("remote MCP HTTP", () => {
     const { app } = await createApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    const personal = await createPersonalToken({
+    const personal = await createPersonalToken(getAppContext(), {
       email: MCP_TEST_VIEWER,
       name: "MCP rejected token",
     });

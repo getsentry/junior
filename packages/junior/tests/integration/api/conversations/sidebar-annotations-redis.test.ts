@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
 import {
@@ -89,14 +89,17 @@ describe("conversation list card reads", () => {
             title: `Row ${index}`,
             visibility: "public",
           });
-          await getDb().insert(juniorConversationParticipants).values({
-            lastMessageAt: new Date(),
-            rootConversationId: conversationId,
-            userId: alice.id,
-          });
+          await getAppContext()
+            .sql.db()
+            .insert(juniorConversationParticipants)
+            .values({
+              lastMessageAt: new Date(),
+              rootConversationId: conversationId,
+              userId: alice.id,
+            });
           await createPluginAnnotations({
             conversationId,
-            db: getDb(),
+            db: getAppContext().sql.db(),
             plugin: "github",
           }).upsert({
             kind: "object",
@@ -181,14 +184,17 @@ describe("conversation list card reads", () => {
             title: `Row ${conversationId}`,
             visibility: "public",
           });
-          await getDb().insert(juniorConversationParticipants).values({
-            lastMessageAt: new Date(),
-            rootConversationId: conversationId,
-            userId: viewer.id,
-          });
+          await getAppContext()
+            .sql.db()
+            .insert(juniorConversationParticipants)
+            .values({
+              lastMessageAt: new Date(),
+              rootConversationId: conversationId,
+              userId: viewer.id,
+            });
           await createPluginAnnotations({
             conversationId,
-            db: getDb(),
+            db: getAppContext().sql.db(),
             plugin: "junior",
           }).upsert({
             kind: "object",

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
@@ -109,7 +110,8 @@ export function createListAutomationRunsTool(context: {
     async execute(input) {
       const automationId =
         input.automation_id ??
-        (await readRootAutomationRun(context.conversationId))?.automationId;
+        (await readRootAutomationRun(getAppContext(), context.conversationId))
+          ?.automationId;
       if (!automationId) {
         throw new ToolInputError(
           "This conversation is not a run of an automation. Pass `automation_id`; searchAutomations finds it.",

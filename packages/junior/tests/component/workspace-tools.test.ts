@@ -6,7 +6,6 @@ import {
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDb } from "@/chat/db";
 import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -90,7 +89,7 @@ describe("Workspace tools", () => {
         },
       ],
     };
-    const db = getDb();
+    const db = getAppContext().sql.db();
     await db.insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,
@@ -344,7 +343,7 @@ describe("Workspace tools", () => {
         snapshot: null,
         repos: [{ provider: "github", repo: "getsentry/sentry" }],
       };
-      const db = getDb();
+      const db = getAppContext().sql.db();
       await db.insert(juniorWorkspaces).values({
         id: workspace.id,
         name: workspace.name,
@@ -391,7 +390,9 @@ describe("Workspace tools", () => {
         undefined,
       );
       const date = now.toISOString().slice(0, 10);
-      await expect(readStats(date, date)).resolves.toContainEqual({
+      await expect(
+        readStats(getAppContext(), date, date),
+      ).resolves.toContainEqual({
         count: 1,
         date,
         metric: "workspace_switch",
@@ -421,7 +422,7 @@ describe("Workspace tools", () => {
         vcpus: null,
         repos: [],
       };
-      await getDb().insert(juniorWorkspaces).values({
+      await getAppContext().sql.db().insert(juniorWorkspaces).values({
         id: workspace.id,
         name: workspace.name,
         setupScript: workspace.setupScript,
@@ -478,7 +479,7 @@ describe("Workspace tools", () => {
       snapshot: null,
       repos: [],
     };
-    await getDb().insert(juniorWorkspaces).values({
+    await getAppContext().sql.db().insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,
       setupScript: workspace.setupScript,
@@ -548,7 +549,7 @@ describe("Workspace tools", () => {
       snapshot: null,
       repos: [{ provider: "github", repo: "getsentry/sentry" }],
     };
-    const db = getDb();
+    const db = getAppContext().sql.db();
     await db.insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,

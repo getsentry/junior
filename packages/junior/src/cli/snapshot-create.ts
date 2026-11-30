@@ -31,7 +31,7 @@ function formatList(values: string[]): string {
 }
 
 function logSnapshotProfile(
-  context: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  context: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   runtime: string,
   log: (line: string) => void,
 ): void {

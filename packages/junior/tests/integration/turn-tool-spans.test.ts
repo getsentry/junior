@@ -134,7 +134,7 @@ const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
       review: await createTurnToolReview(
         { ...ctx, app },
         turn,
-        await findTurnRequester(ctx, turn),
+        await findTurnRequester({ ...ctx, app }, turn),
         () => undefined,
       ),
       tools: new Map([

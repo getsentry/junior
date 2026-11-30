@@ -5,7 +5,6 @@ import {
 } from "@/chat/conversations/sql/conversation-tree";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
-import { getDb } from "@/chat/db";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/chat/fan-out";
@@ -75,7 +74,7 @@ function workOwners(
  * that already read the trees of the candidates passes them as `tree`.
  */
 export async function listConversationWork(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationIds: string[],
   tree?: ReadonlyMap<string, ConversationTreeNode>,
 ): Promise<ConversationWork> {
@@ -89,7 +88,7 @@ export async function listConversationWork(
   }
   const owners = workOwners(
     conversationIds,
-    tree ?? (await readConversationTrees(getDb(), conversationIds)),
+    tree ?? (await readConversationTrees(app.sql.db(), conversationIds)),
   );
   const queriedIds = [...owners.keys()];
   const assigned = new Set<string>();
@@ -102,9 +101,9 @@ export async function listConversationWork(
     if (!hook) return;
     try {
       const result = await hook({
-        codeChanges: createPluginCodeChanges(plugin.manifest.name),
+        codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
         conversationIds: queriedIds,
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),
@@ -161,7 +160,7 @@ export async function listConversationWork(
 
 /** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationIds: string[],
 ): Promise<string[]> {
   return (await listConversationWork(app, conversationIds)).unfinishedIds;

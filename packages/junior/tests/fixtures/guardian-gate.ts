@@ -2,7 +2,6 @@
 import { vi } from "vitest";
 import { getAppContext } from "@/app/context";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
-import { getDb } from "@/chat/db";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import {
@@ -110,7 +109,10 @@ export function guardianAppDeps(
   const app = getAppContext();
   return {
     conversationIds: async () =>
-      await readAncestorAndDescendantIds(getDb(), conversationId),
+      await readAncestorAndDescendantIds(
+        getAppContext().sql.db(),
+        conversationId,
+      ),
     plugins: { registrations: app.plugins, catalog: app.catalog },
   };
 }

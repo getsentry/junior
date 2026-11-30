@@ -3,7 +3,6 @@ import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { InboxItemToolServices } from "@/chat/inbox-items/tool-support";
 import type { ProviderTenant } from "@/api/conversations/access";
 import { createSlackActor } from "@/chat/actor";
-import { getDb } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { readActorIdentityFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -18,6 +17,7 @@ const SLACK_MENTION = /^<@([A-Z0-9]+)(?:\|[^>]*)?>$/;
  * workspace of `tenant`, so an agent assigns them by email instead.
  */
 export async function findSlackMentionedUserId(
+  app: Pick<AppContext, "sql">,
   text: string,
   tenant: ProviderTenant | undefined,
 ): Promise<string | undefined> {
@@ -27,7 +27,7 @@ export async function findSlackMentionedUserId(
     tenant?.provider === "slack"
       ? (
           await readActorIdentityFromSql(
-            getDb(),
+            app.sql.db(),
             createSlackActor(tenant.providerTenantId, slackUserId, undefined),
           )
         )?.user
@@ -50,7 +50,8 @@ export function createSlackInboxItemToolServices(
   queue: () => ConversationWorkQueue,
 ): InboxItemToolServices {
   return {
-    findMentionedUserId: findSlackMentionedUserId,
+    findMentionedUserId: (text, tenant) =>
+      findSlackMentionedUserId(app, text, tenant),
     queue,
     show: createInboxItemShow(app),
   };

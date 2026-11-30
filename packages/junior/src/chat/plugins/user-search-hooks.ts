@@ -30,7 +30,7 @@ export function getUserSearchProviders(
  * search that fails or returns invalid accounts is logged and left out.
  */
 export async function searchPluginUsers(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: {
     egress: PluginEgress;
     providers: string[];

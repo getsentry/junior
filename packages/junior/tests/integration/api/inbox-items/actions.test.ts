@@ -13,11 +13,7 @@ import { recordCodeChange } from "@/chat/code/store";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
 import {
   closeInboxItem,
@@ -36,6 +32,9 @@ import {
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
+
+/** The database of the installed app. */
+const appDb = () => getAppContext().sql.db();
 
 const CLI_CONVERSATION_ID = "local:cli:inbox-items";
 
@@ -80,7 +79,7 @@ async function addItem(input: {
       .filter((assignee) => assignee !== "everyone")
       .map(async (email) => (await user(email)).id),
   );
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(appDb(), {
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,
@@ -181,7 +180,7 @@ describe("inbox item actions API", () => {
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       parentConversationId: "slack:CPUB:1.000004",
     });
-    await insertInboxItem(getDb(), {
+    await insertInboxItem(appDb(), {
       subject: { id: "fair-source:entry:initech", kind: "question" },
       owner: { id: "agent:child-of-4", kind: "conversation" },
       assignedToEveryone: false,
@@ -221,7 +220,7 @@ describe("inbox item actions API", () => {
           ],
           // The wait began with the oldest item.
           waitingSince: (await getInboxItem(
-            getDb(),
+            appDb(),
             acmeId,
           ))!.createdAt.toISOString(),
         },
@@ -251,7 +250,7 @@ describe("inbox item actions API", () => {
       source: "slack",
       visibility: "public",
     });
-    const [bea] = await getDb()
+    const [bea] = await appDb()
       .update(juniorIdentities)
       .set({ avatarUrl: "https://avatars.slack-edge.com/bea_512.png" })
       .where(
@@ -391,9 +390,9 @@ describe("inbox item actions API", () => {
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
     });
     // The question holds the answer, who gave it, and when.
-    const answered = (await getInboxItem(getDb(), id))!;
+    const answered = (await getInboxItem(appDb(), id))!;
     expect(
-      await getDb()
+      await appDb()
         .select({
           answer: juniorQuestions.answer,
           at: juniorQuestions.answeredAt,
@@ -545,7 +544,7 @@ describe("inbox item actions API", () => {
       title: "Rotate the private key",
     });
     const add = async (conversationId: string, title: string) => {
-      const created = await insertInboxItem(getDb(), {
+      const created = await insertInboxItem(appDb(), {
         subject: { id: `roll-up:${conversationId}`, kind: "question" },
         owner: { id: conversationId, kind: "conversation" },
         assignedToEveryone: false,
@@ -622,7 +621,7 @@ describe("inbox item actions API", () => {
       kind: "action" | "notice",
       nowMs: number,
     ) => {
-      const created = await insertInboxItem(getDb(), {
+      const created = await insertInboxItem(appDb(), {
         subject: { id: `waiting-sort:${index}`, kind: "question" },
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
@@ -711,7 +710,7 @@ describe("inbox item actions API", () => {
       const pr = { id: `${1000 + index}`, kind: "github:pull_request" };
       const prUrl = `https://github.com/getsentry/junior/pull/${index}`;
       if (input.kind === "pr" || input.kind === "notice") {
-        await recordCodeChange(getDb(), "github", {
+        await recordCodeChange(appDb(), "github", {
           conversationIds: [],
           number: index,
           openedAt: new Date(base),
@@ -722,11 +721,11 @@ describe("inbox item actions API", () => {
           updatedAt: new Date(base),
         });
         // The opener's row names the Conversation that owns the item.
-        await getDb().execute(
+        await appDb().execute(
           sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${index}, 'identity:opener', 'slack:CPUB:1.000001', ${pr.id}, now(), now())`,
         );
       }
-      const created = await insertInboxItem(getDb(), {
+      const created = await insertInboxItem(appDb(), {
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [(input.assignee ?? ana).id],
@@ -768,7 +767,7 @@ describe("inbox item actions API", () => {
     await item(29, { kind: "notice" });
     await item(30, { assignee: ben, kind: "pr" });
     const closed = await item(31, { kind: "decision" });
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(appDb(), {
       id: closed,
       nowMs: base + 40_000,
       status: "done",
@@ -888,7 +887,7 @@ describe("inbox item actions API", () => {
 
     // The take committed, but its messages did not go out. A retry of the
     // take sends them.
-    await takeInboxItem(getDb(), {
+    await takeInboxItem(appDb(), {
       id,
       nowMs: Date.now(),
       userId: cal.id,
@@ -939,7 +938,7 @@ describe("inbox item actions API", () => {
       source: "local",
       visibility: "public",
     });
-    const item = await getInboxItem(getDb(), id);
+    const item = await getInboxItem(appDb(), id);
     await sendInboxItemMessages(getAppContext(), {
       change: { kind: "taken", user: cal },
       item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
@@ -954,7 +953,7 @@ describe("inbox item actions API", () => {
     expect(dismissed.status).toBe(200);
     expect(await pendingMessages("slack:CPUB:1.000001")).toEqual([]);
     // The Message names Cal's Identity, so the dashboard shows his photo.
-    const [calIdentity] = await getDb()
+    const [calIdentity] = await appDb()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(

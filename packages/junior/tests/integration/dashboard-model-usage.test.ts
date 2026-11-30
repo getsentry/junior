@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { purgeConversation } from "@/chat/conversations/retention";
-import { closeDb, getConversationEventStore, getDb } from "@/chat/db";
+import { closeDb, getConversationEventStore } from "@/chat/db";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -20,7 +20,8 @@ import {
  * append-only, so only a read that sums these calls again shows the change.
  */
 async function changeStoredCallInput(conversationId: string): Promise<void> {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .update(juniorConversationEvents)
     .set({
       payload: sql`jsonb_set(${juniorConversationEvents.payload}, '{usage,input}', '1000')`,
@@ -190,7 +191,8 @@ describe("dashboard model usage reporting", () => {
     await recordRoot(rootConversationId, "public");
     await appendVisibleHistory(rootConversationId);
     const childAt = new Date(3);
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversations)
       .values({
         conversationId: childConversationId,
@@ -203,7 +205,8 @@ describe("dashboard model usage reporting", () => {
         executionStatus: "idle",
         usage: { totalTokens: 7, cost: { total: 0.002 } },
       });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({
         durationMs: 300,
@@ -314,7 +317,7 @@ describe("dashboard model usage reporting", () => {
       await recordRoot(rootConversationId, "public");
       await appendVisibleHistory(rootConversationId);
       const childAt = new Date(100);
-      await getDb().insert(juniorConversations).values({
+      await getAppContext().sql.db().insert(juniorConversations).values({
         conversationId: childConversationId,
         parentConversationId: rootConversationId,
         rootConversationId,
@@ -402,7 +405,8 @@ describe("dashboard model usage reporting", () => {
 
       // Later reads add new calls of the root, the child, and a new child.
       const laterChildConversationId = "agent:reporting-fork-child-later";
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversations)
         .values({
           conversationId: laterChildConversationId,

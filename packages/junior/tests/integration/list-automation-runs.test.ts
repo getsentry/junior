@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 
@@ -104,7 +104,7 @@ describe("listAutomationRuns", () => {
       createListAutomationRunsTool({
         app: getAppContext(),
         conversationId: child,
-        db: getDb(),
+        db: getAppContext().sql.db(),
       }),
       {},
     );
@@ -124,7 +124,7 @@ describe("listAutomationRuns", () => {
         createListAutomationRunsTool({
           app: getAppContext(),
           conversationId: oldRun,
-          db: getDb(),
+          db: getAppContext().sql.db(),
         }),
         {
           query: "digest",
@@ -137,7 +137,7 @@ describe("listAutomationRuns", () => {
     const outside = createListAutomationRunsTool({
       app: getAppContext(),
       conversationId: "slack:CNEW:no-run",
-      db: getDb(),
+      db: getAppContext().sql.db(),
     });
     await expect(
       executeTool(outside, { automation_id: "sched_other" }),

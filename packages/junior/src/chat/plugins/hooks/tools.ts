@@ -14,7 +14,6 @@ import {
 } from "@/chat/guardian/call-facts";
 import { readAncestorAndDescendantIds } from "@/chat/conversations/sql/conversation-tree";
 import { resolveWorkOwner } from "@/chat/conversations/work-owner";
-import { getDb } from "@/chat/db";
 import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
@@ -157,7 +156,7 @@ export function getPluginTools(
             ...(credentialSubject ? { credentialSubject } : undefined),
           }
         : undefined;
-    const db = getDb();
+    const db = context.app.sql.db();
     const annotations = createPluginAnnotations({
       conversationId: context.conversationId,
       db,
@@ -181,9 +180,9 @@ export function getPluginTools(
     const common = {
       ...basePluginContext(context.app, plugin),
       annotations,
-      codeChanges: createPluginCodeChanges(pluginName),
+      codeChanges: createPluginCodeChanges(context.app, pluginName),
       resolveWorkOwner: async () =>
-        await resolveWorkOwner({
+        await resolveWorkOwner(context.app, {
           actor: context.actor,
           conversationId: context.conversationId,
           resolveActor,

@@ -14,7 +14,7 @@ beforeEach(() => {
 
 const { authenticatePersonalToken, resolveViewerUser } = vi.hoisted(() => ({
   authenticatePersonalToken: vi.fn(),
-  resolveViewerUser: vi.fn(async (email: string) => ({
+  resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
     email,
     id: `user:${email}`,
     identities: [] as [],
@@ -298,6 +298,9 @@ describe("dashboard plugin routes", () => {
       new Request("http://localhost/api/plugins/viewer/viewer"),
     );
     await expect(response.json()).resolves.toEqual({ viewerEmail: null });
-    expect(resolveViewerUser).toHaveBeenCalledWith("dev@example.com");
+    expect(resolveViewerUser).toHaveBeenCalledWith(
+      getAppContext(),
+      "dev@example.com",
+    );
   });
 });

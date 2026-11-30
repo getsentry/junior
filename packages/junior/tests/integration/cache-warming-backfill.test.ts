@@ -31,11 +31,7 @@ import {
   contextProvenance,
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -343,7 +339,7 @@ describe("cache warming savings re-fill", () => {
   function authenticatedApi(email: string) {
     const app = new Hono<{ Variables: JuniorApiVariables }>();
     app.use("*", async (c, next) => {
-      const viewer = await resolveViewerUser(email);
+      const viewer = await resolveViewerUser(getAppContext(), email);
       if (!viewer) throw new Error(`missing viewer for ${email}`);
       c.set("viewer", viewer);
       await next();
@@ -478,9 +474,9 @@ describe("cache warming savings re-fill", () => {
 
   it("replaces the days before live recording started with stored history", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    await resolveViewerUser(ADMIN);
-    await resolveViewerUser(PERSON);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(getAppContext(), ADMIN);
+    await resolveViewerUser(getAppContext(), PERSON);
+    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
     const admin = authenticatedApi(ADMIN);
     const person = authenticatedApi(PERSON);
     // The first idle period ends with a read of the cache 7 minutes later,
@@ -499,7 +495,8 @@ describe("cache warming savings re-fill", () => {
       { atMs: DAY_1 + 18 * MINUTE, cacheRead: 60_000 },
     ]);
     // Older releases kept these fields only in the message string.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversationEvents)
       .set({
         payload: sql`${juniorConversationEvents.payload} - 'stopReason' - 'timestamp' - 'toolName' - 'isError'`,
@@ -540,7 +537,7 @@ describe("cache warming savings re-fill", () => {
       });
     }
     vi.setSystemTime(DAY_2 + 10 * MINUTE);
-    await recordWarmupCost(MODEL_ID, 0.05);
+    await recordWarmupCost(getAppContext(), MODEL_ID, 0.05);
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
     const before = await savings(nowMs);
 
@@ -698,8 +695,8 @@ describe("cache warming savings re-fill", () => {
 
   it("finishes a re-fill with no day before live recording", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    await resolveViewerUser(ADMIN);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(getAppContext(), ADMIN);
+    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
     const admin = authenticatedApi(ADMIN);
     await storeCalls("local:test:savings-refill-all-live", [
       { atMs: DAY_2, cacheRead: 60_000 },
@@ -708,7 +705,7 @@ describe("cache warming savings re-fill", () => {
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
     // Live recording covers every day of the 90-day window.
     vi.setSystemTime(nowMs - 90 * 24 * 60 * MINUTE);
-    await recordWarmupCost(MODEL_ID, 0.05);
+    await recordWarmupCost(getAppContext(), MODEL_ID, 0.05);
     const before = await savings(nowMs);
 
     expect((await refill(admin, nowMs, "POST")).status).toBe(202);
@@ -836,7 +833,7 @@ describe("cache warming savings re-fill", () => {
     ]);
 
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
-    const { periods, toolWaits } = await scanIdlePeriods({
+    const { periods, toolWaits } = await scanIdlePeriods(getAppContext(), {
       windowStartMs: DAY_1 - MINUTE,
       nowMs,
       budgetMs: 60_000,

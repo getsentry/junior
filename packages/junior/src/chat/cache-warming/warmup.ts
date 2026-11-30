@@ -394,6 +394,7 @@ async function startIdlePeriod(
 // warm state counts too, so the oracle shows the gaps that were never warmed.
 // `warmups` is the count of warmups that refreshed its cache.
 async function recordSavings(
+  app: Pick<AppContext, "sql">,
   idle: IdlePeriod,
   request: ModelRequest,
   message: AssistantMessage,
@@ -413,6 +414,7 @@ async function recordSavings(
   });
   if (!savings) return;
   await recordIdlePeriodSavings(
+    app,
     idle.warm?.modelId ?? request.model.id,
     savings,
     {
@@ -465,7 +467,7 @@ export async function recordModelCall(
       });
     }
   }
-  if (idle) await recordSavings(idle, request, message, warmups);
+  if (idle) await recordSavings(app, idle, request, message, warmups);
 
   // Mid-turn calls arrive seconds apart. Only the call that ends a turn
   // starts an idle period.
@@ -783,7 +785,7 @@ export async function runCacheWarmup(
         throw error;
       });
       Object.assign(attributes, warmup.attributes);
-      await recordWarmupCost(warm.modelId, warmup.costUsd);
+      await recordWarmupCost(app, warm.modelId, warmup.costUsd);
       if (!warmup.refreshed) {
         // Stop this idle period. The miss already counts for the breaker.
         logWarn("cache_warming.warmup.failed", attributes);

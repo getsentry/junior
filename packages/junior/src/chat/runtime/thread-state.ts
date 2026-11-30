@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getDb } from "@/chat/db";
 import { buildConversationStatePatch } from "@/chat/state/conversation";
 import type { ThreadConversationState } from "@/chat/state/conversation";
 import { persistConversationMessages } from "@/chat/conversations/messages";
@@ -161,7 +161,7 @@ async function getLegacyChannelState(
  * Slack still reads the old channel-id Redis bag once during cutover.
  */
 export function getLocationConfigurationService(
-  app: { state: StateAdapter },
+  app: Pick<AppContext, "sql" | "state">,
   destination: Destination,
 ): LocationConfigurationService {
   if (destination.platform !== "slack") {
@@ -169,7 +169,7 @@ export function getLocationConfigurationService(
   }
   return createDurableLocationConfigurationService({
     destination,
-    db: getDb(),
+    db: app.sql.db(),
     loadLegacy: async () =>
       await getLegacyChannelState(app, destination.channelId),
   });

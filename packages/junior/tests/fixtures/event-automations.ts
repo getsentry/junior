@@ -53,7 +53,7 @@ export function context(
         providerTenantId: workspaceTeamId,
         providerSubjectId: userId,
       });
-      return await readActorIdentity(actor);
+      return await readActorIdentity(getAppContext(), actor);
     },
     destination,
     source: createSlackSource({

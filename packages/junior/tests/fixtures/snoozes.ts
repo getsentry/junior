@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
 import type { InboxSnoozeSubjectBody } from "@/api/schema/inbox-snooze";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { insertInboxItem } from "@/chat/inbox-items/store";
@@ -19,7 +19,10 @@ export const NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
 
 /** A dashboard User with one linked Slack identity. */
 export async function user(email: string): Promise<User> {
-  const created = await resolveViewerUserFromSql(getDb(), email);
+  const created = await resolveViewerUserFromSql(
+    getAppContext().sql.db(),
+    email,
+  );
   if (!created) throw new Error(`no user for ${email}`);
   await upsertLinkedIdentity(getAppContext().sql, created.id, {
     kind: "user",
@@ -27,7 +30,7 @@ export async function user(email: string): Promise<User> {
     providerSubjectId: `U-${email}`,
     providerTenantId: "T123",
   });
-  return (await resolveViewerUserFromSql(getDb(), email))!;
+  return (await resolveViewerUserFromSql(getAppContext().sql.db(), email))!;
 }
 
 /** Record a Slack root Conversation. */
@@ -56,7 +59,7 @@ export async function addItem(
   ownerConversationId = conversationId,
   linkedConversationIds: string[] = [],
 ): Promise<string> {
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: ownerConversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -105,7 +108,10 @@ export async function linkGitHub(viewer: User, login: string): Promise<User> {
     provider: "github",
     providerSubjectId: `gh-${login}`,
   });
-  return (await resolveViewerUserFromSql(getDb(), viewer.email))!;
+  return (await resolveViewerUserFromSql(
+    getAppContext().sql.db(),
+    viewer.email,
+  ))!;
 }
 
 /**
@@ -153,7 +159,7 @@ export async function addPullRequestItem(
   title: string,
   url = PULL_REQUEST.url,
 ): Promise<string> {
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
@@ -185,7 +191,7 @@ export async function addEveryoneItem(
   conversationId: string,
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: true,
@@ -216,7 +222,7 @@ export async function addNotice(
   assignees: User[],
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,

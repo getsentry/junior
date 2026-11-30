@@ -6,7 +6,6 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { loadAnnotationLabeler } from "@/chat/conversations/annotation-labels";
-import { getDb } from "@/chat/db";
 import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,
@@ -45,7 +44,7 @@ function assertSubjectKind(
  * plugin makes, for the tool result and its Message cards.
  */
 export async function saveObjectAnnotations(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   conversationId: string,
   plugin: string,
   value: unknown,
@@ -55,7 +54,7 @@ export async function saveObjectAnnotations(
   for (const annotation of annotations) {
     assertSubjectKind(plugin, annotation, plugins);
   }
-  await getDb().transaction(async (db) => {
+  await app.sql.db().transaction(async (db) => {
     const store = createPluginAnnotations({ conversationId, plugin, db });
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
     for (const { action, ...annotation } of annotations) {
@@ -96,7 +95,7 @@ export function assertToolChangesObjects(
 
 /** Save the annotations of a plugin tool result and attach their cards. */
 export async function annotateToolResult(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   conversationId: string,
   plugin: string,
   result: unknown,

@@ -12,7 +12,7 @@ import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import type { User } from "@sentry/junior-plugin-api";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -712,14 +712,15 @@ describe("child agent identity and concurrency", () => {
 
       // A private item goes only to people in its Conversation, and a child
       // has none, so make the child's root public.
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ visibility: "public" })
         .where(
           eq(juniorConversations.rootConversationId, parentConversationId),
         );
       const alice = (await resolveViewerUserFromSql(
-        getDb(),
+        getAppContext().sql.db(),
         "alice@example.com",
       )) as User;
       // The child opened the item, so it is the only linked Conversation.

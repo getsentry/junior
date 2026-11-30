@@ -8,7 +8,6 @@ import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
 import { readConversationAuthors } from "@/api/conversations/participants";
-import { getDb } from "@/chat/db";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { loadConversationProjection } from "@/chat/conversations/projection";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
@@ -193,7 +192,7 @@ export async function expectAnotherPersonsTurn(
     ),
   ).resolves.toEqual([expect.stringContaining("1712345.0002")]);
   const { participants } = await readConversationAuthors(
-    getDb(),
+    getAppContext().sql.db(),
     CONVERSATION_ID,
   );
   expect(participants).toContainEqual(

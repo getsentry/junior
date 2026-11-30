@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getDb } from "@/chat/db";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
@@ -83,14 +82,18 @@ describe.skipIf(!sandboxCredentialsReady())(
           profileHash: hash,
         });
 
-        const state = await loadSnapshotsForProfile(getDb(), workspaceId, hash);
+        const state = await loadSnapshotsForProfile(
+          getAppContext().sql.db(),
+          workspaceId,
+          hash,
+        );
         expect(state.build).toBeNull();
         expect(state.ready?.id).toBeTruthy();
 
         const runtime = createSandboxRuntime(getAppContext(), {
           workspace: (await getWorkspace(
             getAppContext(),
-            getDb(),
+            getAppContext().sql.db(),
             workspaceId,
           ))!,
           skills: [],

@@ -9,7 +9,7 @@ import { closeDb } from "@/chat/db";
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }

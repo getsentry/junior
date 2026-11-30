@@ -27,7 +27,7 @@ import {
 } from "./oauth-provider";
 
 function viewerAuthProvider(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: PluginDefinition,
   userId: string,
 ): OAuthClientProvider & { mcpLoginOwner(): Promise<McpLoginOwner> } {
@@ -101,7 +101,7 @@ function providerContent(
  * waiting when `signal` aborts.
  */
 export function createViewerMcp(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   provider: string,
   userId: string,
   signal?: AbortSignal,
@@ -115,7 +115,7 @@ export function createViewerMcp(
 }
 
 async function callViewerTool(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   provider: string,
   userId: string,
   input: Parameters<PluginViewerMcp["callTool"]>[0],

@@ -15,7 +15,7 @@ export async function readPeoplePluginReports(
   },
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
-  const subject = await findUserByEmail(args.email);
+  const subject = await findUserByEmail(app, args.email);
   if (!subject) {
     return pluginOperationalReportFeedSchema.parse({
       generatedAt: new Date(nowMs).toISOString(),

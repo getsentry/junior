@@ -35,7 +35,7 @@ export async function readConversationAgentTree(
     return undefined;
   }
   const lineage = (
-    await readConversationLineage(conversation.conversationId)
+    await readConversationLineage(app, conversation.conversationId)
   ).slice(-MAX_AGENT_TREE_DEPTH);
   if (lineage.length < 2) {
     return undefined;
@@ -56,7 +56,7 @@ export async function readConversationAgentTree(
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
     readAccess(ids),
-    readAutomationTitlesByConversationId(root ? [root] : []),
+    readAutomationTitlesByConversationId(app, root ? [root] : []),
     readFirstHumanMessageTexts(app.sql.db(), root ? [root] : []),
   ]);
   return await mapBounded(ids, async (id) => {

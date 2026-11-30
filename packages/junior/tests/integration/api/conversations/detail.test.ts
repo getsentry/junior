@@ -14,7 +14,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import {
   closeDb,
-  getDb,
   getConversationEventStore,
   getConversationStore,
 } from "@/chat/db";
@@ -50,7 +49,7 @@ describe("conversation detail API", () => {
       title: "Refreshed conversation",
       visibility: "public",
     });
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId,
       summary: "The public summary is visible without transcript access.",
     });
@@ -318,7 +317,7 @@ describe("conversation detail API", () => {
 
     await createPluginAnnotations({
       conversationId,
-      db: getDb(),
+      db: getAppContext().sql.db(),
       plugin: "github",
     }).upsert({
       kind: "resource_link",
@@ -436,7 +435,8 @@ describe("conversation detail API", () => {
       visibility: "public",
     });
     // The owner's User photo is their Slack photo.
-    const [owner] = await getDb()
+    const [owner] = await getAppContext()
+      .sql.db()
       .update(juniorIdentities)
       .set({ avatarUrl: "https://avatars.slack-edge.com/owner_512.png" })
       .where(
@@ -481,7 +481,7 @@ describe("conversation detail API", () => {
       { fullName: "Shared Person" },
       60_000,
     );
-    await storeConversationMetadataFixture(getDb(), {
+    await storeConversationMetadataFixture(getAppContext().sql.db(), {
       conversationId,
       summary: "<@UOWNER1> merged the fix.",
       throughSeq: 1,
@@ -648,7 +648,8 @@ describe("conversation detail API", () => {
       title: "Author photos",
       visibility: "public",
     });
-    const [owner] = await getDb()
+    const [owner] = await getAppContext()
+      .sql.db()
       .update(juniorIdentities)
       .set({ avatarUrl: "https://avatars.slack-edge.com/owner_512.png" })
       .where(
@@ -659,7 +660,8 @@ describe("conversation detail API", () => {
       )
       .returning({ id: juniorIdentities.id, userId: juniorIdentities.userId });
     // The same person can send next from the web before history has it.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorIdentities)
       .values({
         id: "identity-owner-google",

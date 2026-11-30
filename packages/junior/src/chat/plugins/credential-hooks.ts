@@ -17,7 +17,6 @@ import type {
   StoredTokens,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { getDb } from "@/chat/db";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
 interface SafeSchema<T> {
@@ -76,7 +75,7 @@ function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
 }
 
 function basePluginContext(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   plugin: NonNullable<ReturnType<typeof pluginFor>>,
 ) {
   const pluginName = plugin.manifest.name;
@@ -84,7 +83,7 @@ function basePluginContext(
     plugin: { name: pluginName },
     cache: createPluginCache(app, pluginName),
     log: createPluginLogger(pluginName),
-    db: getDb(),
+    db: app.sql.db(),
   };
 }
 
@@ -122,7 +121,7 @@ export interface EgressGrantInput {
 
 /** Ask a plugin which grant an outbound request needs. */
 export async function selectPluginGrant(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: EgressGrantInput,
 ): Promise<PluginGrant | undefined> {
   const plugin = pluginFor(app, input.provider);
@@ -174,7 +173,7 @@ export interface EgressResponseEffects {
 
 /** Let the owning plugin inspect an upstream response without changing pass-through behavior. */
 export async function onPluginEgressResponse(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: EgressResponseInput,
 ): Promise<EgressResponseEffects> {
   const plugin = pluginFor(app, input.provider);
@@ -239,7 +238,7 @@ export function getOAuthAccountProviders(
 
 /** Ask a plugin which provider account belongs to an OAuth token. */
 export async function resolvePluginOAuthAccount(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: {
     provider: string;
     tokenResponse: Record<string, unknown>;
@@ -267,7 +266,7 @@ export async function resolvePluginOAuthAccount(
 
 /** Ask a plugin to issue headers or describe why the selected grant is unavailable. */
 export async function issuePluginCredential(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   input: IssueCredentialInput,
 ): Promise<PluginCredentialResult> {
   const plugin = pluginFor(app, input.provider);

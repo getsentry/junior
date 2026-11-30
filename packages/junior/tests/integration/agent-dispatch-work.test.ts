@@ -37,7 +37,7 @@ import {
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { getUserMessageInstructionText } from "@/chat/pi/transcript";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { createModelStream } from "../fixtures/model-stream";
@@ -263,7 +263,7 @@ describe("agent dispatch conversation work", () => {
       })
     ).id;
     const threadDestination = { ...destination, threadTs: "1700000000.000200" };
-    await saveScheduledAutomation(getAppContext(), getDb(), {
+    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
       id: "sched_watch_follow_up",
       conversationAccess: { audience: "channel", visibility: "public" },
       createdAtMs: Date.now(),
@@ -458,7 +458,10 @@ describe("agent dispatch conversation work", () => {
     await state.delete(getDispatchStorageKey(dispatch.id));
     await watchEvent("watch-blocked", "pull_request.closed");
     await expect(
-      readScheduledAutomation(getDb(), "sched_watch_follow_up"),
+      readScheduledAutomation(
+        getAppContext().sql.db(),
+        "sched_watch_follow_up",
+      ),
     ).resolves.toMatchObject({
       status: "blocked",
       statusReason: "The digest repository was archived.",

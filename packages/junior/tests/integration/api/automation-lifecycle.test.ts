@@ -5,7 +5,6 @@ import {
   markScheduledRunFailed,
 } from "@/chat/scheduled-automations/runs";
 import { describe, expect, test } from "vitest";
-import { getDb } from "@/chat/db";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
@@ -22,13 +21,20 @@ describe("Automation lifecycle API", () => {
         await setup(kind);
       try {
         if (kind === "scheduled") {
-          const task = (await readScheduledAutomation(getDb(), id))!;
-          await saveScheduledAutomation(getAppContext(), getDb(), {
-            ...task,
-            status: "active",
-            statusReason: undefined,
-            nextRunAtMs: Date.now() - 1000,
-          });
+          const task = (await readScheduledAutomation(
+            getAppContext().sql.db(),
+            id,
+          ))!;
+          await saveScheduledAutomation(
+            getAppContext(),
+            getAppContext().sql.db(),
+            {
+              ...task,
+              status: "active",
+              statusReason: undefined,
+              nextRunAtMs: Date.now() - 1000,
+            },
+          );
         }
         await recordAutomationExecution(getAppContext(), id, {
           executionId: "past-failure",
@@ -101,7 +107,7 @@ describe("Automation lifecycle API", () => {
           conversationId: runConversationId,
           executionId: "asked",
         });
-        const item = await insertInboxItem(getDb(), {
+        const item = await insertInboxItem(getAppContext().sql.db(), {
           owner: { id: runConversationId, kind: "conversation" },
           assignedToEveryone: false,
           assigneeUserIds: [],
@@ -127,7 +133,9 @@ describe("Automation lifecycle API", () => {
         ).toBe(204);
         expect((await app.request(`${url}/edit`)).status).toBe(404);
         // No run can act on the question now, so it closes. The row stays.
-        expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+        expect(
+          await getInboxItem(getAppContext().sql.db(), item!.id),
+        ).toMatchObject({
           closeReason: "Automation deleted",
           status: "dismissed",
         });
@@ -140,49 +148,63 @@ describe("Automation lifecycle API", () => {
   test("resumes future schedule times without restarting completed work", async () => {
     const { fixture, id, read, lifecycle } = await setup("scheduled");
     try {
-      const task = (await readScheduledAutomation(getDb(), id))!;
-      await saveScheduledAutomation(getAppContext(), getDb(), {
+      const task = (await readScheduledAutomation(
+        getAppContext().sql.db(),
+        id,
+      ))!;
+      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         ...task,
         status: "active",
         statusReason: undefined,
         nextRunAtMs: Date.now() - 1000,
       });
       // Use a real claim to cover work that started before pause.
-      const run = (await claimDueScheduledRun(getAppContext(), getDb(), {
-        nowMs: Date.now(),
-      }))!;
+      const run = (await claimDueScheduledRun(
+        getAppContext(),
+        getAppContext().sql.db(),
+        {
+          nowMs: Date.now(),
+        },
+      ))!;
       expect(run).toMatchObject({ taskId: id });
       expect((await lifecycle("pause")).status).toBe(200);
       expect(
-        await claimDueScheduledRun(getAppContext(), getDb(), {
+        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
-      await markScheduledRunFailed(getAppContext(), getDb(), {
+      await markScheduledRunFailed(getAppContext(), getAppContext().sql.db(), {
         runId: run.id,
         completedAtMs: Date.now(),
         errorMessage: "Run failed after pause",
       });
-      await advanceScheduledAutomationAfterRun(getAppContext(), getDb(), {
-        nowMs: Date.now(),
-        status: "failed",
-        run,
-      });
+      await advanceScheduledAutomationAfterRun(
+        getAppContext(),
+        getAppContext().sql.db(),
+        {
+          nowMs: Date.now(),
+          status: "failed",
+          run,
+        },
+      );
       expect((await read()).status).toBe("paused");
       expect((await lifecycle("resume")).status).toBe(200);
-      const resumed = (await readScheduledAutomation(getDb(), id))!;
+      const resumed = (await readScheduledAutomation(
+        getAppContext().sql.db(),
+        id,
+      ))!;
       expect(resumed.nextRunAtMs).toBeGreaterThan(Date.now());
       expect(
-        await claimDueScheduledRun(getAppContext(), getDb(), {
+        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
           nowMs: Date.now(),
         }),
       ).toBeUndefined();
       expect(
-        await claimDueScheduledRun(getAppContext(), getDb(), {
+        await claimDueScheduledRun(getAppContext(), getAppContext().sql.db(), {
           nowMs: resumed.nextRunAtMs!,
         }),
       ).toMatchObject({ taskId: id });
-      await saveScheduledAutomation(getAppContext(), getDb(), {
+      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         ...resumed,
         status: "completed",
         nextRunAtMs: undefined,
@@ -198,13 +220,18 @@ describe("Automation lifecycle API", () => {
     try {
       expect((await lifecycle("pause")).status).toBe(200);
       expect((await lifecycle("resume")).status).toBe(200);
-      expect(await readScheduledAutomation(getDb(), id)).toMatchObject({
+      expect(
+        await readScheduledAutomation(getAppContext().sql.db(), id),
+      ).toMatchObject({
         status: "blocked",
         statusReason: "Missing credentials",
       });
       expect((await lifecycle("resume")).status).toBe(200);
-      const task = (await readScheduledAutomation(getDb(), id))!;
-      await saveScheduledAutomation(getAppContext(), getDb(), {
+      const task = (await readScheduledAutomation(
+        getAppContext().sql.db(),
+        id,
+      ))!;
+      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         ...task,
         status: "paused",
         nextRunAtMs: Date.now() - 1000,

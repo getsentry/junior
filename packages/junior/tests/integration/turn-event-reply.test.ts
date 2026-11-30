@@ -11,7 +11,6 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { getDb } from "@/chat/db";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
@@ -283,7 +282,7 @@ describe("a Watch Event's Turn on core", () => {
         providerTenantId: teamId,
         providerSubjectId: "U123",
       });
-      await saveScheduledAutomation(getAppContext(), getDb(), {
+      await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         id: automationId,
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: Date.now(),
@@ -322,7 +321,7 @@ describe("a Watch Event's Turn on core", () => {
 
       expect(harness.sends()).toEqual([]);
       await expect(
-        readScheduledAutomation(getDb(), automationId),
+        readScheduledAutomation(getAppContext().sql.db(), automationId),
       ).resolves.toMatchObject({
         status: "blocked",
         statusReason: "The digest repository was archived.",
