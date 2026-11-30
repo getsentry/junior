@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
@@ -29,7 +30,7 @@ function personApi(viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 

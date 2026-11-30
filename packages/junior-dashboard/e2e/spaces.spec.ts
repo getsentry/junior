@@ -167,11 +167,11 @@ test("each pane row shows what its Space's Conversations need", async ({
   dashboard,
   page,
 }) => {
-  // One state for each Space, as the API rolls them up for the viewer.
+  // One state for each Space, as the API rolls them up.
   const states: Record<string, object> = {
-    "Billing migration": { latestTurnFailed: false, treeState: "needs_you" },
-    "Mobile app": { latestTurnFailed: true, treeState: "working" },
-    "Pricing launch": { latestTurnFailed: false, treeState: "working" },
+    "Billing migration": { treeState: "needs_input" },
+    "Mobile app": { treeState: "failed" },
+    "Pricing launch": { treeState: "working" },
   };
   await page.route("**/api/spaces", async (route) => {
     const body = await mockSpaceList(route);
@@ -188,9 +188,8 @@ test("each pane row shows what its Space's Conversations need", async ({
   const row = (name: string) => spaces.getByRole("link", { name });
   const expectStates = async () => {
     await expect(
-      row("Billing migration").getByRole("img", { name: "Waiting on you" }),
+      row("Billing migration").getByRole("img", { name: "Needs input" }),
     ).toBeVisible();
-    // A failure shows red, also while work still runs.
     await expect(
       row("Mobile app").getByRole("img", { name: "Failed" }),
     ).toBeVisible();

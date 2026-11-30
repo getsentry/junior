@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type IssueCredentialHookContext,
@@ -92,7 +93,7 @@ it("reads link cards through plugin-owned credentials as a system Actor", async 
     context.set("viewer", testViewer("alice@example.com"));
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
 
   const response = await app.request(
     `http://localhost/api/objects?url=${encodeURIComponent("https://docs.test/d/1")}`,
@@ -211,7 +212,7 @@ it("checks link access with only the viewer's own OAuth token", async () => {
       context.set("viewer", viewer);
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
     const response = await app.request(
       `http://localhost/api/objects?url=${encodeURIComponent(url)}`,
     );
@@ -237,7 +238,7 @@ async function readCards(viewer: User, url: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const response = await app.request(
     `http://localhost/api/objects?url=${encodeURIComponent(url)}`,
   );

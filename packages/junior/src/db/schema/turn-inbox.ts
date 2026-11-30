@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { MailboxDelivery } from "@/core/turn/place";
 import { juniorConversations } from "./conversations";
 import { juniorIdentities } from "./identities";
 import { timestamptz } from "./timestamps";
@@ -25,9 +26,9 @@ export type TurnDestination = Record<string, unknown>;
 export type TurnInputTraceContext = { sentryTrace: string; baggage?: string };
 
 /**
- * Inputs for a Conversation. The scheduler sets `turn_id` when the row
- * arrives. A row is read when the Conversation's history has an event with
- * the `idempotency_key` `inbox:<row id>`.
+ * Inputs for a Conversation. An input with no `turn_id` waits for a Turn. A
+ * row is read when the Conversation's history has an event with the
+ * `idempotency_key` `inbox:<row id>`.
  */
 export const juniorTurnInbox = pgTable(
   "junior_turn_inbox",
@@ -52,15 +53,22 @@ export const juniorTurnInbox = pgTable(
     // The trace of the source request, so the Turn that takes the input
     // continues it.
     traceContext: jsonb("trace_context").$type<TurnInputTraceContext>(),
-    turnId: uuid("turn_id")
-      .notNull()
-      .references(() => juniorTurns.id),
+    // Null while the input waits for a Turn.
+    turnId: uuid("turn_id").references(() => juniorTurns.id),
+    // How the input treats a Turn that is running when the input is placed.
+    delivery: text("delivery").$type<MailboxDelivery>().notNull(),
     // The time the source gives for the input, such as a Slack message ts.
     sentAt: timestamptz("sent_at").notNull(),
     // Set when an attempt of the Turn first claims it with the input unread. A
     // failed Turn drops these inputs and moves only inputs that arrived after
     // its last claim. It does not mean read.
     attemptedAt: timestamptz("attempted_at"),
+    // Set when the host's rules drop a waiting input. It never gets a Turn.
+    droppedAt: timestamptz("dropped_at"),
+    // Set when the host's rules hold a waiting input with no end time, such
+    // as an Event while the Conversation is stopped. The input still waits.
+    // An input carried into a Turn keeps it, as context of that Turn.
+    heldAt: timestamptz("held_at"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -73,11 +81,30 @@ export const juniorTurnInbox = pgTable(
       "junior_turn_inbox_payload_check",
       sql`jsonb_typeof(${table.payload}) = 'object'`,
     ),
+    check(
+      "junior_turn_inbox_delivery_check",
+      sql`${table.delivery} in ('interrupt', 'defer')`,
+    ),
     uniqueIndex("junior_turn_inbox_idempotency_idx").on(
       table.conversationId,
       table.idempotencyKey,
     ),
     // The inputs of a Turn, in order.
     index("junior_turn_inbox_turn_idx").on(table.turnId, table.createdAt),
+    // Placement: the waiting inputs of a Conversation, in sent order.
+    index("junior_turn_inbox_waiting_idx")
+      .on(
+        table.conversationId,
+        table.sentAt,
+        table.createdAt,
+        table.idempotencyKey,
+      )
+      .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
+    // Sweep: waiting inputs that no wake placed.
+    index("junior_turn_inbox_waiting_created_idx")
+      .on(table.createdAt)
+      .where(
+        sql`${table.turnId} is null and ${table.droppedAt} is null and ${table.heldAt} is null`,
+      ),
   ],
 );

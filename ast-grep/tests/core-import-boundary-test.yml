@@ -1,6 +1,6 @@
 id: core-import-boundary
 valid:
-  - 'import { scheduleInput } from "@/core/turn/schedule";'
+  - 'import { appendInput } from "@/core/turn/schedule";'
   - 'import { juniorTurns } from "@/db/schema";'
   - 'import { withConversationEventLock } from "@/conversation-events/lock";'
   - 'import { logWarn } from "@/chat/logging";'

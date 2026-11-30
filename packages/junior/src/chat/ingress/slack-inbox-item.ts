@@ -59,6 +59,8 @@ import { inboxItemQuestion } from "@/chat/inbox-items/request";
 /** What an Inbox item interaction handler needs from Slack ingress. */
 export interface SlackInboxItemServices {
   adapter: SlackAdapter;
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   persistMessage: (
     message: Message,
@@ -93,6 +95,7 @@ function resolveActingUser(
   target: CardTarget,
 ) {
   return resolveSlackActingUser({
+    botName: services.botName,
     isAuthorAllowed: services.isAuthorAllowed,
     payload,
     state: services.state,

@@ -9,6 +9,9 @@ import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const ROOT_ID = "slack:C123:1700000000.000100";
 const CHILD_ID = "agent:child";

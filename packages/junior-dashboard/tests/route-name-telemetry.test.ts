@@ -1,8 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { scrubPrivateSentrySpan } from "@/chat/sentry-payload-filter";
 import { resetDashboardEnv } from "./dashboard-test-helpers";
 import { mockBuiltSystemPrompts } from "../../junior/tests/fixtures/built-system-prompts";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 vi.mock("@sentry/junior/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@sentry/junior/api")>()),
@@ -59,7 +72,7 @@ describe("HTTP route names on request spans", () => {
     const { defineJuniorPlugin } = await import("@sentry/junior-plugin-api");
     const notes = new Hono();
     notes.get("/memories", (c) => c.json({ ok: true }));
-    const app = await createApp({
+    const { app } = await createApp({
       allowedDomains: ["sentry.io"],
       // Mock reports keep the conversation route off the database.
       dashboard: { authRequired: false, mockConversations: true },

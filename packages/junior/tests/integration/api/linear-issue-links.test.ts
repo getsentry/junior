@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { linearPlugin } from "../../../../junior-linear/src/index.js";
 import { CACHE_LOAD_TIMEOUT_MS, type User } from "@sentry/junior-plugin-api";
 import { randomUUID } from "node:crypto";
@@ -141,7 +142,7 @@ function signedInApi(viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 

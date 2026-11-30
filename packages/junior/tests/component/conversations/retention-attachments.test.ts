@@ -22,6 +22,9 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../../fixtures/sql";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 /** Write one placeholder object so tests can check that cleanup removed it. */
 async function putObject(

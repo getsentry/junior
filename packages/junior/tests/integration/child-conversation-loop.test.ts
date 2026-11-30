@@ -1,3 +1,5 @@
+import { getAppContext } from "@/app/context";
+import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { listUnreportedSiblingAgents } from "@/chat/child-agents/list";
@@ -6,7 +8,6 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import type { ChildAgentSender } from "@/chat/child-agents/types";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { getConversationEventStore, getDb } from "@/chat/db";
-import { botConfig } from "@/chat/config";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -298,7 +299,7 @@ describe("child Turns on the Conversation loop", () => {
         await harness.processUntilRun(childId);
 
         expect(seen).toEqual([
-          { agents: [expect.objectContaining({ status: "running" })] },
+          { agents: [expect.objectContaining({ status: "working" })] },
           [childId],
         ]);
       } finally {
@@ -307,7 +308,7 @@ describe("child Turns on the Conversation loop", () => {
     },
   );
 
-  it("shows a child as running while its Watch Event waits in the mailbox", async () => {
+  it("shows a child as working while its Watch Event waits in the mailbox", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness();
     try {
@@ -345,7 +346,7 @@ describe("child Turns on the Conversation loop", () => {
         Object.fromEntries(
           agents.map((agent) => [agent.conversation_id, agent.status]),
         ),
-      ).toEqual({ [childId]: "running", [threadId]: "running" });
+      ).toEqual({ [childId]: "working", [threadId]: "working" });
       await expect(
         listUnreportedSiblingAgents(
           slackParentConversationId,
@@ -788,6 +789,13 @@ describe("child Turns on the Conversation loop", () => {
       const runCount = harness.runs.length;
       await harness.drain(childId);
       expect(harness.runs).toHaveLength(runCount);
+      // The dropped reply's queued work ended, so the child does not show
+      // as working.
+      await expect(
+        readConversationTreeStates(getDb(), [childId]),
+      ).resolves.toEqual(
+        new Map([[childId, expect.objectContaining({ treeState: "idle" })]]),
+      );
     } finally {
       await harness.close();
     }
@@ -877,7 +885,7 @@ describe("child Turns on the Conversation loop", () => {
         },
         { state: harness.state },
       );
-      const maxTurns = botConfig.maxConsecutiveAutomatedTurns;
+      const maxTurns = getAppContext().config.bot.maxConsecutiveAutomatedTurns;
       // The Turn that reached the limit stops the child's tree. A child has
       // no Location, so no notice is posted.
       await stopAtAutomatedTurnLimit({

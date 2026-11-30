@@ -3,6 +3,9 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const {
   createMcpOAuthClientProvider,

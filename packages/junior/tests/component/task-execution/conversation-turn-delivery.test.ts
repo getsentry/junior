@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSpawnedChildConversationId } from "@/chat/child-agents/ids";
 import { getConversationEventStore } from "@/chat/db";
@@ -12,6 +13,9 @@ import {
   createConversationFixture,
 } from "../../fixtures/conversation";
 import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("Event Turn delivery to a Location", () => {
   afterEach(async () => {
@@ -77,6 +81,7 @@ describe("Event Turn delivery to a Location", () => {
       providerMessageId: "1712346.0002",
     }));
     const worker = createConversationTurnWorker(
+      getAppContext(),
       {
         run: async (run) => {
           await deliverAssistantMessagesForTest(run, [

@@ -190,8 +190,14 @@ export async function stopArchivedWork(
         ),
       ),
     );
+  // Each stop drops only person input sent by its archive, so a person's
+  // message sent after it keeps running.
   await mapBounded(stops, ({ conversationId }) =>
-    stopConversation({ conversationId, queue }),
+    stopConversation({
+      conversationId,
+      queue,
+      sentAtMs: tree.get(conversationId)?.archivedAt?.getTime(),
+    }),
   );
 }
 

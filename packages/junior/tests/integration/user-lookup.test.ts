@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -795,6 +796,7 @@ describe("userLookup", () => {
         [],
         {},
         {
+          app: getAppContext(),
           turnTools: rootTurnTools,
           conversationId: "slack:C0TEST:1700000000.100000",
           source: createSlackSource({

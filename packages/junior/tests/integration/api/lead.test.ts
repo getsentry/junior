@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,7 +38,10 @@ function apiFor(email?: string): Hono<JuniorApiEnv> {
     if (email) context.set("viewer", await signedInViewer(email));
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: queue }));
+  app.route(
+    "/",
+    createJuniorApi({ app: getAppContext(), conversationWorkQueue: queue }),
+  );
   return app;
 }
 

@@ -196,7 +196,7 @@ describe("stopping child agents", () => {
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
           conversation_id: childId,
-          status: "running",
+          status: "working",
         }),
       ]);
       // The new task does not bring back the stopped work's reply.

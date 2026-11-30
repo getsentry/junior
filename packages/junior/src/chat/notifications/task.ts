@@ -32,7 +32,7 @@ import {
   sendPushNotificationToUser,
   type PushNotificationPayload,
 } from "./web-push";
-import { botConfig } from "@/chat/config";
+import { getChatConfig } from "@/chat/config";
 
 /**
  * Return the stored reply of the Turn: the text that the person sees. The
@@ -165,7 +165,8 @@ async function notifyReply(context: PluginTaskContext): Promise<void> {
   // The notice and the push hold only a short plain-text preview. Logs
   // hold only counts.
   const title =
-    (await readConversationTitle(db, run.conversationId)) ?? botConfig.userName;
+    (await readConversationTitle(db, run.conversationId)) ??
+    getChatConfig().bot.userName;
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(db, {
     body,

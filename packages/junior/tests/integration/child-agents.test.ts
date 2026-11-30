@@ -339,7 +339,7 @@ describe("child agents", () => {
         agents: [
           expect.objectContaining({
             conversation_id: childId,
-            status: "running",
+            status: "working",
           }),
         ],
       });
@@ -363,8 +363,8 @@ describe("child agents", () => {
       await harness.processUntilRun(childId);
       statuses.push(await listAgents.execute!({}, {}));
       expect(statuses).toEqual([
-        { agents: [expect.objectContaining({ status: "running" })] },
-        { agents: [expect.objectContaining({ status: "running" })] },
+        { agents: [expect.objectContaining({ status: "working" })] },
+        { agents: [expect.objectContaining({ status: "working" })] },
       ]);
 
       await expect(
