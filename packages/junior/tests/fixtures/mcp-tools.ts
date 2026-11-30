@@ -26,7 +26,7 @@ export async function seedMcpConversation(args: {
   visibility?: "private" | "public";
 }): Promise<void> {
   const sql = getAppContext().sql;
-  await createSqlStore(sql).recordActivity({
+  await createSqlStore(sql, getAppContext().state).recordActivity({
     conversationId: args.conversationId,
     destination: DESTINATION,
     nowMs: Date.now(),
@@ -116,7 +116,10 @@ export async function seedMcpAutomation(args: {
     ...DESTINATION,
     channelId: args.visibility === "public" ? "C123" : "CPRIVATE",
   };
-  await createSqlStore(getAppContext().sql).recordActivity({
+  await createSqlStore(
+    getAppContext().sql,
+    getAppContext().state,
+  ).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",

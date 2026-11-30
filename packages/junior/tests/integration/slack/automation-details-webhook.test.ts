@@ -91,7 +91,7 @@ async function requestDetails(
 }
 
 async function saveReminder(): Promise<ScheduledAutomation> {
-  const identity = await upsertIdentity(getAppContext().sql, {
+  const identity = await upsertIdentity(getAppContext(), getAppContext().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: "T123",
@@ -525,7 +525,7 @@ describe("Slack Work Object details", () => {
       visibility: "public",
       title: "Public automation",
     });
-    const creator = await upsertIdentity(getAppContext().sql, {
+    const creator = await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -620,7 +620,7 @@ describe("Slack Work Object details", () => {
 
   it("returns no object facts for private, deleted, or missing Automations", async () => {
     const task = await saveReminder();
-    await upsertIdentity(getAppContext().sql, {
+    await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

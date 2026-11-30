@@ -15,7 +15,7 @@ describe("conversation list API media", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const storage = createMemoryAttachmentStorage();
       const publicId = "slack:C123:media";
       const privateId = "slack:D123:media";

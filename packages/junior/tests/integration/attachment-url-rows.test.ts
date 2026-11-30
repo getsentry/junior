@@ -27,7 +27,7 @@ describe("url Attachments", () => {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:1700000000.000100";
       const nowMs = Date.now();
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
         conversationId,
         nowMs,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },

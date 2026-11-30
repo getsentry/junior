@@ -130,7 +130,11 @@ describe("Event author trust", () => {
       userId: (await resolveViewerUser(getAppContext(), "author@example.com"))!
         .id,
     };
-    await resolveActorIdentityId(getAppContext().sql, dashboardAuthor);
+    await resolveActorIdentityId(
+      getAppContext(),
+      getAppContext().sql,
+      dashboardAuthor,
+    );
     getPluginTools({
       app: getAppContext(),
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
@@ -268,7 +272,7 @@ describe("Event author trust", () => {
       return inputs[0]!.text;
     };
     const identityOf = async (userId: string) =>
-      await resolveActorIdentityId(getAppContext().sql, {
+      await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
         platform: "slack",
         teamId: "T123",
         userId,
@@ -387,11 +391,15 @@ describe("Event author Message", () => {
       email: "author@example.com",
       slackUserId: "UAUTHOR",
     });
-    const identityId = await resolveActorIdentityId(getAppContext().sql, {
-      platform: "slack",
-      teamId: "T123",
-      userId: "UAUTHOR",
-    });
+    const identityId = await resolveActorIdentityId(
+      getAppContext(),
+      getAppContext().sql,
+      {
+        platform: "slack",
+        teamId: "T123",
+        userId: "UAUTHOR",
+      },
+    );
     // The Turn saves the Event Message with its author, then starts.
     await getAppContext().stores.events.append(conversationId, [
       {

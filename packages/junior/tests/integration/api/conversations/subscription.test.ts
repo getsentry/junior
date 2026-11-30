@@ -42,12 +42,16 @@ async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
   const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
-  const identityId = await resolveActorIdentityId(getAppContext().sql, {
-    email,
-    platform: "slack",
-    teamId,
-    userId: slackUserId(name),
-  });
+  const identityId = await resolveActorIdentityId(
+    getAppContext(),
+    getAppContext().sql,
+    {
+      email,
+      platform: "slack",
+      teamId,
+      userId: slackUserId(name),
+    },
+  );
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);

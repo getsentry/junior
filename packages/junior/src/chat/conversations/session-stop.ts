@@ -224,7 +224,7 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
-  app: Pick<AppContext, "config" | "queue" | "sql">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;

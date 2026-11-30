@@ -18,7 +18,7 @@ describe("conversation list API links", () => {
     });
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const publicId = "slack:C123:links";
       const privateId = "slack:D123:links";
       for (const [conversationId, channelId, visibility] of [

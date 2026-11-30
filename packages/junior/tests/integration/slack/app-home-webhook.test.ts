@@ -234,14 +234,18 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("removes only the disconnected provider account identity", async () => {
-    const slackIdentity = await upsertIdentity(getAppContext().sql, {
-      kind: "user",
-      provider: "slack",
-      providerTenantId: "T123",
-      providerSubjectId: "U123",
-      email: "alice@example.com",
-      emailVerified: true,
-    });
+    const slackIdentity = await upsertIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      {
+        kind: "user",
+        provider: "slack",
+        providerTenantId: "T123",
+        providerSubjectId: "U123",
+        email: "alice@example.com",
+        emailVerified: true,
+      },
+    );
     if (!slackIdentity.userId) throw new Error("missing test user");
     await upsertLinkedIdentity(
       getAppContext(),
@@ -313,7 +317,7 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("does not remove an identity owned by another user", async () => {
-    const owner = await upsertIdentity(getAppContext().sql, {
+    const owner = await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -321,7 +325,7 @@ describe("Slack webhook: App Home events", () => {
       email: "owner@example.com",
       emailVerified: true,
     });
-    await upsertIdentity(getAppContext().sql, {
+    await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

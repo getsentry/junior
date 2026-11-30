@@ -3,6 +3,7 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -139,6 +140,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    state: getAppContext().state,
     owner: "worker-a",
     leaseMs: LEASE_MS,
   };
@@ -246,6 +248,7 @@ export function messageTurnId(payload: unknown): string | undefined {
 async function loadMessages(fixture: LocalJuniorSqlFixture) {
   const events = await createSqlConversationEventStore(
     fixture.sql,
+    getAppContext().state,
   ).loadCurrentHistory(CONVERSATION_ID);
   return projectConversationEvents(events).messages;
 }

@@ -108,7 +108,7 @@ async function resolveOAuthActorUserId(
   // Dashboard sign-in verified the web actor email.
   const identityActor =
     actor.platform === "web" ? actor : await slackProfileActor(actor);
-  const identityId = await resolveActorIdentityId(app.sql, identityActor);
+  const identityId = await resolveActorIdentityId(app, app.sql, identityActor);
   return identityId
     ? (await readIdentityById(app, identityId))?.user?.id
     : undefined;

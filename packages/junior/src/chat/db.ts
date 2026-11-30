@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 import { getAppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -52,11 +53,12 @@ export interface AppStores {
 /** Build the SQL-backed stores of an app context. */
 export function createAppStores(
   sql: JuniorSqlExecutor,
+  state: StateAdapter,
   plugins: readonly PluginRegistration[],
 ): AppStores {
   return {
-    conversations: createSqlStore(sql),
-    events: createSqlConversationEventStore(sql),
+    conversations: createSqlStore(sql, state),
+    events: createSqlConversationEventStore(sql, state),
     search: createSqlConversationMessageSearchStore(sql, plugins),
   };
 }

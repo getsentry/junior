@@ -24,7 +24,7 @@ describe("GitHub tool text", () => {
 
   it("sends no Slack mention syntax to GitHub", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const linked = await upsertIdentity(getAppContext().sql, {
+    const linked = await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -43,7 +43,7 @@ describe("GitHub tool text", () => {
         handle: "Requester",
       },
     );
-    await upsertIdentity(getAppContext().sql, {
+    await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

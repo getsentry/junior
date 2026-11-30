@@ -69,7 +69,9 @@ export async function conversationMetadataInputFromSql(
   throughSeq: number,
 ): Promise<ConversationMetadataInput> {
   const db = app.sql.db();
-  const conversation = await createSqlStore(app.sql).get({ conversationId });
+  const conversation = await createSqlStore(app.sql, app.state).get({
+    conversationId,
+  });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} is unavailable`);
   }

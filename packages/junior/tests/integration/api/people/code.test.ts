@@ -39,7 +39,7 @@ describe("people code API", () => {
 
   test("attributes code changes through conversation actors and requesters", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -226,7 +226,7 @@ describe("people code API", () => {
 
   test("names the source of each change that the reader may read", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
       const actor = {

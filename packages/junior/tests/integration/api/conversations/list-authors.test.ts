@@ -19,8 +19,11 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 describe("conversation list authors", () => {
   test("resolves dashboard author ids against junior email identities", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
-    const eventStore = createSqlConversationEventStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const eventStore = createSqlConversationEventStore(
+      fixture.sql,
+      getAppContext().state,
+    );
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({

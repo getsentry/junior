@@ -9,7 +9,6 @@ import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,
   clearCachedUser,
-  installedIdentityCacheApp,
 } from "./user-cache";
 import {
   GOOGLE_IDENTITY_PROVIDER,
@@ -288,17 +287,12 @@ export async function linkedSlackUser(
 
 /** Persist one provider identity observation and link verified emails to users. */
 export async function upsertIdentity(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   identity: IdentityUpsert,
   nowMs: number = Date.now(),
 ): Promise<StoredIdentity> {
-  return await upsertIdentityRecord(
-    installedIdentityCacheApp(),
-    executor,
-    identity,
-    undefined,
-    nowMs,
-  );
+  return await upsertIdentityRecord(app, executor, identity, undefined, nowMs);
 }
 
 /**
@@ -509,6 +503,7 @@ export async function deleteProviderIdentityForUser(
  * time, if any.
  */
 export async function recordGoogleSignIn(
+  app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   account: {
     avatarUrl?: string | undefined;
@@ -519,6 +514,7 @@ export async function recordGoogleSignIn(
   nowMs: number = Date.now(),
 ): Promise<number | undefined> {
   const stored = await upsertIdentity(
+    app,
     executor,
     {
       kind: "user",

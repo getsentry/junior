@@ -270,6 +270,7 @@ export async function createTurnHarness({
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    state: getAppContext().state,
     owner: "worker-a",
     leaseMs,
   };
@@ -415,9 +416,10 @@ export async function createTurnHarness({
   }
 
   const events = () =>
-    createSqlConversationEventStore(fixture.sql).loadCurrentHistory(
-      conversationId,
-    );
+    createSqlConversationEventStore(
+      fixture.sql,
+      getAppContext().state,
+    ).loadCurrentHistory(conversationId);
 
   return {
     conversationId,

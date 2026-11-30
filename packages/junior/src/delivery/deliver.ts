@@ -73,7 +73,11 @@ const tryLockResultSchema = z.object({
  * main's events.
  */
 export async function deliverTurn(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    state,
+  }: Pick<EngineContext, "executor" | "queue" | "state">,
   message: TurnEndedMessage,
   delivery: Delivery,
   botName: string,
@@ -81,7 +85,12 @@ export async function deliverTurn(
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow({ executor }, message.conversationId, delivery, botName),
+      sendNextRow(
+        { executor, state },
+        message.conversationId,
+        delivery,
+        botName,
+      ),
     );
     if (next.kind === "idle") {
       return;
@@ -105,7 +114,7 @@ type NextRow =
  * leaves the row pending, so the rows after it wait.
  */
 async function sendNextRow(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   conversationId: string,
   delivery: Pick<Delivery, "send">,
   botName: string,
@@ -213,7 +222,7 @@ async function sendNextRow(
     })
     .where(eq(juniorTurnOutbox.id, row.id));
   await compat__writeReplyDelivered(
-    { executor },
+    { executor, state },
     {
       botName,
       conversationId,

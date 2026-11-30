@@ -11,7 +11,7 @@ describe("conversation list API activity preview", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const messages = {
         // The cut falls inside a word.
         "slack:C123:long": "words ".repeat(5_000),

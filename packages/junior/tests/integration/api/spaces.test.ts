@@ -193,7 +193,7 @@ describe("Spaces API", () => {
     expect(read).toMatchObject({ memberCount: 1, viewerIsMember: false });
 
     // A mention in the Space's work adds nobody.
-    await resolveActorIdentityId(getAppContext().sql, {
+    await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
       email: "spaces-api-bo@example.com",
       platform: "slack",
       teamId: "T1",

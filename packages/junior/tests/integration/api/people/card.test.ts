@@ -43,13 +43,17 @@ async function anaTurn(args: {
     visibility: args.visibility,
   });
   await getAppContext().stores.conversations.recordExecution({
-    actorIdentityId: await resolveActorIdentityId(getAppContext().sql, {
-      email: ana.email,
-      fullName: ana.fullName,
-      platform: "slack",
-      teamId: ana.teamId,
-      userId: ana.slackUserId,
-    }),
+    actorIdentityId: await resolveActorIdentityId(
+      getAppContext(),
+      getAppContext().sql,
+      {
+        email: ana.email,
+        fullName: ana.fullName,
+        platform: "slack",
+        teamId: ana.teamId,
+        userId: ana.slackUserId,
+      },
+    ),
     conversationId: args.conversationId,
     createdAtMs: args.atMs,
     execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },

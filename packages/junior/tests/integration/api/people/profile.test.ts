@@ -61,7 +61,7 @@ describe("people profile API", () => {
 
   test("derives child participation and visibility from its root", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     const rootConversationId = "slack:G-private:root";
     const childConversationId = "slack:C-public:child";
     const ownerChildConversationId = "slack:C-public:owner-child";
@@ -417,7 +417,7 @@ describe("people profile API", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -439,7 +439,11 @@ describe("people profile API", () => {
       });
 
       await store.recordExecution({
-        actorIdentityId: await resolveActorIdentityId(fixture.sql, webActor),
+        actorIdentityId: await resolveActorIdentityId(
+          getAppContext(),
+          fixture.sql,
+          webActor,
+        ),
         conversationId: webConversationId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         execution: { runId: "web-turn", status: "idle" },
@@ -477,7 +481,7 @@ describe("people profile API", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
       await migrateSchema(fixture.sql);

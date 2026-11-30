@@ -41,7 +41,7 @@ type CompatReply = {
  * Call it in the transaction that marks the reply sent.
  */
 export async function compat__writeReplyDelivered(
-  { executor }: Executor,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   args: {
     botName: string;
     conversationId: string;
@@ -50,7 +50,7 @@ export async function compat__writeReplyDelivered(
     providerConversationId?: string;
   },
 ): Promise<void> {
-  await createSqlConversationEventStore(executor).append(
+  await createSqlConversationEventStore(executor, state).append(
     args.conversationId,
     await compatReplyEvents(
       { executor },
@@ -84,7 +84,7 @@ export async function compat__writeReplyDelivered(
  * Turn-ended message that its delivery sends again.
  */
 export async function compat__writeTurnEnded(
-  { executor }: Executor,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   message: TurnEndedMessage,
   botName: string,
 ): Promise<void> {
@@ -129,16 +129,19 @@ export async function compat__writeTurnEnded(
         })
       : [];
   await executor.transaction(async () =>
-    createSqlConversationEventStore(executor).append(turn.conversationId, [
-      ...(await compatReplyEvents(
-        { executor },
-        turn.conversationId,
-        turn.turnId,
-        undelivered,
-        botName,
-      )),
-      compatEndEvent(turn, endedAt.getTime(), replies.length > 0),
-    ]),
+    createSqlConversationEventStore(executor, state).append(
+      turn.conversationId,
+      [
+        ...(await compatReplyEvents(
+          { executor },
+          turn.conversationId,
+          turn.turnId,
+          undelivered,
+          botName,
+        )),
+        compatEndEvent(turn, endedAt.getTime(), replies.length > 0),
+      ],
+    ),
   );
 }
 

@@ -181,21 +181,21 @@ describe("Turn delivery", () => {
     // The person's visible message, as main's readers need it before the
     // reply marks it handled. Nothing on this path writes it yet.
     const inputMessageId = compat__personMessageId(inputId);
-    await createSqlConversationEventStore(engineCtx.executor).append(
-      conversationId,
-      [
-        {
-          idempotencyKey: `message:${inputMessageId}`,
-          createdAtMs: Date.now(),
-          data: {
-            type: "message",
-            messageId: inputMessageId,
-            role: "user",
-            text: "How many Turns?",
-          },
+    await createSqlConversationEventStore(
+      engineCtx.executor,
+      getAppContext().state,
+    ).append(conversationId, [
+      {
+        idempotencyKey: `message:${inputMessageId}`,
+        createdAtMs: Date.now(),
+        data: {
+          type: "message",
+          messageId: inputMessageId,
+          role: "user",
+          text: "How many Turns?",
         },
-      ],
-    );
+      },
+    ]);
     await harness.runUntilIdle();
     // Compat: the Turn has a pending reply, so it has no end yet.
     await expect(compatReplyEvents(harness)).resolves.toEqual([]);

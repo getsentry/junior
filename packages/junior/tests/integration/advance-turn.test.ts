@@ -373,22 +373,22 @@ describe("advanceTurn", () => {
   });
 
   it("gives the model only agent history, not the host's events", async () => {
-    await createSqlConversationEventStore(harness.engineCtx.executor).append(
-      harness.conversationId,
-      [
-        {
-          data: {
-            type: "authorization_completed",
-            kind: "mcp",
-            provider: "linear",
-            actorId: "U123",
-            authorizationId: "auth-1",
-          },
-          idempotencyKey: "authorization_completed:auth-1",
-          createdAtMs: Date.now(),
+    await createSqlConversationEventStore(
+      harness.engineCtx.executor,
+      getAppContext().state,
+    ).append(harness.conversationId, [
+      {
+        data: {
+          type: "authorization_completed",
+          kind: "mcp",
+          provider: "linear",
+          actorId: "U123",
+          authorizationId: "auth-1",
         },
-      ],
-    );
+        idempotencyKey: "authorization_completed:auth-1",
+        createdAtMs: Date.now(),
+      },
+    ]);
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -517,9 +517,10 @@ describe("advanceTurn with a test step", () => {
   }
 
   function loadEvents() {
-    return createSqlConversationEventStore(fixture.sql).loadCurrentHistory(
-      CONVERSATION_ID,
-    );
+    return createSqlConversationEventStore(
+      fixture.sql,
+      getAppContext().state,
+    ).loadCurrentHistory(CONVERSATION_ID);
   }
 
   it("places a waiting input before it claims the Turn, so the step reads it", async () => {

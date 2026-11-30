@@ -491,6 +491,7 @@ describe("conversation archive API", () => {
       "thread-archive-message",
       {
         authorIdentityId: await resolveActorIdentityId(
+          getAppContext(),
           getAppContext().sql,
           webActorFromUser(otherViewer),
         ),

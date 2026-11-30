@@ -585,7 +585,10 @@ describe("dashboard canonical event reporting", () => {
     try {
       await tablesLocked.promise;
       const completionOrder: string[] = [];
-      const writerPromise = createSqlConversationEventStore(writer)
+      const writerPromise = createSqlConversationEventStore(
+        writer,
+        getAppContext().state,
+      )
         .append(childConversationId, [
           {
             data: {

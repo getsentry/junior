@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -11,7 +12,7 @@ export async function turnActorIdentityId(
   fixture: LocalJuniorSqlFixture,
   actor: StoredSlackActor,
 ): Promise<string | undefined> {
-  return await resolveActorIdentityId(fixture.sql, {
+  return await resolveActorIdentityId(getAppContext(), fixture.sql, {
     platform: "slack",
     teamId: actor.teamId ?? "T1",
     userId: actor.slackUserId ?? "",
@@ -32,7 +33,7 @@ export async function recordTurn(
     runId: string;
   },
 ) {
-  await createSqlStore(fixture.sql).recordExecution({
+  await createSqlStore(fixture.sql, getAppContext().state).recordExecution({
     actorIdentityId: await turnActorIdentityId(fixture, args.actor),
     conversationId: args.conversationId,
     createdAtMs: args.atMs,
@@ -50,7 +51,7 @@ export async function recordTurn(
 
 /** Seed representative verified and untrusted people rows for people API tests. */
 export async function seedPeople(fixture: LocalJuniorSqlFixture) {
-  const store = createSqlStore(fixture.sql);
+  const store = createSqlStore(fixture.sql, getAppContext().state);
   await migrateSchema(fixture.sql);
 
   const alice = {
@@ -247,7 +248,7 @@ export async function seedPeople(fixture: LocalJuniorSqlFixture) {
 
 /** Seed an identity whose shared user name is filled by a later observation. */
 export async function seedDisplayNameBackfill(fixture: LocalJuniorSqlFixture) {
-  const store = createSqlStore(fixture.sql);
+  const store = createSqlStore(fixture.sql, getAppContext().state);
 
   const first = {
     email: "nameless@example.com",
