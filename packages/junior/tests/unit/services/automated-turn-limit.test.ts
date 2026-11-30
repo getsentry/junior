@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   countAutomatedTurn,
   getAutomatedTurnLimitState,
@@ -7,20 +7,11 @@ import {
   recordFinishedTurnForAutomatedLimit,
   resetAutomatedTurnLimit,
 } from "@/chat/services/automated-turn-limit";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
 useAppContext();
 
 describe("automated turn limit", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("classifies automated sources", () => {
     expect(
       isAutomatedTurnSource({

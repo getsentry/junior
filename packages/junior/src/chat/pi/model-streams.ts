@@ -1,0 +1,49 @@
+import type { StateAdapter } from "chat";
+import { streamSimple } from "@earendil-works/pi-ai/compat";
+import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
+import {
+  type Api,
+  getEnvApiKey,
+  type Model,
+  streamSimpleAnthropic,
+} from "@/chat/pi/sdk";
+
+/** A pi-ai `streamSimple` function that one app owns. */
+export type ModelStream = typeof streamSimple;
+
+// pi-ai's `streamSimple` uses the provider's env key when a call passes none.
+function withEnvApiKey(
+  model: Model<Api>,
+  options: Parameters<ModelStream>[2],
+): Parameters<ModelStream>[2] {
+  if (options?.apiKey?.trim()) return options;
+  const apiKey = getEnvApiKey(model.provider, options?.env);
+  return apiKey && apiKey !== "<authenticated>"
+    ? { ...options, apiKey }
+    : options;
+}
+
+function isMessagesModel(
+  model: Model<Api>,
+): model is Model<"anthropic-messages"> {
+  return model.api === "anthropic-messages";
+}
+
+/**
+ * Build the model stream of one app. Messages calls carry the `only` list of
+ * the providers that `state` enables, and call pi-ai's Messages stream
+ * directly: pi-ai's own provider registration uses dynamic `import()`, which
+ * rolldown breaks. Other APIs use pi-ai's `streamSimple`.
+ */
+export function modelStreamFor(state: StateAdapter): ModelStream {
+  const messages = withEnabledGatewayProviders(state, streamSimpleAnthropic);
+  return (model, context, options) =>
+    isMessagesModel(model)
+      ? messages(
+          model,
+          normalizeContext(context),
+          withEnvApiKey(model, options),
+        )
+      : streamSimple(model, context, options);
+}

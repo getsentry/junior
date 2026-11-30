@@ -72,6 +72,7 @@ import {
   getUserMessageInstructionText,
   isAssistantMessage,
 } from "@/chat/pi/transcript";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { shouldEmitDevAgentTrace } from "@/chat/runtime/dev-agent-trace";
@@ -353,6 +354,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
+  const modelStream = streamFn ?? modelStreamFor(app.state);
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
@@ -883,7 +885,7 @@ async function executeAgentRunInPrivacyContext(
     const summaryStreamFn = createTracedStreamFn({
       conversationPrivacy,
       promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-      base: streamFn,
+      base: modelStream,
     });
     const nextInputAfterReplacement = createNextInputTracker();
     /**
@@ -1207,7 +1209,7 @@ async function executeAgentRunInPrivacyContext(
       streamFn: withAgentRequest(
         createTracedStreamFn({
           conversationPrivacy,
-          base: cacheWarming.wrap(streamFn),
+          base: cacheWarming.wrap(modelStream),
           endAttributes: (message) =>
             nextInputAfterReplacement.attributes(
               lastRequestInputSize([message]),

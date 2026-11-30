@@ -9,7 +9,6 @@ export {
   getEnvApiKey,
   getModels,
   isRetryableAssistantError,
-  registerApiProvider,
   type Api,
   type CacheRetention,
   type Message,

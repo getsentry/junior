@@ -39,7 +39,7 @@ import {
   setEventAutomationStatus,
 } from "@/chat/event-automations/store";
 import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -81,7 +81,6 @@ function jsonSchemaAllowsNull(schema: unknown): boolean {
 
 describe("event automations", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
@@ -104,7 +103,6 @@ describe("event automations", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, teamId));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

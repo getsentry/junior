@@ -48,12 +48,10 @@ describe("oauth callback integration", () => {
     stateAdapterModule = await import("@/chat/state/adapter");
     capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
     oauthCallbackModule = await import("@/handlers/oauth-callback");
-    await stateAdapterModule.disconnectStateAdapter();
     await stateAdapterModule.getStateAdapter().connect();
   }, 45_000);
 
   afterEach(async () => {
-    await stateAdapterModule?.disconnectStateAdapter();
     await pluginApp?.cleanup();
     pluginApp = undefined;
     vi.unstubAllEnvs();

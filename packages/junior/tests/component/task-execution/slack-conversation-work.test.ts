@@ -1,7 +1,7 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadImpl, type Message, type StateAdapter, type Thread } from "chat";
 import {
   CooperativeTurnYieldError,
@@ -33,7 +33,7 @@ import {
   createSlackConversationWorker,
 } from "@/chat/task-execution/slack-work";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createSlackActor } from "@/chat/actor";
 import {
@@ -128,13 +128,8 @@ async function expectRemainingQueuedSlackWorkIsNoop(
 }
 
 describe("Slack conversation work execution", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   afterEach(async () => {
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("persists Slack mentions into the durable mailbox and wakes the queue", async () => {

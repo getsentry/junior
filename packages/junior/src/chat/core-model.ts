@@ -12,6 +12,7 @@ import type * as z from "zod";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
 import { extractGenAiUsageSummary, runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import * as transcription from "@/chat/pi/transcription";
 import { agentTurnCostUsd } from "@/chat/usage";
 
@@ -103,10 +104,15 @@ async function recordCost(
 
 /** Run a text completion and attribute its cost. */
 export async function completeText(
-  app: Pick<AppContext, "stores">,
-  params: Attributed<Parameters<typeof gateway.completeText>[0]>,
+  app: Pick<AppContext, "state" | "stores">,
+  params: Attributed<
+    Omit<Parameters<typeof gateway.completeText>[0], "stream">
+  >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeText>>> {
-  const result = await gateway.completeText(gatewayParams(params));
+  const result = await gateway.completeText({
+    ...gatewayParams(params),
+    stream: modelStreamFor(app.state),
+  });
   await recordCost(
     app,
     params,

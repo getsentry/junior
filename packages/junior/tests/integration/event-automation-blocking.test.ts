@@ -13,7 +13,6 @@ import {
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { getEventAutomation } from "@/chat/event-automations/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -49,7 +48,6 @@ let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automation blocking", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
@@ -74,7 +72,6 @@ describe("event automation blocking", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, teamId));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

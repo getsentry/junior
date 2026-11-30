@@ -19,7 +19,6 @@ import {
 } from "@/chat/scheduled-automations/tasks";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
@@ -75,14 +74,12 @@ function sendMessage(message: string) {
 
 describe("agent dispatch conversation work", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     resetSlackApiMockState();
     // Every run generates a Conversation title.
     mockTitleModel("Scheduled digest run");
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

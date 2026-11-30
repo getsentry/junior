@@ -13,7 +13,6 @@ import {
   getDispatchConversationId,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -136,12 +135,10 @@ describe("plugin heartbeat", () => {
         JUNIOR_SECRET: "dispatch-secret",
       },
     });
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
     global.fetch = originalFetch;
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });

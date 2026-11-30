@@ -5,7 +5,7 @@ import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -16,11 +16,9 @@ const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
 describe("thread sandbox state", () => {
   beforeEach(async () => {
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     if (originalStateAdapter === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
     } else {
