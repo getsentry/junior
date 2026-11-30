@@ -40,6 +40,8 @@ export const codeChangeFilterSchema = z
   .object({
     /** Code changes linked to any of these Conversations. */
     conversationIds: z.array(z.string().min(1)).min(1).optional(),
+    /** Code changes with any of these provider ids. */
+    providerIds: z.array(z.string().min(1)).min(1).optional(),
     repository: z
       .object({
         /** The repository name. Junior matches it in any case. */
@@ -71,6 +73,15 @@ export interface CodeChange {
 export interface PluginCodeChanges {
   associateConversations(input: {
     conversationIds: string[];
+    providerId: string;
+  }): Promise<void>;
+  /**
+   * Credit people as requesters of an existing code change: the person Work
+   * owners of the Turns that opened or changed it. They add to the stored
+   * ones, and a person's code changes include the ones that credit them.
+   */
+  associateRequesters(input: {
+    identityIds: string[];
     providerId: string;
   }): Promise<void>;
   /**

@@ -22,8 +22,10 @@ import { foldSystemMessages } from "@/chat/pi/agent-history";
 import type { ContextSummary } from "@/chat/agent/context-summary";
 import {
   calculateContextCompactionTargetTokens,
-  getAgentContextCompactionTriggerTokens,
-  getAgentContextInputLimitTokens,
+  calculateContextCompactionTriggerTokens,
+  calculateContextInputLimitTokens,
+  getModelContextBudget,
+  type ModelContextBudget,
 } from "@/chat/services/context-budget";
 import {
   estimateMessagesTokens,
@@ -47,7 +49,7 @@ import {
 import {
   historyItemFromPiMessage,
   piMessageFromHistoryItem,
-} from "@/chat/pi/conversation-events";
+} from "@/core/history/items";
 import {
   COMPACTION_SUMMARY_PREFIX,
   hasCompactedConversationContext,
@@ -63,8 +65,7 @@ import {
   findVisibleAgentsInstructions,
   renderAgentsInstructions,
 } from "@/chat/repository-instructions";
-import { appendTodosSnapshot } from "@/chat/todos/snapshot";
-import { TODO_DELTA_TAG } from "@/chat/todos/prompt";
+import { appendPluginCompactionContext } from "@/chat/plugins/compaction-context";
 import {
   withCompactionSpan,
   type CompactionMode,
@@ -95,6 +96,7 @@ export interface CompactContextResult {
 export interface ActiveContextCompactionArgs {
   conversationId: string;
   modelId: string;
+  contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
   pendingMessages?:
     | Array<{
@@ -238,14 +240,11 @@ function isTurnContextText(text: string | undefined): text is string {
 }
 
 /**
- * Remove the sections that only the Turn that received them can use, and
- * To-do deltas, which the `<todos>` snapshot of the summary replaces.
+ * Remove the sections that only the Turn that received them can use. The
+ * summary holds the plugin state that must survive.
  */
 function withoutRequestContext(text: string): string {
-  return stripTags(text, [
-    ...Object.values(REQUEST_CONTEXT_SECTION_TAG),
-    TODO_DELTA_TAG,
-  ]);
+  return stripTags(text, Object.values(REQUEST_CONTEXT_SECTION_TAG));
 }
 
 /**
@@ -760,12 +759,13 @@ export async function compactActiveContextIfNeeded(
   if ("reason" in source) {
     return { compacted: false, reason: source.reason };
   }
-  const triggerTokens = getAgentContextCompactionTriggerTokens(args.modelId);
+  const budget = getModelContextBudget(args.modelId, args.contextWindowTokens);
+  const triggerTokens = calculateContextCompactionTriggerTokens(budget);
   if (source.estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
   return await withCompactionSpan(args.mode, "summary", () =>
-    compactActiveAboveThreshold(args, summarize, source, triggerTokens),
+    compactActiveAboveThreshold(args, summarize, source, budget),
   );
 }
 
@@ -776,12 +776,13 @@ async function compactActiveAboveThreshold(
     signal?: AbortSignal,
   ) => Promise<ContextSummary>,
   source: { estimatedTokens: number; messages: PiMessage[] },
-  triggerTokens: number,
+  budget: ModelContextBudget,
 ): Promise<CompactContextResult> {
   const pendingMessages = args.pendingMessages ?? [];
   const retainUserMessages =
     args.mode === "blocking" && pendingMessages.length > 0;
-  const inputLimitTokens = getAgentContextInputLimitTokens(args.modelId);
+  const triggerTokens = calculateContextCompactionTriggerTokens(budget);
+  const inputLimitTokens = calculateContextInputLimitTokens(budget);
   // `app.compaction.skip_reason`. `over_target`: the kept context is above
   // the target without a summary. `last_over_threshold`: the first model call
   // after the latest full compaction was above the threshold.
@@ -897,7 +898,7 @@ async function compactActiveAboveThreshold(
 
   const summaryEntry = {
     message: userMessage(
-      await appendTodosSnapshot(
+      await appendPluginCompactionContext(
         renderCompactionSummary(summary),
         args.conversationId,
       ),

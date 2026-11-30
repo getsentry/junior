@@ -1,6 +1,12 @@
-import type { Source } from "@sentry/junior-plugin-api";
+import type { Actor, Source } from "@sentry/junior-plugin-api";
+import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { RunDispatch } from "@/chat/automation-result";
-import type { ConversationKind } from "@/chat/conversations/store";
+import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
+import type {
+  Conversation,
+  ConversationKind,
+} from "@/chat/conversations/store";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import type { StaticToolName } from "@/chat/tool-support/registry";
 
@@ -8,10 +14,9 @@ import type { StaticToolName } from "@/chat/tool-support/registry";
  * Which agent tools a Turn gets. `children`: spawnAgent, and messageAgent
  * when spawnAgent is available. `children_and_parent`: the same, but
  * messageAgent stays available to reach the parent when the Turn is too deep
- * to spawn. `lead`: only messageAgent, to other top-level agents.
- * `none`: neither.
+ * to spawn.
  */
-export type AgentTools = "none" | "children" | "children_and_parent" | "lead";
+export type AgentTools = "children" | "children_and_parent";
 
 /**
  * What one Turn does that depends on the Conversation kind and on who opened
@@ -22,8 +27,9 @@ export type AgentTools = "none" | "children" | "children_and_parent" | "lead";
 export type TurnBehavior = {
   /**
    * `location`: the runtime delivers the final response to the Location.
-   * `conversation`: the final response stays in the Conversation. Only the
-   * text of a `reply` call leaves it.
+   * `conversation`: the final response stays in the Conversation. A child
+   * agent's final response also goes to its parent, and an Automation run
+   * posts only the text of its `reply` call.
    */
   delivery: "location" | "conversation";
   /**
@@ -51,31 +57,20 @@ export type TurnBehavior = {
   waitsForSignIn: boolean;
   /**
    * The Turn must end with `reply`, `noReply`, or `reportBlocked`, or it is
-   * reminded once.
+   * reminded once. Its final text is never delivered. Only an Automation run
+   * is gated, because its reply goes to people in a channel.
    */
   gated: boolean;
-  /**
-   * The error that fails a gated Turn that still has no answer after the
-   * reminder. Without it, the Turn ends quietly.
-   */
-  missingAnswerError?: string;
-  /**
-   * `parent`: a failed Turn, also one that ends without an answer, sends its
-   * failure to the parent agent. `none`: the failure stays in the
-   * Conversation and in telemetry.
-   */
-  failureNotice: "none" | "parent";
-  /**
-   * `parent`: a Turn that ends with final text, or with `noReply` that also
-   * ends the work of its Conversation, sends the parent agent a completed
-   * result. `none`: the Turn sends nothing.
-   */
-  endResult: "none" | "parent";
   /**
    * Run the plugin tasks of a completed session, such as memory capture.
    * Memory is public, so a child agent never captures it.
    */
   sessionTasks: boolean;
+  /**
+   * A completed Turn updates the Conversation summary that search reads.
+   * With `sessionTasks`, the session tasks include this update.
+   */
+  conversationMetadata: boolean;
   /**
    * The first request of the Conversation gets the open Conversations that
    * may cover the same work. A child agent or an Automation run already
@@ -88,11 +83,16 @@ export type TurnBehavior = {
     subscriptions: boolean;
     userCustomization: boolean;
     /**
-     * Where a `reply` goes. Only a gated Turn has it. `parent`: the parent
-     * agent's mailbox. `automation`: the run's Destination, then its Slack
-     * thread.
+     * The Turn changes settings for its person, such as the configuration of
+     * its Slack channel or Space, or the Space that a Conversation is in.
+     * Only a person's request changes them, so only a person's Turn has it.
      */
-    reply: "none" | "parent" | "automation";
+    settings: boolean;
+    /**
+     * The Turn has `reply`. Only a gated Turn has it. The reply goes to the
+     * run's Destination, then its Slack thread.
+     */
+    reply: boolean;
     /**
      * Who gets a blocked report. `parent`: the parent agent. `automation`:
      * the Automation is blocked with the reason.
@@ -118,16 +118,16 @@ const ROOT: TurnBehavior = {
   idleNeedsPendingWork: false,
   waitsForSignIn: true,
   gated: false,
-  failureNotice: "none",
-  endResult: "none",
   sessionTasks: true,
+  conversationMetadata: true,
   relatedConversations: true,
   tools: {
     agents: "children",
     inbox: true,
     subscriptions: true,
     userCustomization: true,
-    reply: "none",
+    settings: true,
+    reply: false,
     reportBlocked: "none",
     noReply: true,
   },
@@ -138,46 +138,44 @@ const ROOT: TurnBehavior = {
 const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
   relatedConversations: false,
+  tools: { ...ROOT.tools, settings: false },
 };
 
-// A person's Turn in a Thread runs like a Turn on a root, but it does not
-// start or message child agents: their results would report to the parent as
-// the wrong Actor. It reports to the parent like every Turn of a child.
+// A person's Turn in a Thread runs like a Turn on a root, and reports to the
+// parent like every Turn of a child. Its child agents run as the person, like
+// every child agent runs as the Actor of the Turn that started it.
 const PERSON_IN_THREAD: TurnBehavior = {
   ...ROOT,
   promptMode: "thread",
   sender: "person",
-  failureNotice: "parent",
-  endResult: "parent",
   sessionTasks: false,
   relatedConversations: false,
-  tools: { ...ROOT.tools, agents: "none" },
+  tools: { ...ROOT.tools, agents: "children_and_parent" },
 };
 
 // A child agent's Turn comes from its parent, its child agents, or its
-// Watches. Its final response stays in its Conversation, and only a `reply`
-// reaches the parent. The child does work for its parent, so its parent
-// learns when it fails, ends without an answer, or ends its work with
-// `noReply`.
+// Watches. Its final response stays in its Conversation and is its reply to
+// the parent. It has no `noReply`: every Turn reports to the parent, and the
+// parent decides what to do with it.
 const CHILD_AGENT_TURN: TurnBehavior = {
   delivery: "conversation",
   promptMode: "child_agent",
   idleNeedsPendingWork: false,
   waitsForSignIn: false,
-  gated: true,
-  missingAnswerError: "No reply was sent.",
-  failureNotice: "parent",
-  endResult: "parent",
+  gated: false,
   sessionTasks: false,
+  // Only its parent reads a Task, so a Task has no summary.
+  conversationMetadata: false,
   relatedConversations: false,
   tools: {
     agents: "children_and_parent",
     inbox: false,
     subscriptions: false,
     userCustomization: false,
-    reply: "parent",
+    settings: false,
+    reply: false,
     reportBlocked: "parent",
-    noReply: true,
+    noReply: false,
   },
 };
 
@@ -186,6 +184,8 @@ const AGENT_IN_THREAD: TurnBehavior = {
   ...CHILD_AGENT_TURN,
   promptMode: "thread",
   sender: "agent",
+  // People find a Thread by its summary.
+  conversationMetadata: true,
 };
 
 // Every Turn of a Thread lists the tools of both senders, so the Thread keeps
@@ -195,6 +195,8 @@ const THREAD_TOOLS: TurnBehavior["tools"] = {
   inbox: PERSON_IN_THREAD.tools.inbox,
   subscriptions: PERSON_IN_THREAD.tools.subscriptions,
   userCustomization: PERSON_IN_THREAD.tools.userCustomization,
+  settings: PERSON_IN_THREAD.tools.settings,
+  noReply: PERSON_IN_THREAD.tools.noReply,
 };
 
 // The dispatch Turn and every Watch Event Turn of an Automation run must
@@ -206,13 +208,13 @@ const AUTOMATION_RUN: TurnBehavior = {
   idleNeedsPendingWork: true,
   waitsForSignIn: true,
   gated: true,
-  failureNotice: "none",
-  endResult: "none",
   sessionTasks: true,
+  conversationMetadata: true,
   relatedConversations: false,
   tools: {
     ...ROOT.tools,
-    reply: "automation",
+    settings: false,
+    reply: true,
     reportBlocked: "automation",
   },
 };
@@ -227,18 +229,22 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   relatedConversations: false,
 };
 
-// A Lead finds, starts, and steers its person's other Conversations, and
-// never does their work. So it gets only the tools for that, and no sandbox,
-// skills, MCP, provider, or child-agent tools. Automation tools stay out
-// until a Lead can pick a Slack Destination for one. `updateInboxItem` stays
-// out: a Lead is private and adds no items, so it can change none.
+// A Lead finds, starts, and steers the Space's other Conversations, its
+// child agents, and never does their work. So it gets only the tools for
+// that and its questions to members, and no sandbox, skills, MCP, plugin,
+// or provider tools. A child reads provider state for it. Automation tools
+// stay out until a Lead can pick a Slack Destination for one.
 const LEAD_TOOLS = [
-  "startConversation",
+  "startAgent",
   "messageAgent",
-  "searchConversations",
+  "listAgents",
+  "stopAgent",
+  "archiveAgent",
   "searchConversationEvents",
   "readConversationEvent",
   "searchInboxItems",
+  "askUserQuestion",
+  "updateInboxItem",
   "searchEventTypes",
   "watchEvents",
   "watchTimer",
@@ -246,51 +252,68 @@ const LEAD_TOOLS = [
   "stopWatchingResources",
   "systemTime",
   "updateUserCustomization",
+  "setConfiguration",
+  "listSpaces",
+  "moveConversationToSpace",
   "noReply",
 ] as const satisfies readonly StaticToolName[];
 
 // The tools a Lead uses on most Turns to find and follow its person's work.
 const LEAD_DIRECT_TOOLS = [
-  "searchConversations",
+  "listAgents",
   "searchConversationEvents",
   "readConversationEvent",
   "searchInboxItems",
   "searchEventTypes",
   "listWatches",
   "stopWatchingResources",
+  "setConfiguration",
 ] as const satisfies readonly (typeof LEAD_TOOLS)[number][];
 
 const LEAD: TurnBehavior = {
   ...ROOT,
   promptMode: "lead",
   sessionTasks: false,
+  conversationMetadata: false,
   tools: {
     ...ROOT.tools,
-    agents: "lead",
     subscriptions: false,
     only: LEAD_TOOLS,
     direct: LEAD_DIRECT_TOOLS,
   },
 };
 
-/** Return the behavior of one Turn. */
+// A Lead Turn that no person sent, such as a Watch Event or another agent's
+// message. It lists the Lead's tools, so the Lead keeps one tool list, but
+// it changes no settings: only a person's request does.
+const LEAD_RUNTIME_TURN: TurnBehavior = {
+  ...LEAD,
+  tools: { ...LEAD.tools, settings: false },
+};
+
+/**
+ * Return the behavior of one Turn. A `thread` with a parent runs like a
+ * top-level `thread`, and also reports to its parent.
+ */
 export function turnBehavior(args: {
   kind: ConversationKind;
+  hasParent: boolean;
   personInput: boolean;
 }): TurnBehavior {
   switch (args.kind) {
-    case "root":
+    case "thread":
+      if (args.hasParent) {
+        return args.personInput ? PERSON_IN_THREAD : AGENT_IN_THREAD;
+      }
       return args.personInput ? ROOT : ROOT_RUNTIME_TURN;
     case "automation":
       return args.personInput ? PERSON_IN_AUTOMATION : AUTOMATION_RUN;
-    case "thread":
-      return args.personInput ? PERSON_IN_THREAD : AGENT_IN_THREAD;
     case "task":
       if (!args.personInput) return CHILD_AGENT_TURN;
       // Only an agent writes input to a task.
       throw new Error("A task Conversation cannot have a person's input");
     case "lead":
-      return LEAD;
+      return args.personInput ? LEAD : LEAD_RUNTIME_TURN;
   }
 }
 
@@ -322,16 +345,116 @@ export function hasConversationMetadata(kind: ConversationKind): boolean {
   return kind !== "task";
 }
 
-/** Return whether a Conversation of this kind has no parent. */
-export function isTopLevelKind(kind: ConversationKind): boolean {
-  return kind === "root" || kind === "automation" || kind === "lead";
+/**
+ * Return whether a person can put a Conversation in a Space: a `thread` that
+ * is a root or a Lead's child. A deeper child agent is in the Space of its
+ * tree, and a Lead, an Automation run, or a Task never moves.
+ */
+export function canMoveToSpace(
+  conversation: Pick<
+    Conversation,
+    "kind" | "parentConversationId" | "rootConversationId" | "spaceId"
+  >,
+): boolean {
+  if (conversation.kind !== "thread") return false;
+  // A Space's Lead is the root of its tree, so a Lead's child is a direct
+  // child of a root that has a Space.
+  return (
+    isTopLevel(conversation) ||
+    (conversation.spaceId !== undefined &&
+      conversation.parentConversationId === conversation.rootConversationId)
+  );
 }
 
 /**
- * Return whether a Watch on this Conversation would repeat what already
- * reaches the watcher: a child agent's results and messages go to its parent.
+ * Return whether a Conversation copies its root's visibility: it has a
+ * parent. A root takes the visibility of its Destination or Space.
  */
-export function watchRepeatsChildResults(
+export function copiesRootVisibility(
+  conversation: Pick<Conversation, "parentConversationId">,
+): boolean {
+  return !isTopLevel(conversation);
+}
+
+/**
+ * Return whether a parent of this kind gets a reminder with a child's status
+ * update that it can end the Turn with no reply. A Lead's members read each
+ * reply that it posts.
+ */
+export function remindsNoReplyForChildStatus(
+  kind: ConversationKind | undefined,
+): boolean {
+  return kind === "lead";
+}
+
+/**
+ * Return whether a feed row of this kind shows its child Threads. A Lead
+ * shows as its Space, whose page lists them.
+ */
+export function feedRowShowsThreads(
+  kind: ConversationKind | null | undefined,
+): boolean {
+  return kind !== "lead";
+}
+
+/** Return whether a Conversation of this kind stores its Space: a Lead. */
+export function storesSpace(
+  kind: ConversationKind | null | undefined,
+): boolean {
+  return kind === "lead";
+}
+
+/**
+ * Return whether a write keeps the stored parent: only when it names the
+ * same one. A move into or out of a Space changes the parent under the
+ * Conversation's lock, so no write from before the move reaches the row.
+ */
+export function keepsStoredParent(
+  stored: string | null,
+  incoming: string | undefined,
+): boolean {
+  return stored === (incoming ?? null);
+}
+
+/** Return whether a Conversation has no parent. */
+export function isTopLevel(
+  conversation: Pick<Conversation, "parentConversationId">,
+): boolean {
+  return !conversation.parentConversationId;
+}
+
+/**
+ * Return whether a Conversation of this kind may have this parent edge. A
+ * `thread` may have a parent, a Task must, and an Automation run or a Lead
+ * never does.
+ */
+export function kindAllowsParent(
+  kind: ConversationKind,
+  hasParent: boolean,
+): boolean {
+  switch (kind) {
+    case "thread":
+      return true;
+    case "task":
+      return hasParent;
+    case "automation":
+    case "lead":
+      return !hasParent;
+  }
+}
+
+/** Return whether a Conversation is a child Thread: a `thread` with a parent. */
+export function isThread(
+  conversation: Pick<Conversation, "kind" | "parentConversationId">,
+): boolean {
+  return conversation.kind === "thread" && !isTopLevel(conversation);
+}
+
+/**
+ * Return whether the watcher started this Conversation, so it already has
+ * the Watch that its parent edge makes and a second one would repeat it.
+ */
+export function watcherStartedConversation(
   target: { parentConversationId?: string },
   watcherConversationId: string,
 ): boolean {
@@ -341,6 +464,22 @@ export function watchRepeatsChildResults(
 /** Return whether a person sent input from this Source. */
 export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";
+}
+
+/**
+ * Return the Actor that a child Turn's update carries to its parent, whose
+ * Turn for it runs as that Actor. Only a Turn that agent work started (a
+ * parent message, or an Event such as a child result) keeps its Actor. Any
+ * other Turn, such as a person's Turn in a Thread or one with no Source,
+ * reports as the Event system Actor, so the parent never gets its access.
+ */
+export function parentResultActor(
+  actor: Actor,
+  source: string | undefined,
+): Actor {
+  return source === "parent_message" || source === "event"
+    ? actor
+    : EVENT_SYSTEM_ACTOR;
 }
 
 /** Narrow a Source to one that a person sent input from. */
@@ -368,6 +507,35 @@ export function personSourcePlatform(
     case "plugin_dispatch":
     case "parent_message":
       return undefined;
+  }
+}
+
+/**
+ * Return who wrote the current instruction of a Run from this Source:
+ * a person, an Automation's stored instruction, an agent's brief, or an
+ * Event. A parent agent's task and another top-level agent's message are
+ * briefs.
+ */
+export function instructionAuthor(
+  source: Source,
+): "person" | "automation" | "brief" | "event" {
+  switch (source.kind) {
+    case "slack":
+    case "local":
+    case "web":
+      return "person";
+    case "scheduled_automation":
+    case "event_automation":
+      return "automation";
+    case "parent_message":
+      return "brief";
+    case "event":
+      return source.namespace === CORE_EVENT_NAMESPACE &&
+        source.eventType === TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE
+        ? "brief"
+        : "event";
+    case "plugin_dispatch":
+      return "event";
   }
 }
 

@@ -1,3 +1,4 @@
+import { getChatConfig } from "@/chat/config";
 import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -74,7 +75,7 @@ function cachedQueryEmbedder(): {
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
 } {
-  const embedder = createPluginEmbedder("memory");
+  const embedder = createPluginEmbedder(getChatConfig().bot, "memory");
   const costWrites: Promise<void>[] = [];
   return {
     embedder: {

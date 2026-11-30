@@ -8,9 +8,10 @@ Visibility and Destination are the only boundaries between Conversations.
   Conversation. The surface (Slack, web, local) and the provider tenant
   (Slack workspace) do not change this.
 - Private is isolated. No data goes into or out of a private Conversation,
-  except through the people who look at it, or to another Conversation at
-  the same Destination. Every Conversation at one Destination, such as one
-  private Slack channel or DM, has the same audience.
+  except through the people who look at it, or to another Conversation with
+  the same audience. Every Conversation at one Destination, such as one
+  private Slack channel or DM, has the same audience. A Space is one tree,
+  so all of its Conversations have the audience of its Lead.
 
 One rule decides when a Conversation may read, find, or act on the data of
 another Conversation. A new feature uses this rule. It does not add its own
@@ -20,11 +21,12 @@ rule, and it does not add a surface or tenant check to public access.
 
 - **Requester**: the Conversation where the work runs and the output goes.
 - **Target**: the Conversation whose data is read, found, or acted on.
-- The root Conversation decides visibility. Child Conversations,
-  events, Messages, Conversation metadata, Annotations, artifacts, and plugin records use
-  the values of their root. Missing or unknown visibility is private. A
-  direct message is private. When the root or its Destination is missing,
-  rows 2 and 3 do not match, and row 4 denies.
+- **Visibility**: `public` or `private`, stored on every Conversation row.
+  A root takes the first known visibility of its Destination or Space, and
+  each child copies its root's. It does not change after the root is
+  created, even when its Slack channel becomes private. Queries check it with
+  `isPublicConversation`. Missing visibility and direct messages are
+  private. A missing root fails rows 2 and 3, and row 4 denies.
 
 ## Rule between Conversations
 
@@ -37,32 +39,30 @@ Check the rows in this order. The first match decides.
 | 3   | Public                                          | Allow  |
 | 4   | Private, in another tree and Destination        | Deny   |
 
-- Row 2 compares only the Destination ids of the two roots. It has no
-  provider or surface check. It is safe because of one invariant:
+- In a Space, the Lead is the root, so row 1 covers the whole Space. Each
+  Lead has its own Destination, so row 2 adds nothing outside its tree.
+- Row 2 compares only the Destination ids of the two roots.
+  It has no provider or surface check. It is safe because of one invariant:
   Conversations share a Destination only when they have the same audience.
   A surface that cannot keep this invariant gives each Conversation its own
   Destination, as web and local Conversations do now. Slack shares one
   Destination across the threads of a channel, DM, or group DM.
 - Row 4 applies to every person and to every requester visibility. A
   person who is a participant of the target does not change the result.
-- Code: `canAccessConversation` in
-  `packages/junior/src/api/conversations/access.ts`. Its unit test has one
-  case for each row.
+- Code: `canAccessConversation` in `src/api/conversations/access.ts`. Its
+  unit test has a case for each row.
 
 ## Writes
 
 - A write needs read access first.
-- A private requester never writes into a public Conversation. For
-  example, `messageAgent` from a private Conversation to a public one is
-  denied. Together with row 4, a private Conversation writes only into
-  Conversations at its own Destination.
-- One exception: a Lead may write into a public root where its person is a
-  Participant. The Lead writes there for that person, as the person could.
-  It never writes into another person's public root.
-- `startConversation` makes a public root from a Lead. It runs as the
-  person, and the Lead's task is its first message. The start is not
-  reviewed. Action review judges the new root's own tool calls, the same
-  way it judges a child agent's.
+- A private requester never writes into a public Conversation, such as
+  with `messageAgent`. With row 4, a private Conversation writes only into
+  Conversations in its own tree or at its own Destination.
+- A Lead writes into the Conversations of its Space as their parent, with
+  `messageAgent`, and into other roots by the rule above, as any root does.
+- A Lead starts work in its Space with `startAgent`, as a child with the
+  Space's visibility. Action review judges its task as a child's task, with the
+  `lead-member` rule in `design/guardian.md`.
 
 ## Rules for every surface
 
@@ -79,10 +79,15 @@ Check the rows in this order. The first match decides.
 
 ## Rule for people
 
-A person who reads directly, through the dashboard, the API, MCP, or ACP,
-is not a Conversation. A participant of a private Conversation may read
-and act on it there (`canViewPrivateContent`, `isParticipant`). This rule
-never lets one Conversation read another.
+Anyone may read a public root Conversation and Join it, but only its
+Participants act on any Conversation: post, Invite, archive, and the rest
+(`isParticipant`). Only they may read a private one
+(`canViewPrivateContent`). A Slack Message adds its author. A web Message
+and a mention add nobody. Each person may only Leave on their own.
+
+A Space's members are the Participants of its Lead, and every Conversation
+in it inherits them, as in any tree. A person who is not a member of a
+private Space gets "not found" for the Space.
 
 ## Surfaces
 
@@ -91,11 +96,14 @@ never lets one Conversation read another.
   `canAccessConversation`.
   A Conversation Watch checks again at each delivery and fails closed,
   before any text from the target reaches the watcher.
-- `searchConversations` finds Conversations whose root is public or is at
-  the Destination of the requester's root. It finds child agents only when
-  asked. It never finds the requester's own tree. Its results include the
-  summary and outcome status. `participating` keeps only roots where the
-  person is a Participant.
+- `loadAttachment` and `transcribeAudio` use `canAccessConversation` on the
+  Conversation that owns the attachment.
+- `listAgents` with a `query` or a filter finds roots that are public or at
+  the Destination of the requester's root, plus the requester's own tree
+  except the requester. It finds child agents only when asked. Results
+  include the summary and outcome status. `participating` keeps only roots
+  where the person is a Participant. The requester's team ranks first, then
+  roots where the person it works for is a Participant.
 - `searchConversationMessages` is only available in public Conversations
   and returns only public Conversations. It is a Slack tool, so it returns
   only Slack Conversations.

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -52,7 +53,7 @@ describe("conversation pending messages API", () => {
       )
       .limit(1);
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
     );
@@ -181,7 +182,7 @@ describe("conversation pending messages API", () => {
       state,
     });
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
     );
@@ -235,7 +236,7 @@ describe("conversation pending messages API", () => {
       context.set("viewer", testViewer("stranger@example.com"));
       await next();
     });
-    app.route("/", createJuniorApi());
+    app.route("/", createJuniorApi({ app: getAppContext() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
@@ -269,7 +270,7 @@ describe("conversation pending messages API", () => {
 
   it("returns 404 for unknown conversations", async () => {
     await createConversationFixture();
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const response = await app.request(
       "http://localhost/api/conversations/missing/pending-messages",
     );
@@ -297,7 +298,7 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
 
-    const app = createJuniorApi();
+    const app = createJuniorApi({ app: getAppContext() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
     );

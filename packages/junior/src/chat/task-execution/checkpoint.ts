@@ -29,7 +29,6 @@ import {
 import { addAgentTurnUsage, type AgentTurnUsage } from "@/chat/usage";
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { TurnSliceLimitExceededError } from "@/chat/services/turn-limit";
-import { botConfig } from "@/chat/config";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { AgentHistoryBranchError } from "@/chat/conversations/projection";
 import {
@@ -122,6 +121,8 @@ type ProgressCheckpointArgs =
       mode: "paused";
       reason: TurnPauseReason;
       sliceId: number;
+      /** A pause that would start a slice past this fails the turn. */
+      maxSlicesPerTurn: number;
       /**
        * The turn paused before it added its prompt, so `messages` is committed
        * history. Its tail can be the reply of an earlier turn.
@@ -340,8 +341,8 @@ async function savePaused(
       resumeReason: args.reason,
     };
 
-    if (!keepSlice && nextSliceId > botConfig.maxSlicesPerTurn) {
-      const error = new TurnSliceLimitExceededError(botConfig.maxSlicesPerTurn);
+    if (!keepSlice && nextSliceId > args.maxSlicesPerTurn) {
+      const error = new TurnSliceLimitExceededError(args.maxSlicesPerTurn);
       await upsertTurnRecord({
         ...base,
         ...definedProps({ resumedFromSliceId: latest?.resumedFromSliceId }),
@@ -442,11 +443,14 @@ export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
  * save. Returns false when the turn already used its resume or has no slice
  * left.
  */
-export async function pauseLostWorkerTurn(turn: TurnRecord): Promise<boolean> {
+export async function pauseLostWorkerTurn(
+  turn: TurnRecord,
+  maxSlicesPerTurn: number,
+): Promise<boolean> {
   if (
     (turn.lostWorkerResumeCount ?? 0) >= MAX_LOST_WORKER_RESUMES ||
     // Past the slice limit, the save fails the turn without a reply.
-    turn.sliceId + 1 > botConfig.maxSlicesPerTurn
+    turn.sliceId + 1 > maxSlicesPerTurn
   ) {
     return false;
   }
@@ -456,6 +460,7 @@ export async function pauseLostWorkerTurn(turn: TurnRecord): Promise<boolean> {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
     sliceId: turn.sliceId,
+    maxSlicesPerTurn,
     messages: turn.piMessages,
     lostWorkerResumeCount: (turn.lostWorkerResumeCount ?? 0) + 1,
     errorMessage: LOST_WORKER_RESUME_MESSAGE,

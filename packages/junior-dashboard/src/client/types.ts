@@ -35,8 +35,6 @@ export type TranscriptViewToolCallPart = {
   output?: unknown;
   resultTimestamp?: number | undefined;
   startedTimestamp?: number | undefined;
-  /** The Conversation that this `startConversation` call started. */
-  startedConversationId?: string;
   status: "completed" | "error" | "running";
   type: "tool_call";
 };
@@ -116,8 +114,8 @@ export type TranscriptViewTurnContext = {
 export type TranscriptViewMessage = {
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
-  /** Agent invocation whose input this is. An agent wrote it, not a person. */
-  agentInvocationId?: string;
+  /** Set on input that a parent agent wrote, not a person. */
+  fromParentAgent?: true;
   /** Identity id of the author. Conversation `authors` maps it to the person. */
   actorIdentityId?: string;
   contexts?: TranscriptViewTurnContext[];
@@ -205,7 +203,7 @@ export type Conversation = {
   sentryTraceUrl?: string | undefined;
   startedAt: string;
   status: ConversationStatus;
-  /** What the Conversation and its child Conversations wait on. */
+  /** The roll-up status of the Conversation and its child Conversations. */
   treeState?: ConversationSummaryReport["treeState"] | undefined;
   /** A Conversation in the tree watches for an Event or a Timer. */
   watching?: boolean | undefined;
@@ -220,13 +218,9 @@ export type Conversation = {
   threads?: Conversation[] | undefined;
   /** Threads that the feed left out of `threads`. Roots only. */
   omittedThreadCount?: number | undefined;
-  /** A Turn waits on a person to finish an authorization. Server-owned. */
-  awaitingAuthorization?: boolean | undefined;
-  /** The latest Turn failed and no newer Turn started. Server-owned. */
-  latestTurnFailed?: boolean | undefined;
   visibility?: ConversationSummaryReport["visibility"] | undefined;
-  /** The viewer's newest answer here. The viewer's own feed rows only. */
-  viewerAnswer?: ConversationFeedItem["viewerAnswer"] | undefined;
+  /** The Space of the root, or null for a one-off. Feed rows and details. */
+  space?: ConversationSummaryReport["space"] | undefined;
 };
 
 export type Identity = DashboardIdentity;

@@ -37,6 +37,8 @@ function installationFromInteractive(
 export async function handleSlackForm(args: {
   adapter: SlackAdapter;
   body: string;
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   getUserTokenStore: () => UserTokenStore;
   /** Return whether a Slack author may start a Turn, such as by an answer. */
   isAuthorAllowed: (
@@ -83,6 +85,7 @@ export async function handleSlackForm(args: {
             task: () =>
               handleSlackInteractivePayload({
                 adapter,
+                botName: args.botName,
                 payload,
                 isAuthorAllowed: (userId) =>
                   args.isAuthorAllowed(userId, installation),

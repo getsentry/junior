@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   actorDirectoryReportSchema,
   codeOverviewReportSchema,
@@ -22,6 +23,11 @@ import {
   NOW,
   resetMockConversationViewerState,
 } from "../src/mock-reporting/fixtures";
+import { installTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+beforeEach(() => {
+  installTestAppContext();
+});
 
 const DASHBOARD_QA_CHILD_IDS = [
   "junior:internal:dashboard-qa:advisor-plan",
@@ -40,7 +46,7 @@ describe("dashboard canonical-event mock routes", () => {
       startedAt: string,
       lastSeenAt: string,
     ): ConversationSummaryReport => ({
-      kind: "root",
+      kind: "thread",
       channel: "CQA123",
       channelName: "proj-checkout",
       conversationId,
@@ -80,6 +86,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves canonical detail, directory, and aggregate reports", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -90,7 +97,6 @@ describe("dashboard canonical-event mock routes", () => {
     await expect(me.json()).resolves.toEqual({
       autoArchiveDefault: false,
       autoArchiveGraceHours: 24,
-      experimentalUi: false,
       user: { email: "dev@example.com", emailVerified: true, isAdmin: false },
     });
 
@@ -287,6 +293,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("serves direct canonical event fixtures for every dashboard state", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -330,25 +337,25 @@ describe("dashboard canonical-event mock routes", () => {
     expect(dashboardQa.annotations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          kind: "resource_link",
+          kind: "object",
           key: "getsentry/getsentry#21571",
           plugin: "github",
           status: "merged",
         }),
         expect.objectContaining({
-          kind: "resource_link",
+          kind: "object",
           key: "getsentry/getsentry#21572",
           plugin: "github",
           status: "open",
         }),
         expect.objectContaining({
-          kind: "resource_link",
+          kind: "object",
           key: "getsentry/getsentry#21569",
           plugin: "github",
           status: "draft",
         }),
         expect.objectContaining({
-          kind: "resource_link",
+          kind: "object",
           key: "getsentry/sentry#121727",
           plugin: "github",
           status: "merged",
@@ -440,6 +447,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("nests shown Threads under their root and archives children for everyone", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -489,7 +497,7 @@ describe("dashboard canonical-event mock routes", () => {
       );
       expect(archivedThread).toMatchObject({
         agentTree: [
-          { conversationId: DASHBOARD_QA_CONVERSATION_ID, kind: "root" },
+          { conversationId: DASHBOARD_QA_CONVERSATION_ID, kind: "thread" },
           { conversationId: DASHBOARD_QA_ARCHIVED_THREAD_ID, kind: "thread" },
         ],
         kind: "thread",
@@ -561,6 +569,7 @@ describe("dashboard canonical-event mock routes", () => {
 
   it("loads canonical child conversations through the ordinary detail route", async () => {
     const app = createDashboardApp({
+      app: getAppContext(),
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
@@ -619,11 +628,16 @@ describe("dashboard mock sends", () => {
     resetMockDashboardState();
   });
 
-  const app = createDashboardApp({
-    agentName: "Junior",
-    authRequired: false,
-    allowedDomains: [],
-    mockConversations: true,
+  // The API reads the app context when it is built, so build it per test.
+  let app: ReturnType<typeof createDashboardApp>;
+  beforeEach(() => {
+    app = createDashboardApp({
+      app: getAppContext(),
+      agentName: "Junior",
+      authRequired: false,
+      allowedDomains: [],
+      mockConversations: true,
+    });
   });
   const post = (path: string, body: unknown) =>
     app.fetch(
@@ -769,5 +783,67 @@ describe("dashboard mock sends", () => {
     expect((await readDetail(DASHBOARD_QA_CONVERSATION_ID)).forks).toEqual([
       conversationId,
     ]);
+  });
+});
+
+describe("dashboard mock Spaces", () => {
+  afterEach(() => {
+    resetMockDashboardState();
+  });
+
+  let app: ReturnType<typeof createDashboardApp>;
+  beforeEach(() => {
+    app = createDashboardApp({
+      app: getAppContext(),
+      agentName: "Junior",
+      authRequired: false,
+      allowedDomains: [],
+      mockConversations: true,
+    });
+  });
+  const patch = (path: string, body: unknown) =>
+    app.fetch(
+      new Request(`http://localhost/api${path}`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      }),
+    );
+  const archivedAt = async (conversationId: string) =>
+    conversationDetailReportSchema.parse(
+      await (
+        await app.fetch(
+          new Request(
+            `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+          ),
+        )
+      ).json(),
+    ).archivedAt;
+
+  it("restores only the Conversations that the Space's archive archived", async () => {
+    // Both roots are in the Billing migration Space.
+    const billing = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
+    const onItsOwn = "internal:history-6";
+    const withTheSpace = "internal:questions-qa";
+    const archived = await patch(
+      `/conversations/${encodeURIComponent(onItsOwn)}/archive`,
+      { applyToChildren: true, archived: true, lastSeenAt: NOW },
+    );
+    expect(archived.status).toBe(200);
+    const ownArchive = await archivedAt(onItsOwn);
+    expect(ownArchive).toBeTruthy();
+
+    expect(
+      (await patch(`/spaces/${billing}/archive`, { archived: true })).status,
+    ).toBe(200);
+    expect(await archivedAt(withTheSpace)).toBeTruthy();
+    // The Space's archive leaves the earlier archive as it was.
+    expect(await archivedAt(onItsOwn)).toBe(ownArchive);
+
+    expect(
+      (await patch(`/spaces/${billing}/archive`, { archived: false })).status,
+    ).toBe(200);
+    expect(await archivedAt(withTheSpace)).toBeFalsy();
+    expect(await archivedAt(onItsOwn)).toBe(ownArchive);
   });
 });

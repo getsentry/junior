@@ -26,7 +26,58 @@ export interface PluginOAuthBearerCredentials {
   type: "oauth-bearer";
 }
 
-export type PluginCredentials = PluginOAuthBearerCredentials;
+/** Request header that carries a workload identity token. */
+export type PluginWorkloadIdentityHeader =
+  | "Authorization"
+  | "Proxy-Authorization"
+  | "X-Serverless-Authorization";
+
+/**
+ * Google Cloud token that Junior mints for one service account.
+ *
+ * `service-account-jwt` signs a JWT with `iss` and `sub` set to the service
+ * account (Identity-Aware Proxy accepts it). `id-token` mints a Google ID
+ * token (Cloud Run accepts it). `access-token` mints an OAuth access token for
+ * Google APIs.
+ */
+export type PluginGcpWorkloadIdentityToken =
+  | { audience: string; token: "id-token" }
+  | { audience: string; token: "service-account-jwt" }
+  | { scopes: string[]; token: "access-token" };
+
+/** Google Cloud workload identity federation through one service account. */
+export type PluginGcpWorkloadIdentityConfig = PluginGcpWorkloadIdentityToken & {
+  /** Service account email that Junior impersonates. */
+  serviceAccount: string;
+  /** `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. */
+  workloadIdentityProvider: string;
+};
+
+/** Microsoft Entra ID workload identity federation for one app registration. */
+export interface PluginAzureWorkloadIdentityConfig {
+  clientId: string;
+  /** Token scope, such as `api://<app>/.default`. */
+  scope: string;
+  tenantId: string;
+}
+
+/**
+ * Bot credential that Junior mints on the host from the deployment's Vercel
+ * OIDC token. Set exactly one of `gcp` or `azure`.
+ */
+export type PluginWorkloadIdentityCredentials = {
+  domains: string[];
+  /** Defaults to `Authorization`. */
+  header?: PluginWorkloadIdentityHeader;
+  type: "workload-identity";
+} & (
+  | { azure?: never; gcp: PluginGcpWorkloadIdentityConfig }
+  | { azure: PluginAzureWorkloadIdentityConfig; gcp?: never }
+);
+
+export type PluginCredentials =
+  | PluginOAuthBearerCredentials
+  | PluginWorkloadIdentityCredentials;
 
 export interface PluginNpmRuntimeDependency {
   package: string;
@@ -78,17 +129,35 @@ export interface PluginMcpOAuthClientConfig {
   scope?: string;
 }
 
+/** Guardian settings for one MCP server. */
+export interface PluginMcpGuardianConfig {
+  /**
+   * Exact remote tool names whose calls skip review because they have no
+   * effect. Every other tool is reviewed, also one the server renames.
+   */
+  skipReview?: string[];
+}
+
 export interface PluginMcpConfig {
   /** Provider tools exposed directly to the model. */
   allowedTools?: string[];
   /** Bot auth: sign short-lived JWT assertions instead of per-actor OAuth. */
   auth?: PluginMcpAuthConfig;
+  /** How Guardian treats this server's tools. */
+  guardian?: PluginMcpGuardianConfig;
   /** Request headers. Values may use `${NAME}` refs to declared env vars; Junior resolves them at connect time. */
   headers?: Record<string, string>;
   /** Per-actor OAuth with a pre-registered client instead of dynamic client registration. */
   oauthClient?: PluginMcpOAuthClientConfig;
   transport: "http";
   url: string;
+  /**
+   * Provider tools that link cards and their images may call as the viewer
+   * (`viewerMcp`). Omit for none. Each must be loaded: listed in
+   * `allowedTools` or `wrappedTools`, or any tool when `allowedTools` is
+   * unset. The provider must also mark each call read-only.
+   */
+  viewerTools?: string[];
   /** Provider tools hidden from the model and callable only by plugin-owned wrapper tools. */
   wrappedTools?: string[];
 }

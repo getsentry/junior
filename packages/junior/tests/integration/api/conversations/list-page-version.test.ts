@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { CONTENT_VERSION_HEADER, conversationFeedSchema } from "@/api/schema";
@@ -18,7 +19,7 @@ describe("conversation list API page versions", () => {
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         visibility: "public",
       });
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
       const read = (search: string, version?: string) =>
         app.request(`http://localhost/api/conversations${search}`, {
           headers: version ? { [CONTENT_VERSION_HEADER]: version } : {},

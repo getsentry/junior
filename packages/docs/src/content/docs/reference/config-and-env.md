@@ -145,7 +145,7 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | ----------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `JUNIOR_WEB_PUSH_PUBLIC_KEY`  | Conditional | VAPID public key. Required for push notifications.                                                                                      |
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
-| `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to an `https:` `JUNIOR_BASE_URL`. Notifications stay off with an `http:` URL. |
+| `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
 
 ## Build-time snapshot warmup
 
@@ -189,7 +189,7 @@ This needs no provider call and is always on.
 To also match by meaning, enable event embeddings:
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   eventEmbeddings: { enabled: true },
 });
 ```
@@ -208,7 +208,7 @@ are deliberately dogfooding them. There is no environment-variable opt-in.
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   experimental: {
     // Reply to non-mention messages in Slack threads Junior already joined.
     // Off by default. Without this, Junior only replies to explicit @mentions
@@ -226,7 +226,7 @@ const app = await createApp({
 });
 ```
 
-Child agents are always on: every app gives the model `spawnAgent`,
+Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
 `experimental.subagents` was removed; remove it from your config, because
 Junior rejects unknown experimental keys.
@@ -234,15 +234,15 @@ Junior rejects unknown experimental keys.
 A child agent is a Task by default: only its parent gives it work. The model
 can start a Thread instead, a child agent that people can open and message
 directly. A parent can have at most 8 child agents with open work, Tasks and
-Threads alike. The model can archive a finished Thread with `archiveAgent`.
+Threads alike. The model can archive a finished child agent with `archiveAgent`.
 
 A stopped conversation gives its child agents no new work: its `messageAgent`
-calls return `noted` and start nothing, and its `spawnAgent` calls fail.
+calls return `noted` and start nothing, and its `startAgent` calls fail.
 
-By default, a child agent of the root Conversation can start its own child
-agents, and those cannot start more. Set `limits.maxAgentDepth` to change how
-many levels of child agents can start their own. `0` lets only the root
-Conversation start child agents.
+By default, a child agent of the root Conversation and its child agents can
+start their own child agents, and the level below cannot start more. Set
+`limits.maxAgentDepth` to change how many levels of child agents can start
+their own. `0` lets only the root Conversation start child agents.
 
 Each event automation can start at most 10 runs in a rolling minute. Set
 `limits.eventAutomationRunLimit.maxRuns` to change the count. Set
@@ -286,10 +286,12 @@ comma-separated or JSON array of domains. It is optional, but we recommend it.
 Junior logs a warning at startup when it is empty.
 
 ```ts title="server.ts"
-export default await createApp({
+const { app } = await createApp({
   allowedDomains: ["example.com"],
   plugins,
 });
+
+export default app;
 ```
 
 - **Slack:** Junior starts work from a mention or DM only when the email of the
@@ -320,7 +322,7 @@ on an isolated deployment whose database is a disposable copy, and choose that
 deployment in app code, for example:
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   experimental: {
     "operator-tools":
       process.env.VERCEL_ENV === "preview" &&
@@ -336,7 +338,7 @@ Without overrides, Junior runs every agent Turn on Claude Opus 5.5 with high rea
 To override it, pass `modelId` to `createApp()`, or set `AI_MODEL`. Set `AI_REASONING_LEVEL` to change the reasoning level. Pass auxiliary model ids on the same `createApp()` options object. App config overrides the model env settings.
 
 ```ts
-const app = await createApp({
+const { app } = await createApp({
   modelId: "anthropic/claude-opus-5.5",
   decisionModelId: "typesafe-ai/jev",
   fastModelId: "openai/gpt-6-luna",
@@ -444,7 +446,7 @@ Pass `configDefaults` to `createApp()` to set provider defaults across all conve
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   configDefaults: {
     "sentry.org": "sentry",
     "github.org": "myorg",
@@ -453,7 +455,7 @@ const app = await createApp({
 });
 ```
 
-Keys should be registered plugin config keys. Junior retains unregistered defaults but warns at startup because they usually indicate missing plugin wiring. Channel-scoped overrides (`jr-rpc config set`) take precedence.
+Keys should be registered plugin config keys. Junior retains unregistered defaults but warns at startup because they usually indicate missing plugin wiring. Values that Junior sets for a Slack channel or a Space take precedence, and a Space's value wins over a channel's.
 
 ## Sandbox configuration
 
@@ -462,7 +464,7 @@ Pass sandbox sizing to `createApp()`. Each vCPU provides 2 GB of memory, so this
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   sandbox: {
     vcpus: 4,
   },
@@ -476,7 +478,7 @@ Pass `sandbox.egressTracePropagationDomains` when sandboxed commands should keep
 ```ts
 import { createApp } from "@sentry/junior";
 
-const app = await createApp({
+const { app } = await createApp({
   sandbox: {
     egressTracePropagationDomains: ["sentry.io", "*.sentry.io"],
   },

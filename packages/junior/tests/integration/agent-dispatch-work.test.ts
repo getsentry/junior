@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
@@ -9,7 +10,7 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
-import { enqueueChildResultToParent } from "@/chat/agent-invocations/result";
+import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
@@ -401,17 +402,11 @@ describe("agent dispatch conversation work", () => {
       nowMs: Date.now() - 120_000,
       parentConversationId: conversationId,
     });
-    await enqueueChildResultToParent({
+    await enqueueStarterUpdate({
       actor: { name: "automation-run", platform: "system" },
       nowMs: Date.now() - 60_000,
       queue,
-      result: {
-        kind: "reply",
-        reply: {
-          text: "The release is green.",
-          toolCallId: "call-child-reply",
-        },
-      },
+      update: { status: "done", text: "The release is green." },
       messageKey: "call-child-reply",
       sender: child,
       turnId: "turn_watch-follow-up-child",
@@ -430,7 +425,13 @@ describe("agent dispatch conversation work", () => {
           ts: "1700000000.000900",
         }),
       ),
-      services: { getSlackAdapter: () => adapter, queue, runtime, state },
+      services: {
+        app: getAppContext(),
+        getSlackAdapter: () => adapter,
+        queue,
+        runtime,
+        state,
+      },
     });
     await processNext();
     expect(threadPosts().at(-1)).toBe("The digest is up to date.");
@@ -639,6 +640,7 @@ describe("agent dispatch conversation work", () => {
     const paused = await getTurnRecord(conversationId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
     await saveTurnCheckpoint({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId,
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
       lostWorkerResumeCount: 1,

@@ -7,6 +7,7 @@
  */
 import type { StateAdapter } from "chat";
 import * as z from "zod";
+import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -24,7 +25,10 @@ import {
   listTurnSummaries,
   recordTurnSummary,
 } from "@/chat/task-execution/checkpoint";
-import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
+import {
+  AuthorizationFlowDisabledError,
+  missingAuthorizationReason,
+} from "@/chat/services/auth-pause";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
   appendAndEnqueueInboundMessage,
@@ -174,12 +178,25 @@ export async function enqueueAgentDispatch(
     activityAtMs: claimedDispatch.createdAtMs,
     conversationId,
     destination,
-    kind: isAutomationRun(claimedDispatch) ? "automation" : "root",
+    kind: isAutomationRun(claimedDispatch) ? "automation" : "thread",
     nowMs,
     source: "plugin",
     sessionSource: claimedDispatch.source,
     ...(claimedDispatch.title ? { title: claimedDispatch.title } : undefined),
   });
+  // The run's row exists before its dispatch. Link it now, before the turn
+  // is enqueued, so everything the run does belongs to its Automation.
+  const source = claimedDispatch.source;
+  if (
+    (source.kind === "scheduled_automation" ||
+      source.kind === "event_automation") &&
+    source.automationRunId
+  ) {
+    await linkAutomationRunConversation({
+      conversationId,
+      runId: source.automationRunId,
+    });
+  }
   // A run that starts in a thread owns it, so a person's reply there joins
   // the run before its first reply. A thread that another Conversation
   // started in stays with that Conversation.
@@ -391,16 +408,6 @@ function getDispatchBlockingError(
     : undefined;
 }
 
-// A system-credential run has no account to connect, so name the real fix.
-function missingAuthorizationReason(
-  dispatch: DispatchRecord,
-  provider: string,
-): string {
-  return dispatch.credentialSubject
-    ? `This run needs a connected ${provider} account.`
-    : `This run uses system credentials, which have no ${provider} access. Switch it to creator credentials and connect a ${provider} account.`;
-}
-
 async function persistBlockedDispatchTurn(
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
@@ -423,7 +430,9 @@ async function persistBlockedDispatchTurn(
   await markDispatchBlocked(
     dispatch.id,
     error instanceof AuthorizationFlowDisabledError
-      ? missingAuthorizationReason(dispatch, error.provider)
+      ? missingAuthorizationReason(error.provider, {
+          personCredentials: Boolean(dispatch.credentialSubject),
+        })
       : error.message,
   );
 }

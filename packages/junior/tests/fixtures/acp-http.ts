@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
@@ -9,6 +10,7 @@ import { createConversationWork } from "@/chat/app/conversation-work";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ConversationWebHarness } from "./conversation";
 import { createSlackAdapterFixture } from "./conversation-work";
+import { mockBuiltSystemPrompts } from "./built-system-prompts";
 
 export const ACP_TEST_URL = "http://junior.test/api/acp";
 
@@ -28,12 +30,7 @@ export function mockAcpDashboardConfig(botName = "junior"): void {
     plugins: undefined,
     pluginRuntimeRegistrations: [],
   }));
-  // A juniorNitro() build has both modules. This build has no plugins.
-  vi.doMock("#junior/system-prompts", async () => {
-    const { buildSystemPromptTable } =
-      await import("@/chat/system-prompt-table");
-    return { systemPrompts: await buildSystemPromptTable([], botName) };
-  });
+  mockBuiltSystemPrompts(botName);
 }
 
 /** Read the browser verification code shown by an ACP URL elicitation. */
@@ -94,6 +91,7 @@ export function createIndependentConversationWork(
   state: StateAdapter = harness.state,
 ) {
   return createConversationWork({
+    app: getAppContext(),
     agentRunner: harness.agentRunner,
     conversationStore: harness.conversationStore,
     getSlackAdapter: () => createSlackAdapterFixture(),

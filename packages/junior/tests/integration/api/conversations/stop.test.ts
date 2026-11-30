@@ -1,13 +1,7 @@
-import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { createDeliverToParent } from "@/chat/agent-invocations/result";
-import { stopChildAgentsOf } from "@/chat/agent-invocations/stop";
-import {
-  getAgentReplyMessageId,
-  getTurnReplyKey,
-} from "@/chat/agent-invocations/ids";
+import { stopChildAgentsOf } from "@/chat/child-agents/stop";
+import { getAgentReplyMessageId } from "@/chat/child-agents/ids";
 import { stopConversationTurnResponseSchema } from "@/api/schema";
 import type { AgentRun } from "@/chat/agent/types";
 import {
@@ -16,14 +10,14 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
 import {
   getConversationStoppedAtMs,
   resumeConversationTree,
-  stopConversationTree,
-} from "@/chat/conversations/session-stop";
+} from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
 import { getConversationEventStore } from "@/chat/db";
-import { isEventMailboxMetadata } from "@/chat/events/notification";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   ackMessages,
   completeConversationWork,
@@ -39,36 +33,21 @@ import {
 import {
   abortableAgentRunner,
   expectChildAgentStopped,
-  invocationInput,
+  spawnInput,
   loadTurnEvents,
   spawnChildAgent,
   startRunningChildAgent,
-} from "../../../fixtures/agent-invocations";
+  createPublishChildTurn,
+} from "../../../fixtures/child-agents";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
-import { spawnChildWithoutAgentInvocation } from "../../../fixtures/child-without-agent-invocation";
+import { startChildAgent } from "../../../fixtures/child-agent-start";
 import {
   createConversationWorkHarness,
   deferred,
 } from "../../../fixtures/conversation-work";
 import { finishRun } from "../../../fixtures/thread-input";
 import { signedInViewer } from "../../../fixtures/user";
-
-function stopRequest(
-  fixture: ConversationFixture,
-  conversationId: string,
-  email: string,
-) {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(email));
-    await next();
-  });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
-  return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/stop`,
-    { method: "POST" },
-  );
-}
+import { stopRequest } from "../../../fixtures/conversation-stop";
 
 /** List the event types of the child agent input in a parent mailbox. */
 async function parentMailboxEventTypes(
@@ -239,23 +218,17 @@ describe("conversation stop API", () => {
     });
     // Its Turn took its task and replied.
     await work.process(queue.takeMessageFor(done.childConversationId));
-    await createDeliverToParent({ queue, state })({
-      actor: invocationInput.actor,
+    await createPublishChildTurn({ queue, state })({
+      actor: spawnInput.actor,
       conversationId: done.childConversationId,
-      result: {
-        kind: "reply",
-        reply: { text: "Child fact: 42.", toolCallId: "call-reply" },
-      },
+      update: { status: "done", text: "Child fact: 42." },
       turnId: "turn_done-child",
     });
     await ackMessages({
       conversationId: created.conversationId,
       conversationStore,
       inboundMessageIds: [
-        getAgentReplyMessageId(
-          done.childConversationId,
-          getTurnReplyKey("turn_done-child", "call-reply"),
-        ),
+        getAgentReplyMessageId(done.childConversationId, "turn_done-child"),
       ],
       leaseToken,
       state,
@@ -444,10 +417,10 @@ describe("conversation stop API", () => {
       queue,
       state,
     });
-    await createDeliverToParent({ queue, state })({
-      actor: invocationInput.actor,
+    await createPublishChildTurn({ queue, state })({
+      actor: spawnInput.actor,
       conversationId: child.childConversationId,
-      result: { kind: "blocked", text: "Child needs a token." },
+      update: { status: "blocked", text: "Child needs a token." },
       turnId: "turn_blocked-child",
     });
     await expect(
@@ -544,8 +517,8 @@ describe("conversation stop API", () => {
     const stoppedAtMs = Date.now();
     // The tool call's spawn raced the stop of the child: the stop read the
     // tree before the spawn committed, so it reached only the child.
-    const missed = await spawnChildWithoutAgentInvocation({
-      actor: invocationInput.actor,
+    const missed = await startChildAgent({
+      actor: spawnInput.actor,
       conversationStore,
       idempotencyKey: "missed-spawn-grandchild",
       nowMs: stoppedAtMs + 1_000,
@@ -589,8 +562,8 @@ describe("conversation stop API", () => {
     const stoppedAtMs = Date.now();
     // The tool call's spawn raced the stop: the stop read the tree before
     // the spawn committed, so it reached only the root.
-    const missed = await spawnChildWithoutAgentInvocation({
-      actor: invocationInput.actor,
+    const missed = await startChildAgent({
+      actor: spawnInput.actor,
       conversationStore,
       idempotencyKey: "late-root-spawn-child",
       nowMs: stoppedAtMs + 1_000,

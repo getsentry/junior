@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
@@ -26,7 +27,7 @@ function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -36,7 +37,7 @@ describe("people code API", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
   });
 
-  test("attributes code changes through conversation actors", async () => {
+  test("attributes code changes through conversation actors and requesters", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
     const store = createSqlStore(fixture.sql);
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
@@ -128,11 +129,35 @@ describe("people code API", () => {
         title: "Alice fresh change",
         updatedAt: new Date("2026-08-24T08:00:00.000Z"),
       } satisfies CodeChangeInput;
+      // Bob's Conversation opened it, but Alice asked for it, as in a Thread
+      // that someone else started.
+      const alice = await resolveViewerUserFromSql(
+        fixture.sql.db(),
+        "alice@example.com",
+      );
+      const aliceRequestedChange = {
+        ...bobChange,
+        number: 14,
+        openedAt: new Date("2026-08-23T12:00:00.000Z"),
+        providerId: "change-alice-requested",
+        title: "Alice requested change",
+        updatedAt: new Date("2026-08-23T12:00:00.000Z"),
+      } satisfies CodeChangeInput;
       await recordCodeChange(fixture.sql.db(), "github", aliceChange);
       await recordCodeChange(fixture.sql.db(), "github", aliceStaleChange);
       await recordCodeChange(fixture.sql.db(), "github", aliceFreshChange);
       await recordCodeChange(fixture.sql.db(), "github", bobChange);
+      await recordCodeChange(fixture.sql.db(), "github", aliceRequestedChange);
       const codeChanges = createPluginCodeChanges("github");
+      await codeChanges.associateRequesters({
+        identityIds: [alice!.identities[0]!.id],
+        providerId: aliceRequestedChange.providerId,
+      });
+      // A later update keeps the requesters.
+      await recordCodeChange(fixture.sql.db(), "github", {
+        ...aliceRequestedChange,
+        updatedAt: new Date("2026-08-23T13:00:00.000Z"),
+      });
       const activity = { number: 10, repositoryProviderId: "repository-1" };
       await codeChanges.recordActivity({
         ...activity,
@@ -144,7 +169,7 @@ describe("people code API", () => {
         at: new Date("2026-08-01T09:00:00.000Z"),
       });
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/people/alice@example.com/code",
       );
       expect(response.status).toBe(200);
@@ -152,12 +177,12 @@ describe("people code API", () => {
       expect(report.summary).toEqual({
         closed: 0,
         costUsd: 0,
-        created: 2,
+        created: 3,
         idle: 0,
         medianMergeTimeMs: 2 * 24 * 60 * 60 * 1_000,
         merged: 1,
         mergeRate: 1,
-        open: 2,
+        open: 3,
       });
       // Open changes come first, longest idle first, by activity or opening.
       expect(report.changes).toEqual([
@@ -166,6 +191,7 @@ describe("people code API", () => {
           number: 10,
           state: "open",
         }),
+        expect.objectContaining({ number: 14, state: "open" }),
         expect.objectContaining({ number: 13, state: "open" }),
         expect.objectContaining({
           number: 11,
@@ -184,7 +210,7 @@ describe("people code API", () => {
       });
 
       // A person with no User gets an empty report.
-      const unknown = await createJuniorApi().request(
+      const unknown = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/people/nobody@example.com/code",
       );
       expect(unknown.status).toBe(200);
@@ -354,7 +380,9 @@ describe("people code API", () => {
       });
       // Anyone else gets no stack for a private source, so its title stays
       // hidden.
-      expect((await stacks(createJuniorApi()))[2]).toBeUndefined();
+      expect(
+        (await stacks(createJuniorApi({ app: getAppContext() })))[2],
+      ).toBeUndefined();
     } finally {
       await fixture.close();
     }

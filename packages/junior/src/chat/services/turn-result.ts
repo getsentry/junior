@@ -1,4 +1,5 @@
 import { isRetryableAssistantError } from "@earendil-works/pi-ai";
+import * as z from "zod";
 import { logInfo, logWarn, summarizeMessageText } from "@/chat/logging";
 import {
   isLegacyNoReplyMarker,
@@ -26,7 +27,7 @@ import type { Reply, TurnAnswer } from "@/chat/turn-answer";
 import {
   readBlockedReport,
   type BlockedReport,
-} from "@/chat/agent-invocations/blocked-report";
+} from "@/chat/child-agents/blocked-report";
 
 export interface AgentTurnDiagnostics {
   assistantMessageCount: number;
@@ -58,6 +59,8 @@ export interface AgentRunResult {
   blocked?: BlockedReport;
   /** Set when the run ended with no reply. */
   noReply?: NoReply;
+  /** A tool asked a person, so the Turn ends waiting on their answer. */
+  awaitingAnswer?: true;
   sandboxRef?: SandboxRef | undefined;
   piMessages?: PiMessage[] | undefined;
   diagnostics: AgentTurnDiagnostics;
@@ -65,6 +68,11 @@ export interface AgentRunResult {
 
 export interface TurnResultInput {
   newMessages: unknown[];
+  /**
+   * A tool asked a person in any slice of the Turn, not only in
+   * `newMessages`. See `asksPerson`.
+   */
+  awaitingAnswer?: true | undefined;
   userInput: string;
   toolCalls: string[];
   sandboxRef?: SandboxRef | undefined;
@@ -86,6 +94,35 @@ export interface TurnResultInput {
    * stays quiet.
    */
   missingAnswerError?: string;
+}
+
+type CutOffStopReason = "length" | "aborted";
+
+const CUT_OFF_ERRORS = {
+  length: "The final text was cut off at the model's output length limit.",
+  aborted: "The final text was cut off when the model request was aborted.",
+} as const satisfies Record<CutOffStopReason, string>;
+
+/**
+ * Return whether a Pi stop reason means that the model did not finish its
+ * message: `length` at the output token limit, or `aborted`.
+ */
+export function isCutOffStopReason(
+  stopReason: string | undefined,
+): stopReason is CutOffStopReason {
+  return stopReason === "length" || stopReason === "aborted";
+}
+
+const awaitsAnswerSchema = z.looseObject({ awaits_answer: z.literal(true) });
+
+/** Whether a tool result of the Turn says that it asked a person. */
+export function asksPerson(messages: readonly unknown[]): boolean {
+  return messages.some(
+    (message) =>
+      isToolResultMessage(message) &&
+      !isToolResultError(message) &&
+      awaitsAnswerSchema.safeParse(message.details).success,
+  );
 }
 
 /** Process raw agent messages into a structured AgentRunResult. */
@@ -145,11 +182,18 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
     typeof lastAssistant?.stopReason === "string"
       ? lastAssistant.stopReason
       : undefined;
-  const errorMessage =
-    typeof lastAssistant?.errorMessage === "string"
-      ? lastAssistant.errorMessage
-      : undefined;
   const isProviderError = stopReason === "error";
+  // Final text that the model stopped at its output limit, or that an abort
+  // stopped, is not a finished reply.
+  const cutOffError =
+    primaryText && isCutOffStopReason(stopReason)
+      ? CUT_OFF_ERRORS[stopReason]
+      : undefined;
+  const errorMessage =
+    cutOffError ??
+    (typeof lastAssistant?.errorMessage === "string"
+      ? lastAssistant.errorMessage
+      : undefined);
 
   if (noReplyRequested && !isProviderError) {
     logInfo("ai.no_reply.accepted", {
@@ -178,7 +222,7 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
   let outcome: AgentTurnDiagnostics["outcome"];
   if (isProviderError) {
     outcome = "provider_error";
-  } else if (suppressedPrimaryText) {
+  } else if (suppressedPrimaryText || cutOffError) {
     outcome = "execution_failure";
   } else if (primaryText || completedWithoutTerminalText || blocked) {
     outcome = "success";
@@ -203,6 +247,7 @@ export function buildTurnResult(input: TurnResultInput): AgentRunResult {
     text: primaryText,
     ...(blocked ? { blocked } : undefined),
     ...(noReply ? { noReply } : undefined),
+    ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
     sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {
@@ -314,6 +359,7 @@ function buildGatedTurnResult(
     ...(answered && "blocked" in answer
       ? { blocked: answer.blocked }
       : undefined),
+    ...(input.awaitingAnswer ? { awaitingAnswer: true } : undefined),
     sandboxRef: input.sandboxRef,
     piMessages: input.piMessages,
     diagnostics: buildDiagnostics(input, {

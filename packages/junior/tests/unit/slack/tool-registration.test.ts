@@ -1,5 +1,6 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bindAgentTools, bindTurnTools } from "@/chat/agent/tools";
+import { bindAgentTools } from "@/chat/agent/tools";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -11,11 +12,12 @@ import {
 import { createTools } from "@/chat/tool-support/create-tools";
 import { readSlackActionToken } from "@/chat/slack/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { setPlugins } from "@/chat/plugins/agent-hooks";
 import { createApp } from "@/app";
+import { installTestAppContext } from "../../fixtures/app-context";
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 const noopSandbox = {} as any;
@@ -56,6 +58,7 @@ function ctx(
 ): ToolRuntimeContext {
   if (!channelId) {
     return {
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: "local:test:tool-registration",
       destination: {
@@ -69,6 +72,7 @@ function ctx(
   }
 
   return {
+    app: getAppContext(),
     turnTools: rootTurnTools,
     conversationId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
@@ -99,38 +103,39 @@ function ctx(
 
 describe("Slack tool registration", () => {
   beforeEach(() => {
-    setPlugins([]);
+    installTestAppContext();
   });
 
   afterEach(() => {
-    setPlugins([]);
     vi.restoreAllMocks();
   });
 
   it("lists only plugins that can verify or search identity accounts", () => {
-    setPlugins([
-      eventPlugin(),
-      defineJuniorPlugin({
-        manifest: {
-          name: "identity-test",
-          displayName: "Identity test",
-          description: "Verifies test accounts",
-        },
-        hooks: {
-          resolveOAuthAccount: () => ({ id: "account-1" }),
-        },
-      }),
-      defineJuniorPlugin({
-        manifest: {
-          name: "search-test",
-          displayName: "Search test",
-          description: "Searches test accounts",
-        },
-        hooks: {
-          searchUsers: () => [],
-        },
-      }),
-    ]);
+    installTestAppContext({
+      plugins: [
+        eventPlugin(),
+        defineJuniorPlugin({
+          manifest: {
+            name: "identity-test",
+            displayName: "Identity test",
+            description: "Verifies test accounts",
+          },
+          hooks: {
+            resolveOAuthAccount: () => ({ id: "account-1" }),
+          },
+        }),
+        defineJuniorPlugin({
+          manifest: {
+            name: "search-test",
+            displayName: "Search test",
+            description: "Searches test accounts",
+          },
+          hooks: {
+            searchUsers: () => [],
+          },
+        }),
+      ],
+    });
 
     const tools = createTools([], {}, ctx("D12345"));
     expect(tools["userLookup"]?.inputSchema).toMatchObject({
@@ -179,11 +184,11 @@ describe("Slack tool registration", () => {
     expect(tools["searchConversationMessages"]?.source?.id).toBe(
       "conversations",
     );
-    expect(tools["searchConversations"]?.exposure).toBe("deferred");
-    expect(tools["searchConversations"]?.source?.id).toBe("conversations");
-    expect(
-      tools["searchConversations"]?.inputSchema["properties"],
-    ).toHaveProperty("channel_id");
+    expect(tools["listAgents"]?.exposure).toBe("deferred");
+    expect(tools["listAgents"]?.source?.id).toBe("agents");
+    expect(tools["listAgents"]?.inputSchema["properties"]).toHaveProperty(
+      "query",
+    );
     expect(tools["searchConversationEvents"]?.exposure).toBe("deferred");
     expect(tools["searchConversationEvents"]?.source?.id).toBe("conversations");
     expect(tools["stopWatchingResources"]?.exposure).toBe("deferred");
@@ -203,20 +208,17 @@ describe("Slack tool registration", () => {
     const tools = createTools([], {}, ctx("C12345", "private"));
 
     expect(tools).not.toHaveProperty("searchConversationMessages");
-    expect(tools).toHaveProperty("searchConversations");
+    expect(tools).toHaveProperty("listAgents");
   });
 
-  it("registers Conversation search without a channel filter outside Slack", () => {
+  it("registers Conversation search outside Slack", () => {
     const tools = createTools(
       [],
       {},
       { ...ctx(), conversationPrivacy: "public" },
     );
 
-    expect(tools).toHaveProperty("searchConversations");
-    expect(
-      tools["searchConversations"]?.inputSchema["properties"],
-    ).not.toHaveProperty("channel_id");
+    expect(tools).toHaveProperty("listAgents");
     expect(tools).not.toHaveProperty("searchConversationMessages");
   });
 
@@ -245,7 +247,7 @@ describe("Slack tool registration", () => {
   });
 
   it("registers the same tools for every Turn origin in a Slack Conversation", () => {
-    setPlugins([eventPlugin()]);
+    installTestAppContext({ plugins: [eventPlugin()] });
     const slackActor = {
       platform: "slack" as const,
       teamId: "T123",
@@ -302,7 +304,7 @@ describe("Slack tool registration", () => {
       expect(modelView(tools)).toBe(modelView(messageTurn));
       expect(tools["createAutomation"]?.disabledReason).toBeDefined();
       expect(tools["addReaction"]?.disabledReason).toBeDefined();
-      expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+      expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
     }
     expect(messageTurn["createAutomation"]?.disabledReason).toBeUndefined();
     expect(messageTurn).toHaveProperty("loadSkill");
@@ -351,8 +353,8 @@ describe("Slack tool registration", () => {
 
   it("loads the tool that asks a person in every root Turn", () => {
     const tools = createTools([], {}, ctx());
-    expect(tools["addInboxItem"]?.exposure).not.toBe("deferred");
-    expect(tools["addInboxItem"]?.disabledReason).toBeUndefined();
+    expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
+    expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
     // A child agent reports the need to its parent.
     const childTools = createTools(
@@ -363,11 +365,12 @@ describe("Slack tool registration", () => {
         parentConversationId: "slack:C12345:1700000000.000",
         turnTools: turnBehavior({
           kind: "task",
+          hasParent: true,
           personInput: false,
         }).tools,
       },
     );
-    expect(childTools["addInboxItem"]?.disabledReason).toContain(
+    expect(childTools["askUserQuestion"]?.disabledReason).toContain(
       "reportBlocked",
     );
   });
@@ -377,6 +380,7 @@ describe("Slack tool registration", () => {
       [],
       {},
       {
+        app: getAppContext(),
         turnTools: rootTurnTools,
         conversationId: "local:test:run-test",
         destination: {
@@ -418,7 +422,7 @@ describe("Slack tool registration", () => {
 
 describe("agent tool binding", () => {
   afterEach(async () => {
-    // Restore the default maxAgentDepth, 1.
+    // Restore the default maxAgentDepth, 2.
     await createApp();
   });
 
@@ -446,32 +450,6 @@ describe("agent tool binding", () => {
     };
   }
 
-  // A person's Turn in a Thread lists the Thread's agent tools, so the
-  // Thread keeps one tool list, but its own tools have none: `createTools`
-  // disables them, also when maxAgentDepth is above 0.
-  it("lists but does not give agent tools to a person's Turn in a Thread", async () => {
-    await createApp({ limits: { maxAgentDepth: 1 } });
-    const { environment, messageAgent, run, spawnAgent } = agentRun();
-    const behavior = turnBehavior({ kind: "thread", personInput: true });
-
-    expect(bindTurnTools(run, behavior)).toEqual({
-      turnTools: behavior.tools,
-      listedTools: {
-        ...behavior.tools,
-        agents: "children_and_parent",
-        reply: "parent",
-        reportBlocked: "parent",
-      },
-      spawnAgent,
-      messageAgent,
-    });
-    expect(behavior.tools.agents).toBe("none");
-    expect(environment.bindMessageAgent).toHaveBeenCalledWith(
-      run,
-      "children_and_parent",
-    );
-  });
-
   // A root always spawns. A child spawns only when maxAgentDepth is above 0,
   // and it can always message its parent. A root's messageAgent rejects
   // `parent` when it is called, as the root has no parent agent.
@@ -485,9 +463,9 @@ describe("agent tool binding", () => {
       await createApp({ limits: { maxAgentDepth } });
       const { environment, messageAgent, run, spawnAgent } = agentRun();
 
-      expect(bindAgentTools(run, agents)).toEqual(
-        spawns ? { spawnAgent, messageAgent } : { messageAgent },
-      );
+      expect(
+        bindAgentTools(run, agents, getAppContext().config.bot.maxAgentDepth),
+      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
       expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
     },
   );

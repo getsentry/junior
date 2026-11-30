@@ -296,6 +296,57 @@ test("allows user-level dashboard E2E specs and page script in shared helpers", 
   );
 });
 
+const DASHBOARD_HELPER_PATH = "packages/junior-dashboard/e2e/harness.ts";
+
+/** Check one dashboard E2E rule on a spec and a helper with the same text. */
+function dashboardE2eErrors(ruleId, contents) {
+  return checkAgentTestArchitecture(
+    [
+      integrationTest(contents, DASHBOARD_E2E_PATH),
+      integrationTest(contents, DASHBOARD_HELPER_PATH),
+    ],
+    {},
+    DASHBOARD_SPEC_RULES.filter((rule) => rule.id === ruleId),
+  ).map((error) => error.split(":")[0]);
+}
+
+test("rejects toPass retries and network idle waits in dashboard E2E specs and helpers", () => {
+  assert.deepEqual(
+    dashboardE2eErrors(
+      "dashboard-e2e-retry-loop",
+      "await expect(async () => { await item.hover(); }).toPass();",
+    ),
+    [DASHBOARD_E2E_PATH, DASHBOARD_HELPER_PATH],
+  );
+  assert.deepEqual(
+    dashboardE2eErrors(
+      "dashboard-e2e-network-idle",
+      'await page.goto(url, { waitUntil: "networkidle" });',
+    ),
+    [DASHBOARD_E2E_PATH, DASHBOARD_HELPER_PATH],
+  );
+});
+
+test("rejects forwarded routes in dashboard E2E specs and helpers", () => {
+  assert.deepEqual(
+    dashboardE2eErrors(
+      "dashboard-e2e-route-forward",
+      "const response = await route.fetch();",
+    ),
+    [DASHBOARD_E2E_PATH, DASHBOARD_HELPER_PATH],
+  );
+});
+
+test("rejects ignored route handler errors in dashboard E2E specs and helpers", () => {
+  assert.deepEqual(
+    dashboardE2eErrors(
+      "dashboard-e2e-ignore-route-errors",
+      'await page.unrouteAll({ behavior: "ignoreErrors" });',
+    ),
+    [DASHBOARD_E2E_PATH, DASHBOARD_HELPER_PATH],
+  );
+});
+
 const EVAL_PATH = "packages/junior-evals/evals/conversation/new.eval.ts";
 
 test("rejects agent test contract violations above the baseline", () => {
@@ -320,6 +371,58 @@ test("rejects agent test contract violations above the baseline", () => {
       `${EVAL_PATH}: agent tests must import only the agent test fixture, the public app API, plugin packages, and test libraries (3 found)`,
       `${TEST_PATH}: tests must not fake the model; run the real agent through the agent test fixture (1 found)`,
       `${TEST_PATH}: tests must not mutate runtime config or reload modules; pass options to createApp() or agent() (1 found)`,
+    ],
+  );
+});
+
+test("rejects a process.env assignment in integration tests and fixtures", () => {
+  const contents = "process.env = { ...ORIGINAL_ENV };";
+  assert.deepEqual(
+    checkAgentTestArchitecture(
+      [
+        integrationTest(contents),
+        integrationTest(contents, "packages/junior/tests/fixtures/env.ts"),
+        integrationTest(contents, "packages/junior/tests/unit/env.test.ts"),
+        integrationTest('if (process.env === env) vi.stubEnv("A", "1");'),
+      ],
+      {},
+    ),
+    [
+      `${TEST_PATH}: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)`,
+      "packages/junior/tests/fixtures/env.ts: integration tests and test fixtures must change env with vi.stubEnv, not assign a new object to process.env (1 found)",
+    ],
+  );
+});
+
+test("rejects a Junior module mock in unit and component tests", () => {
+  const unitPath = "packages/junior/tests/unit/chat/new.test.ts";
+  const componentPath = "packages/junior/tests/component/new.test.ts";
+  assert.deepEqual(
+    checkAgentTestArchitecture(
+      [
+        integrationTest(
+          [
+            'vi.mock("@/chat/config", () => ({}));',
+            "vi.doMock(\n  '#junior/config',\n  () => ({}),\n);",
+            'vi.mock(import("@sentry/junior-plugin-api"));',
+            'vi.mock("../../../src/chat/db", () => ({}));',
+            'vi.mock("@vercel/sandbox", () => ({}));',
+            'vi.mock("@modelcontextprotocol/sdk/client", () => ({}));',
+            'vi.mock("../helpers", () => ({}));',
+          ].join("\n"),
+          unitPath,
+        ),
+        integrationTest('vi.mock("@/chat/db");', componentPath),
+        integrationTest(
+          'vi.mock("@/chat/db");',
+          "packages/junior/tests/fixtures/sql.ts",
+        ),
+      ],
+      {},
+    ),
+    [
+      `${unitPath}: unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package (4 found)`,
+      `${componentPath}: unit and component tests must not mock Junior modules; build a real app context and pass it in. Mock only an external package (1 found)`,
     ],
   );
 });

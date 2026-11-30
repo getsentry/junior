@@ -28,6 +28,8 @@
   /*
    * Dashboard type scale.
    * Prefer these named steps over arbitrary text-[Nrem] values.
+   * text-3xs is only for a Conversation icon's two-letter glyph. Do not use
+   * it anywhere else.
    * text-2xs is reserved for compact badges and chart annotations.
    * Use text-xs or larger for body copy, controls, subtext, and standalone metadata.
    */
@@ -38,6 +40,8 @@
    */
   --spacing-header: 3.5rem;
 
+  --text-3xs: 0.5625rem; /* 9px — Conversation icon glyphs only */
+  --text-3xs--line-height: 1;
   --text-2xs: 0.75rem; /* 12px — compact badges and chart annotations */
   --text-2xs--line-height: 1.15;
   --text-xs: 0.8125rem; /* 13px — labels, badges, meta, table headers */
@@ -92,6 +96,27 @@
   --color-dashboard-accent-text: #ddd3ff;
   --color-dashboard-focus: #beaaff;
 
+  /*
+   * Status indicator: needs-you is the amber dot of a Conversation that waits
+   * on the viewer and failed is the red dot of a failed Turn. The working ring
+   * uses text-muted.
+   */
+  --color-dashboard-needs-you: #f6b62b;
+  --color-dashboard-failed: #f87171;
+  --animate-status-ripple: status-ripple 1.6s cubic-bezier(0.2, 0.6, 0.3, 1)
+    infinite;
+
+  @keyframes status-ripple {
+    0% {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(2.1);
+      opacity: 0;
+    }
+  }
+
   /* Hairline borders (pre-multiplied so themes can flip without white/black literals) */
   --color-dashboard-border-subtle: rgb(255 255 255 / 0.06);
   --color-dashboard-border: rgb(255 255 255 / 0.08);
@@ -143,6 +168,9 @@
   --color-dashboard-accent: #7553ff;
   --color-dashboard-accent-text: #5b3bd9;
   --color-dashboard-focus: #7553ff;
+
+  --color-dashboard-needs-you: #e39b00;
+  --color-dashboard-failed: #dc2626;
 
   --color-dashboard-border-subtle: rgb(0 0 0 / 0.06);
   --color-dashboard-border: rgb(0 0 0 / 0.09);
@@ -308,7 +336,7 @@
    height. */
 @custom-variant tall (@media (min-height: 62.5rem));
 
-/* The new UI's nav pane footer: room for the spend meter on two rows. */
+/* The nav pane footer: room for the spend meter on two rows. */
 @custom-variant pane-tall (@media (min-height: 45rem));
 
 /* Desktop and mobile layouts. Width alone treats landscape phones as

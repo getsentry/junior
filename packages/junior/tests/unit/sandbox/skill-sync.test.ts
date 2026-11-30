@@ -6,6 +6,10 @@ import type { SetSpanAttributes } from "@/chat/logging";
 import { syncSkillsToSandbox } from "@/chat/sandbox/skill-sync";
 import { sandboxSkillFile } from "@/chat/sandbox/paths";
 import { discoverSkills, resetSkillDiscoveryCache } from "@/chat/skills";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
+
 const temporaryDirectories: string[] = [];
 
 async function makeSkill(): Promise<string> {

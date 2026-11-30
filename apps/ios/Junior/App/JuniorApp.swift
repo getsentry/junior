@@ -43,7 +43,9 @@ struct RootView: View {
       } else {
         // Half-screen Split View and Stage Manager windows can be regular
         // but too narrow for the list beside the open item.
-        GeometryReader { shell(split: sizeClass == .regular && $0.size.width >= splitMinWidth) }
+        GeometryReader {
+          shell(split: sizeClass == .regular && ($0.size.width >= splitMinWidth || $0.bookFold != nil))
+        }
       }
     }
     .background(Tokens.bg.ignoresSafeArea())
@@ -51,6 +53,7 @@ struct RootView: View {
     .sheet(item: $window.webPage) { url in
       SafariView(url: url).ignoresSafeArea()
     }
+    .sheet(isPresented: $window.changelogOpen) { ChangelogSheet { window.changelogOpen = false } }
     .alert("The demo has no web dashboard", isPresented: $window.demoWebNotice) {
       Button("OK", role: .cancel) {}
     } message: {

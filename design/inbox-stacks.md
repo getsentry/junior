@@ -24,31 +24,6 @@ can act on it.
   To do, Up for grabs, and other sections, around the normal Inbox rows.
   It adds no color.
 
-## Entry points
-
-- Dashboard: Inbox, with To do, Up for grabs, and FYI. Snoozed. The
-  Conversations view.
-- The stack title, which opens the root Conversation. A click on empty
-  space in the stack's header does the same.
-- A right-click anywhere on a stack, which opens the root Conversation's
-  menu, as on its Conversation row. On a link or an image in a card, but
-  not on the stack or card title, the browser's own menu opens.
-- A row click, which opens the row and its answer form.
-- On each row, on hover: Dismiss, Snooze, and the row's main step, as
-  icons with their names as tooltips. The main step comes last. On a code
-  change row it opens the change on its provider, such as "Review on
-  GitHub". A row with no main step, such as a question, shows Expand. A
-  "To do for you" row's main step is Done. A touch screen has no
-  hover, so there a row shows its actions only once it is open. Rows do
-  not repeat them.
-- On a stack: Dismiss and Snooze, as quiet buttons in the order of a
-  row's actions, and the stack's item count once, right-most. The buttons
-  do not repeat the count. Their names say what they cover, such as
-  "Snooze 3 items in this stack". Snooze covers every row. Dismiss covers
-  the open asks that the viewer can act on, except To-dos.
-- On a Conversation row, on hover: Archive, Pin, then Open, last.
-- A link to one item, such as `/?view=inbox&item=<id>`, opens its row.
-
 ## Rules
 
 Grouping:
@@ -70,17 +45,12 @@ Grouping:
   the rest when its open row is past the first four.
 - An open row says each fact once. The row's head names the kind, the
   number, the title, and the sub-thread. The open card and the subject's
-  preview do not say them again. A question's card has no subject preview
-  ([Inbox](./inbox.md)).
+  preview do not say them again.
 - A code change row leads with the change's title. Its state comes first
   as one short word, such as "Review". The type and the scope from the
   title's Conventional Commits prefix come after the title as one muted
   tag, such as "fix/slack", with a red "breaking" for a breaking change.
-  All of it is one line of text, so a wrapped title starts at the left
-  edge. The plugin that owns the change parses the title. A title with no
-  known type shows as it is, with no tag. The number and the size go to
-  the second line.
-- A click on a code change row opens it, as on other rows.
+  A title with no known type shows as it is, with no tag.
 - An open row's actions are Dismiss, Snooze, Conversation, then the main
   action, last. On a code change row, the main action opens the change on
   its provider. Conversation opens the row's Conversation in the
@@ -102,9 +72,9 @@ Actions:
   stack has no other row, the next row of the list opens.
 - When a stack shrinks to one row, the tray goes and the row stays. An
   open row stays open.
-- A stack's Snooze and Dismiss put the whole stack away with the same leave
-  motion as a row. When a row of the stack was open, the next row after the
-  stack opens.
+- A stack's Snooze puts the whole stack away with the same leave motion as
+  a row. A stack's Dismiss does the same, but its To-do rows stay. When a
+  row of the stack was open, the next row after the stack opens.
 - In To do, a stack leaves with its last row that waits on the viewer, and
   the next row of the list opens.
 - A notice about the subject of an ask folds into the ask's row. Other
@@ -135,8 +105,13 @@ Snooze:
 
 ## Gaps
 
-- A stack shows only the root's title. The Conversation row's kind pills,
-  Brief, and activity do not show for a root with more than one item.
+- A stack shows only the root's title. The kind pills, summary, and
+  activity of the Conversation row do not show for a root with more than
+  one item. This breaks "a stack is a light grouping, not a new kind of
+  row".
 - When a Snooze fails, the row comes back with an error toast that offers
   no Retry. This breaks "when it fails, only that row comes back, and a
   toast offers Retry".
+- On a phone, a question row and a "To do for you" row show the names of
+  Dismiss and Snooze. This breaks "on a phone, Dismiss and Snooze show only
+  their icons".

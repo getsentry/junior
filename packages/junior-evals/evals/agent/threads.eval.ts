@@ -29,7 +29,7 @@ describe("Threads", () => {
       ),
     );
 
-    const spawned = completedToolCalls("spawnAgent", conversation);
+    const spawned = completedToolCalls("startAgent", conversation);
     expect(spawned.map((call) => spawnInput(call).kind)).toContain("thread");
   });
 
@@ -44,11 +44,11 @@ describe("Threads", () => {
       ),
     );
 
-    const spawned = completedToolCalls("spawnAgent", conversation);
+    const spawned = completedToolCalls("startAgent", conversation);
     expect(spawned.map((call) => spawnInput(call).kind)).toContain("thread");
   });
 
-  test("when a Thread is finished, archive it, and leave the Thread a person still uses", async ({
+  test("when a Thread is finished, archive it, also after a person messaged it", async ({
     run,
   }) => {
     const conversation = await run(
@@ -56,7 +56,7 @@ describe("Threads", () => {
         "Start two threads that I can talk to directly. One drafts a three-line changelog entry for the new CSV export. The other lists five checks to run before a Postgres 17 upgrade. Keep both short.",
       ),
     );
-    const threads = completedToolCalls("spawnAgent", conversation).filter(
+    const threads = completedToolCalls("startAgent", conversation).filter(
       (call) => spawnInput(call).kind === "thread",
     );
     expect(threads).toHaveLength(2);
@@ -67,12 +67,10 @@ describe("Threads", () => {
     expect(changelog).toBeDefined();
     expect(upgrade).toBeDefined();
 
-    // The person keeps working in the changelog Thread.
+    // The person finishes the changelog Thread's work with it directly.
     const changelogThread = await conversation.child(childId(changelog!));
     await changelogThread.continue(
-      webMessage(
-        "Good start. Add a line about the new date filter. I'll send more notes after lunch.",
-      ),
+      webMessage("Good start. Add a line about the new date filter."),
     );
 
     await conversation.continue(
@@ -82,9 +80,7 @@ describe("Threads", () => {
     // Read the result as the dashboard shows it, however the agent made the
     // calls.
     expect((await conversation.child(childId(upgrade!))).archived).toBe(true);
-    expect((await conversation.child(childId(changelog!))).archived).toBe(
-      false,
-    );
+    expect((await conversation.child(childId(changelog!))).archived).toBe(true);
   });
 
   test("when a person writes in a Thread, the Thread answers them there", async ({
@@ -95,7 +91,7 @@ describe("Threads", () => {
         "Start a thread that I can talk to directly. It drafts a three-line changelog entry for the new CSV export.",
       ),
     );
-    const [thread] = completedToolCalls("spawnAgent", conversation).filter(
+    const [thread] = completedToolCalls("startAgent", conversation).filter(
       (call) => spawnInput(call).kind === "thread",
     );
     expect(

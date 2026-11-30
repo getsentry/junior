@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -25,7 +26,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -140,7 +141,7 @@ describe("conversation catch-up API", () => {
     ).toBe(404);
     expect(
       (
-        await postCatchUp(createJuniorApi(), publicId, {
+        await postCatchUp(createJuniorApi({ app: getAppContext() }), publicId, {
           afterSeq: 1,
           throughSeq: 3,
         })

@@ -1,24 +1,23 @@
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import { getSqlExecutor } from "@/chat/db";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
 import type { Conversation } from "@/chat/conversations/store";
 import { juniorConversations } from "@/db/schema";
-import { isTopLevelKind } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
+import { topLevelConversation } from "@/chat/conversations/sql/listed";
+import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
 
 /** True when the Conversation is a root that delivers to a Location. */
 export function canPauseConversationDelivery(
-  conversation: Pick<Conversation, "kind" | "location">,
+  conversation: Pick<Conversation, "location" | "parentConversationId">,
 ): boolean {
-  return (
-    isTopLevelKind(conversation.kind) && conversation.location !== undefined
-  );
+  return isTopLevel(conversation) && conversation.location !== undefined;
 }
 
 const rootConversation = (conversationId: string) =>
   and(
     eq(juniorConversations.conversationId, conversationId),
-    isNull(juniorConversations.parentConversationId),
+    topLevelConversation(),
   );
 
 /**
@@ -64,25 +63,23 @@ export async function resumeConversationDelivery(
 }
 
 /**
- * True while the root of this Conversation is detached from its Location.
- * Only a root stores the pause, so a child agent reads its root's.
+ * True while this Conversation is detached from its Location. Only a root
+ * with a Location stores the pause, so a child agent reads the pause of its
+ * root.
  */
 export async function isConversationDeliveryPaused(
   conversationId: string,
 ): Promise<boolean> {
-  const root = alias(juniorConversations, "root");
   const [row] = await getSqlExecutor()
     .db()
-    .select({ pausedAt: root.deliveryPausedAt })
+    .select({ id: juniorConversations.conversationId })
     .from(juniorConversations)
-    .innerJoin(
-      root,
-      eq(
-        root.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+    .where(
+      and(
+        sql`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(sql`${conversationId}`)}`,
+        isNotNull(juniorConversations.deliveryPausedAt),
       ),
     )
-    .where(eq(juniorConversations.conversationId, conversationId))
     .limit(1);
-  return Boolean(row?.pausedAt);
+  return Boolean(row);
 }

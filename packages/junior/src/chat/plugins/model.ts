@@ -5,7 +5,7 @@ import type {
   PluginModelConfig,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import {
   completeDecision,
   completeObject,
@@ -13,6 +13,16 @@ import {
   GEN_AI_PROVIDER_NAME,
   rerankTexts,
 } from "@/chat/pi/client";
+
+/** The bot config models that plugin model calls use. */
+export type PluginModelIds = Pick<
+  BotConfig,
+  | "decisionModelId"
+  | "embeddingModelId"
+  | "fastModelId"
+  | "modelId"
+  | "rerankingModelId"
+>;
 
 /** Host hook for the priced cost of one plugin model call. */
 export type PluginModelCostRecorder = (cost: {
@@ -22,6 +32,7 @@ export type PluginModelCostRecorder = (cost: {
 
 /** Create the host-owned structured model capability exposed to plugins. */
 export function createPluginModel(
+  models: PluginModelIds,
   pluginName: string,
   options: PluginModelConfig = {},
   runtime: {
@@ -34,8 +45,8 @@ export function createPluginModel(
       const modelId =
         options.structuredModelId ??
         (options.structuredModel === "default"
-          ? botConfig.modelId
-          : botConfig.fastModelId);
+          ? models.modelId
+          : models.fastModelId);
       const result = await completeObject({
         modelId,
         schema: input.schema,
@@ -69,6 +80,7 @@ export function createPluginModel(
 
 /** Create the host-owned embedding capability exposed to prompt hooks. */
 export function createPluginEmbedder(
+  models: PluginModelIds,
   pluginName: string,
   runtime: {
     onCost?: PluginModelCostRecorder | undefined;
@@ -76,11 +88,11 @@ export function createPluginEmbedder(
   } = {},
 ): PluginEmbedder {
   return {
-    model: botConfig.embeddingModelId,
+    model: models.embeddingModelId,
     provider: GEN_AI_PROVIDER_NAME,
     async embedTexts(input) {
       const result = await embedTexts({
-        modelId: botConfig.embeddingModelId,
+        modelId: models.embeddingModelId,
         texts: input.texts,
         ...(input.inputType !== undefined
           ? { inputType: input.inputType }
@@ -104,6 +116,7 @@ export function createPluginEmbedder(
 
 /** Create the host-owned reranking capability exposed to prompt hooks. */
 export function createPluginReranker(
+  models: PluginModelIds,
   pluginName: string,
   runtime: { onCost?: PluginModelCostRecorder | undefined } = {},
 ): PluginReranker {
@@ -111,7 +124,7 @@ export function createPluginReranker(
     async rerank(input) {
       const result = await rerankTexts({
         documents: input.documents,
-        modelId: botConfig.rerankingModelId,
+        modelId: models.rerankingModelId,
         query: input.query,
         metadata: {
           pluginName,
@@ -131,6 +144,7 @@ export function createPluginReranker(
 
 /** Create the host-owned decision model capability exposed to tool hooks. */
 export function createPluginDecider(
+  models: PluginModelIds,
   pluginName: string,
   runtime: {
     onCost?: PluginModelCostRecorder;
@@ -144,7 +158,7 @@ export function createPluginDecider(
       state: string;
     }) {
       const result = await completeDecision({
-        modelId: botConfig.decisionModelId,
+        modelId: models.decisionModelId,
         state: input.state,
         questions: {
           answer: {

@@ -8,6 +8,9 @@ import {
   createSlackAdapterFixture,
 } from "../../fixtures/conversation-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 afterEach(async () => {
   vi.restoreAllMocks();

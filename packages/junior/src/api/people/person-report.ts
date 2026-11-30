@@ -9,11 +9,8 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import {
-  conversationIsActiveSql,
-  conversationStatusSql,
-  conversationTurnFailedSql,
-} from "@/chat/conversations/sql/status";
+import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
+import { conversationStatusColumn } from "@/chat/conversations/sql/stored-status";
 import type { ConversationMetric } from "@/db/schema/conversation-metrics";
 import { microUsdSql } from "@/db/micro-usd";
 import type {
@@ -143,7 +140,7 @@ export function rootAggregateColumns(roots: PersonRoots) {
     active: sql<number>`(count(*) FILTER (WHERE ${conversationIsActiveSql(turnRoot)}))::integer`,
     conversations: sql<number>`count(*)::integer`,
     durationMs: sql<number>`COALESCE(sum(${roots.durationMs}), 0)::double precision`,
-    failed: sql<number>`(count(*) FILTER (WHERE ${conversationTurnFailedSql(turnRoot)} AND ${turnRoot.stoppedAt} IS NULL))::integer`,
+    failed: sql<number>`(count(*) FILTER (WHERE ${turnRoot.status} = 'failed'))::integer`,
     tokens: sql<number | null>`sum(${roots.tokens})::double precision`,
   };
 }
@@ -341,7 +338,7 @@ export async function recentActorRows(email: string) {
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END`,
       source: juniorConversations.source,
-      status: conversationStatusSql(juniorConversations),
+      status: conversationStatusColumn(juniorConversations),
       title: juniorConversations.title,
       updatedAt: juniorConversations.updatedAt,
       usage: juniorConversations.usage,

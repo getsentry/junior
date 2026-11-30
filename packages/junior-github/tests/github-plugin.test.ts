@@ -424,6 +424,7 @@ function githubToolsContext(input?: {
     request: Request;
   }> = [];
   return {
+    codeChanges: dbFixture.codeIndex.codeChanges,
     db,
     log: pluginLog,
     plugin: { name: "github" },
@@ -1074,7 +1075,7 @@ describe("github plugin", () => {
       // A person started the Turn, so the result names the Inbox item that
       // asks whether to implement the issue.
       note: expect.stringContaining(
-        '"github-issue-implement:getsentry/junior#660"',
+        '"Start a Thread to implement getsentry/junior#660?"',
       ),
       number: 660,
       subscribable: {
@@ -1134,9 +1135,7 @@ describe("github plugin", () => {
           kind: "object",
           objectType: "task",
           key: "getsentry/junior#660",
-          label: "getsentry/junior#660",
           title: "Typed issue",
-          status: "open",
           url: "https://github.com/getsentry/junior/issues/660",
         },
       ],
@@ -1318,27 +1317,6 @@ describe("github plugin", () => {
     });
   });
 
-  it("keeps issue annotation labels compact for long titles", async () => {
-    const ctx = githubToolsContext();
-    const tool = bindPluginTool(
-      githubPlugin().hooks?.tools?.()?.["createIssue"],
-      ctx as any,
-    );
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "x".repeat(256),
-        },
-        { toolCallId: "call-create-issue-long-title" },
-      ),
-    ).resolves.toMatchObject({
-      number: 660,
-      objectAnnotations: [{ label: "getsentry/junior#660" }],
-    });
-  });
-
   it("adds dashboard and Sentry session links to issue footers when configured", async () => {
     process.env["SENTRY_DSN"] = "https://public@o450000.ingest.sentry.io/12345";
     process.env["SENTRY_ORG_SLUG"] = "acme";
@@ -1428,7 +1406,9 @@ Conversation: \`local:test:old-conversation\`
       target: "createIssue",
       number: 660,
       url: "https://github.com/getsentry/junior/issues/660",
-      objectAnnotations: [{ description: "Issue summary" }],
+      objectAnnotations: [
+        { key: "getsentry/junior#660", title: "Typed issue" },
+      ],
     };
 
     await expect(
@@ -1757,9 +1737,7 @@ Conversation: \`local:test:old-conversation\`
           kind: "object",
           objectType: "code_change",
           key: "getsentry/junior#691",
-          label: "getsentry/junior#691",
           title: "Typed PR",
-          status: "draft",
           url: "https://github.com/getsentry/junior/pull/691",
         },
       ],
@@ -1785,7 +1763,11 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.checks.recovered",
           "pull_request.comment.created",
           "pull_request.opened",
+          "pull_request.reopened",
           "pull_request.ready_for_review",
+          "pull_request.converted_to_draft",
+          "pull_request.synchronized",
+          "pull_request.review_requested",
           "pull_request.review.approved",
           "pull_request.review.changes_requested",
           "pull_request.review.commented",
@@ -1793,6 +1775,7 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.merge_conflict",
+          "pull_request.merge_conflict.resolved",
         ],
         type: "pull_request",
       },
@@ -1938,16 +1921,17 @@ Conversation: \`local:test:old-conversation\`
       },
       { toolCallId: "call-create-draft-pull-request-watch" },
     );
-    // Junior marks its draft ready when the required checks pass. A person
-    // can mark it ready first, so later Turns learn that quietly.
+    // Junior marks its draft ready when the required checks pass, or when
+    // the requester approves a draft that it held. A person can mark it
+    // ready first, so later Turns learn that quietly.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: expect.arrayContaining([
           "pull_request.checks.recovered",
+          "pull_request.review.approved",
           "pull_request.ready_for_review",
         ]),
         quietEvents: [
-          "pull_request.review.approved",
           "pull_request.merged",
           "pull_request.closed_unmerged",
           "pull_request.ready_for_review",
@@ -1955,6 +1939,9 @@ Conversation: \`local:test:old-conversation\`
         guidance: expect.objectContaining({
           "pull_request.checks.recovered": expect.stringContaining(
             "mark it ready with github_updatePullRequest and draft false",
+          ),
+          "pull_request.review.approved": expect.stringContaining(
+            "Mark it ready with github_updatePullRequest and draft false",
           ),
         }),
       }),
@@ -2638,39 +2625,6 @@ Conversation: \`local:test:old-conversation\`
     expect(ctx.egressRequests()).toEqual([]);
   });
 
-  it("keeps pull request annotation labels compact for long titles", async () => {
-    const ctx = githubToolsContext({
-      actor: PULL_REQUEST_REQUESTER,
-      egressFetch: async () =>
-        new Response(
-          JSON.stringify({
-            number: 691,
-            html_url: "https://github.com/getsentry/junior/pull/691",
-          }),
-          { status: 201 },
-        ),
-    });
-    const tool = bindPluginTool(
-      githubPlugin().hooks?.tools?.()?.["createPullRequest"],
-      ctx as any,
-    );
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "x".repeat(256),
-          head: "long-title",
-          base: "main",
-        },
-        { toolCallId: "call-create-pull-request-long-title" },
-      ),
-    ).resolves.toMatchObject({
-      number: 691,
-      objectAnnotations: [{ label: "getsentry/junior#691" }],
-    });
-  });
-
   it("omits pull request subscription hints when GitHub webhooks are not configured", async () => {
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
@@ -2829,17 +2783,7 @@ via **Pat Requester**.
       await expect(
         tool?.execute?.(input, { toolCallId: "call-idempotent-pr-create" }),
       ).resolves.toMatchObject({
-        objectAnnotations: [
-          {
-            description: `${"A".repeat(3999)}…`,
-            facts: {
-              type: "code_change",
-              author: "alex",
-              sourceBranch: "feature/cards",
-              targetBranch: "main",
-            },
-          },
-        ],
+        objectAnnotations: [{ key: "getsentry/junior#691", title: "Typed PR" }],
         number: 691,
         subscribable: {
           identifier: "getsentry/junior#691",
@@ -2858,17 +2802,7 @@ via **Pat Requester**.
           { toolCallId: "call-idempotent-pr-create" },
         ),
       ).resolves.toMatchObject({
-        objectAnnotations: [
-          {
-            description: `${"A".repeat(3999)}…`,
-            facts: {
-              type: "code_change",
-              author: "alex",
-              sourceBranch: "feature/cards",
-              targetBranch: "main",
-            },
-          },
-        ],
+        objectAnnotations: [{ key: "getsentry/junior#691", title: "Typed PR" }],
         number: 691,
         subscribable: {
           identifier: "getsentry/junior#691",

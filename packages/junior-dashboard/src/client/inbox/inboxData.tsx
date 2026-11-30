@@ -9,8 +9,12 @@ import {
 } from "react";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { conversationDisplayState } from "../conversations/ConversationStateIcon";
 import {
+  needsViewer,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
+import {
+  attentionOrder,
   newestFirst,
   pinnedFirst,
 } from "../conversations/conversationSections";
@@ -283,7 +287,7 @@ function useBuildInboxData(input: {
   const awake = shown.filter(
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
-  // One pin: the Conversation's own. A sweep leaves a pinned Conversation.
+  // One pin: the Conversation's own.
   const isPinned = (conversationId: string | undefined) =>
     Boolean(conversationId && conversationById.get(conversationId)?.pinnedAt);
 
@@ -341,25 +345,38 @@ function useBuildInboxData(input: {
   };
   const conversationRows = rowsByTime(inboxBundles(awake));
 
-  // In flight: every pin and every busy Conversation, whose tree waits on
-  // the viewer, works, or watches for an Event or Timer. Busy rows come
-  // first, a busy pin with them, then the other pins in the viewer's order.
-  // Collapsed, every pin shows, each one click away, and busy Conversations
-  // fill the rows left, up to IN_FLIGHT_LIMIT.
+  // In flight: every pinned or busy root that is not a Lead. A busy tree
+  // waits on the viewer, works, or watches for an Event or Timer. A child,
+  // such as a Space's Thread, shows in its Space, not here. Pins come
+  // first, busy or not, in the viewer's order, then the busy roots in
+  // `attentionOrder`, as a Space's Threads show them. Collapsed, every pin
+  // shows, each one click away, and busy roots fill the rows left, up to
+  // IN_FLIGHT_LIMIT.
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
   );
+  const inFlightRoot = (conversation: Conversation) =>
+    !conversation.parentConversationId && conversation.kind !== "lead";
+  const inFlightPinned = pinned.filter(inFlightRoot);
   const busy = (conversation: Conversation) => {
-    const state = conversationDisplayState(conversation);
-    return state !== undefined && state !== "pinned";
+    const state = statusIndicatorState(conversation);
+    return (
+      needsViewer(state) ||
+      state === "working" ||
+      Boolean(conversation.watching)
+    );
   };
-  const busyRows = conversations.filter(
-    (conversation) => busy(conversation) && !conversation.pinnedAt,
+  const busyRows = attentionOrder(
+    conversations.filter(
+      (conversation) =>
+        inFlightRoot(conversation) &&
+        busy(conversation) &&
+        !conversation.pinnedAt,
+    ),
   );
   const inFlightFor = (unpinnedBusy: Conversation[]) => [
+    ...inFlightPinned,
     ...unpinnedBusy,
-    ...pinned.filter(busy),
-    ...pinned.filter((conversation) => !busy(conversation)),
   ];
 
   // Each badge counts its page's rows (`inboxCounts`). A row that leaves
@@ -407,8 +424,10 @@ function useBuildInboxData(input: {
     inFlight: inFlightFor(busyRows),
     /** Collapsed In flight: every pin, and busy rows up to the limit. */
     inFlightCollapsed: inFlightFor(
-      busyRows.slice(0, Math.max(0, IN_FLIGHT_LIMIT - pinned.length)),
+      busyRows.slice(0, Math.max(0, IN_FLIGHT_LIMIT - inFlightPinned.length)),
     ),
+    /** The pins that In flight shows, in the viewer's stored order. */
+    inFlightPinned,
     isPinned,
     // The open asks load a page at a time too, as the list scrolls.
     itemPages: scrollPages(itemsQuery),

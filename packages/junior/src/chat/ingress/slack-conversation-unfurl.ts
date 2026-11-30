@@ -371,6 +371,8 @@ async function continueHere(
  * the Conversation, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(args: {
+  /** The bot's `userName`, for notes to the person who clicked. */
+  botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   payload: SlackInteractivePayload;
   state: StateAdapter;
@@ -382,6 +384,7 @@ export async function handleSlackContinueHereClick(args: {
     throw new Error("Slack Continue here payload is incomplete");
   }
   const actor = await resolveSlackActingUser({
+    botName: args.botName,
     isAuthorAllowed: args.isAuthorAllowed,
     payload: args.payload,
     state: args.state,

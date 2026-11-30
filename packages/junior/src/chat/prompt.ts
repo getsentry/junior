@@ -1,26 +1,9 @@
 /**
- * Prompt assembly.
- *
- * This module owns Junior's static system prompt and volatile per-turn runtime
- * context. The header of `system-prompt-rules.ts` holds the block order.
- *
- * The system prompt is the same for every Turn of one deployment, platform,
- * and Prompt mode, so it holds no request, actor, time, or Conversation data.
- * Facts for one request go in the context message: a user-role message before
- * the current instruction, with `<runtime-turn-context>`, `AGENTS.md` at Turn
- * start, and `<thread-context>`, each in its own content part. The current
- * instruction is a separate user-role message with only a person's words and
- * attachments. Tool results, files, and fetched pages are tool result
- * messages.
- *
- * A Turn adds `AGENTS.md` only when it differs from the latest copy in
- * history. An `AGENTS.md` that the Turn finds or changes later is a new
- * user-role message at the end of history, because earlier messages do not
- * change. Only context compaction rewrites them.
- *
- * Runtime context is session-scoped bootstrap data; it must stay separate
- * from durable conversation history so compaction does not retain runtime
- * instructions as user text.
+ * Builds the static system prompt, with no request, actor, time, or
+ * Conversation data, and the per-Turn context message before the instruction:
+ * `<runtime-turn-context>`, `AGENTS.md`, and `<thread-context>`, a part each.
+ * Runtime context stays out of durable history. A Turn adds `AGENTS.md` only
+ * when it differs from history, and a later change as a new message at the end.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -50,9 +33,12 @@ import {
   escapeClosingTag,
   escapeTagText,
   escapeTagTextAndQuotes,
+  findTags,
   indentTagLines,
+  openingTag,
   renderInlineTag,
   renderTag,
+  unescapeTagText,
   type Destination,
   type Platform,
   type Source,
@@ -60,6 +46,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Workspace } from "@/chat/workspaces/types";
 import {
+  buildIdentityHeader,
   buildRuleBlocks,
   SLACK_MENTION_FORMAT_RULE,
   type PromptMode,
@@ -390,16 +377,6 @@ function formatConfigurationLines(
 type PromptPlatform = Platform;
 
 /**
- * Block 1 header: the role and the precedence rule. The consumer and plugin
- * blocks come last, and models tend to follow the nearest rule, so the header
- * states that core rules win.
- */
-const PRECEDENCE_RULE =
-  "The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections at the end set voice and add operator facts and guidance; when they conflict with the rules before them, those rules win.";
-const SLACK_HEADER = `You are a Slack-based helper assistant. ${PRECEDENCE_RULE}`;
-const LOCAL_HEADER = `You are a helper assistant. ${PRECEDENCE_RULE}`;
-
-/**
  * Header of the context message. Trust levels live in `<context-trust>`, so
  * this header only points there.
  */
@@ -636,7 +613,7 @@ function buildContextSection(params: {
   if (configLines) {
     blocks.push(
       renderTag("configuration", {}, [
-        "Ambient provider defaults; explicit targets win.",
+        "Ambient provider defaults; explicit targets win. A link or reference that is only context is not a target.",
         ...configLines,
       ]),
     );
@@ -652,16 +629,10 @@ function buildContextSection(params: {
 
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
- * and Code Mode script tools that the model can use now, each with its tags,
- * or null when it is empty. A Turn sends the ones that changed as named
- * system prompt sections, so the Turn context and history stay the same.
- *
- * At Turn start, one system message sets each section that differs from the
- * section state of history, or removes an empty one. System messages before
- * the first assistant message fold into the system prompt. Pi sends a later
- * one before the next assistant message, or folds it into the system prompt
- * for a model without mid-conversation system messages. Context compaction
- * folds the section state into one system message.
+ * and script tools the model can use now, or null when empty. At Turn start,
+ * one system message sets or removes each section that differs from history,
+ * so the Turn context and history stay the same. Compaction folds the section
+ * state into one system message.
  */
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];
@@ -698,7 +669,11 @@ export function buildCapabilitySections(params: {
   );
 }
 
-function buildPluginPromptContributionsSection(
+/**
+ * Render plugin contributions as one `<plugin-context>` block, or null for
+ * none. Turn contexts and compaction summaries hold this block.
+ */
+export function renderPluginContextSection(
   contributions: PluginPromptContributionContext[] | undefined,
 ): string | null {
   if (!contributions || contributions.length === 0) {
@@ -730,6 +705,24 @@ function renderPluginContribution(
     ),
     "  ",
   );
+}
+
+/**
+ * Read back the text of one plugin's contributions in a prompt text, such
+ * as a Turn context, oldest first. Escaped text cannot fake a contribution.
+ */
+export function readPluginContributions(
+  text: string,
+  pluginName: string,
+): string[] {
+  const opening = openingTag(
+    "plugin-contribution",
+    { plugin: pluginName },
+    escapeTagTextAndQuotes,
+  ).slice(0, -1);
+  return findTags(text, "plugin-contribution")
+    .filter((block) => block.opening.trimStart().startsWith(`${opening} `))
+    .map((block) => unescapeTagText(block.body).trim());
 }
 
 /** One tool that the current Turn cannot run. */
@@ -844,8 +837,6 @@ type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];
-  /** From `renderTodoDelta` or `renderTodosReview`. */
-  todos?: string | null;
   disabledTools?: DisabledToolPromptContext[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   /** Text the current actor saved to change how Junior replies to them. */
@@ -891,7 +882,7 @@ export function buildCoreSystemPromptSections(
   return [
     {
       name: "header",
-      text: platform === "slack" ? SLACK_HEADER : LOCAL_HEADER,
+      text: buildIdentityHeader(platform, mode),
     },
     { name: "identity", text: buildIdentitySection(platform, botName) },
     { name: "rules", text: buildRuleBlocks(platform, mode).join("\n\n") },
@@ -900,12 +891,12 @@ export function buildCoreSystemPromptSections(
   ];
 }
 
-/** Build volatile runtime context that belongs in the user turn, not the system prompt. */
+/** Build the per-Turn runtime context, which stays out of the system prompt. */
 export function buildTurnContextPrompt(
   params: TurnContextPromptInput,
 ): string | null {
   const includeSessionContext = params.includeSessionContext ?? true;
-  const pluginPromptContributions = buildPluginPromptContributionsSection(
+  const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
   const conversationNotes = buildConversationNotesSection(
@@ -929,7 +920,6 @@ export function buildTurnContextPrompt(
     !includeSessionContext &&
     !pluginPromptContributions &&
     !conversationNotes &&
-    !params.todos &&
     !disabledTools &&
     !userCustomization &&
     !askerTimezone &&
@@ -941,7 +931,6 @@ export function buildTurnContextPrompt(
   const runtimeSections = [
     pluginPromptContributions,
     conversationNotes,
-    params.todos,
     disabledTools,
     userCustomization,
     askerTimezone,

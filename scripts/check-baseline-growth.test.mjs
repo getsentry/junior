@@ -8,8 +8,8 @@ const growth = async (filePath, base, head) =>
     await parseBaseline(filePath, head),
   );
 
-const CHILD = "packages/junior/src/chat/agent-invocations/child-message.ts";
-const STORE = "packages/junior/src/chat/agent-invocations/store.ts";
+const CHILD = "packages/junior/src/chat/child-agents/child-message.ts";
+const STORE = "packages/junior/src/chat/child-agents/store.ts";
 
 // getsentry/junior#3226 added a file and raised a count to pass the check.
 test("fails when a rule allows more violations than at the base", async () => {
@@ -91,5 +91,41 @@ test("reads text and module baselines", async () => {
       )
     ).length,
     1,
+  );
+});
+
+test("fails when an ast-grep baseline rule ignores another file", async () => {
+  const rule = (ignores) =>
+    `id: core-import-baseline-history\nignores:\n${ignores.map((file) => `  - ${file}\n`).join("")}`;
+  const filePath = "ast-grep/rules/core-import-baseline.yml";
+  assert.deepEqual(await growth(filePath, rule([CHILD]), rule([STORE])), []);
+  assert.deepEqual(
+    await growth(filePath, rule([CHILD]), rule([CHILD, STORE])),
+    [
+      {
+        rule: "core-import-baseline-history",
+        allowed: 1,
+        count: 2,
+        entries: [STORE],
+      },
+    ],
+  );
+});
+
+test("reads the finding counts of an ast-grep baseline rule", async () => {
+  const rule = (counts) =>
+    `id: no-host-globals\nignores:\n${Object.keys(counts)
+      .map((file) => `  - ${file}\n`)
+      .join("")}metadata:\n  baseline:\n${Object.entries(counts)
+      .map(([file, count]) => `    ${file}: ${count}\n`)
+      .join("")}`;
+  const filePath = "ast-grep/rules/no-host-globals-baseline.yml";
+  assert.deepEqual(
+    await growth(filePath, rule({ [CHILD]: 3 }), rule({ [CHILD]: 2 })),
+    [],
+  );
+  assert.deepEqual(
+    await growth(filePath, rule({ [CHILD]: 3 }), rule({ [CHILD]: 4 })),
+    [{ rule: "no-host-globals", allowed: 3, count: 4, entries: [CHILD] }],
   );
 });

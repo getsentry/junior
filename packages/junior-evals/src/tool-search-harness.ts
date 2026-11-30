@@ -6,6 +6,7 @@
  * matches call the configured fast model. It does not run the agent, Slack,
  * Postgres, or Redis.
  */
+import { getAppContext } from "@/app/context";
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -20,7 +21,6 @@ import {
 } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig } from "@/chat/config";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools } from "@/chat/tool-support/create-tools";
@@ -98,7 +98,7 @@ let agentTools: Promise<AgentTools> | undefined;
 async function buildAgentTools(): Promise<AgentTools> {
   // createApp registers the plugins as a host does. The database client it
   // makes does not connect.
-  await createApp({
+  const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
   return createPiAgentTools(
@@ -106,7 +106,12 @@ async function buildAgentTools(): Promise<AgentTools> {
       [],
       {},
       {
-        turnTools: turnBehavior({ kind: "root", personInput: true }).tools,
+        app,
+        turnTools: turnBehavior({
+          kind: "thread",
+          hasParent: false,
+          personInput: true,
+        }).tools,
         conversationId: CONVERSATION_ID,
         destination: { platform: "local", conversationId: CONVERSATION_ID },
         egress: {
@@ -120,7 +125,13 @@ async function buildAgentTools(): Promise<AgentTools> {
       },
     ),
     new SkillSandbox([], []),
-    { spanContext: {}, searchToolsCost: { owner: "none" } },
+    {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: app.config.bot.fastModelId,
+      },
+    },
   );
 }
 
@@ -173,7 +184,7 @@ export const toolSearchHarness = createHarness<
       ],
       usage: {
         provider: "vercel-ai-gateway",
-        model: botConfig.fastModelId,
+        model: getAppContext().config.bot.fastModelId,
       },
     };
   },

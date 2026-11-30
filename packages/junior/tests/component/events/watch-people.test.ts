@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { closeDb } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
-import { getPluginTools } from "@/chat/plugins/agent-hooks";
+import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import {
@@ -19,7 +20,8 @@ import {
 import { seedLinkedPerson } from "../../fixtures/slack-user";
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
@@ -79,6 +81,7 @@ describe("Watch Event people", () => {
       slackUserId: "U999",
     });
     getPluginTools({
+      app: getAppContext(),
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,

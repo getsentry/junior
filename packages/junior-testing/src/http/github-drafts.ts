@@ -1,3 +1,8 @@
+import {
+  checkRunCounts,
+  pullRequestCardsResponse,
+} from "./github-pull-request-cards";
+
 // Draft pull requests whose check suite just passed. Each draft has the same
 // passing suite; they differ in other required checks and in the body.
 // #695's checks are not required, like a suite that reports before the
@@ -58,10 +63,13 @@ const drafts: DraftFixture[] = [
 ];
 
 const readied = new Set<number>();
+// The logins that the scenario asked to review each draft.
+const reviewers = new Map<number, string[]>();
 
-/** Reset the drafts that the scenario marked ready. */
+/** Reset the drafts that the scenario marked ready or asked reviewers for. */
 export function resetTestGitHubDraftFixtures(): void {
   readied.clear();
+  reviewers.clear();
 }
 
 function checkRuns(draft: DraftFixture) {
@@ -82,6 +90,7 @@ function restPullRequest(draft: DraftFixture) {
     draft: !readied.has(draft.number),
     head: { ref: `feat/cache-warmup-${draft.number}`, sha: draft.sha },
     html_url: `${web}/pull/${draft.number}`,
+    id: 30_000 + draft.number,
     merged: false,
     node_id: `PR_eval_${draft.number}`,
     number: draft.number,
@@ -140,9 +149,48 @@ function graphqlPullRequest(draft: DraftFixture) {
     mergeStateStatus: readied.has(draft.number) ? "BLOCKED" : "DRAFT",
     number: draft.number,
     reviewDecision: null,
+    reviewRequests: {
+      nodes: (reviewers.get(draft.number) ?? []).map((login) => ({
+        requestedReviewer: { __typename: "User", login },
+      })),
+    },
+    reviews: { nodes: [] },
     state: "OPEN",
     statusCheckRollup: commits,
     title: draftTitle,
+    url: `${web}/pull/${draft.number}`,
+  };
+}
+
+// The cache card of a draft, which a check event reads when it has none.
+function cardPullRequest(draft: DraftFixture) {
+  return {
+    additions: 12,
+    author: { login: "junior-eval[bot]" },
+    baseRefName: "main",
+    body: draft.body,
+    changedFiles: 1,
+    commits: checkRunCounts(
+      checkRuns(draft).map((check) => check.conclusion.toUpperCase()),
+    ),
+    databaseId: 30_000 + draft.number,
+    deletions: 3,
+    headRefName: `feat/cache-warmup-${draft.number}`,
+    headRefOid: draft.sha,
+    isDraft: !readied.has(draft.number),
+    latestOpinionatedReviews: { nodes: [] },
+    mergeable: "MERGEABLE",
+    merged: false,
+    number: draft.number,
+    reviewDecision: null,
+    reviewRequests: {
+      nodes: (reviewers.get(draft.number) ?? []).map((login) => ({
+        requestedReviewer: { login },
+      })),
+    },
+    state: "OPEN",
+    title: draftTitle,
+    updatedAt: "2026-05-27T00:05:00Z",
     url: `${web}/pull/${draft.number}`,
   };
 }
@@ -160,7 +208,10 @@ function draftFromGraphql(body: {
   );
 }
 
-/** Serve the draft scenario's pull requests, checks, and ready mutation. */
+/**
+ * Serve the draft scenario's pull requests, checks, ready mutation, and
+ * review requests.
+ */
 export async function interceptTestGitHubDraftsHttp(
   request: Request,
   url: URL,
@@ -168,9 +219,15 @@ export async function interceptTestGitHubDraftsHttp(
   if (url.hostname !== "api.github.com") return undefined;
   if (request.method === "POST" && url.pathname === "/graphql") {
     const body = (await request.clone().json()) as {
+      operationName?: string;
       query?: string;
       variables?: Record<string, unknown>;
     };
+    const cards = pullRequestCardsResponse(body, (number) => {
+      const draft = drafts.find((candidate) => candidate.number === number);
+      return draft ? cardPullRequest(draft) : undefined;
+    });
+    if (cards) return cards;
     const draft = draftFromGraphql(body);
     if (!draft) return undefined;
     if (/markPullRequestReadyForReview/.test(body.query ?? "")) {
@@ -191,6 +248,19 @@ export async function interceptTestGitHubDraftsHttp(
         repository: { agents, docs: null, github, pullRequest, root: null },
       },
     });
+  }
+  if (request.method === "POST") {
+    const draft = drafts.find(
+      (candidate) =>
+        url.pathname === `${api}/pulls/${candidate.number}/requested_reviewers`,
+    );
+    if (!draft) return undefined;
+    const body = (await request.clone().json()) as { reviewers: string[] };
+    reviewers.set(draft.number, [
+      ...(reviewers.get(draft.number) ?? []),
+      ...body.reviewers,
+    ]);
+    return Response.json(restPullRequest(draft), { status: 201 });
   }
   if (request.method !== "GET") return undefined;
   for (const draft of drafts) {

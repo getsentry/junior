@@ -1,17 +1,14 @@
-type EventEmbeddingsConfig = Readonly<{ enabled?: boolean }>;
-
-let configuredEventEmbeddings: EventEmbeddingsConfig = {};
-
-/** Replace app-level event embedding settings and return the previous setting. */
-export function setEventEmbeddingsConfig(config?: {
-  enabled?: boolean;
-}): EventEmbeddingsConfig {
-  const previous = { ...configuredEventEmbeddings };
-  configuredEventEmbeddings = config ? { ...config } : {};
-  return previous;
-}
+import { getChatConfig } from "@/chat/config";
 
 /** Return whether event embeddings and meaning search are enabled. */
 export function isEventEmbeddingsEnabled(): boolean {
-  return configuredEventEmbeddings.enabled === true;
+  return eventEmbeddingModelId() !== undefined;
+}
+
+/** Return the event embedding model, or undefined when embeddings are off. */
+export function eventEmbeddingModelId(): string | undefined {
+  const config = getChatConfig();
+  return config.eventEmbeddings.enabled === true
+    ? config.bot.embeddingModelId
+    : undefined;
 }

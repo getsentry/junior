@@ -1,5 +1,4 @@
 import type { ConversationTurnFailureReason } from "@/chat/conversations/history";
-import { buildTurnFailureResponse } from "@/chat/logging";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
@@ -10,7 +9,10 @@ import {
   getProviderErrorAttributes,
   getProviderErrorUserMessage,
 } from "@/chat/services/provider-error";
-import type { AgentRunResult } from "@/chat/services/turn-result";
+import {
+  isCutOffStopReason,
+  type AgentRunResult,
+} from "@/chat/services/turn-result";
 
 type TurnFailureEventName =
   | "agent.turn.provider_error"
@@ -21,6 +23,11 @@ type LogException = (
   eventName: TurnFailureEventName,
   attributes?: Record<string, unknown>,
 ) => string | undefined;
+
+/** Build the static user-facing response for a failed turn. */
+export function buildTurnFailureResponse(eventId: string): string {
+  return `I ran into an internal error while processing that. Reference: ${formatSentryEventReference(eventId)}.`;
+}
 
 /** Require captured turn failures to carry a real Sentry event reference. */
 export function requireTurnFailureEventId(
@@ -64,6 +71,12 @@ export function getTurnFailureReason(
     return (
       findProviderError(reply.diagnostics.providerError)?.kind ?? "unknown"
     );
+  }
+  if (
+    reply.diagnostics.usedPrimaryText &&
+    isCutOffStopReason(reply.diagnostics.stopReason)
+  ) {
+    return "cut_off_output";
   }
   if (reply.diagnostics.toolErrorCount > 0) {
     return "tool_errors";

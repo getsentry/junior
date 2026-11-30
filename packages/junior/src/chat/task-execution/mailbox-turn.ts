@@ -27,16 +27,14 @@ import {
   EVENT_MESSAGE_AUTHOR,
   EVENT_SYSTEM_ACTOR,
 } from "@/chat/events/actor";
-import {
-  EVENT_WAIT_MS,
-  isEventMailboxMetadata,
-} from "@/chat/events/notification";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
+import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   isParentMessageAuthor,
   parentMessageAuthor,
-} from "@/chat/agent-invocations/parent-message";
-import { readParentMessage } from "@/chat/agent-invocations/parent-message-input";
+} from "@/chat/child-agents/parent-message";
+import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 
@@ -259,9 +257,6 @@ function isActiveMailboxTurn(
 ): boolean {
   return (
     !record.dispatchId &&
-    // A Turn of the removed child worker of an earlier release is never a
-    // mailbox Turn, so a saved one never resumes.
-    record.surface !== "internal" &&
     (record.source?.kind === "web" ||
       record.source?.kind === "event" ||
       record.source?.kind === "parent_message" ||
@@ -294,6 +289,16 @@ export async function getAuthPausedConversationTurnId(
   return record?.state === "paused" && record.resumeReason === "auth"
     ? turnId
     : undefined;
+}
+
+/** Return the transcript author of a web Actor's Message. */
+export function webMessageAuthor(actor: WebActor): ConversationAuthor {
+  return {
+    email: actor.email,
+    ...(actor.fullName ? { fullName: actor.fullName } : undefined),
+    userId: actor.userId,
+    ...(actor.userName ? { userName: actor.userName } : undefined),
+  };
 }
 
 /** Read one web input batch as Turn input. A batch with no web input gives []. */
@@ -331,12 +336,7 @@ function parseWebMessages(
     };
     return {
       actor,
-      author: {
-        email: actor.email,
-        ...(actor.fullName ? { fullName: actor.fullName } : undefined),
-        userId: actor.userId,
-        ...(actor.userName ? { userName: actor.userName } : undefined),
-      },
+      author: webMessageAuthor(actor),
       message: entry.message,
       source: createWebSource(entry.message.conversationId),
     };

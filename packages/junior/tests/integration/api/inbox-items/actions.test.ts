@@ -1,11 +1,15 @@
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
+import { getAppContext } from "@/app/context";
+import { user } from "../../../fixtures/slack-viewer";
+import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
+import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { recordCodeChange } from "@/chat/code/store";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
@@ -14,7 +18,6 @@ import {
   getConversationStore,
   getDb,
 } from "@/chat/db";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
 import {
   closeInboxItem,
@@ -22,10 +25,10 @@ import {
   insertInboxItem,
   takeInboxItem,
 } from "@/chat/inbox-items/store";
-import { juniorIdentities } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { juniorIdentities, juniorQuestions } from "@/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { installTestAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
-import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { getConversation } from "@/chat/task-execution/store";
 import type { UserInputRequest } from "@/chat/inbox-items/user-input-request";
 import {
@@ -33,7 +36,6 @@ import {
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
-import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 
 const CLI_CONVERSATION_ID = "local:cli:inbox-items";
 
@@ -50,23 +52,6 @@ const REQUEST: UserInputRequest = {
   ],
 };
 
-/** A person signed in to the dashboard, linked to Slack workspace T123. */
-async function user(email: string): Promise<User> {
-  const resolved = await resolveViewerUserFromSql(getDb(), email);
-  if (!resolved) throw new Error(`no user for ${email}`);
-  return {
-    ...resolved,
-    identities: [
-      {
-        id: `identity:slack:${email}`,
-        provider: "slack",
-        providerSubjectId: `U-${email}`,
-        providerTenantId: "T123",
-      },
-    ],
-  };
-}
-
 async function slackConversation(conversationId: string): Promise<void> {
   await getConversationStore().recordActivity({
     conversationId,
@@ -77,17 +62,37 @@ async function slackConversation(conversationId: string): Promise<void> {
   });
 }
 
-async function addItem(input: Record<string, unknown>): Promise<string> {
-  const tool = createAddInboxItemTool(
-    {
-      conversationId: "slack:CPUB:1.000001",
-      resolveActorIdentity: async () => undefined,
-      source: { kind: "scheduled_automation" },
-    },
-    createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+// Store an item of a Conversation's agent, as these API cases read it: a
+// question with any stored request, or a notice from before
+// `askUserQuestion`. The tool cases are in `inbox-item-tools.test.ts`.
+async function addItem(input: {
+  assignees: string[];
+  body: string;
+  conversation_ids?: string[];
+  kind: "action" | "notice";
+  request?: UserInputRequest;
+  title: string;
+}): Promise<string> {
+  const owner = "slack:CPUB:1.000001";
+  const everyone = input.assignees.includes("everyone");
+  const assigneeUserIds = await Promise.all(
+    input.assignees
+      .filter((assignee) => assignee !== "everyone")
+      .map(async (email) => (await user(email)).id),
   );
-  const result = await (tool as any).execute(input, {});
-  return result.item.id;
+  const item = await insertInboxItem(getDb(), {
+    assignedToEveryone: everyone,
+    assigneeUserIds,
+    body: input.body,
+    conversationIds: [owner, ...(input.conversation_ids ?? [])],
+    kind: input.kind,
+    nowMs: Date.now(),
+    owner: { id: owner, kind: "conversation" },
+    ...(input.request ? { request: input.request } : undefined),
+    subject: { id: `ask:${randomUUID()}`, kind: "question" },
+    title: input.title,
+  });
+  return item!.id;
 }
 
 function api(fixture: ConversationFixture, viewer: User) {
@@ -96,7 +101,13 @@ function api(fixture: ConversationFixture, viewer: User) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ conversationWorkQueue: fixture.queue }));
+  app.route(
+    "/",
+    createJuniorApi({
+      app: getAppContext(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
   return {
     act: (id: string, body: unknown) =>
       app.request(`http://localhost/api/inbox-items/${id}/actions`, {
@@ -146,7 +157,6 @@ describe("inbox item actions API", () => {
       title: "Review acme entry",
       body: "The acme entry changed its license.",
       assignees: ["ana@example.com"],
-      dedupe_key: "fair-source:entry:acme",
       request: REQUEST,
     });
     // Created later, so it is the newest item.
@@ -156,7 +166,6 @@ describe("inbox item actions API", () => {
       title: "Review globex entry",
       body: "The globex entry changed its license.",
       assignees: ["ana@example.com"],
-      dedupe_key: "fair-source:entry:globex",
       request: REQUEST,
     });
 
@@ -170,12 +179,12 @@ describe("inbox item actions API", () => {
       parentConversationId: "slack:CPUB:1.000004",
     });
     await insertInboxItem(getDb(), {
+      subject: { id: "fair-source:entry:initech", kind: "question" },
       owner: { id: "agent:child-of-4", kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [ana.id],
       body: "The initech entry changed its license.",
       conversationIds: ["agent:child-of-4"],
-      dedupeKey: "fair-source:entry:initech",
       kind: "action",
       nowMs: Date.now(),
       request: {
@@ -190,7 +199,6 @@ describe("inbox item actions API", () => {
         question: "Approve or reject this entry?",
       },
       title: "Review initech entry",
-      visibility: "private",
     });
 
     expect(
@@ -259,6 +267,7 @@ describe("inbox item actions API", () => {
     });
 
     // The names and photos come with the items, in one more statement.
+    await seedDashboardScale();
     const { items } = await (
       await expectSqlBudget(() => api(fixture, ana).get("?for=viewer"), {
         statements: 6,
@@ -294,19 +303,18 @@ describe("inbox item actions API", () => {
       body: "The acme entry changed its license.",
       assignees: ["ana@example.com", "ben@example.com"],
       conversation_ids: ["slack:CPUB:1.000002"],
-      dedupe_key: "fair-source:entry:acme",
       request: REQUEST,
     });
     // A notice does not need Ana, so it does not count.
-    await addItem({
+    const noticeId = await addItem({
       kind: "notice",
       title: "Weekly report is ready",
       body: "Read it when you have time.",
       assignees: ["ana@example.com"],
       conversation_ids: ["slack:CPUB:1.000003"],
-      dedupe_key: "report:weekly",
     });
 
+    await seedDashboardScale();
     const anaCount = await (
       await expectSqlBudget(() => api(fixture, ana).get("/count"), {
         statements: 1,
@@ -361,8 +369,10 @@ describe("inbox item actions API", () => {
     expect((await (await api(fixture, outsider).get("")).json()).items).toEqual(
       [],
     );
+    // Only a public question opens to its readers. Cal cannot dismiss a
+    // notice for Ana.
     expect(
-      (await api(fixture, cal).act(id, { action: "dismiss" })).status,
+      (await api(fixture, cal).act(noticeId, { action: "dismiss" })).status,
     ).toBe(403);
 
     const submitted = await api(fixture, ana).act(id, {
@@ -373,9 +383,22 @@ describe("inbox item actions API", () => {
     expect(await submitted.json()).toMatchObject({
       status: "done",
       canAct: false,
+      answeredBy: { email: "ana@example.com" },
       closedBy: { email: "ana@example.com" },
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
     });
+    // The question holds the answer, who gave it, and when.
+    const answered = (await getInboxItem(getDb(), id))!;
+    expect(
+      await getDb()
+        .select({
+          answer: juniorQuestions.answer,
+          at: juniorQuestions.answeredAt,
+          by: juniorQuestions.answeredByUserId,
+        })
+        .from(juniorQuestions)
+        .where(eq(juniorQuestions.id, answered.subject.id)),
+    ).toEqual([{ answer: answered.answer, at: answered.closedAt, by: ana.id }]);
 
     // Both linked Conversations hear from Ana, once, even after a retry.
     const retry = await api(fixture, ana).act(id, {
@@ -461,6 +484,18 @@ describe("inbox item actions API", () => {
       ).items,
     ).toEqual([]);
     expect((await api(fixture, ana).get("?status=open,done")).status).toBe(400);
+    // Outside Slack, only Ben's assignment shows him the closed item.
+    const benOutside = { ...ben, identities: [] };
+    expect(
+      (
+        await (
+          await api(fixture, benOutside).get("?status=done,dismissed")
+        ).json()
+      ).items,
+    ).toMatchObject([{ id, status: "done" }]);
+    expect(
+      (await (await api(fixture, benOutside).get("?q=acme")).json()).items,
+    ).toMatchObject([{ id, status: "done" }]);
     // Closed items never count.
     expect(await (await api(fixture, ana).get("/count")).json()).toEqual({
       decisions: 0,
@@ -508,16 +543,15 @@ describe("inbox item actions API", () => {
     });
     const add = async (conversationId: string, title: string) => {
       const created = await insertInboxItem(getDb(), {
+        subject: { id: `roll-up:${conversationId}`, kind: "question" },
         owner: { id: conversationId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `${title}.`,
         conversationIds: [conversationId],
-        dedupeKey: `roll-up:${conversationId}`,
         kind: "notice",
         nowMs,
         title,
-        visibility: conversationId.includes("6") ? "private" : "public",
       });
       if (!created) throw new Error(`${title} was not added`);
       return created.id;
@@ -586,12 +620,12 @@ describe("inbox item actions API", () => {
       nowMs: number,
     ) => {
       const created = await insertInboxItem(getDb(), {
+        subject: { id: `waiting-sort:${index}`, kind: "question" },
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `Item ${index}.`,
         conversationIds: ["slack:CPUB:1.000001"],
-        dedupeKey: `waiting-sort:${index}`,
         ...(kind === "action"
           ? {
               kind,
@@ -610,7 +644,6 @@ describe("inbox item actions API", () => {
           : { kind }),
         nowMs,
         title: `Item ${index}`,
-        visibility: "private",
       });
       if (!created) throw new Error(`item ${index} was not added`);
       return created.id;
@@ -656,6 +689,8 @@ describe("inbox item actions API", () => {
   });
 
   it("counts each Inbox bundle across every page", async () => {
+    // createApp installs its plugins; the next test starts without them.
+    installTestAppContext();
     // The GitHub plugin's link types recognize pull request subjects.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const fixture = await createConversationFixture();
@@ -667,13 +702,27 @@ describe("inbox item actions API", () => {
       index: number,
       input: {
         assignee?: User;
-        kind: "decision" | "notice" | "pr";
+        kind: "decision" | "notice" | "pr" | "prQuestion";
       },
     ) => {
-      const pr = {
-        id: `https://github.com/getsentry/junior/pull/${index}`,
-        url: `https://github.com/getsentry/junior/pull/${index}`,
-      };
+      const pr = { id: `${1000 + index}`, kind: "github:pull_request" };
+      const prUrl = `https://github.com/getsentry/junior/pull/${index}`;
+      if (input.kind === "pr" || input.kind === "notice") {
+        await recordCodeChange(getDb(), "github", {
+          conversationIds: [],
+          number: index,
+          openedAt: new Date(base),
+          providerId: pr.id,
+          repository: { name: "getsentry/junior", providerId: "repository-1" },
+          state: "open",
+          title: `Change ${index}`,
+          updatedAt: new Date(base),
+        });
+        // The opener's row names the Conversation that owns the item.
+        await getDb().execute(
+          sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${index}, 'identity:opener', 'slack:CPUB:1.000001', ${pr.id}, now(), now())`,
+        );
+      }
       const created = await insertInboxItem(getDb(), {
         owner: { id: "slack:CPUB:1.000001", kind: "conversation" },
         assignedToEveryone: false,
@@ -681,17 +730,27 @@ describe("inbox item actions API", () => {
         body: `Item ${index}.`,
         conversationIds: ["slack:CPUB:1.000001"],
         ...(input.kind === "decision"
-          ? { dedupeKey: `bundles:${index}`, kind: "action", request: REQUEST }
+          ? {
+              kind: "action",
+              // askUserQuestion stores no shared question, only fields.
+              request: index % 2 ? { fields: REQUEST.fields } : REQUEST,
+              subject: { id: `bundles:${index}`, kind: "question" },
+            }
           : input.kind === "pr"
-            ? {
-                dedupeKey: `plugin:github:${index}`,
-                kind: "action",
-                subject: pr,
-              }
-            : { dedupeKey: `bundles:${index}`, kind: "notice", subject: pr }),
+            ? { kind: "action", subject: pr }
+            : input.kind === "prQuestion"
+              ? {
+                  // A question about a pull request links it.
+                  kind: "action",
+                  request: {
+                    ...REQUEST,
+                    related: [{ label: "The pull request", url: prUrl }],
+                  },
+                  subject: { id: `bundles:${index}`, kind: "question" },
+                }
+              : { kind: "notice", subject: pr }),
         nowMs: base + index * 1_000,
         title: `Item ${index}`,
-        visibility: "private",
       });
       if (!created) throw new Error(`item ${index} was not added`);
       return created.id;
@@ -701,7 +760,7 @@ describe("inbox item actions API", () => {
       await item(index, { kind: "decision" });
     }
     await item(27, { kind: "pr" });
-    await item(28, { kind: "pr" });
+    await item(28, { kind: "prQuestion" });
     // A notice and Ben's pull request do not wait on Ana.
     await item(29, { kind: "notice" });
     await item(30, { assignee: ben, kind: "pr" });
@@ -716,22 +775,24 @@ describe("inbox item actions API", () => {
     ).json();
     expect(first.items).toHaveLength(25);
     expect(first.nextCursor).toBeDefined();
-    // Newest first: the two pull requests, then the decisions.
+    // Newest first. The question that cites a pull request has no card of
+    // it: its related links do not decide its card.
     expect(
       first.items
         .slice(0, 3)
-        .map((listed: { subject?: { objectType?: string } }) => listed.subject),
-    ).toEqual([
-      expect.objectContaining({ objectType: "code_change" }),
-      expect.objectContaining({ objectType: "code_change" }),
-      undefined,
-    ]);
+        .map(
+          (listed: { subject: { objectType?: string } }) =>
+            listed.subject.objectType,
+        ),
+    ).toEqual([undefined, "code_change", undefined]);
 
     // The counts cover every page.
+    // The question that cites a pull request counts as a decision only:
+    // pull requests count a code change's own asks.
     expect(await (await api(fixture, ana).get("/count")).json()).toEqual({
-      decisions: 27,
+      decisions: 28,
       needsViewer: 29,
-      codeChanges: 2,
+      codeChanges: 1,
       snoozed: 0,
       todos: 0,
     });
@@ -753,7 +814,6 @@ describe("inbox item actions API", () => {
       title: "Pull request needs review",
       body: "It waits on a reviewer.",
       assignees: ["everyone"],
-      dedupe_key: "pr:7",
       request: REQUEST,
     });
 
@@ -778,7 +838,6 @@ describe("inbox item actions API", () => {
       title: "Another pull request needs review",
       body: "It waits on a reviewer too.",
       assignees: ["everyone"],
-      dedupe_key: "pr:8",
     });
 
     // The list pages the open items, oldest first. A cursor reads the next
@@ -887,8 +946,19 @@ describe("inbox item actions API", () => {
     const dismissed = await api(fixture, cal).act(id, { action: "dismiss" });
     expect(dismissed.status).toBe(200);
     expect(await pendingMessages("slack:CPUB:1.000001")).toEqual([]);
+    // The Message names Cal's Identity, so the dashboard shows his photo.
+    const [calIdentity] = await getDb()
+      .select({ id: juniorIdentities.id })
+      .from(juniorIdentities)
+      .where(
+        and(
+          eq(juniorIdentities.provider, "junior"),
+          eq(juniorIdentities.providerSubjectId, "cal@example.com"),
+        ),
+      );
     expect(await savedChanges("slack:CPUB:1.000001", "dismissed")).toEqual([
       expect.objectContaining({
+        authorIdentityId: calIdentity!.id,
         text: expect.stringContaining("cal@example.com dismissed inbox item"),
         meta: expect.objectContaining({
           reviewItemChanges: [{ kind: "dismissed", reviewItemId: id }],

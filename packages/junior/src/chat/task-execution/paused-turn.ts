@@ -6,14 +6,11 @@
  * generation; started continues must durably record success, failure, auth
  * pause, or another safe pause boundary.
  */
+import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
+import { withHeldInput } from "@/chat/conversations/held-input";
 import { savedInputInstruction } from "@/chat/inbox-items/prompt-input";
-import {
-  buildTurnFailureResponse,
-  logException,
-  logWarn,
-  withLogContext,
-} from "@/chat/logging";
+import { logException, logWarn, withLogContext } from "@/chat/logging";
 import { resumeSlackTurn } from "@/chat/providers/slack/resume";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
@@ -80,7 +77,10 @@ import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { postsRunNotices } from "@/chat/conversations/kind-behavior";
-import { requireTurnFailureEventId } from "@/chat/services/turn-failure-response";
+import {
+  buildTurnFailureResponse,
+  requireTurnFailureEventId,
+} from "@/chat/services/turn-failure-response";
 import {
   createSlackActor,
   createSlackResumeActor,
@@ -108,6 +108,7 @@ import { latestProgressStatus } from "@/chat/runtime/report-progress";
 /** Runtime ports for paused turn scheduling. */
 export interface PausedTurnOptions {
   agentRunner: AgentRunner;
+  app: AppContext;
   /** Exact persisted input ids accepted while running the paused turn. */
   inputMessageIds?: readonly string[];
   routingContext?: Pick<
@@ -431,6 +432,7 @@ async function runPausedTurnInContext(
   });
 
   return await resumeSlackTurn({
+    app: options.app,
     messageText: "",
     conversationId: payload.conversationId,
     turnId: payload.turnId,
@@ -613,14 +615,23 @@ async function runPausedTurnInContext(
               ...(instructionActor ? { actor: instructionActor } : undefined),
               // Attachment fields come from the turn user message context helper.
               ...getTurnUserReplyAttachmentContext(userMessage),
-              ...(await savedInputInstruction({
-                runtime:
-                  Boolean(dispatchId) ||
-                  isEventConversationMessage(userMessage),
-                requestText: userMessage.meta?.requestText,
-                reviewItemChange: userMessage.meta?.reviewItemChanges?.[0],
-                text: userMessage.text,
-              })),
+              // A pause before the first prompt checkpoint saves no prompt,
+              // so held input is added again here.
+              ...(await withHeldInput(
+                {
+                  conversation,
+                  conversationId: payload.conversationId,
+                  turnId: payload.turnId,
+                },
+                await savedInputInstruction({
+                  runtime:
+                    Boolean(dispatchId) ||
+                    isEventConversationMessage(userMessage),
+                  requestText: userMessage.meta?.requestText,
+                  reviewItemChange: userMessage.meta?.reviewItemChanges?.[0],
+                  text: userMessage.text,
+                }),
+              )),
             },
             // A dispatch reads only history saved for this Turn. Other input
             // must not become part of a system Turn. Other Turns read
@@ -634,6 +645,13 @@ async function runPausedTurnInContext(
                   conversationId: payload.conversationId,
                 }),
             actor,
+            // Each slice of an app's Turn sees no person, as the first did.
+            // An Event message also has a bot author, but a system Actor.
+            ...(!dispatchId &&
+            !isEventConversationMessage(userMessage) &&
+            userMessage.author?.isBot === true
+              ? { actorIsApp: true }
+              : undefined),
             credentialContext,
             destination: routingDestination,
             ...(dispatch ? { dispatch } : undefined),
@@ -884,7 +902,12 @@ async function runNextPausedTurnInContext(
     // be dead or blocked, and recovery cannot tell which. Resume the turn once
     // from its last save. A second loss fails the turn, so one bad turn cannot
     // block one instance after another.
-    if (!(await pauseLostWorkerTurn(running))) {
+    if (
+      !(await pauseLostWorkerTurn(
+        running,
+        options.app.config.bot.maxSlicesPerTurn,
+      ))
+    ) {
       await failStrandedTurnWithFallback({
         conversationId,
         errorMessage: LOST_WORKER_FAILURE,

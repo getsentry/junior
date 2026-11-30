@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,33 +19,40 @@ import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";
 import { createStopWatchingResourcesTool } from "@/chat/tools/stop-watches";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const rootTurnTools = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
-const context: ToolRuntimeContext = {
-  turnTools: rootTurnTools,
-  conversationId: "slack:C123:1712345.0001",
-  destination: {
-    platform: "slack",
-    teamId: "T123",
-    channelId: "C123",
-  },
-  source: createSlackSource({
-    teamId: "T123",
-    channelId: "C123",
-    threadTs: "1712345.0001",
-    visibility: "public",
-  }),
-  egress: {
-    async fetch() {
-      return new Response("ok");
+function toolContext(): ToolRuntimeContext {
+  return {
+    app: getAppContext(),
+    turnTools: rootTurnTools,
+    conversationId: "slack:C123:1712345.0001",
+    destination: {
+      platform: "slack",
+      teamId: "T123",
+      channelId: "C123",
     },
-  },
-  workspace: {} as ToolRuntimeContext["workspace"],
-};
+    source: createSlackSource({
+      teamId: "T123",
+      channelId: "C123",
+      threadTs: "1712345.0001",
+      visibility: "public",
+    }),
+    egress: {
+      async fetch() {
+        return new Response("ok");
+      },
+    },
+    workspace: {} as ToolRuntimeContext["workspace"],
+  };
+}
 
 const GITHUB_EVENTS = {
   github: eventCatalogEntry({
@@ -91,7 +99,7 @@ describe("event tools", () => {
   });
 
   it("returns the inverse action after creating a resource watch", async () => {
-    const tool = createWatchEventsTool(context, GITHUB_EVENTS);
+    const tool = createWatchEventsTool(toolContext(), GITHUB_EVENTS);
 
     await expect(
       tool.execute!(
@@ -130,7 +138,7 @@ describe("event tools", () => {
   it("stores the current conversation id for agent child turns", async () => {
     const tool = createWatchEventsTool(
       {
-        ...context,
+        ...toolContext(),
         conversationId: "agent:deadbeefcafebabe",
       },
       GITHUB_EVENTS,
@@ -157,11 +165,11 @@ describe("event tools", () => {
 
   it("loads only watch creation up front among resource-watch tools", () => {
     const exposure = planToolExposure({
-      listWatches: createListWatchesTool(context),
+      listWatches: createListWatchesTool(toolContext()),
       searchEventTypes: createSearchEventTypesTool(GITHUB_EVENTS),
-      stopWatchingResources: createStopWatchingResourcesTool(context),
-      watchEvents: createWatchEventsTool(context, GITHUB_EVENTS),
-      watchTimer: createWatchTimerTool(context),
+      stopWatchingResources: createStopWatchingResourcesTool(toolContext()),
+      watchEvents: createWatchEventsTool(toolContext(), GITHUB_EVENTS),
+      watchTimer: createWatchTimerTool(toolContext()),
     });
 
     expect(exposure.directTools).toHaveProperty("watchEvents");
@@ -233,7 +241,7 @@ describe("event tools", () => {
   });
 
   it("exposes active plugin namespaces as an enum", () => {
-    const tool = createWatchEventsTool(context, {
+    const tool = createWatchEventsTool(toolContext(), {
       ...VERCEL_EVENTS,
       ...GITHUB_EVENTS,
     });
@@ -256,7 +264,7 @@ describe("event tools", () => {
   });
 
   it("rejects events unsupported by the selected resource type", async () => {
-    const tool = createWatchEventsTool(context, {
+    const tool = createWatchEventsTool(toolContext(), {
       github: eventCatalogEntry({
         resourceTypes: [
           { type: "issue", supportedEvents: ["issue.closed"] },
@@ -291,7 +299,7 @@ describe("event tools", () => {
   });
 
   it("rejects a watch duration over 30 days instead of shortening it", async () => {
-    const tool = createWatchEventsTool(context, GITHUB_EVENTS);
+    const tool = createWatchEventsTool(toolContext(), GITHUB_EVENTS);
 
     await expect(
       tool.execute!(

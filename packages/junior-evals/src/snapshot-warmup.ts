@@ -2,7 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { runSnapshotCreate } from "@/cli/snapshot-create";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
+import {
+  createAppContext,
+  getAppContext,
+  installAppContext,
+} from "@/app/context";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import {
   getCachedSnapshot,
@@ -32,14 +36,20 @@ const MAX_SAVED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export async function warmSandboxSnapshot(
   pluginPackages: readonly string[] = [],
 ): Promise<void> {
-  const previousCatalogConfig = pluginCatalogRuntime.setConfig(
-    pluginCatalogConfigFromPluginSet(
-      defineJuniorPlugins([
-        ...pluginPackages,
-        ...evalRuntimePlugins(pluginPackages),
-      ]),
-    ),
-  );
+  const pluginSet = defineJuniorPlugins([
+    ...pluginPackages,
+    ...evalRuntimePlugins(pluginPackages),
+  ]);
+  // Only the catalog changes. The app plugins stay as they are.
+  const evalContext = getAppContext();
+  const context = createAppContext({
+    config: evalContext.config,
+    env: evalContext.env,
+    paths: evalContext.paths,
+    plugins: evalContext.plugins,
+    pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
+  });
+  const previousAppContext = installAppContext(context);
   try {
     // Every profile has the global runtime dependencies, so it has a hash.
     const profileHash = profile.hash(SANDBOX_RUNTIME)!;
@@ -52,7 +62,7 @@ export async function warmSandboxSnapshot(
     if (snapshot && Date.now() - snapshot.createdAtMs < MAX_SAVED_AGE_MS) {
       await setCachedSnapshot(snapshot);
     }
-    await runSnapshotCreate();
+    await runSnapshotCreate(undefined, { pluginSet });
     const current = await getCachedSnapshot(profileHash);
     if (current && current.snapshotId !== snapshot?.snapshotId) {
       mkdirSync(path.dirname(SAVED_SNAPSHOTS_FILE), { recursive: true });
@@ -62,6 +72,10 @@ export async function warmSandboxSnapshot(
       );
     }
   } finally {
-    pluginCatalogRuntime.setConfig(previousCatalogConfig);
+    try {
+      await context.close();
+    } finally {
+      installAppContext(previousAppContext);
+    }
   }
 }

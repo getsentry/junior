@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import * as readline from "node:readline/promises";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
+import type { ConfigInput } from "@/config";
 import { normalizeLocalConversationId } from "@/chat/local/conversation";
 import type {
   LocalAgentReply,
@@ -22,13 +23,21 @@ import type {
 } from "@/chat/local/runner";
 import { executeAgentRun } from "@/chat/agent";
 import { createAgentRunner } from "@/chat/runtime/agent-runner";
-import type { JuniorPluginSet } from "@/plugins";
+import { pluginCatalogConfigFromEnv, type JuniorPluginSet } from "@/plugins";
+import {
+  validatePluginEgressCredentialHooks,
+  validatePluginRegistrations,
+} from "@/chat/plugins/validation";
+import type { AppContext } from "@/app/context";
+import { withCliAppContext } from "./context";
 
-export const CHAT_USAGE = "usage: junior chat\n       junior chat -p <message>";
+export const CHAT_USAGE =
+  "usage: junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
 
 export type ChatCommandOptions =
   | { mode: "interactive" }
-  | { message: string; mode: "prompt" };
+  | { message: string; mode: "prompt" }
+  | { message: string; mode: "core_prompt" };
 
 export interface ChatIo {
   error: (line: string) => Promise<void> | void;
@@ -121,14 +130,6 @@ function writeStream(
   });
 }
 
-/** Keep local chat ephemeral by default; Redis is opt-in via an explicit adapter. */
-function defaultStateAdapterForLocalChat(): void {
-  if (process.env["JUNIOR_STATE_ADAPTER"]) {
-    return;
-  }
-  process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-}
-
 /** Load the app plugin module so source-mode local chat matches server wiring. */
 async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {
   return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
@@ -136,55 +137,39 @@ async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {
   );
 }
 
-/** Configure plugin hooks after local chat has selected its state adapter. */
-async function configureLocalChatPlugins(
-  pluginSet?: JuniorPluginSet | null,
-): Promise<void> {
-  const [
-    pluginsModule,
-    agentHooksModule,
-    catalogRuntimeModule,
-    validationModule,
-    databaseModule,
-  ] = await Promise.all([
-    import("@/plugins"),
-    import("@/chat/plugins/agent-hooks"),
-    import("@/chat/plugins/catalog-runtime"),
-    import("@/chat/plugins/validation"),
-    import("@/chat/db"),
-  ]);
+/**
+ * Run a local chat command with its app context. Local chat is ephemeral by
+ * default: it uses the memory state adapter unless `JUNIOR_STATE_ADAPTER` is
+ * set, so Redis is opt-in.
+ */
+async function withLocalChatContext<T>(
+  pluginSet: JuniorPluginSet | null | undefined,
+  options: ConfigInput,
+  run: (context: AppContext) => Promise<T>,
+): Promise<T> {
   const resolvedPluginSet =
     pluginSet === undefined
       ? await loadLocalPluginSet()
       : (pluginSet ?? undefined);
-  const plugins =
-    pluginsModule.pluginRuntimeRegistrationsFromPluginSet(resolvedPluginSet);
-  const pluginConfig = resolvedPluginSet
-    ? pluginsModule.pluginCatalogConfigFromPluginSet(resolvedPluginSet)
-    : pluginsModule.pluginCatalogConfigFromEnv();
-  const shouldValidatePluginCatalog =
-    Boolean(pluginConfig) || Boolean(resolvedPluginSet?.registrations.length);
-  agentHooksModule.validatePlugins(plugins);
-  const previousPluginCatalogConfig =
-    catalogRuntimeModule.pluginCatalogRuntime.setConfig(pluginConfig);
-  try {
-    if (shouldValidatePluginCatalog) {
-      catalogRuntimeModule.pluginCatalogRuntime.getSignature();
-      validationModule.validatePluginRegistrations(
-        resolvedPluginSet?.registrations ?? [],
-      );
-      validationModule.validatePluginEgressCredentialHooks(
-        resolvedPluginSet?.registrations ?? [],
-      );
-    }
-    databaseModule.getDb();
-    agentHooksModule.setPlugins(plugins);
-  } catch (error) {
-    catalogRuntimeModule.pluginCatalogRuntime.setConfig(
-      previousPluginCatalogConfig,
-    );
-    throw error;
-  }
+  const config: ConfigInput = {
+    ...options,
+    state: {
+      adapter: process.env["JUNIOR_STATE_ADAPTER"] ? undefined : "memory",
+    },
+  };
+  return await withCliAppContext(
+    { config, pluginSet: resolvedPluginSet },
+    async (context) => {
+      if (resolvedPluginSet || pluginCatalogConfigFromEnv()) {
+        const registrations = resolvedPluginSet?.registrations ?? [];
+        context.catalog.getSignature();
+        validatePluginRegistrations(context.catalog, registrations);
+        validatePluginEgressCredentialHooks(context.catalog, registrations);
+      }
+      context.sql.db();
+      return await run(context);
+    },
+  );
 }
 
 function parseChatArgs(argv: string[]): ChatCommandOptions | undefined {
@@ -192,16 +177,18 @@ function parseChatArgs(argv: string[]): ChatCommandOptions | undefined {
     return { mode: "interactive" };
   }
 
-  if (argv[0] !== "-p") {
+  const coreEngine = argv[0] === "--engine" && argv[1] === "core";
+  const promptArgs = coreEngine ? argv.slice(2) : argv;
+  if (promptArgs[0] !== "-p") {
     return undefined;
   }
 
-  const message = argv.slice(1).join(" ").trim();
+  const message = promptArgs.slice(1).join(" ").trim();
   if (!message) {
     return undefined;
   }
 
-  return { message, mode: "prompt" };
+  return { message, mode: coreEngine ? "core_prompt" : "prompt" };
 }
 
 function formatReply(reply: LocalAgentReply): string {
@@ -230,25 +217,17 @@ function localDevServerUrl(): string {
 }
 
 /** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
-async function prepareLocalChatRun(
-  io: ChatIo,
-  pluginSet: JuniorPluginSet | null | undefined,
-) {
-  defaultStateAdapterForLocalChat();
-  await configureLocalChatPlugins(pluginSet);
-  const { setEventEmbeddingsConfig } =
-    await import("@/chat/conversations/event-embedding-config");
-  setEventEmbeddingsConfig({ enabled: true });
+async function prepareLocalChatRun(io: ChatIo, context: AppContext) {
   const { runLocalAgentTurn } = await import("@/chat/local/runner");
   const { startLocalOAuthCallbackServer } =
     await import("@/chat/local/oauth-callback-server");
   const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
   const { createLocalSandboxEgressSignalTransport } =
     await import("@/chat/local/sandbox-egress-signals");
-  const { bindSpawnAgent } = await import("@/chat/agent-invocations/spawn");
-  const { bindMessageAgent } = await import("@/chat/agent-invocations/message");
-  const { createChildConversationWorker, createDeliverToParent } =
-    await import("@/chat/agent-invocations/result");
+  const { bindSpawnAgent } = await import("@/chat/child-agents/spawn");
+  const { bindMessageAgent } = await import("@/chat/child-agents/message");
+  const { runConversation } =
+    await import("@/chat/task-execution/run-conversation");
   const { createConversationTurnWorker } =
     await import("@/chat/task-execution/conversation-turn");
   const { resumeForPersonInput } =
@@ -262,13 +241,14 @@ async function prepareLocalChatRun(
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
-    const childWorker = createChildConversationWorker({
-      runTurn: createConversationTurnWorker(
-        agentRunner,
-        undefined,
-        createDeliverToParent({ queue: localConversationWork.queue }),
-      ),
-    });
+    const runTurn = createConversationTurnWorker(
+      context,
+      agentRunner,
+      undefined,
+      {
+        queue: localConversationWork.queue,
+      },
+    );
     await processConversationWork(message, {
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
@@ -277,11 +257,12 @@ async function prepareLocalChatRun(
           context.conversationId,
           context.attempt.messages,
         );
-        return await childWorker(context);
+        return await runConversation(context, { runTurn });
       },
     });
   });
   agentRunner = createAgentRunner(executeAgentRun, {
+    app: context,
     // The local CLI does not send child results or messages back to the
     // root Conversation, so a Turn that can message its parent gets no
     // messageAgent here.
@@ -290,11 +271,15 @@ async function prepareLocalChatRun(
         ? undefined
         : bindMessageAgent(request, { queue: localConversationWork.queue }),
     bindSpawnAgent: (request) =>
-      bindSpawnAgent(request, { queue: localConversationWork.queue }),
+      bindSpawnAgent(request, {
+        maxAgentDepth: context.config.bot.maxAgentDepth,
+        queue: localConversationWork.queue,
+      }),
   });
-  const oauthCallback = await startLocalOAuthCallbackServer();
+  const oauthCallback = await startLocalOAuthCallbackServer(context);
   const deps: LocalAgentTurnDeps = {
     agentRunner,
+    app: context,
     authorization: {
       cancel: oauthCallback.cancelAuthorization,
       createState: async () => await createLocalOAuthState(oauthCallback.port),
@@ -333,68 +318,99 @@ async function prepareLocalChatRun(
   };
 }
 
+// Prompt and interactive runs embed events, like a deployed app can.
+const LOCAL_RUN_CONFIG: ConfigInput = { eventEmbeddings: { enabled: true } };
+
 async function runPrompt(
   options: Extract<ChatCommandOptions, { mode: "prompt" }>,
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<number> {
-  const { close, conversationId, runLocalAgentTurn, deps } =
-    await prepareLocalChatRun(io, pluginSet);
-  try {
-    const result = await runLocalAgentTurn(
-      {
-        conversationId,
-        message: options.message,
-      },
-      deps,
-    );
-    return result.outcome === "success" ? 0 : 1;
-  } finally {
-    await close();
-  }
+  return await withLocalChatContext(
+    pluginSet,
+    LOCAL_RUN_CONFIG,
+    async (context) => {
+      const { close, conversationId, runLocalAgentTurn, deps } =
+        await prepareLocalChatRun(io, context);
+      try {
+        const result = await runLocalAgentTurn(
+          {
+            conversationId,
+            message: options.message,
+          },
+          deps,
+        );
+        return result.outcome === "success" ? 0 : 1;
+      } finally {
+        await close();
+      }
+    },
+  );
+}
+
+async function runCorePrompt(
+  options: Extract<ChatCommandOptions, { mode: "core_prompt" }>,
+  io: ChatIo,
+  pluginSet: JuniorPluginSet | null | undefined,
+): Promise<number> {
+  return await withLocalChatContext(pluginSet, {}, async (context) => {
+    const { runCoreEnginePrompt } = await import("./chat-core-engine");
+    const result = await runCoreEnginePrompt(context, {
+      conversationId: newRunConversationId(),
+      message: options.message,
+    });
+    if (result.outcome !== "completed") {
+      await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);
+      return 1;
+    }
+    await deliverReply(io, { text: result.reply });
+    return 0;
+  });
 }
 
 async function runInteractive(
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<void> {
-  const { close, conversationId, runLocalAgentTurn, deps } =
-    await prepareLocalChatRun(io, pluginSet);
-  const rl = readline.createInterface({
-    input: io.input,
-    output: io.output,
-    terminal: true,
-  });
-  try {
-    /* oxlint-disable no-await-in-loop -- The REPL reads and runs one message at a time. */
-    while (true) {
-      const message = (await rl.question("junior> ")).trim();
-      if (!message) {
-        continue;
-      }
-      if (message === "/exit" || message === "/quit") {
-        break;
-      }
-      try {
-        await runLocalAgentTurn(
-          {
-            conversationId,
-            message,
-          },
-          deps,
-        );
-      } catch (error) {
-        if (error instanceof ChatOutputError) {
-          throw error;
+  await withLocalChatContext(pluginSet, LOCAL_RUN_CONFIG, async (context) => {
+    const { close, conversationId, runLocalAgentTurn, deps } =
+      await prepareLocalChatRun(io, context);
+    const rl = readline.createInterface({
+      input: io.input,
+      output: io.output,
+      terminal: true,
+    });
+    try {
+      /* oxlint-disable no-await-in-loop -- The REPL reads and runs one message at a time. */
+      while (true) {
+        const message = (await rl.question("junior> ")).trim();
+        if (!message) {
+          continue;
         }
-        await reportStatus(io, errorMessage(error));
+        if (message === "/exit" || message === "/quit") {
+          break;
+        }
+        try {
+          await runLocalAgentTurn(
+            {
+              conversationId,
+              message,
+            },
+            deps,
+          );
+        } catch (error) {
+          if (error instanceof ChatOutputError) {
+            throw error;
+          }
+          await reportStatus(io, errorMessage(error));
+        }
       }
+      /* oxlint-enable no-await-in-loop */
+    } finally {
+      rl.close();
+      await close();
     }
-    /* oxlint-enable no-await-in-loop */
-  } finally {
-    rl.close();
-    await close();
-  }
+  });
 }
 
 /** Run the local Junior chat command. */
@@ -412,6 +428,9 @@ export async function runChat(
   try {
     if (options.mode === "prompt") {
       return await runPrompt(options, io, deps.pluginSet);
+    }
+    if (options.mode === "core_prompt") {
+      return await runCorePrompt(options, io, deps.pluginSet);
     }
     await runInteractive(io, deps.pluginSet);
     return 0;

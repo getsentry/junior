@@ -9,17 +9,19 @@ export {
 export type { InputFile, MessageAttachment } from "../chat/attachments/input";
 export {
   AGENT_UPDATE_EVENT_TYPE,
-  isAgentInvocationResultEventType,
+  isAgentMessageEventType,
+  isLegacyResultEventType,
   isAgentUpdateEventType,
-} from "../chat/agent-invocations/result-event-type";
+} from "../chat/child-agents/result-event-type";
 export { webMessageId } from "../chat/conversations/web-message-id";
 export {
-  answeredChoices,
   buttonUserInputField,
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
+  userInputQuestionText,
 } from "../chat/inbox-items/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "../chat/inbox-items/request";
 export type {
   UserInputAnswer,
   UserInputField,
@@ -83,6 +85,15 @@ export type {
 } from "./schema/code";
 export {
   acceptedConversationMessageSchema,
+  createConversationBodySchema,
+  createConversationMessageBodySchema,
+} from "./schema/conversation-create";
+export type {
+  AcceptedConversationMessage,
+  CreateConversationBody,
+  CreateConversationMessageBody,
+} from "./schema/conversation-create";
+export {
   conversationAuxiliaryCostsSchema,
   conversationDetailQuerySchema,
   CONVERSATION_DETAIL_VERSION_HEADER,
@@ -98,8 +109,6 @@ export {
   conversationTurnFailureCodeSchema,
   conversationTurnFailureReasonSchema,
   conversationSummaryReportSchema,
-  createConversationBodySchema,
-  createConversationMessageBodySchema,
 } from "./schema/conversation";
 export {
   forkConversationBodySchema,
@@ -133,7 +142,6 @@ export {
 export type {
   ConversationFeed,
   ConversationFeedItem,
-  ConversationFeedViewerAnswer,
 } from "./schema/conversation-feed";
 export {
   archiveConversationBodySchema,
@@ -153,6 +161,7 @@ export type {
   ConversationStatsReport,
   GuardianMetricDay,
   GuardianStats,
+  PersonSpendDay,
 } from "./schema/conversation-stats";
 export { stopConversationTurnResponseSchema } from "./schema/conversation-stop";
 export {
@@ -197,11 +206,14 @@ export type {
 export {
   conversationInviteBodySchema,
   conversationInviteResponseSchema,
+  conversationLeaveResponseSchema,
   conversationSubscriptionBodySchema,
   conversationSubscriptionResponseSchema,
 } from "./schema/conversation-subscription";
 export type {
+  ConversationInviteBody,
   ConversationInviteResponse,
+  ConversationLeaveResponse,
   ConversationSubscriptionBody,
   ConversationSubscriptionResponse,
 } from "./schema/conversation-subscription";
@@ -220,7 +232,6 @@ export type {
   RenameConversationResponse,
 } from "./schema/conversation-title";
 export type {
-  AcceptedConversationMessage,
   ActorIdentity,
   ConversationActivityPreview,
   ConversationAgentTreeNode,
@@ -232,7 +243,6 @@ export type {
   ConversationReportEvent,
   ConversationReportEventData,
   ConversationReportMessageEvent,
-  ConversationReportStatus,
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
   ConversationModelUsage,
@@ -241,9 +251,8 @@ export type {
   ConversationSummaryReport,
   ConversationSurface,
   ConversationUsage,
-  CreateConversationBody,
-  CreateConversationMessageBody,
 } from "./schema/conversation";
+export type { ConversationReportStatus } from "./schema/conversation-status";
 export type {
   CancelConversationPendingMessagesBody,
   CancelConversationPendingMessagesResponse,
@@ -375,7 +384,50 @@ export {
   revokePersonalTokenResponseSchema,
 } from "./schema/personal-token";
 export type { PersonalTokenMetadata } from "./schema/personal-token";
-export { leadSchema } from "./schema/lead";
+export {
+  archiveSpaceBodySchema,
+  createSpaceBodySchema,
+  SPACE_DESCRIPTION_MAX_CHARS,
+  SPACE_NAME_MAX_CHARS,
+  spaceListQuerySchema,
+  spaceListSchema,
+  spaceParamsSchema,
+  spaceRefSchema,
+  spaceSchema,
+  spaceVisibilitySchema,
+  updateSpaceBodySchema,
+} from "./schema/space";
+export type {
+  SpaceListReport,
+  SpaceRefReport,
+  SpaceReport,
+  SpaceVisibilityReport,
+} from "./schema/space";
+export {
+  USER_SEARCH_DEFAULT_LIMIT,
+  USER_SEARCH_MAX_LIMIT,
+  userSearchQuerySchema,
+  userSearchReportSchema,
+  userSearchResultSchema,
+} from "./schema/user-search";
+export type {
+  UserSearchQuery,
+  UserSearchReport,
+  UserSearchResult,
+} from "./schema/user-search";
+export {
+  spaceConfigEntrySchema,
+  spaceConfigurationSchema,
+} from "./schema/space-configuration";
+export type { SpaceConfigurationReport } from "./schema/space-configuration";
+export {
+  setConversationSpaceBodySchema,
+  setConversationSpaceResponseSchema,
+} from "./schema/conversation-space";
+export type {
+  SetConversationSpaceBody,
+  SetConversationSpaceResponse,
+} from "./schema/conversation-space";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
@@ -493,6 +545,7 @@ export type {
   InboxSnoozeSubjectBody,
   InboxSnoozeTrigger,
   InboxSnoozeWake,
+  InboxViewerSnooze,
 } from "./schema/inbox-snooze";
 export { searchQuerySchema, searchReportSchema } from "./schema/search";
 export type {

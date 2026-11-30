@@ -1,5 +1,7 @@
+import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFreshAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
@@ -15,8 +17,7 @@ import type { PiMessage } from "@/chat/pi/messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
-
-const ORIGINAL_ENV = { ...process.env };
+import { resetTestEnv } from "../fixtures/stub-env";
 const TEST_USAGE = {
   input: 0,
   output: 0,
@@ -78,6 +79,7 @@ function continueAgentRun(args: {
         turnId: args.sessionId,
       },
       {
+        app: getAppContext(),
         agentRunner,
         pausedTurns: turnWakeModule.createPausedTurns({ queue }),
         sendPluginTask: sendVercelPluginTask,
@@ -101,15 +103,15 @@ describe("paused turn Slack integration", () => {
       ]);
     });
     resetSlackApiMockState();
-    process.env = {
-      ...ORIGINAL_ENV,
+    resetTestEnv({
       JUNIOR_STATE_ADAPTER: "memory",
       JUNIOR_BASE_URL: "https://junior.example.com",
       JUNIOR_SECRET: "resume-secret",
       SLACK_BOT_TOKEN: process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token",
-    };
+    });
 
     vi.resetModules();
+    await installFreshAppContext();
     stateAdapterModule = await import("@/chat/state/adapter");
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
@@ -124,7 +126,7 @@ describe("paused turn Slack integration", () => {
 
   afterEach(async () => {
     await stateAdapterModule.disconnectStateAdapter();
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -785,6 +787,63 @@ describe("paused turn Slack integration", () => {
         teamId: "T123",
         userId: "U123",
       },
+    });
+  });
+
+  it("keeps an app's resumed Turn without a person", async () => {
+    const conversationId = "slack:C123:1712345.0013";
+    const sessionId = "turn_msg_13";
+    const sessionRecord = await turnSessionStoreModule.upsertTurnRecord({
+      conversationId,
+      turnId: sessionId,
+      sliceId: 2,
+      state: "paused",
+      destination: SLACK_DESTINATION,
+      source: slackSource("1712345.0013"),
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "look up the budget" }],
+          timestamp: 1,
+        },
+      ],
+      resumeReason: "timeout",
+      resumedFromSliceId: 1,
+      errorMessage: "Agent turn timed out",
+    });
+
+    await threadStateModule.persistThreadStateById(conversationId, {
+      conversation: {
+        schemaVersion: 1,
+        messages: [
+          {
+            id: "msg.13",
+            role: "user",
+            text: "look up the budget",
+            createdAtMs: 1,
+            author: { userId: "U0ALERTS", isBot: true },
+          },
+        ],
+        processing: {
+          activeTurnId: sessionId,
+        },
+        vision: {
+          byFileId: {},
+        },
+      },
+    });
+
+    const continued = await continueAgentRun({
+      conversationId,
+      sessionId,
+      expectedVersion: sessionRecord.version,
+    });
+
+    expect(continued).toBe(true);
+    expect(agentRuns).toHaveLength(1);
+    expect(agentRuns[0]).toMatchObject({
+      actor: { platform: "slack", userId: "U0ALERTS" },
+      actorIsApp: true,
     });
   });
 

@@ -1,15 +1,17 @@
 import * as z from "zod";
 import {
+  ASK_TOOL_NAMES,
+  inboxItemQuestion,
   normalizeUserInputAnswer,
-  type ConversationReportEvent,
+  USER_INPUT_NOTE,
   type InboxItemPayload,
+  type UserInputRequest,
 } from "@sentry/junior/api/schema";
 
 import { conversationPath } from "../conversations/conversationRoutes";
 import { withoutStandaloneUrl } from "../display-text/DisplayText";
 import { automationPath } from "../format";
 import { displayPlainText } from "../display-text/plainText";
-import type { Conversation } from "../types";
 
 /** Return the Inbox route that selects one item. */
 export function inboxItemPath(id: string): string {
@@ -17,7 +19,7 @@ export function inboxItemPath(id: string): string {
 }
 
 /**
- * Return the new UI's Inbox route that expands one item's row: Done for a
+ * Return the Inbox route that expands one item's row: Done for a
  * closed item. The route names the entry, because phones show the entries
  * at `/inbox`.
  */
@@ -58,7 +60,9 @@ export function inboxItemStatusLabel(item: InboxItemPayload): string {
   if (item.status === "open") {
     if (item.kind === "notice") return "Notice";
     // A plugin ask waits on a step outside Junior, so it has no question.
-    return item.request ? "Needs an answer" : "Waiting on you";
+    return inboxItemQuestion(item.request)
+      ? "Needs an answer"
+      : "Waiting on you";
   }
   return item.status === "done" ? "Done" : "Dismissed";
 }
@@ -68,9 +72,6 @@ export function inboxItemTitleText(item: InboxItemPayload): string {
   return displayPlainText(item.title, item.mentions);
 }
 
-// Transcripts from before Review items became Inbox items have the old tool
-// name.
-const ADD_INBOX_ITEM_TOOL_NAMES = new Set(["addInboxItem", "addReviewItem"]);
 const executeToolInputSchema = z.object({ tool_name: z.string() });
 const addedItemSchema = z.object({ item: z.object({ id: z.string().min(1) }) });
 
@@ -89,7 +90,7 @@ function addedItemId(output: unknown): string | undefined {
 
 /**
  * Return the id of the Inbox item that one completed tool call added. The
- * agent calls `addInboxItem` directly or through `executeTool`. Returns
+ * agent calls `askUserQuestion` directly or through `executeTool`. Returns
  * undefined when the transcript hides the tool result.
  */
 export function inboxItemIdFromToolCall(call: {
@@ -103,24 +104,8 @@ export function inboxItemIdFromToolCall(call: {
     call.name === "executeTool"
       ? executeToolInputSchema.safeParse(call.input).data?.tool_name
       : call.name;
-  if (!toolName || !ADD_INBOX_ITEM_TOOL_NAMES.has(toolName)) return undefined;
+  if (!toolName || !ASK_TOOL_NAMES.has(toolName)) return undefined;
   return addedItemId(call.output);
-}
-
-/**
- * Return a message for another item's excerpt, without the Inbox item
- * changes that it records: those show on their own items. Returns undefined
- * when nothing else remains.
- */
-export function excerptMessage(
-  event: ConversationReportEvent,
-): ConversationReportEvent | undefined {
-  const { data } = event;
-  if (data.type !== "message" || !data.reviewItemChanges) return event;
-  // A message with changes lists its own Events. With none, it only
-  // records changes.
-  if (!data.events) return undefined;
-  return { ...event, data: { ...data, reviewItemChanges: undefined } };
 }
 
 /**
@@ -131,7 +116,7 @@ export function inboxItemWaitsForAnswer(item: InboxItemPayload): boolean {
   return (
     item.status === "open" &&
     item.kind === "action" &&
-    Boolean(item.request) &&
+    Boolean(inboxItemQuestion(item.request)) &&
     item.canAnswer &&
     !item.snoozedByViewer
   );
@@ -142,7 +127,7 @@ export function inboxItemWaitsForAnswer(item: InboxItemPayload): boolean {
  * the note.
  */
 export function answerRows(
-  request: NonNullable<InboxItemPayload["request"]>,
+  request: UserInputRequest,
   answer: NonNullable<InboxItemPayload["answer"]>,
 ): Array<{ label: string; value: string }> {
   const normalized = normalizeUserInputAnswer(request, answer);
@@ -152,7 +137,9 @@ export function answerRows(
       ? [{ label: field.label, value: values.join(", ") }]
       : [];
   });
-  if (normalized.other) rows.push({ label: "Other", value: normalized.other });
+  if (normalized.other) {
+    rows.push({ label: USER_INPUT_NOTE.label, value: normalized.other });
+  }
   return rows;
 }
 
@@ -161,7 +148,7 @@ export function answerRows(
  * note, so a transcript row can show it after the question.
  */
 export function answerLine(
-  request: NonNullable<InboxItemPayload["request"]>,
+  request: UserInputRequest,
   answer: NonNullable<InboxItemPayload["answer"]>,
 ): string {
   return answerRows(request, answer)
@@ -169,57 +156,44 @@ export function answerLine(
     .join(" · ");
 }
 
-/** Say "You answered Hold" for picked options, or "You replied" for text. */
-function answeredLine(choices: readonly string[]): string {
-  return choices.length > 0
-    ? `You answered ${choices.join(", ")}`
-    : "You replied";
-}
-
 /**
- * Say what the viewer last answered in a Conversation, from the answer that
- * its feed row carries, until a later Message moves it on. The answer's own
- * Message has the close time, so it does not count as later.
+ * Whether the viewer cannot see the Conversation that owns the item. The
+ * API then names no root for it, as for a person whose role on the subject
+ * puts them on the item.
  */
-export function conversationAnswerLine(
-  conversation: Pick<Conversation, "lastMessageAt" | "viewerAnswer">,
-): string | undefined {
-  const answer = conversation.viewerAnswer;
-  if (!answer) return undefined;
-  if (
-    conversation.lastMessageAt &&
-    Date.parse(conversation.lastMessageAt) > Date.parse(answer.closedAt)
-  )
-    return undefined;
-  return answeredLine(answer.choices);
+export function itemConversationHidden(
+  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
+): boolean {
+  return item.owner.kind === "conversation" && !item.rootConversationId;
 }
-
-/** The open Inbox items, in the groups and order that the Inbox shows. */
-export type InboxGroups = {
-  fyi: InboxItemPayload[];
-  needsYou: InboxItemPayload[];
-};
 
 /**
  * The Conversation that owns an item, or undefined when something else owns
- * it, such as an Automation.
+ * it, such as an Automation, or when the viewer cannot see it.
  */
 export function itemConversationId(
-  item: Pick<InboxItemPayload, "owner">,
+  item: Pick<InboxItemPayload, "owner" | "rootConversationId">,
 ): string | undefined {
-  return item.owner.kind === "conversation" ? item.owner.id : undefined;
+  return item.owner.kind === "conversation" && !itemConversationHidden(item)
+    ? item.owner.id
+    : undefined;
 }
 
 /**
  * The route of an item's owner: its Conversation, with `options`, or its
- * Automation.
+ * Automation. When the viewer cannot see the Conversation, the item's own
+ * row, so nothing links to the Conversation.
  */
 export function itemOwnerPath(
-  item: Pick<InboxItemPayload, "owner">,
+  item: Pick<
+    InboxItemPayload,
+    "id" | "owner" | "rootConversationId" | "status"
+  >,
   options?: Parameters<typeof conversationPath>[1],
 ): string {
-  return item.owner.kind === "automation"
-    ? automationPath(item.owner.id)
+  if (item.owner.kind === "automation") return automationPath(item.owner.id);
+  return itemConversationHidden(item)
+    ? inboxRowPath(item)
     : conversationPath(item.owner.id, options);
 }
 
@@ -339,30 +313,5 @@ export function inboxBundles(
       Number(b.needsYou) - Number(a.needsYou) ||
       Date.parse(a.waitingSince) - Date.parse(b.waitingSince) ||
       a.key.localeCompare(b.key),
-  );
-}
-
-/**
- * Split open items into inbox groups, oldest first, so the item that waited
- * longest is at the top. Archived items are in no group.
- */
-export function inboxGroups(items: readonly InboxItemPayload[]): InboxGroups {
-  const open = items.filter((item) => item.status === "open");
-  return {
-    fyi: open.filter((item) => item.kind === "notice").sort(inboxOrder),
-    needsYou: open.filter((item) => item.kind === "action").sort(inboxOrder),
-  };
-}
-
-/**
- * The open item that follows `current` in inbox order. `current` can be an
- * item that closed and left the open groups.
- */
-export function nextInboxItem(
-  groups: InboxGroups,
-  current: InboxItemPayload,
-): InboxItemPayload | undefined {
-  return [...groups.needsYou, ...groups.fyi].find(
-    (item) => inboxOrder(current, item) < 0,
   );
 }

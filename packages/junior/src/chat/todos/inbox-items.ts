@@ -6,25 +6,28 @@
  *
  * The item is private and links no Conversation, so only its assignee sees
  * it: no other person, no agent, and no Slack thread. The Conversation owns
- * it, so it stacks under the Conversation's root and the Conversation's
- * tree waits on the person (`needs_you`). The shared status does not
- * change. An assignee who cannot see the
- * Conversation's content gets no item.
+ * it, so it stacks under the Conversation's root. A To-do does not change
+ * the status. An assignee who cannot see the Conversation's content gets no
+ * item.
  */
-import { and, eq, inArray, like } from "drizzle-orm";
+import { inboxItemOwnerConversationId } from "@/chat/inbox-items/owner";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   conversationAccessFromRows,
   readConversationAccessRows,
-  type ProviderTenant,
 } from "@/api/conversations/access";
 import { conversationIdsWithParticipantUser } from "@/api/conversations/membership";
-import { TODO_INBOX_ITEM_KEY_PREFIX } from "@/chat/inbox-items/access";
+import {
+  clearInboxItemDeliveries,
+  deleteInboxItemDeliveries,
+} from "@/chat/inbox-items/deliveries";
 import {
   closeInboxItem,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
 } from "@/chat/inbox-items/store";
+import { INBOX_SUBJECT_KINDS } from "@/chat/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,
@@ -33,12 +36,12 @@ import {
 } from "@/db/schema";
 import { isOpenTodoStatus } from "./types";
 
-/** The dedupe key of the Inbox item of one To-do. */
-export function todoInboxItemKey(
-  conversationId: string,
-  todoId: number,
-): string {
-  return `${TODO_INBOX_ITEM_KEY_PREFIX}${conversationId}:${todoId}`;
+/**
+ * The subject id of the Inbox item of one To-do, which is also its dedupe
+ * key: `<conversationId>:<todoId>`.
+ */
+function todoSubjectId(conversationId: string, todoId: number): string {
+  return `${conversationId}:${todoId}`;
 }
 
 type TodoRow = Pick<
@@ -59,12 +62,13 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
  * match the To-dos now. Each open To-do for a person who can see the
  * Conversation has one open item. Call it inside the transaction of each
  * To-do change, under the To-do lock. It writes nothing when the items are
- * already right.
+ * already right. Return the ids of the open items that it added or changed,
+ * so the caller can push them after the transaction commits.
  */
 export async function syncTodoInboxItems(
   db: JuniorDatabase,
   args: { conversationId: string; nowMs: number },
-): Promise<void> {
+): Promise<string[]> {
   const { conversationId, nowMs } = args;
   const todos = await db
     .select({
@@ -80,17 +84,16 @@ export async function syncTodoInboxItems(
   const openItems = await db
     .select({
       body: juniorInboxItems.body,
-      dedupeKey: juniorInboxItems.dedupeKey,
       id: juniorInboxItems.id,
+      subjectId: juniorInboxItems.subjectId,
       title: juniorInboxItems.title,
     })
     .from(juniorInboxItems)
     .where(
       and(
-        eq(juniorInboxItems.ownerKind, "conversation"),
-        eq(juniorInboxItems.ownerId, conversationId),
+        eq(inboxItemOwnerConversationId(), conversationId),
         eq(juniorInboxItems.status, "open"),
-        like(juniorInboxItems.dedupeKey, `${TODO_INBOX_ITEM_KEY_PREFIX}%`),
+        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
     );
   const assigneeOf = new Map(
@@ -111,9 +114,9 @@ export async function syncTodoInboxItems(
             )
         ).map((row) => [row.itemId, row.userId]),
   );
-  const itemByKey = new Map(openItems.map((item) => [item.dedupeKey, item]));
+  const itemByKey = new Map(openItems.map((item) => [item.subjectId, item]));
   const todoByKey = new Map(
-    todos.map((todo) => [todoInboxItemKey(conversationId, todo.id), todo]),
+    todos.map((todo) => [todoSubjectId(conversationId, todo.id), todo]),
   );
 
   // Each person's access to the Conversation, read once.
@@ -131,7 +134,7 @@ export async function syncTodoInboxItems(
     people.length > 0
       ? await readConversationAccessRows(db, [conversationId])
       : [];
-  let tenant: ProviderTenant | undefined;
+  const shown: string[] = [];
   /* oxlint-disable no-await-in-loop -- Reads share one transaction; a list has few people. */
   for (const userId of people) {
     const participantRoots = await conversationIdsWithParticipantUser(
@@ -146,7 +149,6 @@ export async function syncTodoInboxItems(
       conversationId,
     );
     canSee.set(userId, access?.canViewPrivateContent ?? false);
-    tenant = access?.tenant;
   }
 
   for (const [key, todo] of todoByKey) {
@@ -175,27 +177,34 @@ export async function syncTodoInboxItems(
       body: todo.notes ?? "",
       conversationIds: [],
       kind: "action",
+      subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
       title: todo.title,
-      visibility: "private",
     };
     if (!item) {
-      await insertInboxItem(db, {
+      const inserted = await insertInboxItem(db, {
         ...content,
-        dedupeKey: key,
         nowMs,
         owner: { id: conversationId, kind: "conversation" },
-        ...(tenant ? { tenant } : undefined),
       });
+      if (inserted) shown.push(inserted.id);
     } else if (
       item.title !== content.title ||
       item.body !== content.body ||
       assigneeOf.get(item.id) !== userId
     ) {
+      // The item is private to its one assignee, so an earlier assignee
+      // can no longer open it. The next push to them closes its push. A
+      // new assignee who had it before gets it again as new.
+      if (assigneeOf.get(item.id) !== userId) {
+        await clearInboxItemDeliveries(db, [item.id], nowMs);
+        await deleteInboxItemDeliveries(db, { itemId: item.id, userId });
+      }
       await updateInboxItemContent(db, { ...content, id: item.id, nowMs });
+      shown.push(item.id);
     }
   }
   for (const item of openItems) {
-    if (todoByKey.has(item.dedupeKey)) continue;
+    if (todoByKey.has(item.subjectId)) continue;
     await closeInboxItem(db, {
       id: item.id,
       nowMs,
@@ -204,4 +213,5 @@ export async function syncTodoInboxItems(
     });
   }
   /* oxlint-enable no-await-in-loop */
+  return shown;
 }

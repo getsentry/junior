@@ -1,4 +1,3 @@
-import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import {
   answered,
   conversationId,
@@ -7,11 +6,11 @@ import {
   prReady,
   rollout,
 } from "./inbox-fixture";
-import { screenshot } from "../screenshot";
+import { desktop, screenshot } from "../screenshot";
 import { expect, test } from "../test";
+import { mockConversationDetail } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   test("inbox item changes show as rows, not as context for other items", async ({
     dashboard,
     page,
@@ -25,13 +24,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.route(
       `**/api/conversations/${encodeURIComponent(conversationId)}*`,
       async (route) => {
-        const response = await route.fetch({
-          headers: {
-            ...route.request().headers(),
-            [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-          },
-        });
-        const detail = await response.json();
+        const detail = await mockConversationDetail(route);
         const askedAt = Date.parse(rollout.createdAt);
         const change = (
           seq: number,
@@ -74,7 +67,6 @@ test.describe("new UI", { tag: "@new" }, () => {
           (event) => Date.parse(event.createdAt) <= askedAt,
         );
         await route.fulfill({
-          response,
           json: {
             ...detail,
             events: [
@@ -147,16 +139,9 @@ test.describe("new UI", { tag: "@new" }, () => {
     });
     // Show the tool call that added the item, as a live Turn does.
     await page.route(`${path}*`, async (route) => {
-      const response = await route.fetch({
-        headers: {
-          ...route.request().headers(),
-          [CONVERSATION_DETAIL_VERSION_HEADER]: "",
-        },
-      });
-      const detail = await response.json();
-      const last = detail.events.at(-1);
+      const detail = await mockConversationDetail(route);
+      const last = detail.events.at(-1)!;
       await route.fulfill({
-        response,
         json: {
           ...detail,
           events: [
@@ -166,7 +151,7 @@ test.describe("new UI", { tag: "@new" }, () => {
               data: {
                 calls: [
                   {
-                    name: "addInboxItem",
+                    name: "askUserQuestion",
                     output: { item: { id: migration.id } },
                     status: "completed",
                     toolCallId: "add-migration",
@@ -182,13 +167,29 @@ test.describe("new UI", { tag: "@new" }, () => {
       });
     });
 
+    // The shot is desktop only, so start at that size. At the default size,
+    // the Approve option sits at the top edge of the transcript, and the
+    // click can scroll it into view. That scroll leaves the latest message,
+    // and the shot then shows another place.
+    await page.setViewportSize(desktop);
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
     );
     // The question came from the second page, and its card in the
     // transcript holds the form.
     const card = page.getByRole("region", { name: `Asked ${migration.title}` });
+    // The card shows below the latest message, and the transcript follows
+    // it a frame later. A click in that frame finds a moving option, and
+    // Playwright's retry scrolls the option to the bottom edge, which also
+    // leaves the latest message.
+    await expect(card).toBeInViewport({ ratio: 1 });
     const approve = card.getByRole("radio", { name: "Approve" });
+    await approve.click();
+    await expect(card.getByText("1 of 2 answered")).toBeVisible();
+    // A click on the picked radio takes the pick back.
+    await approve.click();
+    await expect(approve).not.toBeChecked();
+    await expect(card.getByText("0 of 2 answered")).toBeVisible();
     await approve.click();
     await expect(card.getByText("1 of 2 answered")).toBeVisible();
     const composer = page.getByLabel("Continue this conversation");

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   createSlackRuntime,
   type CreateSlackRuntimeOptions,
@@ -27,6 +28,7 @@ export function createTestChatRuntime(
   return {
     slackAdapter,
     slackRuntime: createSlackRuntime({
+      app: getAppContext(),
       getSlackAdapter: () => slackAdapter,
       now: args.now,
       pausedTurns: createPausedTurns({

@@ -1,36 +1,25 @@
-import {
-  AlarmClockOff,
-  Archive,
-  ArchiveRestore,
-  Pin,
-  PinOff,
-} from "lucide-react";
-import {
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { AlarmClockOff, Archive, ArchiveRestore, Pin } from "lucide-react";
+import { useMemo, useState, type ReactNode, type RefCallback } from "react";
 import { Link } from "react-router";
 import type {
-  OwnedObjectAnnotation,
   InboxItemActionBody,
   InboxItemPayload,
   InboxSnoozeWake,
+  InboxViewerSnooze,
 } from "@sentry/junior/api/schema";
 
+import { ToggleSheet } from "../components/BottomSheet";
 import { Button } from "../components/ui/button";
 import {
   browserMenuOnLinks,
   ContextMenu,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { ConversationStatusText } from "../conversations/ConversationListStatusIcon";
+import { PrivateConversationIcon } from "../conversations/PrivateConversationIcon";
 import {
-  ConversationStateIcon,
-  conversationDisplayState,
-} from "../conversations/ConversationStateIcon";
+  StatusIndicator,
+  statusIndicatorState,
+} from "../conversations/StatusIndicator";
 import {
   ConversationCast,
   useConversationDensity,
@@ -47,8 +36,8 @@ import {
 } from "../conversations/ConversationSidebarThreadRow";
 import { sidebarThreads } from "../conversations/sidebarThreads";
 import { useInboxRowActions } from "../conversations/useInboxRowActions";
-import { usePinConversation } from "../conversations/usePinConversation";
-import { DisplayText } from "../display-text/DisplayText";
+import { NearScreenObjects, useNearScreen } from "../display-text/DisplayText";
+import { useMobileLayout } from "../layoutMedia";
 import { cn, dashboardSurfaceRadiusClass } from "../styles";
 import type { Conversation } from "../types";
 import { AskKindIcon } from "./askKind";
@@ -60,8 +49,8 @@ import {
   CodeChangeTitle,
 } from "./CodeChangeTitle";
 import { useCodeChangeFacts } from "./InboxItemSubjectPreview";
-import { useLiveAnnotations } from "../conversations/liveAnnotations";
 import { inboxItemKind } from "./inboxModel";
+import { itemKindActions } from "./InboxItemActions";
 import {
   INBOX_ROW_META_CLASS,
   inboxCardClass,
@@ -69,7 +58,7 @@ import {
 } from "./inboxRowStyles";
 import { openOnClick, useOpenPath } from "./rowClick";
 import { useAnimatedHeight } from "./rowMotion";
-import { InboxItemObjects } from "./InboxItemObjects";
+import { RowSummary, rowSummary } from "./InboxRowSummary";
 import { InboxRowCard } from "./InboxRowCard";
 import { askPills, Pill, type AskPill } from "./inboxAsks";
 import { InboxFiles } from "./InboxFiles";
@@ -93,6 +82,7 @@ import {
   type InboxCardActions,
 } from "./RowHoverActions";
 import { ButtonLabel, LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
+import { ExpandedPin } from "./ExpandedPin";
 import {
   ReplyNoticeLink,
   RowOwnerLink,
@@ -100,27 +90,21 @@ import {
 } from "./RowOwnerLink";
 import { RowSnoozeButton } from "./RowSnoozeDismiss";
 import type { EventSnooze } from "./snoozeChoices";
-import { wakeReasonText } from "./snoozeSentences";
+import { snoozeText, wakeReasonText } from "./snoozeSentences";
 import type { InboxBundle } from "./inboxItemFormat";
 import { formatCompactAge } from "../time";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
+import { SpaceChip } from "../spaces/SpaceChip";
+import { canPinConversation } from "../conversations/conversationMenuItems";
 import {
   itemConversationId,
   itemOwnerLinkLabel,
+  itemConversationHidden,
   itemOwnerPath,
 } from "./inboxItemFormat";
 
 const NO_ANNOTATIONS: NonNullable<Conversation["sidebarAnnotations"]> = [];
 const NO_NOTICES: readonly InboxItemPayload[] = [];
-
-/** The second line: the summary, or the newest message when there is none. */
-function rowSummary(conversation: Conversation | undefined) {
-  if (conversation?.summary)
-    return { mentions: undefined, text: conversation.summary };
-  const preview = conversation?.activityPreview;
-  if (!preview) return undefined;
-  return { mentions: preview.mentions, text: preview.text };
-}
 
 /**
  * Where the row opens. A row for one item, as in a stack, opens the item's
@@ -151,8 +135,6 @@ function rowOpenTarget(props: InboxRowProps): RowOpenTarget {
 }
 
 type InboxRowProps = {
-  /** What the viewer answered, such as "You answered Hold": the summary. */
-  answered?: string;
   bundle?: InboxBundle;
   /** Each card's own actions, in a stack whose cards act by themselves. */
   cardActions?(item: InboxItemPayload): InboxCardActions;
@@ -196,6 +178,8 @@ type InboxRowProps = {
   /** The row's Threads show the action bar on their last line instead. */
   actionsBelow?: boolean;
   snoozeMenuOpen: boolean;
+  /** The viewer's snooze of the row's item, on a row in Snoozed. */
+  snooze?: InboxViewerSnooze | undefined;
   /** Label of each ask's take button. Only Up for grabs offers one. */
   take?: string;
   time: string;
@@ -213,16 +197,23 @@ type InboxRowProps = {
  * the Conversation's context menu, Open, pin and archive on hover, and its
  * Threads.
  */
-export function InboxRow(props: InboxRowProps) {
+export function InboxRow(rowProps: InboxRowProps) {
+  // A phone has no room to open a row in place: an open row shows its asks
+  // in a sheet, and the row itself stays closed.
+  const mobile = useMobileLayout();
+  const props = mobile ? { ...rowProps, expanded: false } : rowProps;
+  const sheetOpen = mobile ? rowProps.expanded : undefined;
+  // A row reads the live cards of its links once it comes near the screen.
+  const card = useNearScreen<HTMLLIElement>();
   // The rows below move with the row as it opens and closes.
-  const cardRef = useRef<HTMLLIElement>(null);
-  useAnimatedHeight(cardRef, String(props.expanded));
+  useAnimatedHeight(card.element, String(props.expanded));
   const open = props.bundle?.items.filter((item) => item.status === "open");
   const quickActions =
     props.itemActions && open?.length === 1 && props.cardActions ? (
       <RowQuickActions
         actions={props.cardActions(open[0]!)}
-        expanded={props.expanded}
+        // An open row's card has the actions, also in a phone's sheet.
+        expanded={rowProps.expanded}
         main={
           props.itemHead ? (
             <CodeChangeOpenLink head={props.itemHead} />
@@ -231,22 +222,31 @@ export function InboxRow(props: InboxRowProps) {
         onExpand={props.onToggle}
       />
     ) : undefined;
-  return props.conversation ? (
-    <ConversationInboxRow
-      {...props}
-      cardRef={cardRef}
-      conversation={props.conversation}
-      quickActions={quickActions}
-    />
-  ) : (
-    <li
-      className={cn(inboxCardClass(props.expanded), "group")}
-      data-expanded={props.expanded || undefined}
-      data-inbox-row={props.rowKey}
-      ref={cardRef}
-    >
-      <InboxRowBody {...props} hoverActions={quickActions} />
-    </li>
+  return (
+    <NearScreenObjects near={card.near}>
+      {props.conversation ? (
+        <ConversationInboxRow
+          {...props}
+          cardRef={card.ref}
+          conversation={props.conversation}
+          quickActions={quickActions}
+          sheetOpen={sheetOpen}
+        />
+      ) : (
+        <li
+          className={cn(inboxCardClass(props.expanded), "group")}
+          data-expanded={props.expanded || undefined}
+          data-inbox-row={props.rowKey}
+          ref={card.ref}
+        >
+          <InboxRowBody
+            {...props}
+            hoverActions={quickActions}
+            sheetOpen={sheetOpen}
+          />
+        </li>
+      )}
+    </NearScreenObjects>
   );
 }
 
@@ -257,10 +257,11 @@ function rowRegionId(rowKey: string): string {
 
 function ConversationInboxRow(
   props: InboxRowProps & {
-    cardRef: RefObject<HTMLLIElement | null>;
+    cardRef: RefCallback<HTMLLIElement>;
     conversation: Conversation;
     /** A row with one ask acts on it instead of pinning or archiving. */
     quickActions?: ReactNode;
+    sheetOpen: boolean | undefined;
   },
 ) {
   const { conversation } = props;
@@ -302,7 +303,7 @@ function ConversationInboxRow(
           tooltip={actions.archived ? "Restore" : "Archive"}
         />
       ) : null}
-      {participant && !actions.archived ? (
+      {participant && !actions.archived && canPinConversation(conversation) ? (
         <RowActionButton
           disabled={actions.pending.pin}
           icon={
@@ -348,6 +349,7 @@ function ConversationInboxRow(
             {...props}
             actionsBelow={actionsBelow}
             hoverActions={hoverActions}
+            sheetOpen={props.sheetOpen}
             threadsShown={hasThreads}
             titleMenu={actions}
           />
@@ -393,51 +395,6 @@ function ConversationInboxRow(
   );
 }
 
-function RowSummary(props: {
-  comfortable: boolean;
-  conversationId: string | undefined;
-  expanded: boolean;
-  /** The row's linked work, so the summary's links show their chips. */
-  objects: readonly OwnedObjectAnnotation[];
-  summary: NonNullable<ReturnType<typeof rowSummary>>;
-}) {
-  return (
-    <div
-      className="flex min-w-0 text-sm leading-snug text-dashboard-text-muted"
-      data-summary-lines={
-        props.expanded ? "all" : props.comfortable ? "2" : "1"
-      }
-    >
-      <div
-        className={cn(
-          "min-w-0",
-          props.expanded
-            ? "line-clamp-none"
-            : props.comfortable
-              ? "line-clamp-2"
-              : "line-clamp-1",
-        )}
-      >
-        {/* As messages show it: links show as chips, so the clamp ends on
-            a word or a chip, not inside a URL. One line runs the
-            paragraphs together; more lines keep them. */}
-        <InboxItemObjects
-          cards={props.objects}
-          conversationId={props.conversationId}
-        >
-          <DisplayText
-            chips
-            inline
-            mentions={props.summary.mentions}
-            paragraphs={props.expanded || props.comfortable}
-            text={props.summary.text}
-          />
-        </InboxItemObjects>
-      </div>
-    </div>
-  );
-}
-
 type TitleMenu = Pick<
   ReturnType<typeof useInboxRowActions>,
   "menu" | "onMenuOpenChange"
@@ -469,6 +426,11 @@ function InboxRowBody(
   props: InboxRowProps & {
     /** The row's own actions, shown in the meta's place on hover. */
     hoverActions?: ReactNode;
+    /**
+     * On a phone, whether the row is open, which shows its asks in a sheet.
+     * Undefined where rows open in place.
+     */
+    sheetOpen: boolean | undefined;
     /** Whether the row lists its Threads under the head. */
     threadsShown?: boolean;
     /** The Conversation menu that an open row's title opens. */
@@ -493,8 +455,7 @@ function InboxRowBody(
   const itemSize = useCodeChangeFacts(
     props.itemTitle ? bundle?.newest.subject : undefined,
   );
-  const annotations =
-    useLiveAnnotations(conversation?.sidebarAnnotations) ?? NO_ANNOTATIONS;
+  const annotations = conversation?.sidebarAnnotations ?? NO_ANNOTATIONS;
   // An item row's title already names its ask, so it shows no pill.
   const asks = props.itemTitle ? [] : askPills(openItems, annotations);
   const subjects = new Set(
@@ -524,11 +485,7 @@ function InboxRowBody(
   const work = ranked.filter((annotation) => !named.has(annotation.url ?? ""));
   const main = mainRepo(annotations);
   const waiting = bundle?.needsYou ?? false;
-  const found = props.itemTitle ? undefined : rowSummary(conversation);
-  // The viewer's answer replaces the line that asked for it.
-  const summary = props.answered
-    ? { mentions: undefined, text: props.answered }
-    : found;
+  const summary = props.itemTitle ? undefined : rowSummary(conversation);
   const objects = useMemo(() => linkedWorkObjects(annotations), [annotations]);
   const limit = props.expanded ? OPEN_LINKED_WORK_LIMIT : LINKED_WORK_LIMIT;
   const media = conversation?.media ?? [];
@@ -542,6 +499,13 @@ function InboxRowBody(
   const regionId = rowRegionId(props.rowKey);
   // An open Conversation row's cards each say why their item woke.
   const wake = props.expanded && !props.itemTitle ? undefined : props.wake;
+  // A muted line under the title: why the item woke, or in Snoozed, what
+  // ends its snooze.
+  const statusLine = wake
+    ? wakeReasonText(wake)
+    : props.snooze
+      ? snoozeText(props.snooze)
+      : undefined;
   // A closed row fits its title and subtitle to one line each. An open one
   // shows them in full, so its detail never needs to say them again.
   const lineClass = props.expanded ? "min-w-0 break-words" : fadeOverflowClass;
@@ -549,23 +513,24 @@ function InboxRowBody(
   const inlineActions = Boolean(props.itemTitle) && openItems.length === 1;
   // A reply notice's card has nothing to answer, so its link to the reply is
   // its main action.
-  const replyNotice = inlineActions && openItems[0]?.replyNotice;
+  const replyNotice = inlineActions && openItems[0]?.subject.kind === "reply";
+  // A sheet keeps its asks through its closing motion.
   const asksShown =
-    props.expanded && (openItems.length > 0 || !props.actionsBelow);
+    (props.expanded || props.sheetOpen !== undefined) &&
+    (openItems.length > 0 || !props.actionsBelow);
   // The head controls what it opens. `regionId` always wraps the row bar:
   // the asks hold it, or, after the Threads, the line that holds it does.
   const controls = props.actionsBelow
     ? `${asksShown ? `${regionId}-asks ` : ""}${regionId}`
     : regionId;
-  const state = conversation
-    ? conversationDisplayState(conversation)
-    : undefined;
+  const state = conversation ? statusIndicatorState(conversation) : undefined;
   // Comfortable rows show images, linked work, links and files under the
   // head.
   const cards =
     comfortable &&
     (images || work.length > 0 || files.length > 0 || links.length > 0);
   const hasChips = pills.length > 0 || (!cards && work.length > 0);
+  const space = conversation?.space;
   const cast =
     comfortable && conversation ? (
       // The Threads list below counts the Threads, so the cast doesn't.
@@ -580,6 +545,57 @@ function InboxRowBody(
     openConversation,
     opens ? undefined : props.onToggle,
   );
+  const asksRegion = asksShown ? (
+    <div
+      aria-label={`${props.title}: asks`}
+      className={cn(
+        "grid min-w-0 gap-3",
+        // In a sheet, the sheet's title names the row. In place, an item
+        // row's detail starts on its title's left edge, with no rule: the
+        // head and the detail are one card.
+        props.sheetOpen !== undefined
+          ? "p-4"
+          : inlineActions
+            ? "pr-4 pb-4 pl-8"
+            : "border-t border-dashboard-border px-3 pt-3 pb-3",
+      )}
+      data-inbox-sheet={
+        props.sheetOpen === undefined ? undefined : props.rowKey
+      }
+      data-sheet-open={props.sheetOpen || undefined}
+      id={props.actionsBelow ? `${regionId}-asks` : regionId}
+      role="region"
+    >
+      {openItems.map((item) => (
+        <InboxRowCard
+          actions={props.cardActions?.(item)}
+          headTitled={Boolean(props.itemTitle)}
+          item={item}
+          key={item.id}
+          notices={props.foldedNotices?.get(item.id) ?? NO_NOTICES}
+          onAction={props.onItemAction}
+          primaryAction={
+            props.itemHead ? (
+              <CodeChangeOpenButton
+                head={props.itemHead}
+                secondary={itemKindActions(item).length > 0}
+              />
+            ) : replyNotice ? (
+              <ReplyNoticeLink item={item} open={rowOpenTarget(props)} />
+            ) : undefined
+          }
+          rowActions={
+            inlineActions
+              ? rowActions(props, { inline: true, owner: !replyNotice })
+              : undefined
+          }
+          take={props.take}
+          wake={item.wake}
+        />
+      ))}
+      {props.actionsBelow || inlineActions ? null : rowActions(props)}
+    </div>
+  ) : null;
   return (
     <>
       <div
@@ -706,24 +722,27 @@ function InboxRowBody(
                 ) : null}
               </Link>
             </RowTitle>
-            {wake ? (
+            {statusLine ? (
               <span
                 className={cn(
                   lineClass,
                   "col-span-2 text-xs text-dashboard-text-muted",
                 )}
-                data-inbox-slot="wake"
+                data-inbox-slot={wake ? "wake" : "snooze"}
                 ref={fadeWhenOverflowing}
               >
-                {wakeReasonText(wake)}
+                {statusLine}
               </span>
             ) : null}
             {/* Who is in it and what it asks, in one small line under the
                 title. */}
-            {cast || hasChips ? (
+            {space || cast || hasChips ? (
               // No wrap: the pills and the linked work fit to one shared
               // line, and wrapping would let each one's fit move the other.
               <span className="col-span-2 flex min-w-0 items-center gap-2">
+                {space ? (
+                  <SpaceChip className="shrink-0" space={space} />
+                ) : null}
                 {cast}
                 {pills.length > 0 ? (
                   // One line of pills: those that do not fit become +N.
@@ -796,13 +815,10 @@ function InboxRowBody(
               </span>
             ) : null}
             <span className="flex items-center gap-1">
-              {conversation ? (
-                <ConversationStatusText
-                  isPrivate={conversation.visibility === "private"}
-                  status={conversation.status}
-                />
+              {conversation?.visibility === "private" ? (
+                <PrivateConversationIcon />
               ) : null}
-              <ConversationStateIcon state={state} />
+              <StatusIndicator state={state} />
               {state === "working" ? null : formatCompactAge(props.time)}
             </span>
           </span>
@@ -840,47 +856,18 @@ function InboxRowBody(
           </div>
         ) : null}
       </div>
-      {asksShown ? (
-        <div
-          aria-label={`${props.title}: asks`}
-          className={cn(
-            "grid min-w-0 gap-3",
-            // An item row's detail starts on its title's left edge, with no
-            // rule: the head and the detail are one card.
-            inlineActions
-              ? "pr-4 pb-4 pl-8"
-              : "border-t border-dashboard-border px-3 pt-3 pb-3",
-          )}
-          id={props.actionsBelow ? `${regionId}-asks` : regionId}
-          role="region"
+      {props.sheetOpen === undefined ? (
+        asksRegion
+      ) : (
+        <ToggleSheet
+          label={props.itemTitle ?? props.title}
+          onDismiss={props.onToggle}
+          open={props.sheetOpen}
+          size="content"
         >
-          {openItems.map((item) => (
-            <InboxRowCard
-              actions={props.cardActions?.(item)}
-              headTitled={Boolean(props.itemTitle)}
-              item={item}
-              key={item.id}
-              notices={props.foldedNotices?.get(item.id) ?? NO_NOTICES}
-              onAction={props.onItemAction}
-              primaryAction={
-                props.itemHead ? (
-                  <CodeChangeOpenButton head={props.itemHead} />
-                ) : replyNotice ? (
-                  <ReplyNoticeLink item={item} open={rowOpenTarget(props)} />
-                ) : undefined
-              }
-              rowActions={
-                inlineActions
-                  ? rowActions(props, { inline: true, owner: !replyNotice })
-                  : undefined
-              }
-              take={props.take}
-              wake={item.wake}
-            />
-          ))}
-          {props.actionsBelow || inlineActions ? null : rowActions(props)}
-        </div>
-      ) : null}
+          {asksRegion}
+        </ToggleSheet>
+      )}
     </>
   );
 }
@@ -906,7 +893,12 @@ function rowActions(
         : undefined)}
       onSnoozeMenu={props.onSnoozeMenu}
       onWake={props.onWake}
-      open={owner ? rowOpenTarget(props) : undefined}
+      // A viewer who cannot see the Conversation gets no link to it.
+      open={
+        owner && !(props.bundle && itemConversationHidden(props.bundle.newest))
+          ? rowOpenTarget(props)
+          : undefined
+      }
       snoozeMenuOpen={props.snoozeMenuOpen}
     />
   );
@@ -945,7 +937,8 @@ function ExpandedActions(props: {
           <ButtonLabel look={props.look}>Wake</ButtonLabel>
         </Button>
       ) : null}
-      {props.conversation?.isParticipant ? (
+      {props.conversation?.isParticipant &&
+      canPinConversation(props.conversation) ? (
         <ExpandedPin conversation={props.conversation} look={props.look} />
       ) : null}
       {props.open ? <RowOwnerLink look={props.look} open={props.open} /> : null}
@@ -956,39 +949,5 @@ function ExpandedActions(props: {
     <div className="flex flex-wrap items-center justify-end gap-1">
       {actions}
     </div>
-  );
-}
-
-/** Pin the Conversation from the open row. There is one pin: its own. */
-function ExpandedPin(props: {
-  conversation: Conversation;
-  look?: ButtonLook | undefined;
-}) {
-  const { clearActionError, showActionError } = useConversationActionToasts();
-  const pin = usePinConversation(props.conversation.id, {
-    onError: (pinning) =>
-      showActionError(
-        props.conversation,
-        pinning ? "Could not pin" : "Could not unpin",
-        () => pin.mutate(pinning),
-      ),
-    onSuccess: () => clearActionError(props.conversation),
-  });
-  const pinned = Boolean(props.conversation.pinnedAt);
-  return (
-    <Button
-      aria-pressed={pinned}
-      className={props.look && LOOK_CLASSES[props.look]}
-      disabled={pin.isPending}
-      onClick={() => pin.mutate(!pinned)}
-      variant="ghost"
-    >
-      {pinned ? (
-        <PinOff aria-hidden="true" size={15} />
-      ) : (
-        <Pin aria-hidden="true" size={15} />
-      )}
-      <ButtonLabel look={props.look}>{pinned ? "Unpin" : "Pin"}</ButtonLabel>
-    </Button>
   );
 }

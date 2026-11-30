@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -49,7 +50,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   const id = `${kind}_edit_api`;
   const common = {
     id,

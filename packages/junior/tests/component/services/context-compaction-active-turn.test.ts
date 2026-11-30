@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
+import { loadConfig } from "@/config";
+import { installTestAppContext } from "../../fixtures/app-context";
 
-const ORIGINAL_ENV = { ...process.env };
 const OVERSIZED_CONTEXT_TEXT = "x".repeat(1_600_000);
 
 function user(text: string, timestamp = 1): PiMessage {
@@ -58,21 +60,13 @@ function textOf(message: PiMessage): string {
 }
 
 describe("active-turn context compaction", () => {
-  beforeEach(async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      JUNIOR_STATE_ADAPTER: "memory",
-    };
-    vi.resetModules();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
-    vi.resetModules();
-    process.env = { ...ORIGINAL_ENV };
+  beforeEach(() => {
+    installTestAppContext({
+      config: loadConfig({
+        env: process.env,
+        options: { state: { adapter: "memory" } },
+      }),
+    });
   });
 
   it("includes provider output in measured context usage", async () => {
@@ -84,6 +78,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-provider-usage",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -110,6 +105,7 @@ describe("active-turn context compaction", () => {
 
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId: "conversation-tool-details",
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -185,7 +181,7 @@ describe("active-turn context compaction", () => {
           {
             type: "toolCall",
             id: "todos-active",
-            name: "updateTodos",
+            name: "todos_updateTodos",
             arguments: {
               add: [
                 { title: "Apply requested edit" },
@@ -200,7 +196,7 @@ describe("active-turn context compaction", () => {
       {
         role: "toolResult",
         toolCallId: "todos-active",
-        toolName: "updateTodos",
+        toolName: "todos_updateTodos",
         content: [{ type: "text", text: "To-dos updated" }],
         isError: false,
         timestamp: 5,
@@ -216,6 +212,7 @@ describe("active-turn context compaction", () => {
     ];
     const result = await compactActiveContextIfNeeded(
       {
+        contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
         conversationId,
         mode: "active",
         modelId: "openai/gpt-5.4",
@@ -255,12 +252,14 @@ describe("active-turn context compaction", () => {
     expect(textOf(result.piMessages![2]!)).toContain("No outstanding asks.");
     // One snapshot of the open To-dos replaces them in summarized history.
     const summary = textOf(result.piMessages![2]!);
-    expect(summary.split("<todos>").length - 1).toBe(1);
+    expect(
+      summary.split('<plugin-contribution plugin="todos"').length - 1,
+    ).toBe(1);
     expect(summary).toContain(
       [
         `- TODO-${edit!.id} (in_progress, assignee self): Apply requested edit`,
         `- TODO-${test!.id} (open, assignee self): Run focused test`,
-        "</todos>",
+        "  </plugin-contribution>",
       ].join("\n"),
     );
     expect(summary).not.toContain("Read the file");

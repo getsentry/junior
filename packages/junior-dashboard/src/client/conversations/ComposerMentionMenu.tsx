@@ -26,8 +26,11 @@ import {
 } from "./ComposerMenu";
 import { ComposerConversationContext } from "./ComposerMention";
 import { ReferenceIcon } from "./ComposerReference";
-import { useConversationChildAgents } from "./ConversationChildAgents";
-import { conversationDisplayState } from "./ConversationStateIcon";
+import {
+  childAgentStatusLabel,
+  useConversationChildAgents,
+} from "./ConversationChildAgents";
+import { statusIndicatorState } from "./StatusIndicator";
 import { formatAttachmentBytes } from "./TranscriptAttachment";
 import { mentionName } from "./composerMentionToken";
 import { rankPeople } from "./composerPeopleSearch";
@@ -153,7 +156,7 @@ function useConversationSource(
         kind: "conversation",
         url: conversationUrl(row.conversationId),
         title,
-        state: conversationDisplayState(row),
+        state: statusIndicatorState(row),
       };
       return {
         key: `conversation:${row.conversationId}`,
@@ -195,8 +198,7 @@ function useTaskSource(
     .flatMap((agent) => {
       if (agent.redacted) return [];
       const title =
-        linkLabel(agent.title ?? agent.name ?? agent.task ?? "") ||
-        agent.conversationId;
+        linkLabel(agent.title ?? agent.name ?? "") || agent.conversationId;
       const match = quickOpenMatch(title, query);
       return match ? [{ agent, match, title }] : [];
     })
@@ -216,9 +218,8 @@ function useTaskSource(
         labelMatches: match.indices,
         details: (
           <ComposerMenuDetails
-            body={agent.task}
             icon={<ReferenceIcon reference={reference} />}
-            meta={`${agent.kind === "thread" ? "Thread" : "Task"} · ${agent.status}`}
+            meta={`${agent.kind === "thread" ? "Thread" : "Task"} · ${childAgentStatusLabel(agent)}`}
             title={title}
           />
         ),

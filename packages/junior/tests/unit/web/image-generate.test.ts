@@ -5,6 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/chat/pi/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/pi/client")>()),
   completeText: vi.fn(),
+}));
+
+vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
   resolveGatewayModel: vi.fn((modelId: string) => modelId),
 }));
 
@@ -15,6 +19,9 @@ vi.mock("@/chat/prompt", () => ({
 import { completeText } from "@/chat/pi/client";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const mockCompleteText = vi.mocked(completeText);
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
@@ -27,7 +34,11 @@ function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
   };
 }
 
+// Tests mock the enrichment call, so any model id works.
+const TEST_ENRICHMENT_MODEL_ID = "test-fast-model";
+
 const defaultImageOptions = {
+  enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
   modelId: "openai/gpt-image-2",
   modelCost: { owner: "none" } as const,
   sandbox: sandbox(),
@@ -154,6 +165,7 @@ describe("createImageGenerateTool", () => {
     const tool = createImageGenerateTool(
       { writeGeneratedFiles },
       {
+        enrichmentModelId: TEST_ENRICHMENT_MODEL_ID,
         modelId: "google/gemini-3-pro-image",
         modelCost: { owner: "none" },
         sandbox: sandbox(),

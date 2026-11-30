@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,16 +18,16 @@ import {
   parentConversationId,
   prepareParentConversation,
   prepareSlackParentConversation,
-  slackInvocationInput,
+  slackSpawnInput,
   slackParentConversationId,
-} from "../../../fixtures/agent-invocations";
-import { spawnChildWithoutAgentInvocation } from "../../../fixtures/child-without-agent-invocation";
+} from "../../../fixtures/child-agents";
+import { startChildAgent } from "../../../fixtures/child-agent-start";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
 
 const NOW_MS = Date.now();
 
 async function requestWatches(conversationId: string) {
-  return await createJuniorApi().request(
+  return await createJuniorApi({ app: getAppContext() }).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/watches`,
   );
 }
@@ -39,7 +40,7 @@ async function viewerApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return { app, viewer };
 }
 
@@ -75,8 +76,8 @@ describe("conversation watches API", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const { conversationStore } = await prepareSlackParentConversation();
     const reviewer = {
-      childConversationId: await spawnChildWithoutAgentInvocation({
-        actor: slackInvocationInput.actor,
+      childConversationId: await startChildAgent({
+        actor: slackSpawnInput.actor,
         agentName: "reviewer",
         conversationStore,
         idempotencyKey: "watches-reviewer",

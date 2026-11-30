@@ -15,7 +15,7 @@
 import { searchInboxItemsToolDefinition } from "@/chat/inbox-items/tools/search";
 import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/agent-invocations/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { deleteAutomationToolDefinition } from "@/chat/automations/tools/delete";
 import { runAutomationNowToolDefinition } from "@/chat/automations/tools/run-now";
 import { searchAutomationsToolDefinition } from "@/chat/automations/tools/search";
@@ -27,7 +27,7 @@ import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { getStaticPluginToolDefinitions } from "@/chat/plugins/agent-hooks";
+import { getStaticPluginToolDefinitions } from "@/chat/plugins/hooks/tools";
 import { slackCanvasEditToolDefinition } from "@/chat/slack/tools/canvas/edit";
 import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
@@ -47,13 +47,16 @@ import {
   zodTool,
 } from "@/chat/tool-support/zod-tool";
 import { setConversationSubscriptionToolDefinition } from "@/chat/tools/conversation-subscription";
+import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
+import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
+import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readConversationEventToolDefinition } from "@/chat/tools/read-conversation-event";
 import { updateInboxItemToolDefinition } from "@/chat/inbox-items/tools/update";
-import { addInboxItemToolDefinition } from "@/chat/inbox-items/tools/add";
+import { askUserQuestionToolDefinition } from "@/chat/inbox-items/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
 import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";
@@ -61,15 +64,12 @@ import { replyToolDefinition } from "@/chat/tools/runtime/reply";
 import { reportBlockedToolDefinition } from "@/chat/tools/runtime/report-blocked";
 import { reportProgressToolDefinition } from "@/chat/tools/runtime/report-progress";
 import { listAgentsToolDefinition } from "@/chat/tools/runtime/list-agents";
-import { spawnAgentToolDefinition } from "@/chat/tools/runtime/spawn-agent";
+import { startAgentToolDefinition } from "@/chat/tools/runtime/start-agent";
 import { stopAgentToolDefinition } from "@/chat/tools/runtime/stop-agent";
-import { updateTodosToolDefinition } from "@/chat/tools/runtime/update-todos";
 import { bashToolDefinition } from "@/chat/tools/sandbox/bash";
 import { editFileToolDefinition } from "@/chat/tools/sandbox/edit-file";
 import { readFileToolDefinition } from "@/chat/tools/sandbox/read-file";
 import { writeFileToolDefinition } from "@/chat/tools/sandbox/write-file";
-import { searchConversationsToolDefinition } from "@/chat/tools/search-conversations";
-import { startConversationToolDefinition } from "@/chat/tools/start-conversation";
 import { searchConversationEventsToolDefinition } from "@/chat/tools/search-conversation-events";
 import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types";
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
@@ -128,8 +128,6 @@ function always(definition: StaticZodToolDefinition): StaticToolEntry {
 
 const slackOnly = ({ platform }: ToolRegistryScope) => platform === "slack";
 const hasEvents = () => hasEventCatalogEntries(getEventCatalog());
-const hasAgents = ({ listedTools }: ToolRegistryScope) =>
-  listedTools.agents !== "none";
 const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
@@ -151,7 +149,6 @@ function workspaceWriteTool(
 // keep the order that they had.
 const CORE_TOOLS = {
   loadSkill: RUN_BUILT,
-  updateTodos: always(updateTodosToolDefinition),
   reportProgress: always(reportProgressToolDefinition),
   systemTime: always(systemTimeToolDefinition),
   submitFeedback: always(submitFeedbackToolDefinition),
@@ -196,14 +193,17 @@ const CORE_TOOLS = {
     when: ({ listedTools }) => listedTools.subscriptions,
     definition: () => setConversationSubscriptionToolDefinition,
   },
+  listSpaces: always(listSpacesToolDefinition),
+  moveConversationToSpace: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => moveConversationToSpaceToolDefinition,
+  },
+  setConfiguration: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => setConfigurationToolDefinition,
+  },
   searchConversationEvents: always(searchConversationEventsToolDefinition),
   readConversationEvent: always(readConversationEventToolDefinition),
-  searchConversations: {
-    definition: ({ platform }) =>
-      searchConversationsToolDefinition(
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
-      ),
-  },
   createPreview: RUN_BUILT,
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
@@ -212,9 +212,9 @@ const CORE_TOOLS = {
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,
   transcribeAudio: RUN_BUILT,
-  spawnAgent: {
+  startAgent: {
     when: hasChildAgents,
-    definition: () => spawnAgentToolDefinition,
+    definition: () => startAgentToolDefinition,
   },
   stopAgent: {
     when: hasChildAgents,
@@ -225,17 +225,15 @@ const CORE_TOOLS = {
     definition: () => archiveAgentToolDefinition,
   },
   listAgents: {
-    when: hasChildAgents,
-    definition: () => listAgentsToolDefinition,
+    definition: ({ platform }) =>
+      listAgentsToolDefinition(
+        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+      ),
   },
-  messageAgent: {
-    when: hasAgents,
-    definition: () => messageAgentToolDefinition,
-  },
+  messageAgent: always(messageAgentToolDefinition),
   [REPLY_TOOL_NAME]: {
-    when: ({ listedTools }) => listedTools.reply !== "none",
-    definition: ({ listedTools }) =>
-      replyToolDefinition(enabledMode(listedTools.reply)),
+    when: ({ listedTools }) => listedTools.reply,
+    definition: () => replyToolDefinition,
   },
   [REPORT_BLOCKED_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reportBlocked !== "none",
@@ -303,15 +301,9 @@ const CORE_TOOLS = {
     definition: () => slackChannelListMessagesToolDefinition,
   },
   addReaction: RUN_BUILT,
-  addInboxItem: always(addInboxItemToolDefinition),
+  askUserQuestion: always(askUserQuestionToolDefinition),
   searchInboxItems: always(searchInboxItemsToolDefinition),
   updateInboxItem: always(updateInboxItemToolDefinition),
-  // Only a Turn whose `only` list names it lists it, such as a Lead's.
-  startConversation: {
-    when: ({ listedTools }) =>
-      listedTools.only?.includes("startConversation") === true,
-    definition: () => startConversationToolDefinition,
-  },
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
 
 type CoreToolSlotKey = keyof typeof CORE_TOOLS;

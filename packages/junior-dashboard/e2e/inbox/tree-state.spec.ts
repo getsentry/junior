@@ -1,25 +1,24 @@
-import { mockInboxItems } from "./inbox-fixture";
+import { anyStatus, mockInboxItems } from "./inbox-fixture";
 import { screenshot } from "../screenshot";
 import { expect, test } from "../test";
+import { mockConversationDetail, mockFeedPage } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   test("one icon shows what each tree waits on", async ({
     dashboard,
     page,
   }) => {
-    // The API derives each state from the whole tree for the viewer.
+    // The API rolls up each state from the whole tree.
     const release = "slack:CQA456:1770021600.000600";
     const treeStates: Record<string, object> = {
       [release]: { treeState: "working", watching: true },
-      "slack:CQA456:1770025200.000700": { treeState: "needs_you" },
+      "slack:CQA456:1770025200.000700": { treeState: "needs_input" },
       "internal:dashboard-qa": { treeState: "done", watching: true },
+      "slack:CQA999:1770010800.000400": { treeState: "done" },
     };
     await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
-      const response = await route.fetch();
-      const feed = await response.json();
+      const feed = await mockFeedPage(route);
       return route.fulfill({
-        response,
         json: {
           ...feed,
           conversations: feed.conversations.map(
@@ -34,10 +33,8 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.route(
       new RegExp(`/api/conversations/${encodeURIComponent(release)}(\\?.*)?$`),
       async (route) => {
-        const response = await route.fetch();
-        const detail = await response.json();
+        const detail = await mockConversationDetail(route);
         return route.fulfill({
-          response,
           json: { ...detail, treeState: "working" },
         });
       },
@@ -51,21 +48,24 @@ test.describe("new UI", { tag: "@new" }, () => {
         .filter({ has: page.getByRole("link", { name: title }) });
     // The root is idle, but a Task under it works, so it is in flight.
     await expect(
-      flightRow(/Package release and self-update/).getByRole("status", {
+      flightRow(/Package release and self-update/).getByRole("img", {
         name: "Working",
       }),
     ).toBeVisible();
     await expect(
       flightRow(/Quarterly reliability review/).getByRole("img", {
-        name: "Waiting on you",
+        name: "Needs input",
       }),
     ).toBeVisible();
-    // A done tree that watches for an Event or a Timer shows an eye.
-    const watching = flightRow(/Dashboard QA edge cases/).getByRole("img", {
-      name: "Watching for an event",
-    });
-    await expect(watching).toBeVisible();
-    // A pin shows its pin only while its tree waits on nothing.
+    // A done tree that watches for an Event or a Timer is in flight, and
+    // shows no status.
+    await expect(flightRow(/Dashboard QA edge cases/)).toBeVisible();
+    await expect(
+      flightRow(/Dashboard QA edge cases/).getByRole("img", {
+        name: anyStatus,
+      }),
+    ).toHaveCount(0);
+    // A pinned done tree is in flight too, and shows no pin.
     // The Inbox lists only what needs the viewer, so pin from Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = page.getByRole("region", {
@@ -81,24 +81,23 @@ test.describe("new UI", { tag: "@new" }, () => {
     await list
       .getByRole("button", { name: "Unpin Roll out payments-v42" })
       .blur();
+    await expect(flightRow(/Roll out payments-v42/)).toBeVisible();
     await expect(
-      flightRow(/Roll out payments-v42/).getByRole("img", { name: "Pinned" }),
-    ).toBeVisible();
+      flightRow(/Roll out payments-v42/).getByRole("img", { name: anyStatus }),
+    ).toHaveCount(0);
     // A done tree that is not pinned is not in flight.
     await expect(inFlight.getByRole("listitem")).toHaveCount(5);
     await screenshot(page, "inbox-tree-state", { lightTheme: true });
 
     // Each Conversation row shows the same one icon.
-    const row = page
+    const row = list
       .getByRole("listitem")
       .filter({
         has: page.getByRole("link", { name: /^Quarterly reliability review/ }),
       })
       .first();
     const meta = row.locator('[data-inbox-slot="meta"]').first();
-    await expect(
-      meta.getByRole("img", { name: "Waiting on you" }),
-    ).toBeVisible();
+    await expect(meta.getByRole("img", { name: "Needs input" })).toBeVisible();
 
     // So does the Conversation header.
     await flightRow(/Package release and self-update/)
@@ -113,7 +112,7 @@ test.describe("new UI", { tag: "@new" }, () => {
             name: "Package release and self-update",
           }),
         })
-        .getByRole("status", { name: "Working" }),
+        .getByRole("img", { name: "Working" }),
     ).toBeVisible();
     await screenshot(page, "inbox-tree-state-header", {
       lightTheme: true,

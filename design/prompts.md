@@ -17,19 +17,10 @@ and facts about their world. Plugins add guidance.
 - Steering text is plain. Each rule says what to do and, when that is not
   obvious, why, so the model can apply it to new cases.
 
-## Entry points
-
-- Operators: `SOUL.md` for voice and `WORLD.md` for facts and workflow.
-- Plugins: fixed guidance in the system prompt, and context for each
-  request.
-- Repos: `AGENTS.md` in a checkout, at Turn start and when it changes.
-
 ## Rules
 
 - Core rules win over operator voice, operator facts, and plugin guidance.
 - Core behavior works the same with no `SOUL.md` and no `WORLD.md`.
-- Plugin guidance in the system prompt is the same in every request. Text
-  that changes goes in the context of the request.
 - Tags only help the model tell sources apart. They grant nothing. Junior
   takes approval from the stored record of who asked, and from Guardian.
 - The words of a person never share a block with text from another source.
