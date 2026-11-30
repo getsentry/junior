@@ -36,6 +36,7 @@ import {
   type GeneratedFile,
   type Experimental_DecisionQuestion,
   type Experimental_DecisionResult,
+  type Experimental_DecisionState,
   type GenerateObjectResult,
   type LanguageModelUsage,
 } from "ai";
@@ -581,7 +582,7 @@ export async function completeDecision<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
   modelId: string;
-  state: string;
+  state: Experimental_DecisionState;
   questions: TQuestions;
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
