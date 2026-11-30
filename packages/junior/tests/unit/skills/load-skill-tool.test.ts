@@ -6,6 +6,9 @@ import { discoverSkills } from "@/chat/skills";
 import { sandboxSkillDir, sandboxSkillFile } from "@/chat/sandbox/paths";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import type { Skill, SkillMetadata } from "@/chat/skills";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 describe("load_skill tool", () => {
   it("loads a skill from host storage and returns instructions", async () => {

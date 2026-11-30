@@ -3,11 +3,13 @@ import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { dispatchInstructionsInvokeSkills } from "@/chat/conversations/kind-behavior";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
-import { logInfo } from "@/chat/logging";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import {
+  discoverSkills,
+  logSkillDiscovery,
+  type SkillMetadata,
+} from "@/chat/skills";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { PiMessage } from "@/chat/pi/messages";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
 import { readTaskInstructions } from "@/chat/task-input";
 
 let startupDiscoveryLogged = false;
@@ -52,17 +54,7 @@ export async function discoverRunSkills(args: {
   });
   if (!startupDiscoveryLogged) {
     startupDiscoveryLogged = true;
-    const plugins = pluginCatalogRuntime.getProviders();
-    const roots = [
-      ...new Set(availableSkills.map((skill) => skill.skillPath)),
-    ].sort();
-    logInfo("startup.discovery.completed", {
-      "app.skill.count": availableSkills.length,
-      "app.skill.names": availableSkills.map((skill) => skill.name).sort(),
-      "app.file.directories": roots,
-      "app.plugin.count": plugins.length,
-      "app.plugin.names": plugins.map((plugin) => plugin.manifest.name).sort(),
-    });
+    logSkillDiscovery(availableSkills);
   }
   return availableSkills;
 }

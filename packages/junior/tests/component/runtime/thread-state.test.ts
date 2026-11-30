@@ -6,6 +6,9 @@ import {
 } from "@/chat/runtime/thread-state";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const originalStateAdapter = process.env["JUNIOR_STATE_ADAPTER"];
 

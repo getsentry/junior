@@ -25,8 +25,8 @@ import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentType } from "@/chat/agent-invocations/agent-types";
-import type { ChildAgentKind } from "@/chat/agent-invocations/types";
+import type { AgentType } from "@/chat/child-agents/agent-types";
+import type { ChildAgentKind } from "@/chat/child-agents/types";
 import type {
   ImageGenerateToolDeps,
   ViewImageToolDeps,
@@ -137,7 +137,7 @@ export type MessageAgent = (
  * A `person` input is words that a person typed; the prompt shows it in
  * `<current-instruction>` with the Actor of the instruction. A `runtime`
  * input is already rendered as its own tag by the runtime, such as `<task>`,
- * `<agent-result>`, or `<inbox-item-answer>`. `requestText` holds the
+ * `<agent-result>`, or `<question-answer>`. `requestText` holds the
  * request words inside a runtime input, without its tags and generic
  * instructions, such as the text answer of an Inbox item or the task that a
  * parent agent wrote.
@@ -277,8 +277,9 @@ export type AgentEnvironment = {
   /** Queue of the app, for tools that wake other Conversations. */
   conversationWorkQueue?: ConversationWorkQueue | undefined;
   /**
-   * Bind spawnAgent to a Run, with the authority of that Run. Tool wiring
-   * binds it only when the Turn's behavior gives it agent tools.
+   * Bind the child-agent start of `startAgent` to a Run, with the
+   * authority of that Run. Tool wiring binds it only when the Turn's
+   * behavior gives it agent tools.
    */
   bindSpawnAgent?: (run: AgentRun) => SpawnAgent | undefined;
   /** Bind messageAgent to a Run, for the agent tools that its Turn gets. */
@@ -335,6 +336,11 @@ export type AgentRun = {
    * unless a caller already bound credentials.
    */
   actor?: Actor;
+  /**
+   * The Actor is an app or bot that wrote the request, not a person. Tools
+   * that need a person, such as Inbox items, see no person in this Run.
+   */
+  actorIsApp?: boolean | undefined;
   /** Credential authority projected from actor (plus optional subject). */
   credentialContext?: CredentialContext | undefined;
   source: Source;
@@ -361,7 +367,7 @@ export type AgentRun = {
    * Optional agent capabilities disabled for this run slice.
    * `interactive-auth` blocks pausing to send an OAuth link; missing credentials
    * hard-fail instead. Default is enabled when omitted.
-   * TODO(dcramer): Issues #881 and #883 track a path for child invocations to
+   * TODO(dcramer): Issues #881 and #883 track a path for child agents to
    * force interactive auth when a delegated tool requires credentials the
    * parent can already request. Children currently disable it.
    */
@@ -407,7 +413,7 @@ export function actorFromRun(
 
 /**
  * Reject contradictory provider coordinates before the run touches state.
- * `conversationKind` comes from the stored Conversation, never from the Run.
+ * `conversation` comes from the stored Conversation, never from the Run.
  */
 export function assertRunConsistency(
   run: Pick<
@@ -420,7 +426,7 @@ export function assertRunConsistency(
     | "actor"
     | "dispatch"
   >,
-  conversationKind?: ConversationKind,
+  conversation?: { kind: ConversationKind; hasParent: boolean },
 ): void {
   const { destination, source } = run;
   switch (source.kind) {
@@ -467,7 +473,7 @@ export function assertRunConsistency(
         case "local": {
           // A person's Turn in a Thread replies in the Thread. Its
           // Destination is the Thread's own copy of its root's.
-          if (conversationKind === "thread") {
+          if (conversation?.kind === "thread" && conversation.hasParent) {
             break;
           }
           if (source.conversationId !== destination.conversationId) {

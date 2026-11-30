@@ -2,16 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { maybeExecuteJrRpcCustomCommand } from "@/chat/capabilities/jr-rpc-command";
 import { createLocationConfigurationService } from "@/chat/configuration/service";
 import type { ConfigEntry } from "@/chat/configuration/types";
-import { pluginCatalogRuntime } from "@/chat/plugins/catalog-runtime";
-import type { Skill } from "@/chat/skills";
-
-const activeSkill: Skill = {
-  name: "github",
-  description: "Issue helper",
-  skillPath: "/tmp/github",
-  body: "instructions",
-  pluginProvider: "github",
-};
+import { installTestAppContext } from "../../fixtures/app-context";
 
 function makeLocationConfiguration() {
   const entries = new Map<string, ConfigEntry>();
@@ -41,9 +32,7 @@ describe("jr-rpc custom command", () => {
   });
 
   it("does not handle non jr-rpc commands", async () => {
-    const result = await maybeExecuteJrRpcCustomCommand("echo hi", {
-      activeSkill,
-    });
+    const result = await maybeExecuteJrRpcCustomCommand("echo hi", {});
     expect(result).toEqual({ handled: false });
   });
 
@@ -51,7 +40,7 @@ describe("jr-rpc custom command", () => {
     const chained = expectHandled(
       await maybeExecuteJrRpcCustomCommand(
         "cd /vercel/sandbox && jr-rpc config get github.repo",
-        { activeSkill },
+        {},
       ),
     );
     expect(chained.result.exit_code).toBe(2);
@@ -59,18 +48,57 @@ describe("jr-rpc custom command", () => {
 
     const mention = await maybeExecuteJrRpcCustomCommand(
       "grep -rn jr-rpc src",
-      { activeSkill },
+      {},
     );
     expect(mention).toEqual({ handled: false });
+  });
+
+  it("passes quoted values as plain arguments", async () => {
+    // `config get` echoes the key it got.
+    for (const [command, key] of [
+      [`jr-rpc config get '["junior","relay"]'`, '["junior","relay"]'],
+      ['jr-rpc config get "a \\"b\\" c"', 'a "b" c'],
+      ["jr-rpc config get a\\ b", "a b"],
+    ] as const) {
+      const handled = expectHandled(
+        await maybeExecuteJrRpcCustomCommand(command, {
+          locationConfiguration: makeLocationConfiguration(),
+        }),
+      );
+      expect(handled.result.exit_code).toBe(0);
+      expect(JSON.parse(handled.result.stdout)).toMatchObject({ key });
+    }
+  });
+
+  it("names the shell part to remove", async () => {
+    for (const [command, part] of [
+      ["jr-rpc config get $HOME", "$HOME"],
+      ["jr-rpc config get $(id)", "$(id)"],
+      ["jr-rpc config get `id`", "`id`"],
+      ["jr-rpc config get *.repo", "*.repo"],
+      ["jr-rpc config get github.repo # note", "# note"],
+      ["jr-rpc config get github.repo && echo hi", "&& echo hi"],
+      ["jr-rpc config get github.repo > out.txt", "> out.txt"],
+      ["jr-rpc config get github.repo | jq .", "| jq ."],
+      ["jr-rpc config get github.repo 2>&1", "2>&1"],
+    ] as const) {
+      const handled = expectHandled(
+        await maybeExecuteJrRpcCustomCommand(command, {
+          locationConfiguration: makeLocationConfiguration(),
+        }),
+      );
+      expect(handled.result).toMatchObject({
+        exit_code: 2,
+        stdout: "",
+        stderr: `jr-rpc takes plain arguments only. Remove "${part}" and run the jr-rpc command again.\n`,
+      });
+    }
   });
 
   it("requires conversation context for config commands", async () => {
     const result = await maybeExecuteJrRpcCustomCommand(
       "jr-rpc config get github.repo",
-      {
-        activeSkill,
-        actorId: "U123",
-      },
+      {},
     );
 
     const handled = expectHandled(result);
@@ -80,40 +108,43 @@ describe("jr-rpc custom command", () => {
     );
   });
 
-  it("sets and gets configuration values", async () => {
+  it("gets configuration values", async () => {
     const configuration = makeLocationConfiguration();
-    const onConfigurationValueChanged = vi.fn();
-
-    const setResult = await maybeExecuteJrRpcCustomCommand(
-      "jr-rpc config set github.repo getsentry/junior",
-      {
-        activeSkill,
-        locationConfiguration: configuration,
-        actorId: "U123",
-        onConfigurationValueChanged,
-      },
-    );
-    expect(expectHandled(setResult).result.exit_code).toBe(0);
-    expect(onConfigurationValueChanged).toHaveBeenCalledWith(
-      "github.repo",
-      "getsentry/junior",
-    );
+    await configuration.set({ key: "github.repo", value: "getsentry/junior" });
 
     const getResult = await maybeExecuteJrRpcCustomCommand(
       "jr-rpc config get github.repo",
-      {
-        activeSkill,
-        locationConfiguration: configuration,
-        actorId: "U123",
-      },
+      { locationConfiguration: configuration },
     );
     const handled = expectHandled(getResult);
     expect(handled.result.exit_code).toBe(0);
+    // just-bash froze these host globals on its first command.
+    expect(Object.isFrozen(Math)).toBe(false);
+    expect(Object.isFrozen(JSON)).toBe(false);
+    expect(Object.isFrozen(Reflect)).toBe(false);
     expect(JSON.parse(handled.result.stdout)).toMatchObject({
       ok: true,
       key: "github.repo",
+      scope: "location",
       value: "getsentry/junior",
     });
+  });
+
+  it("points set and unset to the setConfiguration tool", async () => {
+    const configuration = makeLocationConfiguration();
+    for (const command of [
+      "jr-rpc config set github.repo getsentry/junior",
+      "jr-rpc config unset github.repo",
+    ]) {
+      const handled = expectHandled(
+        await maybeExecuteJrRpcCustomCommand(command, {
+          locationConfiguration: configuration,
+        }),
+      );
+      expect(handled.result.exit_code).toBe(2);
+      expect(handled.result.stderr).toContain("setConfiguration");
+    }
+    expect(await configuration.list()).toEqual([]);
   });
 
   it("supports config list with a prefix filter", async () => {
@@ -133,11 +164,7 @@ describe("jr-rpc custom command", () => {
 
     const result = await maybeExecuteJrRpcCustomCommand(
       "jr-rpc config list --prefix github.",
-      {
-        activeSkill,
-        locationConfiguration: configuration,
-        actorId: "U123",
-      },
+      { locationConfiguration: configuration },
     );
     const handled = expectHandled(result);
     expect(handled.result.exit_code).toBe(0);
@@ -153,149 +180,37 @@ describe("jr-rpc custom command", () => {
   });
 
   it("lists installed plugins", async () => {
-    const previousConfig = pluginCatalogRuntime.setConfig({
-      inlineManifests: [
-        {
-          manifest: {
-            name: "example",
-            displayName: "Example",
-            description: "Example plugin",
-            configKeys: ["example.repo"],
-          },
-        },
-      ],
-    });
-    try {
-      const result = await maybeExecuteJrRpcCustomCommand(
-        "jr-rpc plugins list",
-        {
-          activeSkill,
-        },
-      );
-      const handled = expectHandled(result);
-      expect(handled.result.exit_code).toBe(0);
-      const output = JSON.parse(handled.result.stdout);
-      expect(output.ok).toBe(true);
-      expect(output.plugins).toEqual(
-        expect.arrayContaining([
+    installTestAppContext({
+      pluginConfig: {
+        inlineManifests: [
           {
-            name: "example",
-            displayName: "Example",
-            description: "Example plugin",
-            configKeys: ["example.repo"],
+            manifest: {
+              name: "example",
+              displayName: "Example",
+              description: "Example plugin",
+              configKeys: ["example.repo"],
+            },
           },
-        ]),
-      );
-    } finally {
-      pluginCatalogRuntime.setConfig(previousConfig);
-    }
-  });
-
-  it("unsets configuration values", async () => {
-    const configuration = makeLocationConfiguration();
-    const onConfigurationValueChanged = vi.fn();
-
-    await configuration.set({
-      key: "github.repo",
-      value: "getsentry/junior",
-      updatedBy: "U123",
-      source: "test",
-    });
-
-    const result = await maybeExecuteJrRpcCustomCommand(
-      "jr-rpc config unset github.repo",
-      {
-        activeSkill,
-        locationConfiguration: configuration,
-        actorId: "U123",
-        onConfigurationValueChanged,
+        ],
       },
+    });
+    const result = await maybeExecuteJrRpcCustomCommand(
+      "jr-rpc plugins list",
+      {},
     );
     const handled = expectHandled(result);
     expect(handled.result.exit_code).toBe(0);
-    expect(JSON.parse(handled.result.stdout)).toMatchObject({
-      ok: true,
-      key: "github.repo",
-      deleted: true,
-    });
-    expect(onConfigurationValueChanged).toHaveBeenCalledWith(
-      "github.repo",
-      undefined,
+    const output = JSON.parse(handled.result.stdout);
+    expect(output.ok).toBe(true);
+    expect(output.plugins).toEqual(
+      expect.arrayContaining([
+        {
+          name: "example",
+          displayName: "Example",
+          description: "Example plugin",
+          configKeys: ["example.repo"],
+        },
+      ]),
     );
-  });
-
-  it("warns when setting an unrecognized config key", async () => {
-    const previousConfig = pluginCatalogRuntime.setConfig({
-      inlineManifests: [
-        {
-          manifest: {
-            name: "cloudflare",
-            displayName: "Cloudflare",
-            description: "Cloudflare plugin",
-            configKeys: [
-              "cloudflare.account.id",
-              "cloudflare.zone.id",
-              "cloudflare.worker.name",
-            ],
-          },
-        },
-      ],
-    });
-    try {
-      const configuration = makeLocationConfiguration();
-      const result = await maybeExecuteJrRpcCustomCommand(
-        "jr-rpc config set cloudflare.worker-id sentry-mcp",
-        {
-          activeSkill,
-          locationConfiguration: configuration,
-          actorId: "U123",
-        },
-      );
-      const handled = expectHandled(result);
-      // Still succeeds
-      expect(handled.result.exit_code).toBe(0);
-      // But warns about the unrecognized key with suggestions
-      expect(handled.result.stderr).toContain(
-        '"cloudflare.worker-id" is not a recognized config key',
-      );
-      expect(handled.result.stderr).toContain("cloudflare.worker.name");
-    } finally {
-      pluginCatalogRuntime.setConfig(previousConfig);
-    }
-  });
-
-  it("does not warn when setting a recognized config key", async () => {
-    const previousConfig = pluginCatalogRuntime.setConfig({
-      inlineManifests: [
-        {
-          manifest: {
-            name: "cloudflare",
-            displayName: "Cloudflare",
-            description: "Cloudflare plugin",
-            configKeys: [
-              "cloudflare.account.id",
-              "cloudflare.zone.id",
-              "cloudflare.worker.name",
-            ],
-          },
-        },
-      ],
-    });
-    try {
-      const configuration = makeLocationConfiguration();
-      const result = await maybeExecuteJrRpcCustomCommand(
-        "jr-rpc config set cloudflare.worker.name sentry-mcp",
-        {
-          activeSkill,
-          locationConfiguration: configuration,
-          actorId: "U123",
-        },
-      );
-      const handled = expectHandled(result);
-      expect(handled.result.exit_code).toBe(0);
-      expect(handled.result.stderr).toBe("");
-    } finally {
-      pluginCatalogRuntime.setConfig(previousConfig);
-    }
   });
 });

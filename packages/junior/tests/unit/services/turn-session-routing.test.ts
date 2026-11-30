@@ -12,6 +12,9 @@ import {
 } from "@/chat/services/turn-session-routing";
 import type { SessionSource } from "@/chat/source";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -41,7 +44,7 @@ function conversation(args: {
   return {
     conversationId: args.conversationId ?? "slack:C123:1712345.0001",
     createdAtMs: 1,
-    kind: args.parentConversationId ? "task" : "root",
+    kind: args.parentConversationId ? "task" : "thread",
     lastActivityAtMs: 1,
     updatedAtMs: 1,
     schemaVersion: 1,

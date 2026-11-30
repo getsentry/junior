@@ -25,6 +25,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { JUNIOR_VERSION } from "@/version";
+import type { SpaceRef } from "@/chat/spaces/conversations";
 import type { ConversationAccess, ConversationAccessReader } from "./access";
 import { readConversationForks } from "./fork";
 import {
@@ -44,6 +45,7 @@ const detailViewer = alias(juniorUsers, "detail_viewer");
 const forkSource = alias(juniorConversations, "detail_fork_source");
 const fork = alias(juniorConversations, "detail_fork");
 const agentTreeRoot = alias(juniorConversations, "detail_agent_tree_root");
+const spaceRoot = alias(juniorConversations, "detail_space_root");
 
 /**
  * Return the root fields that label the agent tree of a child: its title and
@@ -156,6 +158,34 @@ function viewerStateVersion(
   ))`;
 }
 
+const versionSpaceConversation = alias(
+  juniorConversations,
+  "version_space_conversation",
+);
+const versionSpaceRoot = alias(juniorConversations, "version_space_root");
+
+/**
+ * Hash the root's Space. A move and a rename write only the root, the Lead
+ * whose title is the Space's name, so a child's token reads both through
+ * its root.
+ */
+function rootSpaceVersion(db: JuniorDatabase, conversationId: SQLWrapper) {
+  const space = db
+    .select({
+      state: sql<string>`md5(concat_ws(':', ${versionSpaceRoot.spaceId}, ${versionSpaceRoot.title}))`,
+    })
+    .from(versionSpaceConversation)
+    .innerJoin(
+      versionSpaceRoot,
+      eq(
+        versionSpaceRoot.conversationId,
+        sql`coalesce(${versionSpaceConversation.rootConversationId}, ${versionSpaceConversation.conversationId})`,
+      ),
+    )
+    .where(eq(versionSpaceConversation.conversationId, conversationId));
+  return sql<string>`coalesce((${space}), '')`;
+}
+
 /**
  * Return a query for the change token of each Conversation and its child
  * agents, as the viewer sees it, one row per Conversation found. A missing
@@ -180,7 +210,7 @@ export function conversationVersionsQuery(
     .select({
       conversationId: subtree.conversationId,
       version:
-        sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${viewerState})`.as(
+        sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowConversationId)}, ${viewerState})`.as(
           "version",
         ),
     })
@@ -255,6 +285,10 @@ async function readDetailStateRow(conversationId: string, viewer?: User) {
       pinnedAt: juniorConversationParticipants.pinnedAt,
       pinPosition: juniorConversationParticipants.pinPosition,
       rootConversationId,
+      // A child is in the Space of its root.
+      spaceId: spaceRoot.spaceId,
+      // A Space's name is its Lead's title.
+      spaceName: spaceRoot.title,
       unsubscribedAt: juniorConversationParticipants.unsubscribedAt,
       version: sql<
         string | null
@@ -271,6 +305,7 @@ async function readDetailStateRow(conversationId: string, viewer?: User) {
         juniorConversations.forkedFromConversationId,
       ),
     )
+    .leftJoin(spaceRoot, eq(spaceRoot.conversationId, rootConversationId))
     .leftJoin(juniorConversationParticipants, viewerParticipant)
     .leftJoin(
       detailViewer,
@@ -289,6 +324,11 @@ export type ConversationDetailState = {
   autoArchive?: boolean;
   forks: Awaited<ReturnType<typeof readConversationForks>>;
   readPosition?: ConversationReadPosition;
+  /**
+   * The Space of the root, or null. A move writes only the root, so the
+   * ETag hashes it for each Conversation in the tree.
+   */
+  space: SpaceRef | null;
   /** The viewer has not unsubscribed from the root. */
   subscribed?: boolean;
   /**
@@ -361,6 +401,11 @@ async function readDetailState(
       ...(row?.lastReadSeq != null
         ? { readPosition: { lastReadSeq: row.lastReadSeq } }
         : undefined),
+      // Only a reader of a private Space may learn its name.
+      space:
+        row?.spaceId && row.spaceName && access?.canViewPrivateContent
+          ? { id: row.spaceId, name: row.spaceName }
+          : null,
       ...(viewer ? { subscribed: !row?.unsubscribedAt } : undefined),
       transcriptVersion,
       ...(viewerMarks ? { viewerMarks } : undefined),
@@ -401,7 +446,7 @@ export async function readConversationDetailState(
  * Shared content is covered by `detail_version`. The detail state is cheap,
  * so it is read on each request. Names, avatars, Automation titles, and
  * plugin sidebar labels are not covered: they refresh with the next detail
- * change or a reload.
+ * change or a reload. A plugin's `objectChanged` moves it for live cards.
  *
  * The read position is not hashed. The dashboard writes it as the reader
  * scrolls and puts the stored value in its cached detail, so a poll after a
@@ -437,6 +482,7 @@ export async function readConversationDetailEtag(
     forks: state.forks,
     junior: JUNIOR_VERSION,
     limit: options.limit ?? null,
+    space: state.space,
     subscribed: state.subscribed ?? null,
     version,
     viewerMarks: state.viewerMarks ?? null,

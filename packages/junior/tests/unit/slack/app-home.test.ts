@@ -8,79 +8,77 @@ import type {
 } from "@/chat/credentials/user-token-store";
 import { discoverSkills } from "@/chat/skills";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
-import type { PluginDefinition } from "@/chat/plugins/types";
+import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
+import { useAppContext } from "../../fixtures/app-context";
+import { useConfig } from "../../fixtures/config";
 
-const catalogPlugins = vi.hoisted(
-  () =>
-    [
-      {
-        dir: "/tmp/plugins/sentry",
-        manifest: {
-          name: "sentry",
-          displayName: "Sentry",
-          description: "Sentry provider",
-          configKeys: [],
-          credentials: {
-            type: "oauth-bearer",
-            domains: ["sentry.io"],
-            authTokenEnv: "SENTRY_AUTH_TOKEN",
-          },
-        },
+const catalogPlugins: InlinePluginManifestDefinition[] = [
+  {
+    dir: "/tmp/plugins/sentry",
+    manifest: {
+      name: "sentry",
+      displayName: "Sentry",
+      description: "Sentry provider",
+      configKeys: [],
+      credentials: {
+        type: "oauth-bearer",
+        domains: ["sentry.io"],
+        authTokenEnv: "SENTRY_AUTH_TOKEN",
       },
-      {
-        dir: "/tmp/plugins/notion",
-        manifest: {
-          name: "notion",
-          displayName: "Notion",
-          description: "Notion provider",
-          configKeys: [],
-          mcp: {
-            transport: "http",
-            url: "https://mcp.notion.com/mcp",
-          },
-        },
+    },
+  },
+  {
+    dir: "/tmp/plugins/notion",
+    manifest: {
+      name: "notion",
+      displayName: "Notion",
+      description: "Notion provider",
+      configKeys: [],
+      mcp: {
+        transport: "http",
+        url: "https://mcp.notion.com/mcp",
       },
-      {
-        dir: "/tmp/plugins/github",
-        manifest: {
-          name: "github",
-          displayName: "GitHub",
-          description: "GitHub provider",
-          configKeys: [],
-          domains: ["api.github.com", "github.com"],
-          oauth: {
-            clientIdEnv: "GITHUB_APP_CLIENT_ID",
-            clientSecretEnv: "GITHUB_APP_CLIENT_SECRET",
-            authorizeEndpoint: "https://github.com/login/oauth/authorize",
-            tokenEndpoint: "https://github.com/login/oauth/access_token",
-          },
-          credentials: {
-            type: "oauth-bearer",
-            domains: ["api.github.com"],
-            authTokenEnv: "GITHUB_TOKEN",
-          },
-        },
+    },
+  },
+  {
+    dir: "/tmp/plugins/github",
+    manifest: {
+      name: "github",
+      displayName: "GitHub",
+      description: "GitHub provider",
+      configKeys: [],
+      domains: ["api.github.com", "github.com"],
+      oauth: {
+        clientIdEnv: "GITHUB_APP_CLIENT_ID",
+        clientSecretEnv: "GITHUB_APP_CLIENT_SECRET",
+        authorizeEndpoint: "https://github.com/login/oauth/authorize",
+        tokenEndpoint: "https://github.com/login/oauth/access_token",
       },
-      {
-        dir: "/tmp/plugins/example-bundle",
-        manifest: {
-          name: "example-bundle",
-          displayName: "Example Bundle",
-          description: "Bundle-only plugin",
-          configKeys: [],
-        },
+      credentials: {
+        type: "oauth-bearer",
+        domains: ["api.github.com"],
+        authTokenEnv: "GITHUB_TOKEN",
       },
-    ] satisfies PluginDefinition[],
-);
+    },
+  },
+  {
+    dir: "/tmp/plugins/example-bundle",
+    manifest: {
+      name: "example-bundle",
+      displayName: "Example Bundle",
+      description: "Bundle-only plugin",
+      configKeys: [],
+    },
+  },
+];
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getProviders: () => catalogPlugins,
-  } satisfies Pick<PluginCatalogRuntime, "getProviders">,
-}));
+useAppContext({
+  paths: { home: "/mock/app", skillRoots: [], pluginRoots: [] },
+  pluginConfig: { inlineManifests: catalogPlugins },
+});
 
-vi.mock("@/chat/discovery", () => ({
+vi.mock("@/chat/discovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/discovery")>()),
   homeDir: () => "/mock/app",
 }));
 
@@ -156,13 +154,12 @@ describe("buildHomeView", () => {
   });
 
   afterEach(() => {
-    delete process.env["VERCEL_GIT_COMMIT_SHA"];
     vi.restoreAllMocks();
     vi.mocked(discoverSkills).mockResolvedValue([]);
   });
 
   it("shows version metadata from VERCEL_GIT_COMMIT_SHA", async () => {
-    process.env["VERCEL_GIT_COMMIT_SHA"] = "abc123def456";
+    useConfig({ deployment: { commitSha: "abc123def456" } });
     const store = createMockTokenStore({});
     const view = await buildHomeView("U123", store);
 

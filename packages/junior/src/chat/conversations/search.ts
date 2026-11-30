@@ -13,7 +13,6 @@ import {
   gte,
   ilike,
   inArray,
-  isNotNull,
   isNull,
   lt,
   ne,
@@ -30,10 +29,13 @@ import {
   embedConversationQuery,
 } from "@/chat/conversations/embedding";
 import { conversationSearchVector } from "@/chat/conversations/metadata/store";
+import { loadAnnotationLabeler } from "@/chat/conversations/annotation-labels";
 import { listConversationAnnotationsById } from "@/chat/plugins/annotations";
 import {
-  hasAnnotationKey,
-  treeHasAnnotationKey,
+  annotationMatches,
+  hasMatchingAnnotation,
+  treeHasMatchingAnnotation,
+  type AnnotationFilter,
 } from "@/chat/conversations/sql/annotation-filter";
 import type {
   ConversationKind,
@@ -45,6 +47,7 @@ import {
   juniorConversations,
   juniorDestinations,
 } from "@/db/schema";
+import { isPublicConversation } from "@/chat/conversations/sql/privacy";
 
 const MAX_LINKS = 5;
 // Lowest cosine similarity that admits a Conversation with no word match.
@@ -57,7 +60,6 @@ const MIN_VECTOR_SIMILARITY = 0.4;
 /** One linked resource of a search result. */
 export interface ConversationSearchLink {
   label: string;
-  status?: string;
   url: string;
 }
 
@@ -107,11 +109,11 @@ export interface ConversationSearchChannelPort {
 export interface ConversationSearch {
   /** Only Conversations with activity at or after this time. */
   afterMs?: number;
-  /** Annotation key, such as a pull request key. Nested keys continue with `#`. */
-  annotation?: string;
+  /** Only Conversations with an Annotation of these objects. */
+  annotation?: AnnotationFilter;
   /**
    * Match `annotation` only on the Conversation itself. Without it, a root
-   * also matches when one of its child agents has the key.
+   * also matches when one of its child agents has the Annotation.
    */
   annotationOnSelf?: boolean;
   /** Only Conversations with activity before this time. */
@@ -124,19 +126,26 @@ export interface ConversationSearch {
   limit: number;
   /** Words or meaning to match in the title or summary. */
   query?: string;
-  /** Return only root Conversations, not their child agents. */
+  /**
+   * Return only root Conversations, not their child agents. With `team`,
+   * the requester's own tree still returns its child agents.
+   */
   rootsOnly: boolean;
+  /**
+   * Also search the requester's own tree, except the requester, and rank
+   * it first. Then rank the Conversations where this person is a
+   * Participant.
+   */
+  team?: { personUserId?: string | undefined };
   /** Only Conversations whose root has this User as a Participant. */
   participantUserId?: string;
   /** Only Conversations whose agent has one of these statuses. */
   statuses?: readonly ConversationStatus[];
-  /** Only Conversations with a summary: a completed first Turn. */
-  summarizedOnly?: boolean;
 }
 
 /**
- * Search the Conversations, outside the requester's own tree, that the
- * requester may find. Newest activity first, or best match for a query.
+ * Search the Conversations, outside the requester's own tree unless
+ * `team` is set, that the requester may find. Newest activity first, or best match for a query.
  * With an embedder, a query also matches by the meaning of the Conversation
  * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
  */
@@ -172,17 +181,38 @@ export async function searchConversations(
     .where(eq(conversations.conversationId, requesterConversationId))
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
+  const ownTree = eq(conversations.rootConversationId, requesterRootId);
+  const participates = (userId: string) =>
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(juniorConversationParticipants)
+        .where(
+          and(
+            eq(
+              juniorConversationParticipants.rootConversationId,
+              roots.conversationId,
+            ),
+            eq(juniorConversationParticipants.userId, userId),
+          ),
+        ),
+    );
+  const { team } = search;
   const conditions: (SQL | undefined)[] = [
-    // The root decides visibility. Lists hide an unkept Quick question and
-    // its children.
+    // Lists hide an unkept Quick question and its children.
     isNull(roots.quickQuestionAt),
     isNull(conversations.quickQuestionAt),
     search.rootsOnly
-      ? eq(conversations.conversationId, conversations.rootConversationId)
+      ? or(
+          eq(conversations.conversationId, conversations.rootConversationId),
+          team ? ownTree : undefined,
+        )
       : undefined,
-    ne(conversations.rootConversationId, requesterRootId),
+    team
+      ? ne(conversations.conversationId, requesterConversationId)
+      : ne(conversations.rootConversationId, requesterRootId),
     or(
-      eq(juniorDestinations.visibility, "public"),
+      isPublicConversation(conversations),
       // Conversations share a Destination only when they share an audience.
       eq(
         roots.destinationId,
@@ -194,39 +224,26 @@ export async function searchConversations(
     ),
     search.annotation
       ? or(
-          // A root matches when any Conversation in its tree has the key.
+          // A root matches when any Conversation in its tree has the
+          // Annotation.
           search.annotationOnSelf
             ? undefined
-            : treeHasAnnotationKey(
+            : treeHasMatchingAnnotation(
                 conversations.conversationId,
-                search.annotation,
+                annotationMatches(search.annotation),
               ),
-          hasAnnotationKey(conversations.conversationId, search.annotation),
+          hasMatchingAnnotation(
+            conversations.conversationId,
+            search.annotation,
+          ),
         )
       : undefined,
     search.statuses
       ? inArray(conversations.executionStatus, [...search.statuses])
       : undefined,
     search.participantUserId
-      ? exists(
-          db
-            .select({ one: sql`1` })
-            .from(juniorConversationParticipants)
-            .where(
-              and(
-                eq(
-                  juniorConversationParticipants.rootConversationId,
-                  roots.conversationId,
-                ),
-                eq(
-                  juniorConversationParticipants.userId,
-                  search.participantUserId,
-                ),
-              ),
-            ),
-        )
+      ? participates(search.participantUserId)
       : undefined,
-    search.summarizedOnly ? isNotNull(conversations.summary) : undefined,
     search.conversationIds
       ? inArray(conversations.conversationId, [...search.conversationIds])
       : undefined,
@@ -258,14 +275,22 @@ export async function searchConversations(
   // Normalization 32 maps the word rank to [0, 1), next to the similarity,
   // so a Conversation that matches both ways ranks first.
   const wordRank = sql`coalesce(ts_rank_cd(${searchVector}, ${tsquery}, 32), 0)`;
+  const teamRank = team
+    ? [
+        desc(
+          sql`case when ${ownTree} then 2 when ${team.personUserId ? participates(team.personUserId) : sql`false`} then 1 else 0 end`,
+        ),
+      ]
+    : [];
   const order = query
     ? [
+        ...teamRank,
         desc(
           similarity ? sql`${wordRank} + coalesce(${similarity}, 0)` : wordRank,
         ),
         newestFirst,
       ]
-    : [newestFirst];
+    : [...teamRank, newestFirst];
   const excerpt = query
     ? sql<
         string | null
@@ -312,20 +337,11 @@ export async function searchConversations(
     db,
     rows.map((row) => row.conversationId),
   );
+  const label = await loadAnnotationLabeler();
   return rows.map((row) => {
     const links = (annotations.get(row.conversationId) ?? [])
-      .flatMap((annotation) =>
-        annotation.url
-          ? [
-              {
-                label: annotation.label,
-                ...(annotation.status
-                  ? { status: annotation.status }
-                  : undefined),
-                url: annotation.url,
-              },
-            ]
-          : [],
+      .flatMap(({ url, ...annotation }) =>
+        url ? [{ label: label({ ...annotation, url }), url }] : [],
       )
       .slice(0, MAX_LINKS);
     return {

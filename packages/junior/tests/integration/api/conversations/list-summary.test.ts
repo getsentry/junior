@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
@@ -41,7 +42,10 @@ describe("conversation list API summaries", () => {
       }
 
       const response = await expectSqlBudget(
-        () => createJuniorApi().request("http://localhost/api/conversations"),
+        () =>
+          createJuniorApi({ app: getAppContext() }).request(
+            "http://localhost/api/conversations",
+          ),
         { statements: 14, serialRounds: 2 },
       );
       expect(response.status).toBe(200);

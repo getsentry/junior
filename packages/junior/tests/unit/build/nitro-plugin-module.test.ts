@@ -9,6 +9,7 @@ import {
   DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC,
   PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
+import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import {
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
@@ -20,6 +21,8 @@ import {
   JUNIOR_RETENTION_ROUTE,
   JUNIOR_AUTO_ARCHIVE_CRON_SCHEDULE,
   JUNIOR_AUTO_ARCHIVE_ROUTE,
+  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
+  JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
 } from "@/deployment";
 import { juniorNitro } from "@/nitro";
 import { defineJuniorPlugins } from "@/plugins";
@@ -157,6 +160,24 @@ describe("juniorNitro plugin modules", () => {
         {
           type: "queue/v2beta",
           topic: BACKGROUND_COMPACTION_QUEUE_TOPIC,
+        },
+      ],
+    });
+    expect(vercel.functionRules?.[JUNIOR_TURN_WAKE_CALLBACK_ROUTE]).toEqual({
+      maxDuration: 300,
+      experimentalTriggers: [
+        {
+          type: "queue/v2beta",
+          topic: TURN_WAKE_TOPIC,
+        },
+      ],
+    });
+    expect(vercel.functionRules?.[JUNIOR_TURN_ENDED_CALLBACK_ROUTE]).toEqual({
+      maxDuration: 300,
+      experimentalTriggers: [
+        {
+          type: "queue/v2beta",
+          topic: TURN_ENDED_TOPIC,
         },
       ],
     });

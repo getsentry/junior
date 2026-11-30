@@ -1,0 +1,27 @@
+// What the host writes in each inbox row of a core Turn. Core stores the
+// payload and does not read it; the host reads it to build the prompt and
+// the tools of each step.
+import { actorSchema } from "@sentry/junior-plugin-api";
+import * as z from "zod";
+import { credentialSubjectSchema } from "@/chat/credentials/context";
+
+/** Parses the payload of an inbox row that the host wrote. */
+export const turnInputPayloadSchema = z
+  .object({
+    text: z.string().min(1),
+    actor: actorSchema,
+    // The prompt input that the runtime wrote in place of `text`, such as an
+    // answer's `<question-answer>`. Nobody typed it, so it is not an
+    // instruction. `requestText` is what it asks, for plugin prompt hooks.
+    runtimeInput: z
+      .object({ text: z.string().min(1), requestText: z.string().optional() })
+      .strict()
+      .optional(),
+    // The delegated subject that main gives this input: a creator-mode
+    // Automation's, or a timer Watch's that verified at intake.
+    credentialSubject: credentialSubjectSchema.optional(),
+  })
+  .strict();
+
+/** The payload of an inbox row that the host writes and reads. */
+export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;

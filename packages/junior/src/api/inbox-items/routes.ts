@@ -22,15 +22,23 @@ import { getDb, getSqlExecutor } from "@/chat/db";
 import {
   canActOnInboxItem,
   canAnswerInboxItem,
-  inboxItemTodo,
   isInboxItemForEveryone,
   isOnlyAssignee,
   itemNeedsUser,
   inboxItemReaderForUser,
   inboxItemReaderForUserInConversation,
-  REPLY_NOTICE_KEY_PREFIX,
   type InboxItemReader,
 } from "@/chat/inbox-items/access";
+import {
+  questionLinks,
+  subjectKindActionLabel,
+  subjectKindActions,
+  subjectKindDismissNote,
+  subjectKindLabel,
+  subjectTodo,
+} from "@/chat/inbox-items/subjects";
+import { getPlugins } from "@/chat/plugins/hooks/registry";
+import { hasAssigneeRoles } from "@/chat/inbox-items/plugin-dismiss";
 import {
   actOnInboxItem,
   readInboxItemForUser,
@@ -41,28 +49,46 @@ import {
   type RelatedReviewWork,
 } from "@/chat/inbox-items/related";
 import {
-  countInboxItemsNeedingUserBySubject,
   ownerConversationId,
   searchInboxItems,
   type InboxItem,
   type InboxItemFilters,
   type InboxItemPosition,
 } from "@/chat/inbox-items/store";
-import { listWaitingConversations } from "@/chat/inbox-items/waiting";
+import {
+  countInboxItemsNeedingUserBySubject,
+  listWaitingConversations,
+} from "@/chat/inbox-items/waiting";
 import type { InboxItemDelivery } from "@/chat/inbox-items/changes";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   clearInboxWakeReasons,
   readViewerInboxSnoozes,
+  SNOOZE_TIMER_EVENT_TYPE,
+  snoozeTimerWakeAtMs,
+  type ViewerInboxSnooze,
 } from "@/chat/inbox-snoozes/store";
 import { snoozeSubjectResource } from "@/chat/inbox-snoozes/subject";
 import { countViewerSnoozes } from "@/chat/inbox-snoozes/viewer";
 import { readLinkObjectType, readObjectLinkTypes } from "@/api/objects/resolve";
 import type { ActorIdentity } from "@/api/schema/conversation";
-import type { InboxSnoozeWake } from "@/api/schema/inbox-snooze";
+import type {
+  InboxSnoozeWake,
+  InboxViewerSnooze,
+} from "@/api/schema/inbox-snooze";
 import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
-import { readItemRoots } from "./item-roots";
+import { readHiddenOwners, readItemRoots } from "./item-roots";
 import { readInboxItemMentions } from "./mentions";
+import {
+  codeChangeSubjectProvider,
+  readSubjectLinks,
+  subjectKey,
+} from "@/chat/inbox-items/subject-links";
+import {
+  resolveInboxItemSubjects,
+  type InboxSubjectView,
+} from "./resolve-subjects";
+import { inboxItemQuestion } from "@/chat/inbox-items/request";
 
 // A list of open items shows at most this many archived matches, with the
 // first page. Open items page oldest first. Creation time never changes, and
@@ -166,15 +192,47 @@ const ERROR_STATUS = {
 } as const;
 
 // The plugin that owns a link type recognizes the subject, such as a pull
-// request from the GitHub plugin, so core keeps no provider URL rules.
+// request from the GitHub plugin, so core keeps no provider URL rules. The
+// title, state, and ask come from the subject's card, never from the item.
+// A question has no subject link or card. A snooze of it can still wait on
+// what its first related link names, such as a pull request.
 function subjectPayload(
-  subject: NonNullable<InboxItem["subject"]>,
-): NonNullable<InboxItemPayload["subject"]> {
-  const objectType = subject.url && readLinkObjectType(subject.url);
+  item: Pick<InboxItem, "request" | "subject">,
+  views: ReadonlyMap<string, InboxSubjectView>,
+  viewer: User,
+): InboxItemPayload["subject"] {
+  const { subject } = item;
+  const view = views.get(subjectKey(subject));
+  const url = view?.url;
+  const object = view?.object;
+  const label = subjectKindLabel(subject.kind, getPlugins(), object, viewer);
+  const dismissNote = subjectKindDismissNote(
+    subject.kind,
+    getPlugins(),
+    object,
+    viewer,
+  );
+  const actions = subjectKindActions(subject.kind, getPlugins());
+  const objectType = url && readLinkObjectType(url);
+  const snoozeUrl = url ?? questionLinks(item)[0];
   const resource =
-    subject.url && snoozeSubjectResource(getEventCatalog(), subject.url);
+    snoozeUrl && snoozeSubjectResource(getEventCatalog(), snoozeUrl);
   return {
-    ...subject,
+    id: subject.id,
+    kind: subject.kind,
+    ...(actions.length > 0
+      ? {
+          actions: actions.map(({ icon, id, label }) => ({
+            id,
+            label,
+            ...(icon ? { icon } : undefined),
+          })),
+        }
+      : undefined),
+    ...(label ? { label } : undefined),
+    ...(dismissNote ? { dismissNote } : undefined),
+    ...(url ? { url } : undefined),
+    ...(object ? { object } : undefined),
     ...(objectType ? { objectType } : undefined),
     ...(resource
       ? {
@@ -191,15 +249,52 @@ function subjectPayload(
 
 // The Event's source says how it reads after the resource's name, such as
 // "is merged" from the GitHub plugin.
+function eventPhrase(namespace: string, eventType: string) {
+  return getEventCatalog()[namespace]?.events[eventType]?.phrase;
+}
+
 function wakePayload(reason: InboxSnoozeWakeReason): InboxSnoozeWake {
   if (reason.kind === "time") return reason;
-  const phrase =
-    getEventCatalog()[reason.namespace]?.events[reason.eventType]?.phrase;
+  const phrase = eventPhrase(reason.namespace, reason.eventType);
   return {
     eventType: reason.eventType,
     kind: "event",
     resource: reason.identifier,
     ...(phrase ? { phrase } : undefined),
+  };
+}
+
+// A snooze's wake time is a timer trigger.
+function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
+  return trigger.eventType === SNOOZE_TIMER_EVENT_TYPE;
+}
+
+/** What ends the viewer's snooze of an item, as its row says it. */
+function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
+  const events = snooze.triggers
+    .filter((trigger) => !isSnoozeTimer(trigger))
+    .map((trigger) => {
+      const phrase = eventPhrase(trigger.namespace, trigger.eventType);
+      return {
+        eventType: trigger.eventType,
+        outcome: trigger.outcome,
+        resource: trigger.identifier,
+        ...(phrase ? { phrase } : undefined),
+      };
+    });
+  const timer = snooze.triggers.find(isSnoozeTimer);
+  const wakeAtMs = timer && snoozeTimerWakeAtMs(timer.identifier);
+  return {
+    snoozedAt: snooze.createdAt.toISOString(),
+    ...(snooze.triggers.length === 0
+      ? { untilClosed: true as const }
+      : undefined),
+    ...(wakeAtMs !== undefined
+      ? { wakeAt: new Date(wakeAtMs).toISOString() }
+      : timer
+        ? { untilSetTime: true as const }
+        : undefined),
+    ...(events.length > 0 ? { events } : undefined),
   };
 }
 
@@ -211,10 +306,22 @@ function inboxItemPayload(
   mentions: readonly ActorIdentity[],
   related: RelatedReviewWork | undefined,
   wake: InboxSnoozeWakeReason | undefined,
+  views: ReadonlyMap<string, InboxSubjectView>,
+  hidden: ReadonlySet<string>,
 ): InboxItemPayload {
-  const conversationId = ownerConversationId(item);
+  const owner = ownerConversationId(item);
+  // The viewer sees the item but not its Conversation, so the payload names
+  // no Conversation, Turn, or tree.
+  const conversationHidden = owner !== undefined && hidden.has(owner);
+  const conversationId = conversationHidden ? undefined : owner;
   const root = conversationId ? roots.get(conversationId) : undefined;
-  const todo = inboxItemTodo(item);
+  const todo = subjectTodo(item.subject);
+  const question = inboxItemQuestion(item.request);
+  const closeAction = subjectKindActionLabel(
+    item.subject.kind,
+    getPlugins(),
+    item.closeAction,
+  );
   return {
     ...(root ? { addedByLabel: root.label } : undefined),
     assignedToEveryone: isInboxItemForEveryone(item),
@@ -223,13 +330,16 @@ function inboxItemPayload(
     canAct: canActOnInboxItem(item, viewer.id),
     canAnswer: canAnswerInboxItem(item, viewer.id),
     canTake:
-      canActOnInboxItem(item, viewer.id) && !isOnlyAssignee(item, viewer.id),
-    conversationIds: item.conversationIds,
+      canActOnInboxItem(item, viewer.id) &&
+      !isOnlyAssignee(item, viewer.id) &&
+      !hasAssigneeRoles(item),
+    conversationIds: conversationHidden ? [] : item.conversationIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
     owner: item.owner,
     status: item.status,
+    subject: subjectPayload(item, views, viewer),
     title: item.title,
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
@@ -237,8 +347,14 @@ function inboxItemPayload(
       ? { rootConversationId: root?.rootConversationId ?? conversationId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
-    ...(item.addedByTurnId ? { addedByTurnId: item.addedByTurnId } : undefined),
-    ...(item.automationId ? { automationId: item.automationId } : undefined),
+    ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
+    ...(item.addedByTurnId && !conversationHidden
+      ? { addedByTurnId: item.addedByTurnId }
+      : undefined),
+    ...(item.addedByAutomationId
+      ? { automationId: item.addedByAutomationId }
+      : undefined),
+    ...(closeAction ? { closeAction } : undefined),
     ...(item.closeReason ? { closeReason: item.closeReason } : undefined),
     ...(item.closedAt ? { closedAt: item.closedAt.toISOString() } : undefined),
     ...(item.closedBy ? { closedBy: item.closedBy } : undefined),
@@ -247,12 +363,10 @@ function inboxItemPayload(
     (related.items.length > 0 || related.conversationIds.length > 0)
       ? { related }
       : undefined),
-    // Derived from the reply notice's dedupe key, so nothing more is stored.
-    ...(item.dedupeKey.startsWith(REPLY_NOTICE_KEY_PREFIX)
-      ? { replyNotice: true as const }
+    // A notice's request holds only related links. Its card shows them.
+    ...(item.request && (question || item.request.related?.length)
+      ? { request: question ?? item.request }
       : undefined),
-    ...(item.request ? { request: item.request } : undefined),
-    ...(item.subject ? { subject: subjectPayload(item.subject) } : undefined),
     ...(todo ? { todoId: todo.id } : undefined),
     ...(wake ? { wake: wakePayload(wake) } : undefined),
   };
@@ -260,8 +374,9 @@ function inboxItemPayload(
 
 /**
  * Build the payloads of a page of items, with the root of each one, the
- * people they mention, and the related work and wake reason of the open
- * ones. Each read covers the page, and the reads run at once.
+ * people they mention, the card of each subject, and the related work and
+ * wake reason of the open ones. Each read covers the page, and the reads
+ * run at once.
  */
 async function inboxItemPayloads(
   items: readonly InboxItem[],
@@ -269,8 +384,9 @@ async function inboxItemPayloads(
   reader: InboxItemReader,
 ): Promise<InboxItemPayload[]> {
   const db = getDb();
-  const [roots, mentions, related, snoozes] = await Promise.all([
+  const [roots, hidden, mentions, related, snoozes, views] = await Promise.all([
     readItemRoots(db, items, viewer),
+    readHiddenOwners(db, items, viewer),
     readInboxItemMentions(getSqlExecutor(), items),
     readRelatedReviewWork(db, reader, viewer, items),
     readViewerInboxSnoozes(db, {
@@ -279,6 +395,7 @@ async function inboxItemPayloads(
         .map((item) => item.id),
       userId: viewer.id,
     }),
+    resolveInboxItemSubjects(viewer, items, { cacheOnly: true }),
   ]);
   return items.map((item, index) => {
     const payload = inboxItemPayload(
@@ -288,9 +405,12 @@ async function inboxItemPayloads(
       mentions[index]!,
       related.get(item.id),
       snoozes.wakeReasons.get(item.id),
+      views,
+      hidden,
     );
-    return snoozes.snoozed.has(item.id)
-      ? { ...payload, snoozedByViewer: true }
+    const snooze = snoozes.snoozed.get(item.id);
+    return snooze
+      ? { ...payload, snoozedByViewer: viewerSnoozePayload(snooze) }
       : payload;
   });
 }
@@ -435,12 +555,19 @@ export function createInboxItemRoutes(services: {
       const query = context.req.valid("query");
       const db = getDb();
       // One query counts the badge, both bundles, and the Automation alerts.
-      // The snoozed count runs only when the request asks for it, so the
-      // classic dashboard pays for one query.
+      // The snoozed count runs only when the request asks for it.
       const [subjects, snoozed] = await Promise.all([
         countInboxItemsNeedingUserBySubject(db, viewer.id),
         query.include.includes("snoozed") ? countViewerSnoozes(viewer) : 0,
       ]);
+      // Pull requests count a code change's own asks. A question that cites
+      // one is a decision: its subject has no link.
+      const links = await readSubjectLinks(
+        db,
+        subjects.map((subject) => ({
+          subject: { id: subject.subjectId, kind: subject.subjectKind },
+        })),
+      );
       // The Automations badge counts the alerts that its To do lists.
       let automations = 0;
       const linkTypes = readObjectLinkTypes();
@@ -453,9 +580,14 @@ export function createInboxItemRoutes(services: {
         needsViewer += subject.total;
         decisions += subject.decisions;
         todos += subject.todos;
+        const key = {
+          id: subject.subjectId,
+          kind: subject.subjectKind,
+        };
+        const url = links.get(subjectKey(key));
         if (
-          subject.subjectUrl &&
-          readLinkObjectType(subject.subjectUrl, linkTypes) === "code_change"
+          codeChangeSubjectProvider(key.kind) ||
+          (url && readLinkObjectType(url, linkTypes) === "code_change")
         ) {
           codeChanges += subject.total;
         }
@@ -517,6 +649,9 @@ export function createInboxItemRoutes(services: {
           user: viewer,
           ...(body.action === "submit"
             ? { answer: { ...body.answer, requestId: id } }
+            : undefined),
+          ...(body.action === "done" && body.id
+            ? { kindAction: body.id }
             : undefined),
         });
         // The viewer acted on the item, so it no longer says why it woke.

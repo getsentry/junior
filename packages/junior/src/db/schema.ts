@@ -40,9 +40,14 @@ import {
   juniorInboxItemSlackCards,
   juniorInboxItems,
 } from "./schema/inbox-items";
+import { juniorQuestions } from "./schema/questions";
 import { juniorTodos, juniorTodoVersionSeq } from "./schema/todos";
 import { juniorPushSubscriptions } from "./schema/push-subscriptions";
 import { juniorSnapshots } from "./schema/snapshots";
+import { juniorSpaceConfigurations, juniorSpaces } from "./schema/spaces";
+import { juniorTurnInbox } from "./schema/turn-inbox";
+import { juniorTurnOutbox } from "./schema/turn-outbox";
+import { juniorTurns } from "./schema/turns";
 import { juniorUsers } from "./schema/users";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "./schema/workspaces";
 
@@ -78,14 +83,20 @@ export {
   juniorInboxItemDeliveries,
   juniorInboxItemSlackCards,
   juniorInboxItems,
+  juniorQuestions,
   juniorTodos,
   juniorTodoVersionSeq,
   juniorPushSubscriptions,
   juniorSnapshots,
+  juniorSpaceConfigurations,
+  juniorSpaces,
   juniorStats,
   juniorAutomationRuns,
   juniorAutomationVersions,
   juniorAutomations,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+  juniorTurns,
   juniorUsers,
   juniorWorkspaceRepos,
   juniorWorkspaces,
@@ -123,13 +134,19 @@ export const juniorSqlSchema = {
   juniorInboxItemDeliveries,
   juniorInboxItemSlackCards,
   juniorInboxItems,
+  juniorQuestions,
   juniorTodos,
   juniorPushSubscriptions,
   juniorSnapshots,
+  juniorSpaceConfigurations,
+  juniorSpaces,
   juniorStats,
   juniorAutomationRuns,
   juniorAutomationVersions,
   juniorAutomations,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+  juniorTurns,
   juniorUsers,
   juniorWorkspaceRepos,
   juniorWorkspaces,

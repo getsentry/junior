@@ -29,7 +29,6 @@ import {
   recordAuthenticationLinked,
   recordAuthorizationCompleted,
 } from "@/chat/conversations/projection";
-import { botConfig } from "@/chat/config";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
@@ -86,6 +85,8 @@ function callbackPages(botName: string) {
 }
 
 interface McpOAuthCallbackOptions {
+  /** The bot's `userName`, which brands the callback page. */
+  botName: string;
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
 }
@@ -98,10 +99,10 @@ class McpOAuthAttemptExpiredError extends Error {
 }
 
 function htmlResponse(
+  botName: string,
   kind: keyof ReturnType<typeof callbackPages>,
   options?: { local?: boolean },
 ): Response {
-  const botName = botConfig.userName;
   const pages = callbackPages(botName);
   const page =
     kind === "success" && options?.local
@@ -115,6 +116,7 @@ function htmlResponse(
       ? `You can close this tab and return to ${botName}.`
       : undefined;
   return htmlCallbackResponse(page.title, page.message, page.status, {
+    botName,
     footerMessage,
   });
 }
@@ -247,7 +249,7 @@ export async function GET(
   const error = url.searchParams.get("error")?.trim();
 
   if (!state) {
-    return htmlResponse("missing_state");
+    return htmlResponse(options.botName, "missing_state");
   }
   if (error) {
     // Provider denied or failed auth. Clear client/discovery only while this
@@ -300,10 +302,10 @@ export async function GET(
         },
       );
     }
-    return htmlResponse("provider_error");
+    return htmlResponse(options.botName, "provider_error");
   }
   if (!code) {
-    return htmlResponse("missing_code");
+    return htmlResponse(options.botName, "missing_code");
   }
 
   try {
@@ -316,7 +318,7 @@ export async function GET(
       if (pendingSession) {
         await deleteMcpAuthSession(pendingSession.authSessionId);
       }
-      return htmlResponse("expired");
+      return htmlResponse(options.botName, "expired");
     }
 
     const authSession = await finalizeMcpAuthorization(
@@ -409,9 +411,9 @@ export async function GET(
     }
 
     if (attempt === "ended") {
-      return htmlResponse("connected");
+      return htmlResponse(options.botName, "connected");
     }
-    return htmlResponse("success", {
+    return htmlResponse(options.botName, "success", {
       // Web roots keep a local destination for conversation-only delivery.
       // Only the CLI path should get the local-client success copy.
       local:
@@ -421,12 +423,12 @@ export async function GET(
   } catch (callbackError) {
     if (callbackError instanceof McpOAuthAttemptExpiredError) {
       await deleteMcpAuthSession(state);
-      return htmlResponse("expired");
+      return htmlResponse(options.botName, "expired");
     }
     logException(callbackError, "mcp.oauth_callback.failed", {
       "app.credential.provider": provider,
       ...getMcpProviderErrorAttributes(callbackError),
     });
-    return htmlResponse("failure");
+    return htmlResponse(options.botName, "failure");
   }
 }

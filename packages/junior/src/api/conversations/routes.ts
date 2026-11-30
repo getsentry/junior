@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { getDb } from "@/chat/db";
@@ -13,6 +14,10 @@ import {
 } from "../schema/conversation-fork";
 import {
   acceptedConversationMessageSchema,
+  createConversationBodySchema,
+  createConversationMessageBodySchema,
+} from "../schema/conversation-create";
+import {
   conversationAttachmentParamsSchema,
   conversationAttachmentQuerySchema,
   conversationDetailQuerySchema,
@@ -22,8 +27,6 @@ import {
   conversationEventPageSchema,
   conversationEventsQuerySchema,
   conversationParamsSchema,
-  createConversationBodySchema,
-  createConversationMessageBodySchema,
 } from "../schema/conversation";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import {
@@ -93,9 +96,11 @@ import { setConversationDeliveryForViewer } from "./delivery";
 import {
   archiveConversationOperation,
   cancelQueuedMessagesOperation,
+  leaveConversationOperation,
   archiveDoneConversationsOperation,
   pinConversationOperation,
   renameConversationOperation,
+  setConversationSpaceOperation,
   setConversationAutoArchiveOperation,
   setConversationSubscriptionOperation,
   stopConversationOperation,
@@ -130,7 +135,7 @@ import { requireConversationTodos, setConversationTodoStatus } from "./todos";
 
 /** Create the HTTP routes owned by the conversations API. */
 export function createConversationRoutes(
-  options: WebInputServices & { waitUntil: WaitUntilFn },
+  options: WebInputServices & { app: AppContext; waitUntil: WaitUntilFn },
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   // Files go to attachment storage first, so a Message body holds only text
@@ -145,8 +150,15 @@ export function createConversationRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { actorEmail, codeRepositoryId, cursor, include, q, status } =
-        context.req.valid("query");
+      const {
+        actorEmail,
+        codeRepositoryId,
+        cursor,
+        include,
+        q,
+        spaceId,
+        status,
+      } = context.req.valid("query");
       const viewer = context.get("viewer");
       // The feed does not mark waiting rows, so the read reports their count.
       let waitingRows = 0;
@@ -159,6 +171,7 @@ export function createConversationRoutes(
           waitingRows = count;
         },
         ...(q ? { q } : undefined),
+        ...(spaceId ? { spaceId } : undefined),
         status,
         ...(viewer ? { viewer } : undefined),
       });
@@ -362,6 +375,12 @@ export function createConversationRoutes(
     apiOperationHandler(archiveConversationOperation, options),
   );
 
+  app.put(
+    "/:conversationId/space",
+    requireViewer,
+    apiOperationHandler(setConversationSpaceOperation, options),
+  );
+
   app.patch(
     "/:conversationId/pin",
     requireViewer,
@@ -390,6 +409,12 @@ export function createConversationRoutes(
           context.req.valid("json"),
         ),
       ),
+  );
+
+  app.post(
+    "/:conversationId/leave",
+    requireViewer,
+    apiOperationHandler(leaveConversationOperation, options),
   );
 
   app.patch(
@@ -527,7 +552,12 @@ export function createConversationRoutes(
       const body = context.req.valid("json");
       return jsonResponse(
         conversationCatchUpSchema,
-        await catchUpOnConversation(viewer, conversationId, body),
+        await catchUpOnConversation(
+          viewer,
+          conversationId,
+          body,
+          options.app.config.bot.fastModelId,
+        ),
       );
     },
   );

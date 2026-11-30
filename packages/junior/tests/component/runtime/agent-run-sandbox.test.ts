@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -208,20 +209,12 @@ vi.mock("@earendil-works/pi-agent-core", async (importOriginal) => {
   return { ...actual, Agent: MockAgent };
 });
 
-vi.mock("@/chat/config", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/chat/config")>();
-  const memoryConfig = original.readChatConfig({
-    ...process.env,
+useAppContext({
+  env: {
     AI_FAST_MODEL: "test-fast-model",
     AI_MODEL: "test-model",
     JUNIOR_STATE_ADAPTER: "memory",
-  });
-  return {
-    ...original,
-    botConfig: memoryConfig.bot,
-    getChatConfig: () => memoryConfig,
-    getRuntimeMetadata: () => ({ version: "test" }),
-  };
+  },
 });
 
 vi.mock("@/chat/pi/client", () => ({
@@ -232,20 +225,11 @@ vi.mock("@/chat/pi/client", () => ({
     throw new Error("unexpected structured completion");
   },
   getGatewayApiKey: () => "unauthenticated",
-  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
-// Guardian reviews each bash call. These tests cover sandbox wiring, so the
-// reviewer allows every call.
-vi.mock("@/chat/guardian/reviewer", () => ({
-  createGuardianActionReviewer: () => ({
-    review: async () => ({
-      decision: "allow" as const,
-      reason: "This test exercises sandbox runtime behavior.",
-      riskLevel: "low" as const,
-      userAuthorization: "high" as const,
-    }),
-  }),
+vi.mock("@/chat/pi/gateway-models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/pi/gateway-models")>()),
+  resolveGatewayModel: (modelId: string) => ({ id: modelId }),
 }));
 
 vi.mock("@/chat/prompt", async (importOriginal) => ({
@@ -285,18 +269,8 @@ vi.mock("@/chat/capabilities/jr-rpc-command", () => ({
   maybeExecuteJrRpcCustomCommand: async () => ({ handled: false }),
 }));
 
-vi.mock("@/chat/plugins/catalog-runtime", () => ({
-  pluginCatalogRuntime: {
-    getMcpProviders: () => [],
-    getProviders: () => [],
-    getRuntimeDependencies: () => [],
-    getRuntimePostinstall: () => [],
-  },
-}));
-
 vi.mock("@/chat/oauth-flow", () => ({
   extractOAuthStartedMessageFromToolResults: () => undefined,
-  resolveBaseUrl: () => undefined,
 }));
 
 vi.mock("@/chat/conversations/turn-lifecycle", async (importOriginal) => ({
@@ -355,7 +329,8 @@ vi.mock("@/chat/services/mcp-auth-orchestration", () => {
   };
 });
 
-vi.mock("@/chat/skills", () => {
+vi.mock("@/chat/skills", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/chat/skills")>();
   const metadata = {
     name: "demo-skill",
     description: "Demo skill",
@@ -364,6 +339,7 @@ vi.mock("@/chat/skills", () => {
   };
 
   return {
+    ...actual,
     discoverSkills: async () => [metadata],
     findSkillByName: () => null,
     loadSkillsByName: async () => [
@@ -513,13 +489,13 @@ import {
   summarizedRuntimeContextMessage,
   userMessage,
 } from "@/chat/services/context-compaction";
+import { useAppContext } from "../../fixtures/app-context";
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
   conversationId: "local:test:agent-run-sandbox",
 };
 const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
-// Guardian review of a bash call needs the Actor of the Run.
 const LOCAL_ACTOR = { platform: "local" as const, userId: "local-test" };
 
 /** Return each AGENTS.md block in history, in order. */
@@ -543,7 +519,7 @@ async function generateLocalReply(
   } = {},
 ) {
   const { instruction: instructionOverrides, ...rest } = context;
-  const outcome = await executeAgentRun({
+  const outcome = await executeAgentRun(getAppContext(), {
     conversationId: context.conversationId ?? LOCAL_DESTINATION.conversationId,
     turnId: context.turnId ?? "turn-agent-run-sandbox",
     instruction: {

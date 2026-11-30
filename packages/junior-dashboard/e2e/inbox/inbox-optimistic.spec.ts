@@ -13,8 +13,7 @@ import {
   rollout,
 } from "./inbox-fixture";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   // To do asks, each in its own Conversation, in To do's order, oldest
   // first: a button question, two forms, and an ask with Dismiss only.
   const asks = [
@@ -183,7 +182,7 @@ test.describe("new UI", { tag: "@new" }, () => {
     const formItem = row(page, form!);
     await formItem.getByRole("radio", { name: "Approve" }).click();
     await formItem.getByLabel("Reason").fill("MIT, no change.");
-    await formItem.getByLabel("Anything else?").fill("Ask legal first.");
+    await formItem.getByLabel("Additional notes").fill("Ask legal first.");
     await formItem.getByRole("button", { name: "Send" }).click();
     const toast = page
       .locator('[data-slot="toast"]')
@@ -195,7 +194,7 @@ test.describe("new UI", { tag: "@new" }, () => {
       formItem.getByRole("radio", { name: "Approve" }),
     ).toBeChecked();
     await expect(formItem.getByLabel("Reason")).toHaveValue("MIT, no change.");
-    await expect(formItem.getByLabel("Anything else?")).toHaveValue(
+    await expect(formItem.getByLabel("Additional notes")).toHaveValue(
       "Ask legal first.",
     );
 

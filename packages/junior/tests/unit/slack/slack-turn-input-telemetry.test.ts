@@ -34,6 +34,9 @@ import {
   createTestMessage,
   createTestThread,
 } from "../../fixtures/slack-harness";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const TURN_STARTED_AT_MS = 1_700_000_010_000;
 

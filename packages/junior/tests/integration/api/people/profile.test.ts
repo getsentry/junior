@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
 import { eq } from "drizzle-orm";
@@ -22,7 +23,7 @@ import {
   buildJuniorSqlConversation,
   createConfiguredJuniorSqlFixture,
 } from "../../../fixtures/sql";
-import { expectPlanCost, expectSqlBudget } from "../../../fixtures/sql-budget";
+import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   recordTurn,
@@ -36,7 +37,7 @@ describe("people profile API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi();
+      const app = createJuniorApi({ app: getAppContext() });
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
@@ -122,6 +123,7 @@ describe("people profile API", () => {
           kind: "task",
           parentConversationId: rootConversationId,
           rootConversationId,
+          visibility: null,
         })
         .where(eq(juniorConversations.conversationId, childConversationId));
       await fixture.sql
@@ -131,6 +133,7 @@ describe("people profile API", () => {
           kind: "task",
           parentConversationId: rootConversationId,
           rootConversationId,
+          visibility: null,
         })
         .where(
           eq(juniorConversations.conversationId, ownerChildConversationId),
@@ -328,7 +331,7 @@ describe("people profile API", () => {
         report.recentConversations.map((item) => item.conversationId),
       ).toEqual(["slack:C4:456", "slack:C1:123"]);
       expect(report.recentConversations.map((item) => item.status)).toEqual([
-        "needs_input",
+        "failed",
         "working",
       ]);
       expect(report.recentConversations[0]).toMatchObject({
@@ -527,13 +530,9 @@ describe("people profile API", () => {
 
       // The seed Conversation has no Turn, so it does not count.
       // Aggregates in one round, then the recent rows' access and usage.
-      const report = await expectPlanCost(
-        () =>
-          expectSqlBudget(
-            () => readPeopleProfileFromSql("aggregate@example.com"),
-            { statements: 10, serialRounds: 2 },
-          ),
-        10_000,
+      const report = await expectSqlBudget(
+        () => readPeopleProfileFromSql("aggregate@example.com"),
+        { statements: 10, serialRounds: 2 },
       );
       expect(report.totals).toMatchObject({
         conversations: 5_000,

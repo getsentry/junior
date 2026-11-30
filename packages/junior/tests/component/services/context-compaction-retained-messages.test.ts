@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { getAppContext } from "@/app/context";
+import { describe, expect, it } from "vitest";
 import type { PiMessage } from "@/chat/pi/messages";
-const ORIGINAL_ENV = { ...process.env };
+import { useConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 function user(text: string, timestamp = 1): PiMessage {
   return {
@@ -215,59 +219,59 @@ describe("context compaction retained messages", () => {
   });
 
   it("uses configured model context windows for runtime thresholds", async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      AI_MODEL: "openai/gpt-5.4",
-      AI_FAST_MODEL: "openai/gpt-5.4-mini",
-      AI_MODEL_CONTEXT_WINDOW_TOKENS: "200000",
-    };
-    vi.resetModules();
-    try {
-      const {
-        calculateContextCompactionTriggerTokens,
-        getAgentContextCompactionTriggerTokens,
-        getConversationContextCompactionTriggerTokens,
-        getModelContextBudget,
-      } = await import("@/chat/services/context-budget");
-      const { resolveGatewayModel } = await import("@/chat/pi/client");
+    useConfig(
+      {},
+      {
+        AI_MODEL: "openai/gpt-5.4",
+        AI_FAST_MODEL: "openai/gpt-5.4-mini",
+        AI_MODEL_CONTEXT_WINDOW_TOKENS: "200000",
+      },
+    );
+    const {
+      calculateContextCompactionTriggerTokens,
+      getAgentContextCompactionTriggerTokens,
+      getConversationContextCompactionTriggerTokens,
+      getModelContextBudget,
+    } = await import("@/chat/services/context-budget");
+    const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");
 
-      expect(getAgentContextCompactionTriggerTokens("openai/gpt-5.4")).toBe(
-        180_000,
-      );
-      expect(getModelContextBudget("openai/gpt-5.4")).toMatchObject({
+    expect(
+      getAgentContextCompactionTriggerTokens(
+        "openai/gpt-5.4",
+        getAppContext().config.bot.contextWindowTokens,
+      ),
+    ).toBe(180_000);
+    expect(
+      getModelContextBudget(
+        "openai/gpt-5.4",
+        getAppContext().config.bot.contextWindowTokens,
+      ),
+    ).toMatchObject({
+      contextWindow: 200_000,
+    });
+    expect(
+      getConversationContextCompactionTriggerTokens(getAppContext().config.bot),
+    ).toBe(
+      calculateContextCompactionTriggerTokens({
+        ...resolveGatewayModel("openai/gpt-5.4-mini"),
         contextWindow: 200_000,
-      });
-      expect(getConversationContextCompactionTriggerTokens()).toBe(
-        calculateContextCompactionTriggerTokens({
-          ...resolveGatewayModel("openai/gpt-5.4-mini"),
-          contextWindow: 200_000,
-        }),
-      );
-    } finally {
-      process.env = { ...ORIGINAL_ENV };
-      vi.resetModules();
-    }
+      }),
+    );
   });
 
   it("never raises an active model's advertised context window", async () => {
-    process.env = {
-      ...ORIGINAL_ENV,
-      AI_MODEL_CONTEXT_WINDOW_TOKENS: "900000",
-    };
-    vi.resetModules();
-    try {
-      const { getModelContextBudget } =
-        await import("@/chat/services/context-budget");
-      const { resolveGatewayModel } = await import("@/chat/pi/client");
-      const model = resolveGatewayModel("anthropic/claude-haiku-4.5");
+    useConfig({}, { AI_MODEL_CONTEXT_WINDOW_TOKENS: "900000" });
+    const { getModelContextBudget } =
+      await import("@/chat/services/context-budget");
+    const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");
+    const model = resolveGatewayModel("anthropic/claude-haiku-4.5");
 
-      expect(getModelContextBudget(model.id).contextWindow).toBe(
-        model.contextWindow,
-      );
-    } finally {
-      process.env = { ...ORIGINAL_ENV };
-      vi.resetModules();
-    }
+    expect(
+      getModelContextBudget(
+        model.id,
+        getAppContext().config.bot.contextWindowTokens,
+      ).contextWindow,
+    ).toBe(model.contextWindow);
   });
 
   it("keeps newest eligible user messages in chronological order", async () => {

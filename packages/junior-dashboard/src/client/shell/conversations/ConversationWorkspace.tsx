@@ -33,6 +33,7 @@ import {
   type ConversationData,
 } from "../../conversations/queries";
 import { prefetchConversationDetail } from "../../conversations/conversationPrefetch";
+import { useAttachLinkedWork } from "../../conversations/composerLinkedWork";
 import {
   newConversationDraftId,
   NewConversationPending,
@@ -65,16 +66,13 @@ import {
 import { HomeSummary } from "./HomeSummary";
 
 /**
- * The Inbox: its entries in the pane, and in the main area the Lead, the
- * list of the selected entry, one Conversation, or the composer that "+"
- * opens. Phones show one of these at a time: the entries, a list, then a
+ * The Inbox: its entries in the pane, and in the main area the list of the
+ * selected entry, one Conversation, or the composer that "+" opens. Phones show one of these at a time: the entries, a list, then a
  * Conversation.
  */
 export function ConversationWorkspace(props: {
   /** The selected Conversation's data, from the shell. */
   detail: ConversationData;
-  /** The viewer's Lead, which home shows. */
-  leadId?: string | undefined;
 }) {
   // Home reports an archive that started on a conversation page. Do it here,
   // not in a list, because the list can be hidden.
@@ -88,14 +86,13 @@ export function ConversationWorkspace(props: {
   const params = useParams();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
-  const selectedId = params["conversationId"] ?? props.leadId;
-  // The Lead is home, so it has no list to go back to.
-  const leadHome = props.leadId !== undefined;
+  const selectedId = params["conversationId"];
   const home = !selectedId;
   const { conversations, feed, pendingArchiveUpdates } =
     useInboxConversations();
   const returnPath = useInboxReturnPath();
   const createConversation = useCreateConversation();
+  const attachLinkedWork = useAttachLinkedWork();
   const offerPushNotifications = usePushNotificationsTip();
   const [pendingCreate, setPendingCreate] = useState<PendingNewConversation>();
   // A pending create shows only on home. Leaving home ends it, whether the
@@ -198,6 +195,7 @@ export function ConversationWorkspace(props: {
         // The page then opens with its transcript, not a skeleton. The
         // pending view stays until the route shows it.
         await prefetchConversationDetail(queryClient, accepted.conversationId);
+        attachLinkedWork(accepted.conversationId, message);
         const left = visit?.aborted;
         if (left && selectedIdRef.current !== accepted.conversationId) {
           // The reply typed meanwhile waits in the new Conversation.
@@ -269,10 +267,13 @@ export function ConversationWorkspace(props: {
   // Esc goes back to the list when nothing else takes it: open Details, a
   // menu or dialog, a docked question, or a text box. It runs first, in
   // the capture phase, because a focused tooltip stops Esc from bubbling.
+  // A held Esc repeats after its first press closed a layer, so a repeat
+  // never goes back.
   useEffect(() => {
-    if (!selectedId || leadHome) return;
+    if (!selectedId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
+        return;
       const target = event.target instanceof Element ? event.target : null;
       if (
         target?.closest(
@@ -285,7 +286,7 @@ export function ConversationWorkspace(props: {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [leadHome, navigate, returnPath, selectedId]);
+  }, [navigate, returnPath, selectedId]);
 
   // The Automations bundle became its own page.
   if (isOldAutomationsPath(location))
@@ -300,7 +301,10 @@ export function ConversationWorkspace(props: {
           newAction={{ label: "New conversation", onClick: openCreate }}
           scrollList="destinations"
         >
-          <InboxNav selectedConversationId={selectedId} />
+          <InboxNav
+            selectedConversationId={selectedId}
+            selectedSpaceId={props.detail.data?.space?.id}
+          />
         </ListPane>
       ) : null}
       <div className="h-full min-h-0 min-w-0 flex-1">
@@ -336,7 +340,7 @@ export function ConversationWorkspace(props: {
                     sidebarToggle={
                       <span className="flex items-center gap-1">
                         <PaneCollapsedControls />
-                        {leadHome ? null : <BackToList />}
+                        <BackToList />
                       </span>
                     }
                   />

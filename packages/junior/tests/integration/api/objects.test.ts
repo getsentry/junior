@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import {
   closeDb,
   getConversationStore,
@@ -33,9 +32,11 @@ import {
   slackError,
   usersInfoOk,
 } from "../../fixtures/slack/factories/api";
+import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-queue";
 import { linkSlackUser } from "../../fixtures/slack-user";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
 import { mswServer } from "../../msw/server";
+import { patchConfig } from "../../fixtures/config";
 
 const DASHBOARD = "https://junior.example.com";
 const CONVERSATION_ID = "slack:CPRIVATE:1712345.0001";
@@ -65,16 +66,15 @@ async function recordPrivateConversation() {
 }
 
 describe("object links API", () => {
-  let previousDashboard: ReturnType<typeof setDashboardConversationLinkOptions>;
-
   beforeEach(() => {
-    previousDashboard = setDashboardConversationLinkOptions({
-      baseURL: DASHBOARD,
+    patchConfig({
+      dashboard: {
+        baseURL: DASHBOARD,
+      },
     });
   });
 
   afterEach(async () => {
-    setDashboardConversationLinkOptions(previousDashboard);
     vi.useRealTimers();
     await closeDb();
   });
@@ -96,7 +96,7 @@ describe("object links API", () => {
       label: "Plan the private launch",
       objectType: "conversation",
       plugin: "junior",
-      status: "done",
+      status: "idle",
       title: "Plan the private launch",
       url: CONVERSATION_URL,
     });
@@ -182,7 +182,7 @@ describe("object links API", () => {
   it("resolves GitHub profile links to known people and GitHub accounts", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     // App setup reads the dashboard URL from the environment.
-    setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
+    patchConfig({ dashboard: { baseURL: DASHBOARD } });
     const alice = await linkSlackUser("alice@example.com", "UALICE");
     await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
       handle: "alice_acme",
@@ -305,7 +305,7 @@ describe("object links API", () => {
     );
     try {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
+      patchConfig({ dashboard: { baseURL: DASHBOARD } });
       await linkGitHubMember();
       const bob = await linkSlackUser("bob@example.com", "UBOB");
       await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
@@ -410,6 +410,129 @@ describe("object links API", () => {
     }
   });
 
+  it("keeps a pull request card whose title scope is too long for its title parts", async () => {
+    stubGitHubApp();
+    const title = `fix(${"x".repeat(170)}): Retry declined webhooks`;
+    mswServer.use(
+      http.get(`${GITHUB_API}/pulls/35`, () =>
+        HttpResponse.json({
+          base: { ref: "main" },
+          head: { ref: "fix/long-scope" },
+          html_url: `${GITHUB_REPO}/pull/35`,
+          merged: false,
+          number: 35,
+          state: "open",
+          title,
+          user: { login: "byk" },
+        }),
+      ),
+    );
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    await linkGitHubMember();
+
+    const member = await (
+      await viewerApi("alice@example.com")
+    )(`${GITHUB_REPO}/pull/35`);
+    const card = member.objects.get(`${GITHUB_REPO}/pull/35`);
+    expect(card).toMatchObject({
+      objectType: "code_change",
+      plugin: "github",
+      title,
+    });
+    expect(card?.facts).not.toHaveProperty("titleParts");
+  });
+
+  it("ends a card read within the cache load timeout when GitHub stalls", async () => {
+    stubGitHubApp();
+    // GitHub never answers this read.
+    let requested!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    mswServer.use(
+      http.post("https://api.github.com/graphql", () =>
+        HttpResponse.json({ data: {} }),
+      ),
+      http.get(`${GITHUB_API}/pulls/35`, () => {
+        requested();
+        return new Promise<never>(() => {});
+      }),
+    );
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    await linkGitHubMember();
+    const read = await viewerApi("alice@example.com");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let settled = false;
+    const pending = read(`${GITHUB_REPO}/pull/35`).finally(() => {
+      settled = true;
+    });
+    await stalled;
+    // The card read holds the load lock of its cache entries, so it ends
+    // before the reads that wait 10 s for it give up.
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(settled).toBe(true);
+    const member = await pending;
+    expect(member.objects.has(`${GITHUB_REPO}/pull/35`)).toBe(false);
+  });
+
+  it("ends a card read within the cache load timeout when its web page fallback stalls", async () => {
+    stubGitHubApp();
+    // The access check is slow, then the signed-out page never answers. The
+    // web page read takes no card read signal.
+    let checked!: () => void;
+    const checking = new Promise<void>((resolve) => {
+      checked = resolve;
+    });
+    let requested!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    mswServer.use(
+      http.get(
+        `${GITHUB_API}/collaborators/:login/permission`,
+        () =>
+          new Promise<Response>((resolve) => {
+            checked();
+            setTimeout(
+              () => resolve(HttpResponse.json({ permission: "none" })),
+              5_000,
+            );
+          }),
+      ),
+      http.get(`${GITHUB_REPO}/issues/36`, () => {
+        requested();
+        return new Promise<never>(() => {});
+      }),
+    );
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const bob = await linkSlackUser("bob@example.com", "UBOB");
+    await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
+      handle: "outsider",
+      kind: "user",
+      provider: "github",
+      providerSubjectId: "1002",
+    });
+    const read = await viewerApi("bob@example.com");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let settled = false;
+    const pending = read(`${GITHUB_REPO}/issues/36`).finally(() => {
+      settled = true;
+    });
+    await checking;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await stalled;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(settled).toBe(true);
+    const outsider = await pending;
+    expect(outsider.objects.has(`${GITHUB_REPO}/issues/36`)).toBe(false);
+  });
+
   it("shows the GitHub object of a webhook on the next card read, with no GitHub call", async () => {
     stubGitHubApp();
     const reads: string[] = [];
@@ -460,9 +583,12 @@ describe("object links API", () => {
       title: "Move this issue",
     };
     let moved = false;
+    // The validators that each read of the moving issue sends.
+    const validators: Array<string | null> = [];
     mswServer.use(
-      http.get(`${GITHUB_API}/issues/14`, () => {
+      http.get(`${GITHUB_API}/issues/14`, ({ request }) => {
         reads.push("issues/14");
+        validators.push(request.headers.get("if-none-match"));
         return moved
           ? new HttpResponse(null, {
               headers: {
@@ -470,7 +596,7 @@ describe("object links API", () => {
               },
               status: 301,
             })
-          : HttpResponse.json(moving);
+          : HttpResponse.json(moving, { headers: { etag: '"issue-14"' } });
       }),
       // The moved issue, in a repository that the viewer can also see.
       http.get("https://api.github.com/repositories/2002/issues/9", () =>
@@ -508,8 +634,9 @@ describe("object links API", () => {
       }),
     );
     try {
-      const app = await createGitHubApp();
-      setDashboardConversationLinkOptions({ baseURL: DASHBOARD });
+      const tasks = createPluginTaskQueueTestAdapter();
+      const app = await createGitHubApp(tasks);
+      patchConfig({ dashboard: { baseURL: DASHBOARD } });
       await linkGitHubMember();
       const read = await viewerApi("alice@example.com");
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -613,8 +740,10 @@ describe("object links API", () => {
         `${GITHUB_REPO}/pull/78`,
         `${GITHUB_REPO}/pull/90`,
       );
-      // Only the moved issue is read again.
+      // Only the moved issue is read again. Its webhook deleted the card,
+      // and the read asks GitHub with the saved response's ETag.
       expect(reads.slice(readsBefore)).toEqual(["issues/14"]);
+      expect(validators).toEqual([null, '"issue-14"']);
       expect(next.objects.get(`${GITHUB_REPO}/issues/12`)).toMatchObject({
         status: "closed",
       });
@@ -650,6 +779,15 @@ describe("object links API", () => {
         status: "draft",
         title: "Cache GitHub objects",
       });
+      // The push and the new base each start a patch of their pull request.
+      expect(
+        tasks
+          .sent()
+          .map(({ message }) => ("payload" in message ? message.payload : {})),
+      ).toEqual([
+        { key: "pulls:getsentry/junior#34", sha: "bbb222" },
+        { key: "pulls:getsentry/junior#90", sha: "aaa111" },
+      ]);
     } finally {
       vi.unstubAllEnvs();
     }

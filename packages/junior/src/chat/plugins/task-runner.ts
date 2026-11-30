@@ -5,6 +5,7 @@
  * bounded run projection rather than live runtime internals or queue
  * payloads.
  */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
@@ -56,7 +57,8 @@ import {
   CONVERSATION_METADATA_TASK,
   updateConversationMetadata,
 } from "@/chat/conversations/metadata/task";
-import { getRegistrations } from "./agent-hooks";
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
   pluginTaskId,
   pluginTaskParamsSchema,
@@ -88,8 +90,13 @@ export type SendPluginTask = (
 ) => Promise<void>;
 
 interface ProcessPluginTaskOptions {
+  app: AppContext;
   /** Queue delivery of this message, when the queue reports it. */
   deliveryCount?: number | undefined;
+  /** Publishes the Events of a started task. */
+  events?: AppEventPublisher | undefined;
+  /** Sends the tasks that a started task starts. */
+  sendPluginTask?: SendPluginTask | undefined;
   /** Shows an Inbox item that a started task changed. */
   showInboxItem?: ShowInboxItem | undefined;
   signal?: AbortSignal;
@@ -424,7 +431,7 @@ async function loadPluginRun(
 function taskPluginContext(
   plugin: PluginRegistration,
   message: SessionPluginTaskMessage,
-  options: ProcessPluginTaskOptions = {},
+  options: ProcessPluginTaskOptions,
 ): PluginTaskContext {
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
@@ -436,7 +443,7 @@ function taskPluginContext(
   });
   return {
     db: getDb(),
-    embedder: createPluginEmbedder(pluginName, {
+    embedder: createPluginEmbedder(options.app.config.bot, pluginName, {
       onCost,
       signal: options.signal,
     }),
@@ -448,7 +455,7 @@ function taskPluginContext(
     }),
     id: pluginTaskId(message),
     log: createPluginLogger(pluginName),
-    model: createPluginModel(pluginName, plugin.model, {
+    model: createPluginModel(options.app.config.bot, pluginName, plugin.model, {
       onCost,
       signal: options.signal,
     }),
@@ -534,10 +541,21 @@ export async function scheduleSessionCompletedPluginTasks(
  */
 export async function processPluginTask(
   message: PluginTaskQueueMessage,
-  options: ProcessPluginTaskOptions = {},
+  options: ProcessPluginTaskOptions,
 ): Promise<void> {
   if ("payload" in message) {
-    await processStartedPluginTask(message, options);
+    const { events, sendPluginTask } = options;
+    // Only the app's queue consumers deliver started tasks, and they pass both.
+    if (!events || !sendPluginTask) {
+      throw new Error(
+        "A started plugin task needs the app event publisher and task sender",
+      );
+    }
+    await processStartedPluginTask(message, {
+      ...options,
+      events,
+      sendPluginTask,
+    });
     return;
   }
   const params = pluginTaskParamsSchema.parse(message.params);
@@ -550,6 +568,7 @@ export async function processPluginTask(
         if (isConversationMetadataTask(message)) {
           await updateConversationMetadata({
             conversationId: params.conversationId,
+            models: options.app.config.bot,
             turnId: params.sessionId,
           });
           return;

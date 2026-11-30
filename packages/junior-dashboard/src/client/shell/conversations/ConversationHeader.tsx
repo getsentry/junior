@@ -1,15 +1,8 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Info, PanelRight, Search, X } from "lucide-react";
 import type { ConversationAgentTreeNode } from "@sentry/junior/api/schema";
 
+import { ActionSheet } from "../../components/BottomSheet";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../styles";
 import {
@@ -46,42 +39,10 @@ import { MOBILE_LAYOUT_QUERY } from "../../layoutMedia";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
 import { useZenMode } from "../../components/layout/PaneNav";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
-import { LeadHeader } from "../../lead/LeadHeader";
 
 const DETAILS_TOGGLE_SHORTCUT = platformShortcut("b", { alt: true });
 
 const NO_ANCHOR = { current: null };
-
-// The sheet opens only after a tap on a phone, so the drawer loads with the
-// first open instead of with the page.
-const ConversationMenuSheet = lazy(() =>
-  import("../../conversations/ConversationMenuSheet").then((module) => ({
-    default: module.ConversationMenuSheet,
-  })),
-);
-
-/**
- * Head a Conversation page: the Lead's header on the viewer's Lead, an empty
- * bar until the page knows which it is, else the Conversation's own header.
- */
-export function ConversationHeader(
-  props: ComponentProps<typeof ConversationTitleHeader> & {
-    /** Undefined until the page knows whether it shows the Lead. */
-    lead: boolean | undefined;
-  },
-) {
-  // The app bar names the Lead on a phone.
-  if (props.lead)
-    return <LeadHeader mobileHidden sidebarToggle={props.sidebarToggle} />;
-  if (props.lead === undefined)
-    return (
-      <div
-        aria-hidden="true"
-        className="hidden h-13 border-b border-dashboard-border md:block"
-      />
-    );
-  return <ConversationTitleHeader {...props} />;
-}
 
 /**
  * Keep the header to one row: the title and the controls people use most.
@@ -89,15 +50,19 @@ export function ConversationHeader(
  * A phone gets its own layout: the title and one menu button in the app
  * bar, and the menu as a bottom sheet.
  */
-function ConversationTitleHeader(props: {
+export function ConversationHeader(props: {
   /** Agent tree of a child Conversation. Root Conversations omit it. */
   agentTree?: readonly ConversationAgentTreeNode[] | undefined;
+  /** The reader closed details. A resize can also close them. */
+  detailsClosedByReader?: boolean | undefined;
   detailsOpen: boolean;
   /** Messages of failed menu actions, shown below the title bar. */
   errors: readonly string[];
   onDetailsClick(): void;
   /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
+  /** The Conversation's icon, right before the title. */
+  icon?: ReactNode;
   menu: ConversationMenu;
   /**
    * The Conversation is not created yet. Its actions stay inert until it
@@ -112,10 +77,10 @@ function ConversationTitleHeader(props: {
   search: string;
   searchMatch: TranscriptSearchMatch;
   sidebarToggle?: ReactNode | undefined;
-  /** The tree state or pin icon, before the title. */
+  /** A link to the Conversation's Space, after the title. */
+  space?: ReactNode;
+  /** The status indicator, before the title. */
   state?: ReactNode;
-  /** Status pill of a child Conversation, after its title. */
-  status?: ReactNode;
   title: string;
   view: TranscriptViewMode;
 }) {
@@ -153,11 +118,31 @@ function ConversationTitleHeader(props: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onDetailsClick, zen]);
 
+  // The element that last took focus. A layout switch can hide it with CSS,
+  // and then focus also falls to the body, but details did not take it.
+  const lastFocusRef = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      lastFocusRef.current =
+        event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
+  // Closing details removes their focused close button, and focus falls to
+  // the body. Return it to the button that opens them. Not when a resize
+  // closes them, and not when the last focused element is still on the
+  // page: a resize can also hide another focused element, and the focus
+  // that falls from it stays on the body.
+  const detailsClosedByReader = props.detailsClosedByReader;
   useEffect(() => {
     if (
       wasDetailsOpen.current &&
       !detailsOpen &&
-      document.activeElement === document.body
+      detailsClosedByReader &&
+      document.activeElement === document.body &&
+      !lastFocusRef.current?.isConnected
     ) {
       const trigger = window.matchMedia(MOBILE_LAYOUT_QUERY).matches
         ? menuButtonRef.current
@@ -165,7 +150,7 @@ function ConversationTitleHeader(props: {
       trigger?.focus({ preventScroll: true });
     }
     wasDetailsOpen.current = detailsOpen;
-  }, [detailsOpen]);
+  }, [detailsOpen, detailsClosedByReader]);
 
   useEffect(() => {
     if (!searchOpenVisible) return;
@@ -301,6 +286,7 @@ function ConversationTitleHeader(props: {
     <>
       <MobileHeaderTitlePortal>
         {props.state}
+        {props.icon}
         {props.view === "raw" && !rename?.editing ? (
           // Back leads to the conversation here, so the title is plain text.
           <h1 className="m-0 flex min-w-0 flex-1 items-center gap-1.5">
@@ -353,13 +339,11 @@ function ConversationTitleHeader(props: {
           <Ellipsis aria-hidden="true" size={20} strokeWidth={2} />
         </Button>
         {sheet.open ? (
-          <Suspense fallback={null}>
-            <ConversationMenuSheet
-              groups={sheetGroups}
-              onClose={sheet.close}
-              title={props.title}
-            />
-          </Suspense>
+          <ActionSheet
+            groups={sheetGroups}
+            onClose={sheet.close}
+            title={props.title}
+          />
         ) : null}
       </MobileHeaderActionsPortal>
       {/* Desktop: above the event log's sticky toolbar, so the `⋯` menu
@@ -386,13 +370,14 @@ function ConversationTitleHeader(props: {
               <div className="shrink-0 empty:hidden">{props.sidebarToggle}</div>
             ) : null}
             {props.state}
+            {props.icon}
             {props.agentTree ? (
               <ConversationBreadcrumb current={title} nodes={props.agentTree} />
             ) : (
               title
             )}
-            {props.status}
             {childAgentTags}
+            {props.space}
             {props.privacy ? (
               <span className="shrink-0">{props.privacy}</span>
             ) : null}
@@ -448,7 +433,6 @@ function ConversationTitleHeader(props: {
           <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2 md:hidden">
             <ConversationBreadcrumb nodes={props.agentTree} />
             <div className="flex shrink-0 items-center gap-1.5">
-              {props.status}
               {childAgentTags}
             </div>
           </div>

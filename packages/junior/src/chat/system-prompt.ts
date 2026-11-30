@@ -1,6 +1,5 @@
 import type { Platform } from "@sentry/junior-plugin-api";
-import { botConfig } from "@/chat/config";
-import { getRegistrations } from "@/chat/plugins/agent-hooks";
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   buildModeSections,
@@ -57,6 +56,7 @@ async function readBuiltSystemPromptTable(): Promise<
 export async function buildDeploymentSystemPrompt(
   platform: Platform,
   mode: PromptMode,
+  botName: string,
 ): Promise<string> {
   const built = await readBuiltSystemPromptTable();
   const sections = built
@@ -64,7 +64,7 @@ export async function buildDeploymentSystemPrompt(
     : buildModeSections({
         platform,
         mode,
-        botName: botConfig.userName,
+        botName,
         pluginSections: await buildPluginSections(getRegistrations(), platform),
       });
   return sections.map((section) => section.text).join("\n\n");

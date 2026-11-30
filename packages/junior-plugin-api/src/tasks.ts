@@ -13,6 +13,9 @@ import type {
   PluginTurnEventReader,
 } from "./conversation-events";
 import type { PluginContext, PluginEmbedder, PluginModel } from "./context";
+import type { EventPublisher } from "./events";
+import type { PluginConversationInboxItems } from "./inbox-items";
+import type { RouteRegistrationHookContext } from "./operations";
 import {
   destinationSchema,
   actorSchema,
@@ -122,10 +125,27 @@ export interface PluginStartedTaskContext<
   annotations: PluginConversationAnnotations;
   codeChanges: PluginCodeChanges;
   conversationChanges: PluginConversationChanges;
+  /** Publishes the plugin's Events, as the heartbeat and routes do. */
+  events: EventPublisher;
+  /** Inbox items, as from a plugin route. */
+  inboxItems: PluginConversationInboxItems;
+  /**
+   * True on the last delivery that Junior makes. An attempt that throws
+   * now is not run again, so a task that waits for a provider can write
+   * its fallback instead.
+   */
+  lastDelivery: boolean;
   name: string;
   /** The payload from `tasks.start`, parsed with the task's `payload` schema. */
   payload: Payload;
   state: PluginState;
+  /**
+   * Starts this plugin's tasks, as from a plugin route. A task that must
+   * wait longer than its retries cover can start itself again.
+   */
+  tasks: PluginTaskStarter;
+  /** Stored identities and their users, as from a plugin route. */
+  users: RouteRegistrationHookContext["users"];
 }
 
 /**
@@ -159,6 +179,8 @@ export const pluginTaskStartInputSchema = z
     key: nonBlankStringSchema.max(500),
     /** Name of a task with a `payload` schema in this plugin's `tasks`. */
     name: nonBlankStringSchema,
+    /** Seconds before the first attempt. Without it, the task runs soon. */
+    delaySeconds: z.number().int().positive().optional(),
     /** JSON value that the task's `payload` schema accepts. */
     payload: z.unknown(),
   })

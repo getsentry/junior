@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -15,7 +16,7 @@ import {
 } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openConversationProjection } from "@/chat/conversations/projection";
-import { historyItemFromPiMessage } from "@/chat/pi/conversation-events";
+import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeConversationFixture } from "../../../fixtures/conversation";
@@ -34,7 +35,7 @@ async function authenticatedApi(email: string) {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -354,7 +355,12 @@ describe("conversation forks", () => {
     );
     expect((await owner.request(url, forkRequest("missing"))).status).toBe(409);
     expect(
-      (await createJuniorApi().request(url, forkRequest("reply"))).status,
+      (
+        await createJuniorApi({ app: getAppContext() }).request(
+          url,
+          forkRequest("reply"),
+        )
+      ).status,
     ).toBe(401);
     expect(
       await getDb()

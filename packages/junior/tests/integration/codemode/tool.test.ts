@@ -1,9 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { restoreToolActionRejections } from "@/chat/guardian/history";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -15,7 +17,8 @@ import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 
 const ROOT_TURN_TOOLS = turnBehavior({
-  kind: "root",
+  kind: "thread",
+  hasParent: false,
   personInput: true,
 }).tools;
 
@@ -56,6 +59,7 @@ describe("codemode tool", () => {
       [],
       {},
       {
+        app: getAppContext(),
         conversationId: CONVERSATION_ID,
         destination: DESTINATION,
         egress: {
@@ -69,6 +73,7 @@ describe("codemode tool", () => {
       },
     );
     const resume = createResumeState({
+      maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
       conversationId: CONVERSATION_ID,
@@ -86,7 +91,10 @@ describe("codemode tool", () => {
       new SkillSandbox([], []),
       {
         spanContext: {},
-        searchToolsCost: { owner: "none" },
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
         onToolCall: (_id, toolName) => {
           started.push(toolName);
         },
@@ -99,11 +107,15 @@ describe("codemode tool", () => {
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
           },
-          onDecision: async () => undefined,
           onFatal: () => undefined,
-          reviewer: { review: denyPosts },
+          onDecision: async () => undefined,
+          guardian: (batch) =>
+            createCurrentGuardian({ review: denyPosts }, batch),
         }),
-        codeMode: { countToolCall: resume.countToolCall },
+        codeMode: {
+          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          countToolCall: resume.countToolCall,
+        },
       },
     );
     const codemode = agentTools.find(
@@ -120,9 +132,15 @@ describe("codemode tool", () => {
         new SkillSandbox([], []),
         {
           spanContext: {},
-          searchToolsCost: { owner: "none" },
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
+          },
           conversationPrivacy: "private",
-          codeMode: { countToolCall: resume.countToolCall },
+          codeMode: {
+            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+            countToolCall: resume.countToolCall,
+          },
         },
       ).find((candidate) => candidate.name === CODEMODE_TOOL_NAME)?.description,
     ).toBe(codemode.description);

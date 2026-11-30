@@ -1,5 +1,6 @@
 import { installTestClock } from "@sentry/junior-testing/clock";
-import { afterAll, afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+import { resetAiEmulator } from "./ai-emulator-server";
 
 const clock = installTestClock();
 
@@ -21,31 +22,4 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function isIntegrationTest(): boolean {
-  return expect.getState().testPath?.includes("/tests/integration/") ?? false;
-}
-
-async function importStateAdapter() {
-  return await vi.importActual<typeof import("@/chat/state/adapter")>(
-    "@/chat/state/adapter",
-  );
-}
-
-// Each integration test starts with an empty database. State caches rows of
-// it, such as the identity cache, so each test also gets an empty state.
-afterEach(async () => {
-  if (!isIntegrationTest()) return;
-  await (await importStateAdapter()).disconnectStateAdapter();
-});
-
-// Release shared runtime handles after each integration test file, including
-// failed suites. Other test layers can replace these modules.
-afterAll(async () => {
-  if (!isIntegrationTest()) return;
-  const [{ closeDb }, { disconnectStateAdapter }] = await Promise.all([
-    vi.importActual<typeof import("@/chat/db")>("@/chat/db"),
-    importStateAdapter(),
-  ]);
-  await disconnectStateAdapter();
-  await closeDb();
-});
+afterEach(resetAiEmulator);

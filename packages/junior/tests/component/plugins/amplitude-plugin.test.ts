@@ -19,6 +19,7 @@ vi.mock("@/chat/mcp/client", () => ({
 }));
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 const readOnlyTools = [
@@ -107,12 +108,10 @@ describe("Amplitude plugin package", () => {
       pluginRoots: () => [],
     }));
 
-    const { pluginCatalogRuntime } =
-      await import("@/chat/plugins/catalog-runtime");
-    pluginCatalogRuntime.setConfig({
-      packages: ["@sentry/junior-amplitude"],
+    const { catalog } = await installFreshAppContext({
+      pluginConfig: { packages: ["@sentry/junior-amplitude"] },
     });
-    const providers = pluginCatalogRuntime.getProviders();
+    const providers = catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({

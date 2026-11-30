@@ -10,7 +10,11 @@ import type {
 } from "./context";
 import type { PluginCredentialSubject } from "./credentials";
 import type { PluginAnnotations } from "./annotations";
-import { objectAnnotationSchema } from "./object-annotations";
+import type { PluginCodeChanges } from "./code";
+import {
+  annotatedObjectSchema,
+  type ObjectSubject,
+} from "./object-annotations";
 import type { WatchResult, SubscribableResource } from "./events";
 import type { PluginState } from "./state";
 import * as z from "zod";
@@ -203,7 +207,7 @@ export type PluginViewerMcpToolResult =
  */
 export interface PluginViewerMcp {
   /**
-   * Call one tool of this plugin's `allowedTools` that the provider marks
+   * Call one tool of this plugin's `viewerTools` that the provider marks
    * read-only, with only the viewer's own stored login. It never asks the
    * viewer to sign in: a viewer without a usable login gets
    * `not_connected`. Provider rejections return an error result. Transport
@@ -351,7 +355,7 @@ export const pluginToolOutputSchema = z
      * show with the next reply. Omit for silent updates. Read-only tools
      * (`readOnlyHint: true`) must omit it: core rejects the result.
      */
-    objectAnnotations: z.array(objectAnnotationSchema).optional(),
+    objectAnnotations: z.array(annotatedObjectSchema).optional(),
     /**
      * Reply the tool posted for Junior, such as a pull request comment. Core
      * shows it in the transcript as a Junior reply with the plugin's mark,
@@ -744,7 +748,8 @@ export interface PluginEventToolContext {
     /**
      * Event types, from `events`, that this Watch delivers quietly: core
      * saves each one as a Conversation note and starts no Turn. Use it for
-     * outcomes that a later Turn must know but that need no action.
+     * outcomes that a later Turn must know but that need no action. A child
+     * agent's Watch starts a Turn for them, so its parent hears.
      */
     quietEvents?: string[];
   }): Promise<WatchResult>;
@@ -782,16 +787,18 @@ export interface PluginConversationMatch {
 
 export interface PluginConversationToolContext {
   /**
-   * Find other Conversations that have an Annotation with `annotation`, or a
-   * nested key that continues with `#`. A root does not match for the
-   * Annotation of its child agent. Core applies the Conversation access
-   * rules, and leaves out archived Conversations and the current tree.
-   * Working Conversations (pending, running, paused) first, then newest
-   * activity.
+   * Find other Conversations that have an Annotation of one object of this
+   * plugin, by its subject, so a renamed object still matches. A root does
+   * not match for the Annotation of its child agent. Core applies the
+   * Conversation access rules, and leaves out archived Conversations and
+   * the current tree. Working Conversations (pending, running, paused)
+   * first, then newest activity.
    */
   search(input: {
-    annotation: string;
     limit?: number;
+    subject: ObjectSubject;
+    /** The object's link, to also match a card saved without its subject. */
+    url?: string;
   }): Promise<PluginConversationMatch[]>;
 }
 
@@ -843,6 +850,8 @@ interface BaseToolRegistrationHookContext extends PluginContext {
    * started the root. Returns nothing when nobody did.
    */
   resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
+  /** The plugin's code changes in Junior's code records. */
+  codeChanges: PluginCodeChanges;
   /** Host-owned dashboard link to this conversation, when the dashboard is enabled. */
   conversationLink?: { url: string };
   /** Absent when the install has no artifact storage or public base URL. */

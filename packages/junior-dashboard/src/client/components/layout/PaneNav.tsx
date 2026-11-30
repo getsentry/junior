@@ -29,6 +29,7 @@ import {
   FOCUS_REPLY_STATE,
   COMPOSER_PATH,
 } from "../../conversations/conversationRoutes";
+import { paneRowLinkState } from "../../inbox/conversationOrigin";
 import { useInboxConversationOrigin } from "../../inbox/inboxListState";
 import { cn } from "../../styles";
 import {
@@ -137,8 +138,6 @@ function usePaneNav(): PaneNavValue {
  */
 export function PaneNavProvider(props: {
   children: ReactNode;
-  /** The Lead's id has not loaded, so a Conversation may be the Lead. */
-  leadPending: boolean;
   navItems: DashboardHeaderNavItem[];
   onOpenChange(open: boolean): void;
   onSearch(): void;
@@ -158,12 +157,7 @@ export function PaneNavProvider(props: {
   // search, and (through `scroll`) its list position.
   const [lastRow, setLastRow] = useState<PaneRow>("inbox");
   const origin = useInboxConversationOrigin();
-  // Until the Lead's id loads, a Conversation is no row's place yet: it may
-  // be the Lead, and Conversations would then reopen it.
-  const row =
-    props.leadPending && location.pathname.startsWith("/conversations/")
-      ? undefined
-      : paneRowForPath(location, props.navItems, origin);
+  const row = paneRowForPath(location, props.navItems, origin);
   const here = `${location.pathname}${location.search}`;
   const [rowPaths, setRowPaths] = useState<Partial<Record<PaneRow, string>>>(
     {},
@@ -213,7 +207,7 @@ export function PaneNavProvider(props: {
   }, [open, setOpen, toggleZen, zenActive, zenAvailable]);
   const value = useMemo(
     () => ({
-      currentMark: row ? paneRowMark(location.pathname, row) : undefined,
+      currentMark: row ? paneRowMark(location.pathname) : undefined,
       currentRow: row,
       lastRow,
       navItems: props.navItems,
@@ -285,6 +279,7 @@ export function usePaneBack(): { label: string; to: string } {
  */
 export function usePaneRowLink(row: PaneRow): {
   mark?: PaneRowMark;
+  state: { paneRow: PaneRow };
   to: string;
 } {
   const pane = usePaneNav();
@@ -293,6 +288,7 @@ export function usePaneRowLink(row: PaneRow): {
   const sameInbox = isInboxView(row) && isInboxView(pane.currentRow);
   return {
     mark: current ? pane.currentMark : undefined,
+    state: paneRowLinkState(row),
     to: current || sameInbox ? root : (pane.rowPaths[row] ?? root),
   };
 }

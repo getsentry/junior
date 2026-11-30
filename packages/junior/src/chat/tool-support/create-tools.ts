@@ -2,11 +2,8 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/chat/conversations/event-embedding-config";
 import { createConversationEmbedder } from "@/chat/conversations/embedding";
-import { botConfig } from "@/chat/config";
 import { listedToolExposure } from "@/chat/tool-exposure";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { createStartConversationTool } from "@/chat/tools/start-conversation";
-import { readLeadUser } from "@/chat/lead/conversation";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -22,25 +19,23 @@ import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
 import { createViewImageTool } from "@/chat/tools/sandbox/view-image";
 import { createReportProgressTool } from "@/chat/tools/runtime/report-progress";
-import { createUpdateTodosTool } from "@/chat/tools/runtime/update-todos";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
-import { createSpawnAgentTool } from "@/chat/tools/runtime/spawn-agent";
+import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { createStopAgentTool } from "@/chat/tools/runtime/stop-agent";
 import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createReplyTool } from "@/chat/tools/runtime/reply";
 import { createNoReplyTool } from "@/chat/tools/runtime/no-reply";
 import { createReportBlockedTool } from "@/chat/tools/runtime/report-blocked";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
-import { createAddInboxItemTool } from "@/chat/inbox-items/tools/add";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/agent-invocations/blocked-report";
+import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
-import { createSearchConversationsTool } from "@/chat/tools/search-conversations";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
@@ -69,6 +64,9 @@ import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
 import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
+import { createListSpacesTool } from "@/chat/tools/list-spaces";
+import { createMoveConversationToSpaceTool } from "@/chat/tools/move-conversation-to-space";
+import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import type { TurnBehavior } from "@/chat/conversations/kind-behavior";
 import type {
   AnyToolDefinition,
@@ -107,7 +105,7 @@ import type {
   ToolState,
 } from "@/chat/tool-support/types";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
-import { getPluginTools } from "@/chat/plugins/agent-hooks";
+import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
@@ -210,11 +208,6 @@ function isPublic(run: ToolRun): boolean {
 // The `satisfies` clause fails typecheck for a definition without a binder,
 // or a binder without a definition.
 const STATIC_TOOL_BINDERS = {
-  updateTodos: (run) =>
-    createUpdateTodosTool(
-      run.context,
-      run.inboxItemServices().findMentionedUserId,
-    ),
   reportProgress: () => createReportProgressTool(),
   systemTime: () => createSystemTimeTool(),
   submitFeedback: (run) => createSubmitFeedbackTool(run.context),
@@ -224,7 +217,7 @@ const STATIC_TOOL_BINDERS = {
   writeFile: () => createWriteFileTool(),
   webSearch: (run) =>
     createWebSearchTool(
-      botConfig.webSearchModelId,
+      run.context.app.config.bot.webSearchModelId,
       run.modelCost,
       run.hooks.toolOverrides?.webSearch,
     ),
@@ -267,12 +260,25 @@ const STATIC_TOOL_BINDERS = {
     createUpdateUserCustomizationTool(run.context),
   setConversationSubscription: (run) =>
     createSetConversationSubscriptionTool(run.context),
+  listSpaces: (run) => createListSpacesTool(run.context),
+  moveConversationToSpace: (run) =>
+    createMoveConversationToSpaceTool(run.context),
+  // The Turn keeps the tool listed, so its tool list stays the same, but only
+  // a Conversation with a Slack channel or a Space can use it.
+  setConfiguration: (run) =>
+    withDisabledReason(
+      createSetConfigurationTool(run.context),
+      run.context.locationConfiguration || run.context.spaceId
+        ? undefined
+        : "This conversation has no Slack channel or Space, so it has no configuration to change.",
+    ),
   searchConversationEvents: (run) =>
     createSearchConversationEventsTool(
       run.context,
       isEventEmbeddingsEnabled()
         ? {
             embedder: createConversationEmbedder({
+              modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
                 ...(run.context.turnId
@@ -285,31 +291,12 @@ const STATIC_TOOL_BINDERS = {
         : undefined,
     ),
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
-  searchConversations: (run) =>
-    createSearchConversationsTool({
-      ...(run.slack
-        ? {
-            channels: createSlackConversationSearchChannelPort(
-              run.slack.teamId,
-            ),
-          }
-        : undefined),
-      conversationId: run.context.conversationId,
-      embedder: createConversationEmbedder({
-        cost: {
-          conversationId: run.context.conversationId,
-          ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
-        },
-        operation: "conversation_search_embedding",
-      }),
-      // A Lead Turn that no person started searches for the Lead's person.
-      resolveUserId: async () =>
-        (await run.context.resolveActorIdentity?.())?.user?.id ??
-        (await readLeadUser(run.context.conversationId))?.id,
-    }),
-  spawnAgent: (run) =>
+  startAgent: (run) =>
     run.context.spawnAgent
-      ? createSpawnAgentTool(run.context.spawnAgent, run.modelCost)
+      ? createStartAgentTool(run.context.spawnAgent, {
+          cost: run.modelCost,
+          modelId: run.context.app.config.bot.fastModelId,
+        })
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
@@ -319,21 +306,35 @@ const STATIC_TOOL_BINDERS = {
     run.context.spawnAgent
       ? createArchiveAgentTool(run.context.conversationId)
       : undefined,
-  // A child agent that is too deep to start child agents can still find its
-  // parent and siblings.
+  // Every Turn but a Lead's finds the Conversations it may read, also a
+  // child agent that is too deep to start child agents.
   listAgents: (run) =>
-    run.context.spawnAgent || run.context.messageAgent
-      ? createListAgentsTool({
+    createListAgentsTool({
+      ...(run.slack
+        ? {
+            channels: createSlackConversationSearchChannelPort(
+              run.slack.teamId,
+            ),
+          }
+        : undefined),
+      conversationId: run.context.conversationId,
+      embedder: createConversationEmbedder({
+        modelId: run.context.app.config.bot.embeddingModelId,
+        cost: {
           conversationId: run.context.conversationId,
-          parentConversationId: run.context.parentConversationId,
-        })
-      : undefined,
+          ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
+        },
+        operation: "conversation_search_embedding",
+      }),
+      parentConversationId: run.context.parentConversationId,
+      resolvePersonUserId: async () =>
+        (await run.context.resolveActorIdentity?.())?.user?.id,
+    }),
   messageAgent: (run) =>
     run.context.messageAgent
       ? createMessageAgentTool(run.context.messageAgent)
       : undefined,
-  [REPLY_TOOL_NAME]: (run) =>
-    createReplyTool(enabledMode(run.listedTools.reply)),
+  [REPLY_TOOL_NAME]: () => createReplyTool(),
   [REPORT_BLOCKED_TOOL_NAME]: (run) =>
     createReportBlockedTool(enabledMode(run.listedTools.reportBlocked)),
   [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
@@ -375,26 +376,17 @@ const STATIC_TOOL_BINDERS = {
   slackChannelListMessages: (run) =>
     createSlackChannelListMessagesTool(slackOf(run)),
   // Inbox items link to root Conversations, where a person can see them.
-  // `addInboxItem` is how the agent asks a person anything, so it is loaded
-  // in every root Turn. A child agent asks its parent instead.
-  addInboxItem: (run) =>
-    createAddInboxItemTool(run.context, run.inboxItemServices()),
+  // `askUserQuestion` is how the agent asks a person anything, so it is
+  // loaded in every root Turn. A child agent asks its parent instead.
+  askUserQuestion: (run) =>
+    createAskUserQuestionTool(run.context, run.inboxItemServices()),
   searchInboxItems: (run) =>
     createSearchInboxItemsTool(run.context, run.inboxItemServices()),
   updateInboxItem: (run) =>
     createUpdateInboxItemTool(run.context, run.inboxItemServices()),
-  startConversation: (run) => createStartConversationTool(run.context),
 } satisfies Record<StaticToolName, ToolBinder>;
 
 type TurnTools = TurnBehavior["tools"];
-
-// A person's Turn in a Thread lists the agent tools of the Thread, but it
-// cannot use them: their results would report to the parent as the wrong
-// Actor.
-const AGENT_TOOL_LIMIT = (turnTools: TurnTools) =>
-  turnTools.agents === "none"
-    ? "A person's Turn in a Thread cannot use agent tools."
-    : undefined;
 
 const INBOX_LIMIT = (turnTools: TurnTools) =>
   turnTools.inbox
@@ -407,21 +399,20 @@ const INBOX_LIMIT = (turnTools: TurnTools) =>
 const TURN_TOOL_LIMITS: Partial<
   Record<StaticToolName, (turnTools: TurnTools) => string | undefined>
 > = {
-  spawnAgent: AGENT_TOOL_LIMIT,
-  stopAgent: AGENT_TOOL_LIMIT,
-  archiveAgent: AGENT_TOOL_LIMIT,
-  listAgents: AGENT_TOOL_LIMIT,
-  messageAgent: AGENT_TOOL_LIMIT,
   // The system prompt says why for each sender: a person's Turn ends with a
   // final response, and an Automation with no outcomes posts nothing.
   [REPLY_TOOL_NAME]: (turnTools) =>
-    turnTools.reply === "none"
-      ? `This Turn cannot send a \`${REPLY_TOOL_NAME}\`.`
-      : undefined,
+    turnTools.reply
+      ? undefined
+      : `This Turn cannot send a \`${REPLY_TOOL_NAME}\`.`,
   [REPORT_BLOCKED_TOOL_NAME]: (turnTools) =>
     turnTools.reportBlocked === "none"
       ? "This Turn cannot send a blocked report."
       : undefined,
+  [NO_REPLY_TOOL_NAME]: (turnTools) =>
+    turnTools.noReply
+      ? undefined
+      : "An agent's Turn in a Thread reports to its parent with its final text.",
   updateUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
@@ -430,7 +421,15 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.subscriptions
       ? undefined
       : "Only a person's Turn can change subscriptions.",
-  addInboxItem: INBOX_LIMIT,
+  moveConversationToSpace: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request moves a conversation to a Space.",
+  setConfiguration: (turnTools) =>
+    turnTools.settings
+      ? undefined
+      : "Only a person's request changes configuration.",
+  askUserQuestion: INBOX_LIMIT,
   searchInboxItems: INBOX_LIMIT,
   updateInboxItem: INBOX_LIMIT,
 };
@@ -503,7 +502,8 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createImageGenerateTool(
           { writeGeneratedFiles: run.hooks.writeGeneratedFiles },
           {
-            modelId: botConfig.imageGenerationModelId,
+            enrichmentModelId: run.context.app.config.bot.fastModelId,
+            modelId: run.context.app.config.bot.imageGenerationModelId,
             canSendFilesToActiveConversation:
               run.canSendFilesToActiveConversation,
             modelCost: run.modelCost,
@@ -557,7 +557,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           conversationId: run.context.conversationId,
           db: getSqlExecutor(),
           modelCost: run.modelCost,
-          modelId: botConfig.transcriptionModelId,
+          modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
             ? { readAttachmentSource: readSlackAttachmentSource }
             : undefined),

@@ -23,6 +23,9 @@ import {
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const PROVIDER = "docs-mcp";
 const ACTOR_ID = "U123";

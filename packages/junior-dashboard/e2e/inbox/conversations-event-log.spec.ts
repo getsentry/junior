@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { waitForHighlightedCode } from "../highlighted-code";
+import { openAsk } from "../askSheet";
 import { expect, test } from "../test";
 import { desktop, mobile, screenshot } from "../screenshot";
 import {
@@ -11,8 +12,7 @@ import {
 } from "../harness";
 import { pickOption } from "../pick-option";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
   const conversationId = "slack:CQA123:1770003600.000200";
@@ -194,6 +194,32 @@ test.describe("new UI", { tag: "@new" }, () => {
     await entry.click();
     await expect(conversationDetails).toBeHidden();
     await screenshot(page, "conversation-event-details");
+
+    // A transcript search does not filter the log, so the step buttons visit
+    // every row that it shows.
+    await close.click();
+    await chooseTranscriptView(page, "Conversation");
+    await page
+      .getByRole("button", { name: "Search transcript", exact: true })
+      .click();
+    await page
+      .getByPlaceholder("Search transcript…")
+      .fill("payments-v42 deploy notes");
+    await chooseTranscriptView(page, "Event log");
+    await expect(entries).toHaveCount(report.events.length);
+    await entries.first().click();
+    const next = panel.getByRole("button", { name: "Next event" });
+    for (const event of report.events.slice(1)) {
+      await next.click();
+      await expect(page).toHaveURL(new RegExp(`[?&]event=${event.seq}(&|$)`));
+    }
+    await expect(next).toBeDisabled();
+    const previous = panel.getByRole("button", { name: "Previous event" });
+    for (const event of report.events.slice(0, -1).reverse()) {
+      await previous.click();
+      await expect(page).toHaveURL(new RegExp(`[?&]event=${event.seq}(&|$)`));
+    }
+    await expect(previous).toBeDisabled();
   });
 
   test("switches event times between UTC and local time and copies raw JSON", async ({
@@ -647,8 +673,6 @@ test.describe("new UI", { tag: "@new" }, () => {
     expect(await mounted.count()).toBeLessThan(80);
     await details.getByRole("button", { name: "Close event details" }).click();
     await expect(details).toBeHidden();
-    // Move the pointer off the toolbar, so no tooltip covers the capture.
-    await entry(1000).hover();
     await screenshot(page, "conversation-event-log-virtual");
 
     // ⌘K reads every loaded event, not only the mounted rows.
@@ -827,6 +851,7 @@ test.describe("new UI", { tag: "@new" }, () => {
         conversationIds: [conversationId],
         createdAt: report.startedAt,
         id: "item-tall",
+        subject: { id: "item-tall", kind: "question" },
         kind: "action",
         request: {
           question: "How should the payments-v42 rollout go?",
@@ -879,8 +904,19 @@ test.describe("new UI", { tag: "@new" }, () => {
             type: "tool_calls",
             calls: [
               {
-                input: { kind: "action", title: item.title },
-                name: "addInboxItem",
+                input: {
+                  questions: [
+                    {
+                      question: item.title,
+                      header: "Decision",
+                      options: [
+                        { label: "Yes", description: "Go ahead." },
+                        { label: "No", description: "Stop here." },
+                      ],
+                    },
+                  ],
+                },
+                name: "askUserQuestion",
                 output: JSON.stringify({ item: { id: item.id } }),
                 status: "completed",
                 toolCallId: "review-1",
@@ -902,11 +938,6 @@ test.describe("new UI", { tag: "@new" }, () => {
       // the message box and the queued messages stay below the transcript.
       const record = page.getByRole("region", { name: `Asked ${item.title}` });
       await expect(record).toContainText("Waiting on you");
-      const question = record.getByRole("region", { name: "Question" });
-      await expect(question).toContainText(item.request.question);
-      await expect(
-        record.getByRole("radiogroup", { name: "Owner" }),
-      ).toBeAttached();
       await expect(
         page.getByRole("region", { name: `Question: ${item.title}` }),
       ).toHaveCount(0);
@@ -914,15 +945,21 @@ test.describe("new UI", { tag: "@new" }, () => {
       const queue = page.getByRole("button", { name: /queued messages/ });
       await expect(composer).toBeInViewport();
       await expect(queue).toBeVisible();
+      // A phone opens the question in a sheet over the transcript.
+      const ask = await openAsk(record, view === mobile);
+      const question = ask.getByRole("region", { name: "Question" });
+      await expect(question).toContainText(item.request.question);
+      await expect(
+        ask.getByRole("radiogroup", { name: "Owner" }),
+      ).toBeAttached();
       await screenshot(page, "conversation-question-form", {
         view: view.name,
       });
 
       // Dismiss closes the question, and its record says so.
-      await record
-        .getByRole("button", { name: "Dismiss", exact: true })
-        .click();
+      await ask.getByRole("button", { name: "Dismiss", exact: true }).click();
       await expect(question).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(record).toContainText("Dismissed");
       await screenshot(page, "conversation-question-dismissed", {
         view: view.name,

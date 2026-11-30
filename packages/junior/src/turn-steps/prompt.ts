@@ -1,0 +1,185 @@
+// What the host gives core to build each step of a Turn: the prompt layout
+// of the Turn's platform, which puts the Turn context before the inputs and
+// turns each unread input into a user message with instruction authority for
+// its Actor, and the model settings of the claimed Turn. The host gives the
+// database and the bot settings, so this file reads no globals.
+import type { Platform, Source } from "@sentry/junior-plugin-api";
+import { eq } from "drizzle-orm";
+import type { BotConfig } from "@/chat/config";
+import { instructionActorFor } from "@/chat/agent/prompt";
+import { resolveConversationPrivacy } from "@/chat/conversation-privacy";
+import { isPersonSource } from "@/chat/conversations/kind-behavior";
+import { locationSchema } from "@/chat/conversations/location";
+import { instructionProvenanceFor } from "@/chat/conversations/provenance";
+import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
+import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
+import type { EngineContext } from "@/core/engine-context";
+import type { ModelSettings } from "@/core/model/client";
+import {
+  definePromptLayout,
+  fragment,
+  inputs,
+  type InputPrompt,
+  type PromptLayout,
+} from "@/core/prompt/layout";
+import type { UnreadInput } from "@/core/turn/inbox";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { juniorConversations } from "@/db/schema";
+import { parseAuthWaitReason } from "./auth-gate";
+import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import { isInstructionInput } from "./requester";
+import { turnContextFragment, type TurnContextDeps } from "./turn-context";
+
+// Main's rendering of each Source's input: a person's text goes in
+// `<current-instruction>` with its author, and other input, such as an
+// Event's or an Automation's, stays as ingress rendered it. Main's local CLI
+// names no author.
+function inputText({ text, actor }: TurnInputPayload, source: Source): string {
+  if (!isInstructionInput(source)) {
+    return text;
+  }
+  if (!isPersonSource(source)) {
+    return renderCurrentInstruction(text);
+  }
+  return renderCurrentInstruction(
+    text,
+    instructionActorFor(
+      actor,
+      source.kind === "slack" ? source.messageTs : undefined,
+    ),
+  );
+}
+
+function formatInput(input: UnreadInput): InputPrompt {
+  const payload = turnInputPayloadSchema.parse(input.payload);
+  return {
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: payload.runtimeInput?.text ?? inputText(payload, input.source),
+        },
+      ],
+    },
+    provenance: instructionProvenanceFor(payload.actor),
+  };
+}
+
+// A cleared sign-in gets main's note that the authorization completed. Any
+// other reason gets a neutral note.
+function resumeNoteText(reason: string): string {
+  const signIn = parseAuthWaitReason(reason);
+  return signIn
+    ? authorizationCompletedText(signIn)
+    : `The wait on ${reason} cleared. Continue the work that waited for it.`;
+}
+
+// The step after a Turn's wait cleared can follow other Turns' replies, so
+// the model gets a note to answer. It is committed like other fragments.
+const resumeNote = fragment("resume-note", {
+  enabled: ({ turn }) => turn.resumedFrom.length > 0,
+  format: (_, { turn }) => ({
+    role: "user" as const,
+    content: [
+      {
+        type: "text" as const,
+        text: turn.resumedFrom.map(resumeNoteText).join("\n\n"),
+      },
+    ],
+  }),
+});
+
+/** The prompt layout of each platform that core Turns reply on. */
+type TurnPromptLayouts = Readonly<Record<Platform, PromptLayout>>;
+
+async function platformPromptLayout(
+  deps: TurnContextDeps,
+  platform: Platform,
+  botName: string,
+): Promise<PromptLayout> {
+  return definePromptLayout({
+    systemPrompt: [
+      {
+        name: "deployment",
+        text: await buildDeploymentSystemPrompt(
+          platform,
+          "conversation",
+          botName,
+        ),
+      },
+    ],
+    messages: [
+      resumeNote,
+      turnContextFragment(deps),
+      inputs({ format: formatInput }),
+    ],
+  });
+}
+
+/**
+ * Builds the host's prompt layouts once, one for each platform: the
+ * platform's deployment system prompt, then after the history the Turn
+ * context and the unread inputs. Every Turn on a platform gets the same
+ * system prompt.
+ */
+export async function buildTurnPromptLayouts(
+  deps: TurnContextDeps,
+  botName: string,
+): Promise<TurnPromptLayouts> {
+  // One after another: when two imports of a module that a test mocks with
+  // `vi.doMock` start at once, Vitest gives the second one the real module.
+  // Tests that act as a `juniorNitro()` build mock `#junior/system-prompts`.
+  const slack = await platformPromptLayout(deps, "slack", botName);
+  const local = await platformPromptLayout(deps, "local", botName);
+  return { slack, local };
+}
+
+/**
+ * Gives the prompt layout of a claimed Turn: the layout of the platform of
+ * its Conversation's Location, which Delivery sends the replies to. A Turn
+ * with no Location gets the `local` layout. It only picks one of `layouts`.
+ */
+export function turnPromptLayout(
+  { executor }: Pick<EngineContext, "executor">,
+  layouts: TurnPromptLayouts,
+) {
+  return async (turn: ClaimedTurn): Promise<PromptLayout> => {
+    const [conversation] = await executor
+      .db()
+      .select({ location: juniorConversations.location })
+      .from(juniorConversations)
+      .where(eq(juniorConversations.conversationId, turn.conversationId))
+      .limit(1);
+    const location = conversation?.location
+      ? locationSchema.parse(conversation.location)
+      : undefined;
+    return layouts[location?.provider ?? "local"];
+  };
+}
+
+/**
+ * Gives the model settings of a claimed Turn: `bot`'s model with the
+ * Conversation's privacy. It reads `bot` at each step, so a later change
+ * applies.
+ */
+export function turnModelSettings({
+  executor,
+  bot,
+}: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
+  return async (turn: ClaimedTurn): Promise<ModelSettings> => {
+    const { visibility } = await resolveRootVisibility(
+      executor,
+      turn.conversationId,
+    );
+    return {
+      id: bot.modelId,
+      reasoning: bot.reasoningLevel,
+      privacy: resolveConversationPrivacy({
+        visibility: visibility ?? undefined,
+      }),
+    };
+  };
+}

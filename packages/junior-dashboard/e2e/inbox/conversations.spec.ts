@@ -2,12 +2,14 @@ import { conversationMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";
+import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
+import { mockConversationDetail } from "../mock-reports";
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
+  const FINISHED_CONVERSATION_ID = "slack:CQA777:1770014400.000500";
 
   async function openActiveConversation(page: Page, baseURL: string) {
     await page.goto(
@@ -131,14 +133,15 @@ test.describe("new UI", { tag: "@new" }, () => {
     await expect(details).toBeVisible();
     // The saved width rounds to whole pixels.
     await expect.poll(transcriptSize).toBeCloseTo(resizedTranscriptSize, 0);
-    const usage = details.getByRole("button", { name: /^Usage/ });
+    // Usage opens in place of the details, with a way back.
+    const usage = details.getByRole("button", { exact: true, name: "Usage" });
     const modelBreakdown = details.getByRole("table", { name: "Model" });
-    await expect(usage).toHaveAttribute("aria-expanded", "false");
     await expect(modelBreakdown).toBeHidden();
     await usage.click();
     await expect(modelBreakdown).toBeVisible();
-    await usage.click();
+    await details.getByRole("button", { name: "Back to details" }).click();
     await expect(modelBreakdown).toBeHidden();
+    await expect(usage).toBeVisible();
   });
 
   test("turn context takes the details panel and gives it back", async ({
@@ -232,13 +235,20 @@ test.describe("new UI", { tag: "@new" }, () => {
       },
     );
 
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    await expect(
-      page
-        .getByRole("region", { exact: true, name: "Conversations" })
-        .getByRole("link", { name: /Checkout latency triage/ })
-        .first(),
-    ).toBeVisible();
+    await expectRequestBudget(
+      page,
+      async () => {
+        await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+        await expect(
+          page
+            .getByRole("region", { exact: true, name: "Conversations" })
+            .getByRole("link", { name: /Checkout latency triage/ })
+            .first(),
+        ).toBeVisible();
+      },
+      // One of them reads the viewer's Spaces for the pane.
+      { requests: 9, serialRounds: 2 },
+    );
     expect(requests).toBe(1);
 
     // Fresh feeds must not refetch on focus. Fail if another list fetch starts.
@@ -259,6 +269,68 @@ test.describe("new UI", { tag: "@new" }, () => {
 
     expect(await extraFeedFetch).toBe(false);
     expect(requests).toBe(1);
+  });
+
+  test("loads a finished conversation within its request budget", async ({
+    page,
+    dashboard,
+  }) => {
+    // A running Conversation polls every 2 seconds, so a slow load would
+    // count a poll. Measure a finished one, which does not poll its detail.
+    await expectRequestBudget(
+      page,
+      async () => {
+        await page.goto(
+          `${dashboard.baseURL}/conversations/${encodeURIComponent(FINISHED_CONVERSATION_ID)}`,
+        );
+        await expect(
+          page.getByRole("heading", {
+            name: "Deployment investigation failed",
+            exact: true,
+          }),
+        ).toBeVisible();
+      },
+      // One of them reads the viewer's Spaces for the pane.
+      { requests: 11, serialRounds: 2 },
+    );
+  });
+
+  test("reads the card of each link once, for rows near the screen", async ({
+    page,
+    dashboard,
+  }) => {
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/objects") {
+        asked.push(...url.searchParams.getAll("url"));
+      }
+    });
+    const repeated = () => asked.filter((url, at) => asked.indexOf(url) !== at);
+    // A link in the text of a row below the fold. The server reads the
+    // cards of a row's Annotations, so only text links come here.
+    const below = "https://code.example.com/acme/checkout/pull/5378";
+    const firstRead = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/objects",
+    );
+    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+    await firstRead;
+    // A row's links and the links in its summary share one read.
+    expect(repeated()).toEqual([]);
+    expect(asked).not.toContain(below);
+
+    const belowRead = page.waitForResponse((response) =>
+      new URL(response.url()).searchParams
+        .getAll("url")
+        .some((url) => url === below),
+    );
+    await page
+      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("link", { name: /Inbox comfortable rows pass/ })
+      .first()
+      .scrollIntoViewIfNeeded();
+    await belowRead;
+    expect(repeated()).toEqual([]);
   });
 
   test("keeps cached conversation and draft available through reconnect", async ({
@@ -370,7 +442,7 @@ test.describe("new UI", { tag: "@new" }, () => {
       conversationId: `long-${index}`,
       cumulativeDurationMs: 1_000 + index,
       displayTitle: `Conversation ${String(index + 1).padStart(2, "0")}`,
-      kind: "root",
+      kind: "thread",
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
       startedAt: generatedAt,
@@ -596,7 +668,8 @@ test.describe("new UI", { tag: "@new" }, () => {
     ).toBeHidden();
     await screenshot(page, "conversation-child-agents");
 
-    // Details lists Tasks with the runtime status.
+    // Details list Tasks in Agents with their own state. A blocked Task
+    // names why, from the update that the transcript hides.
     await page
       .getByRole("button", { name: "Conversation details", exact: true })
       .click();
@@ -604,21 +677,17 @@ test.describe("new UI", { tag: "@new" }, () => {
       name: "Conversation details",
       exact: true,
     });
-    await expect(
-      details.getByRole("heading", { name: "Tasks 2", exact: true }),
-    ).toBeVisible();
-    const tasks = details.getByRole("region", { name: "Tasks" });
-    await expect(tasks.getByRole("listitem")).toHaveCount(2);
-    await expect(tasks.getByRole("listitem").first()).toContainText(
-      "GitHub access is needed to read the pull request.",
+    const work = details.getByRole("region", { exact: true, name: "Agents" });
+    await expect(work.getByRole("button", { name: /^reviewer/ })).toContainText(
+      "The reviewer needs access to the dashboard repository.",
     );
+    await work.getByRole("button", { name: "Show more" }).click();
+    await expect(
+      work.getByRole("button", { name: /^Review the dashboard plan/ }),
+    ).toBeVisible();
     await screenshot(page, "conversation-subagents");
     // A row opens the same Task transcript drawer as the transcript row.
-    await tasks
-      .getByRole("button", {
-        name: /^blocked Review the open dashboard pull requests/,
-      })
-      .click();
+    await work.getByRole("button", { name: /^reviewer/ }).click();
     const reviewerDrawer = page.getByRole("dialog", { name: "reviewer" });
     await expect(
       reviewerDrawer.getByText("blocked", { exact: true }),
@@ -643,9 +712,6 @@ test.describe("new UI", { tag: "@new" }, () => {
       drawer.getByRole("heading", { name: "Review the dashboard plan" }),
     ).toBeVisible();
     await screenshot(page, "conversation-child-agent-drawer");
-    await expect(
-      drawer.getByText(childConversationId, { exact: true }),
-    ).toBeVisible();
     await expect(
       drawer.getByRole("link", { name: "Open conversation" }),
     ).toHaveAttribute(
@@ -676,23 +742,16 @@ test.describe("new UI", { tag: "@new" }, () => {
     expect(await readClipboard(page)).toBe(
       "Review complete; no blocking issues found.",
     );
+    await reply.getByRole("button", { name: "Copy link to message" }).click();
+    expect(await readClipboard(page)).toBe(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}?message=${encodeURIComponent(`${childConversationId}:output`)}`,
+    );
 
-    // Its input copies too, and links to itself. Only replies take a rating.
-    const input = drawer
-      .getByRole("article")
-      .filter({ hasText: "Review the dashboard plan before editing." });
-    await input.hover();
-    await expect(input.getByRole("button", { name: "Good reply" })).toHaveCount(
-      0,
-    );
-    await input.getByRole("button", { name: "Copy message" }).click();
-    expect(await readClipboard(page)).toBe(
-      "Review the dashboard plan before editing.",
-    );
-    await input.getByRole("button", { name: "Copy link to message" }).click();
-    expect(await readClipboard(page)).toBe(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}?message=${encodeURIComponent(`${childConversationId}:input`)}`,
-    );
+    // Its input is a Parent message, so it shows as a message from the
+    // parent, like every other message between agents.
+    await expect(
+      drawer.getByRole("group", { name: /^Message from / }),
+    ).toContainText("Review the dashboard plan before editing.");
 
     // The shortcut searches the drawer's transcript, not the page behind it.
     await page.keyboard.press("ControlOrMeta+f");
@@ -746,10 +805,11 @@ test.describe("new UI", { tag: "@new" }, () => {
     await page.route(
       (url) => url.pathname === childDetailPath,
       async (route) => {
-        const response = await route.fetch();
         await route.fulfill({
-          json: { ...(await response.json()), isParticipant: true },
-          response,
+          json: {
+            ...(await mockConversationDetail(route)),
+            isParticipant: true,
+          },
         });
       },
     );

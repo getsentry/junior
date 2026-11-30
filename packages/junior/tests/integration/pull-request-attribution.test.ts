@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
@@ -7,15 +8,16 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
-import { bindMessageAgent } from "@/chat/agent-invocations/message";
-import { bindSpawnAgent } from "@/chat/agent-invocations/spawn";
+import { bindMessageAgent } from "@/chat/child-agents/message";
+import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { getPluginTools } from "@/chat/plugins/agent-hooks";
+import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -25,11 +27,11 @@ import {
   destination,
   prepareSlackParentConversation,
   slackDestination,
-  slackInvocationInput,
+  slackSpawnInput,
   slackParentConversationId,
-} from "../fixtures/agent-invocations";
+} from "../fixtures/child-agents";
 
-const person = slackInvocationInput.actor;
+const person = slackSpawnInput.actor;
 const checksFailedSource = createEventSource({
   eventKey: "check_run:1",
   eventType: "pull_request.checks.failed",
@@ -118,6 +120,7 @@ async function prepare() {
   /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
+      app: getAppContext(),
       actor: run.actor,
       conversationId: run.conversationId,
       destination: run.destination,
@@ -137,7 +140,11 @@ async function prepare() {
       },
       resolveActorIdentity: async () => await readActorIdentity(run.actor!),
       source: { kind: "parent_message" },
-      turnTools: turnBehavior({ kind: "task", personInput: false }).tools,
+      turnTools: turnBehavior({
+        kind: "task",
+        hasParent: true,
+        personInput: false,
+      }).tools,
       workspace: {} as any,
     })["github_createPullRequest"]!.execute!(
       {
@@ -231,6 +238,34 @@ describe("pull request attribution", () => {
         destination,
         nowMs: 1_000,
         source: "scheduler",
+      });
+      // The run writer links the run to its Conversation before the run's
+      // agent acts.
+      const creator = await upsertIdentity(getSqlExecutor(), {
+        kind: "user",
+        provider: "slack",
+        providerSubjectId: "U1",
+        providerTenantId: "T123",
+      });
+      await getDb()
+        .insert(juniorAutomations)
+        .values({
+          channelId: "C1",
+          createdAtMs: 1_000,
+          creatorIdentityId: creator.id,
+          creatorSlackUserId: "U1",
+          id: "sched_1",
+          instruction: "Build the thing.",
+          kind: "scheduled",
+          record: {} as never,
+          status: "active",
+          teamId: "T123",
+        });
+      await getDb().insert(juniorAutomationRuns).values({
+        automationId: "sched_1",
+        conversationId,
+        id: "run_1",
+        status: "running",
       });
       const watchTurn = systemRun(conversationId, "automation-watch-turn");
       const child = await spawn(watchTurn, "call-spawn", "builder");

@@ -9,6 +9,9 @@ import {
   requestConversationWork,
 } from "@/chat/task-execution/store";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const redis = vi.hoisted(() => {
   const defaultSendCommand = async (
@@ -31,7 +34,8 @@ const redis = vi.hoisted(() => {
   };
 });
 
-vi.mock("@/chat/state/adapter", () => ({
+vi.mock("@/chat/state/adapter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
   getDefaultRedisStateAdapterFor: async (state: StateAdapter) =>
     state === redis.state
       ? { getClient: () => ({ sendCommand: redis.sendCommand }) }

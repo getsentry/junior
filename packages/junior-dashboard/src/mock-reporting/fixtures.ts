@@ -39,6 +39,10 @@ import {
   activityPreviewText,
   IDLE_CHANGE_DAYS,
 } from "@sentry/junior/api/schema";
+import {
+  mockReceivedAgentMessage,
+  mockSentAgentMessage,
+} from "./agent-messages";
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
@@ -249,6 +253,8 @@ const LONG_CONVERSATION_ID = "slack:CQA456:1770021600.000600";
 const MANY_TURNS_CONVERSATION_ID = "slack:CQA456:1770025200.000700";
 const BUSY_CONVERSATION_ID = "slack:CQA456:1770028800.000800";
 const SENTAUR_CONVERSATION_ID = "slack:CQA456:1770028800.000900";
+const SENTAUR_RUNS_THREAD_ID = "slack:CQA456:1770028800.000901";
+const SENTAUR_LOGS_THREAD_ID = "slack:CQA456:1770028800.000902";
 const SCHEDULER_CONVERSATION_ID = "scheduler:daily-ops-digest";
 /** Event automation run. Its trigger message id equals the conversation id. */
 const EVENT_AUTOMATION_RUN_CONVERSATION_ID = "agent-dispatch:event-1";
@@ -262,7 +268,7 @@ export const DASHBOARD_QA_THREAD_ID = "junior:internal:dashboard-qa:thread";
 export const DASHBOARD_QA_ARCHIVED_THREAD_ID =
   "junior:internal:dashboard-qa:archived-thread";
 /** A Thread whose parent is the Thread above, not the root. */
-const DASHBOARD_QA_NESTED_THREAD_ID =
+export const DASHBOARD_QA_NESTED_THREAD_ID =
   "junior:internal:dashboard-qa:thread:nested";
 /** Process-local pins so the Pinned section can be exercised in visual QA. */
 const mockPinnedConversationIds = new Set<string>();
@@ -283,6 +289,9 @@ const mockAutoArchiveByConversationId = new Map<string, boolean>();
 
 /** Process-local unsubscribes for mock visual QA. */
 const mockUnsubscribedConversationIds = new Set<string>();
+
+/** Process-local Joins of public roots for mock visual QA. */
+const mockJoinedConversationIds = new Set<string>();
 
 /** Process-local Slack detaches for mock visual QA. */
 const mockDeliveryPausedConversationIds = new Set<string>();
@@ -312,6 +321,7 @@ export function resetMockConversationViewerState(): void {
   mockAttachedAnnotations.clear();
   mockAutoArchiveByConversationId.clear();
   mockUnsubscribedConversationIds.clear();
+  mockJoinedConversationIds.clear();
   mockDeliveryPausedConversationIds.clear();
   mockArchivedAt.clear();
   mockArchiveCount = 0;
@@ -418,7 +428,7 @@ function detail(
     eventHistory: options.eventHistory ?? { status: "available" },
     generatedAt: iso(nowMs),
     isParticipant: options.isParticipant ?? false,
-    kind: options.kind ?? "root",
+    kind: options.kind ?? "thread",
     lastProgressAt: options.lastProgressAt ?? options.startedAt,
     lastSeenAt: options.lastSeenAt ?? options.startedAt,
     status: options.status ?? "done",
@@ -809,9 +819,10 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
     ],
     annotations: [
       {
-        kind: "resource_link",
+        kind: "object",
         key: "getsentry/getsentry#21571",
         label: "getsentry/getsentry#21571",
+        title: "getsentry/getsentry#21571",
         objectType: "code_change",
         plugin: "github",
         status: "merged",
@@ -820,9 +831,10 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         updatedAt: iso(Date.parse(startedAt), 52_000),
       },
       {
-        kind: "resource_link",
+        kind: "object",
         key: "getsentry/getsentry#21572",
         label: "getsentry/getsentry#21572",
+        title: "getsentry/getsentry#21572",
         objectType: "code_change",
         plugin: "github",
         status: "open",
@@ -831,9 +843,10 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         updatedAt: iso(Date.parse(startedAt), 40_000),
       },
       {
-        kind: "resource_link",
+        kind: "object",
         key: "getsentry/getsentry#21569",
         label: "getsentry/getsentry#21569",
+        title: "getsentry/getsentry#21569",
         objectType: "code_change",
         plugin: "github",
         status: "draft",
@@ -842,9 +855,10 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         updatedAt: iso(Date.parse(startedAt), 30_000),
       },
       {
-        kind: "resource_link",
+        kind: "object",
         key: "getsentry/sentry#121727",
         label: "getsentry/sentry#121727",
+        title: "getsentry/sentry#121727",
         objectType: "code_change",
         plugin: "github",
         status: "merged",
@@ -908,7 +922,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         calls: [
           {
             toolCallId: "qa-advisor",
-            name: "spawnAgent",
+            name: "startAgent",
             status: "running",
           },
         ],
@@ -918,7 +932,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         calls: [
           {
             toolCallId: "qa-advisor",
-            name: "spawnAgent",
+            name: "startAgent",
             status: "running",
             startedSeq: 1,
             startedAt: iso(Date.parse(startedAt), 2_000),
@@ -957,7 +971,7 @@ function dashboardQaConversation(nowMs: number): ConversationDetailReport {
         calls: [
           {
             toolCallId: "qa-advisor",
-            name: "spawnAgent",
+            name: "startAgent",
             status: "completed",
             startedSeq: 1,
             startedAt: iso(Date.parse(startedAt), 2_000),
@@ -1203,7 +1217,9 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         type: "message",
         messageId: "qa-reviewer-result",
         role: "user",
-        eventType: "agent_invocation.blocked",
+        eventType: "agent.update",
+        eventIdentifier: DASHBOARD_QA_REVIEW_ID,
+        eventStatus: "blocked",
         trustedSummary: 'Child agent "reviewer" is blocked.',
         text: "The reviewer needs access to the dashboard repository.",
       }),
@@ -1247,8 +1263,77 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         title: "Compare sidebar badges",
         status: "completed",
       }),
+      // Messages to and from child agents show as message rows: one that
+      // started a Task again, its reply, a long one to a blocked Task, and
+      // one that no agent got.
+      ...dashboardQaAgentMessages(startedAt, 25),
     ],
   });
+}
+
+function dashboardQaAgentMessages(
+  startedAt: string,
+  firstSeq: number,
+): ConversationReportEvent[] {
+  const at = (offsetMs: number) => iso(Date.parse(startedAt), offsetMs);
+  const [plannerSending, plannerSent] = mockSentAgentMessage({
+    toolCallId: "qa-message-planner",
+    startedAt: at(94_000),
+    startedSeq: firstSeq,
+    to: "planner",
+    text: "Also check that the plan keeps the pinned row order after a hard reload.",
+    result: { conversationId: DASHBOARD_QA_PLAN_ID, delivery: "started" },
+  });
+  const plannerReply = mockReceivedAgentMessage({
+    messageId: "qa-planner-message",
+    sender: {
+      conversationId: DASHBOARD_QA_PLAN_ID,
+      name: "planner",
+      source: "child_agent",
+      title: "Review the dashboard plan",
+    },
+    text: "The plan keeps the order after a hard reload. One pinned row moved once while the feed loaded again, and I could not make it happen again.",
+  });
+  const [reviewerSending, reviewerSent] = mockSentAgentMessage({
+    toolCallId: "qa-message-reviewer",
+    startedAt: at(100_000),
+    startedSeq: firstSeq + 3,
+    to: "reviewer",
+    text: [
+      "You now have read access to getsentry/junior-dashboard. Review the plan again with these limits:",
+      "",
+      "- Keep the sidebar order exactly as it is today.",
+      "- Do not change the pinned row styles.",
+      "- Check the empty, loading, and failed transcript states on a phone and on a desktop.",
+      "- Report each state that does not match the design, with a screenshot.",
+      "",
+      "Tell me when the review is done, or if you get blocked again.",
+    ].join("\n"),
+    result: { conversationId: DASHBOARD_QA_REVIEW_ID, delivery: "started" },
+  });
+  const [unknownSending, unknownRefused] = mockSentAgentMessage({
+    toolCallId: "qa-message-unknown",
+    startedAt: at(104_000),
+    startedSeq: firstSeq + 5,
+    to: "designer",
+    text: "Share the latest sidebar mockups with the reviewer.",
+    result: {
+      error:
+        '"designer" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
+    },
+  });
+  const events: [number, ConversationReportEvent["data"]][] = [
+    [94_000, plannerSending],
+    [95_000, plannerSent],
+    [98_000, plannerReply],
+    [100_000, reviewerSending],
+    [101_000, reviewerSent],
+    [104_000, unknownSending],
+    [104_500, unknownRefused],
+  ];
+  return events.map(([offsetMs, data], index) =>
+    reportEvent(firstSeq + index, at(offsetMs), data),
+  );
 }
 
 function advisorConversation(
@@ -1268,7 +1353,7 @@ function advisorConversation(
     // The viewer takes part, so QA shows that a Task still has no composer.
     isParticipant: true,
     // A child keeps the Actor who started it, but that person did not write
-    // its agent invocation input.
+    // the task that its parent agent gave it.
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
     startedAt,
     lastSeenAt: iso(Date.parse(startedAt), 18_000),
@@ -1279,7 +1364,7 @@ function advisorConversation(
         type: "message",
         messageId: `${conversationId}:input`,
         role: "user",
-        agentInvocationId: `${conversationId}:invocation`,
+        fromParentAgent: true,
         text,
       }),
       reportEvent(1, iso(Date.parse(startedAt), 18_000), {
@@ -1329,7 +1414,7 @@ function threadConversation(
         type: "message",
         messageId: `${conversationId}:input`,
         role: "user",
-        agentInvocationId: `${conversationId}:invocation`,
+        fromParentAgent: true,
         text,
       }),
       reportEvent(1, iso(Date.parse(startedAt), 12_000), {
@@ -1391,8 +1476,8 @@ function withFollowUpFiles(conversation: MockConversation): MockConversation {
 }
 
 /**
- * Add a Watch Event that reached a child after its last reply. The child runs
- * it as an agent invocation, so the input names the invocation and the Event.
+ * Add a Watch Event that reached a child after its last reply. No person
+ * wrote it, so the input names the Event and not the child's Actor.
  */
 function withChildWatchEvent(conversation: MockConversation): MockConversation {
   const last = conversation.events.at(-1)!;
@@ -1406,7 +1491,7 @@ function withChildWatchEvent(conversation: MockConversation): MockConversation {
         type: "message",
         messageId: `${conversationId}:watch-event`,
         role: "user",
-        agentInvocationId: `${conversationId}:watch-invocation`,
+        fromParentAgent: true,
         eventType: "pull_request.checks.failed",
         eventNamespace: "github",
         eventObjectType: "code_change",
@@ -1510,6 +1595,7 @@ function longConversation(nowMs: number): ConversationDetailReport {
           "Metrics are in https://drive.google.com/file/d/1MockReleaseMetricsPdf_0123456789/view, and the assets are in https://drive.google.com/drive/folders/1MockReleaseAssets_0123456789",
           "Morgan asked to hold the deploy: https://acme.slack.com/archives/CQA456/p1770021700000100",
           "The checkout error is back after the deploy: https://acme.sentry.io/issues/JUNIOR-3ZK/",
+          "Canary agents are tracked in https://linear.app/acme/issue/ENG-123/grow-the-gocd-agent-pool",
           "Checkout spans slowed down with it: https://acme.sentry.io/explore/traces/?project=11&statsPeriod=24h",
           "First event after the deploy: https://acme.sentry.io/projects/junior/events/7d3e9b1a5c2f4e8d9a0b6c1d2e3f4a5b/",
           "The latency alert is still firing: https://acme.sentry.io/monitors/4021/",
@@ -1527,8 +1613,8 @@ function longConversation(nowMs: number): ConversationDetailReport {
           "",
           // Alone on their lines: the video shows only its thumbnail, the
           // Slack message, the chart, the trace, the event, the release, the
-          // dashboard, the monitor, and the alert show a card, and the
-          // repeated pull request shows no second card.
+          // dashboard, the monitor, the alert, and the Linear issue show a
+          // card, and the repeated pull request shows no second card.
           "https://www.youtube.com/watch?v=MockLaunchDemo",
           "",
           "https://acme.slack.com/archives/CQA456/p1770021700000100",
@@ -1546,6 +1632,8 @@ function longConversation(nowMs: number): ConversationDetailReport {
           "https://acme.sentry.io/monitors/4021/",
           "",
           "https://acme.sentry.io/monitors/alerts/6363564/",
+          "",
+          "https://linear.app/acme/issue/ENG-123/grow-the-gocd-agent-pool",
           "",
           "https://github.com/getsentry/payments/pull/91",
         ].join("\n"),
@@ -1602,7 +1690,6 @@ function longConversation(nowMs: number): ConversationDetailReport {
         label: "getsentry/junior#2201",
         objectType: "code_change",
         plugin: "github",
-        status: "draft",
         url: "https://github.com/getsentry/junior/pull/2201",
         createdAt: startedAt,
         updatedAt: iso(Date.parse(startedAt), 80_000),
@@ -1616,9 +1703,12 @@ function longConversation(nowMs: number): ConversationDetailReport {
         facts: {
           type: "code_change",
           additions: 48,
+          approvers: ["avery"],
+          assignees: ["morgan"],
           author: "junior",
           changedFiles: 3,
           deletions: 9,
+          reviewers: ["riley"],
           sourceBranch: "release/pin-payments-4.2",
           targetBranch: "main",
         },
@@ -1645,7 +1735,6 @@ function longConversation(nowMs: number): ConversationDetailReport {
         label: "getsentry/relay#44",
         objectType: "code_change",
         plugin: "github",
-        status: "merged",
         url: "https://github.com/getsentry/relay/pull/44",
         createdAt: startedAt,
         updatedAt: iso(Date.parse(startedAt), 70_000),
@@ -1684,6 +1773,8 @@ function incidentConversation(nowMs: number): ConversationDetailReport {
     conversationId: INCIDENT_CONVERSATION_ID,
     displayTitle: "Checkout latency triage",
     ...mockSummary("expired"),
+    // Composer QA types here, and only a Participant has a composer.
+    isParticipant: true,
     startedAt,
     lastSeenAt: iso(nowMs, -41 * 60_000),
     lastProgressAt: iso(nowMs, -42 * 60_000),
@@ -1868,6 +1959,8 @@ function manyTurnsConversation(nowMs: number): ConversationDetailReport {
   return detail(nowMs, {
     conversationId: MANY_TURNS_CONVERSATION_ID,
     displayTitle: "Quarterly reliability review",
+    // A public root that the viewer has not joined, for Join QA.
+    visibility: "public",
     surface: "slack",
     channel: "CQA456",
     startedAt,
@@ -2405,7 +2498,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     sentaurConversation(nowMs),
     threadConversation(
       nowMs,
-      "slack:CQA456:1770028800.000901",
+      SENTAUR_RUNS_THREAD_ID,
       "Check the last ten Sentaur pipeline runs",
       "Check the last ten Sentaur pipeline runs for lost agents.",
       -25.5 * 60 * 60_000,
@@ -2413,7 +2506,7 @@ function fixtureConversations(nowMs: number): MockConversation[] {
     ),
     threadConversation(
       nowMs,
-      "slack:CQA456:1770028800.000902",
+      SENTAUR_LOGS_THREAD_ID,
       "Read the canary agent logs",
       "Read the GoCD agent logs from the failed canary stages.",
       -25.4 * 60 * 60_000,
@@ -2503,7 +2596,7 @@ function summaryFromConversation(
   const summaryWithActivity = {
     ...summary,
     ...(activityPreview ? { activityPreview } : undefined),
-    ...(latestTurnFailed ? { latestTurnFailed: true } : undefined),
+    ...(latestTurnFailed ? { status: "failed" as const } : undefined),
   };
   const withViewerState = withMockViewerState(summaryWithActivity);
   return withViewerState.channel &&
@@ -2526,7 +2619,9 @@ function mockThreadPlacement(
     ancestor;
     ancestor = byId.get(ancestor.parentConversationId ?? "")
   ) {
-    if (ancestor.kind === "root") return placement ?? ancestor.conversationId;
+    if (!ancestor.parentConversationId) {
+      return placement ?? ancestor.conversationId;
+    }
     if (ancestor.archivedAt) return undefined;
     if (ancestor.kind === "thread") placement ??= ancestor.conversationId;
   }
@@ -2556,7 +2651,13 @@ function mockThreadsByPlacement(
   );
   const threadsByPlacement = new Map<string, ConversationFeedItem[]>();
   for (const thread of conversations) {
-    if (thread.kind !== "thread" || thread.archivedAt) continue;
+    if (
+      thread.kind !== "thread" ||
+      !thread.parentConversationId ||
+      thread.archivedAt
+    ) {
+      continue;
+    }
     const placement = mockThreadPlacement(byId, thread);
     if (!placement) continue;
     threadsByPlacement.set(placement, [
@@ -2584,7 +2685,8 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
     conversations: conversations
       .filter(
         (conversation) =>
-          conversation.kind === "root" &&
+          conversation.kind === "thread" &&
+          !conversation.parentConversationId &&
           !isUnlistedMockConversation(conversation.conversationId),
       )
       .map((root) => {
@@ -2592,6 +2694,13 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
         return item.archivedAt ? item : nest(item);
       }),
   };
+}
+
+/** The mock Leads as feed rows. Only a search finds them, as in the API. */
+export function readMockLeadFeedRows(): ConversationFeedItem[] {
+  return mockConversations(NOW_MS)
+    .filter((conversation) => conversation.kind === "lead")
+    .map(feedItemFromConversation);
 }
 
 /**
@@ -2602,14 +2711,15 @@ function activeMockSummaries(nowMs: number): ConversationSummaryReport[] {
   return mockConversations(nowMs)
     .filter(
       (conversation) =>
-        conversation.kind === "root" &&
+        conversation.kind === "thread" &&
+        !conversation.parentConversationId &&
         !isUnlistedMockConversation(conversation.conversationId),
     )
     .map(summaryFromConversation)
     .filter((summary) => !summary.archivedAt);
 }
 
-/** Root ids whose latest Turn failed, like `conversationTurnFailedSql`. */
+/** Root ids whose latest Turn failed, so their stored status is `failed`. */
 function mockTurnFailedIds(nowMs: number): Set<string> {
   const ids = new Set<string>();
   for (const conversation of mockConversations(nowMs)) {
@@ -2745,6 +2855,48 @@ function conversationMetricDays(
   }
   addMockMergedCodeChanges(days, nowMs, 10);
   return [...days.values()];
+}
+
+/** Split mock daily spend by verified person, from the same summaries. */
+function mockPersonSpendDays(
+  nowMs: number,
+  summaries: ConversationSummaryReport[],
+): ConversationStatsReport["personSpendDays"] {
+  const byDate = new Map<
+    string,
+    { people: Map<string, number>; unattributedCostUsd: number }
+  >();
+  for (const summary of summaries) {
+    const date = summary.lastSeenAt.slice(0, 10);
+    const day = byDate.get(date) ?? {
+      people: new Map<string, number>(),
+      unattributedCostUsd: 0,
+    };
+    byDate.set(date, day);
+    const costUsd = summary.cumulativeUsage?.cost?.total ?? 0;
+    const email = summary.actorIdentity?.email?.toLowerCase();
+    if (email) day.people.set(email, (day.people.get(email) ?? 0) + costUsd);
+    else day.unattributedCostUsd += costUsd;
+  }
+  return activityDates(nowMs, 90).map((date) => {
+    const day = byDate.get(date);
+    const costs = [...(day?.people.values() ?? [])].sort((a, b) => a - b);
+    const middle = Math.floor(costs.length / 2);
+    return {
+      date,
+      people: costs.length,
+      personCostUsd: costs.reduce((sum, cost) => sum + cost, 0),
+      unattributedCostUsd: day?.unattributedCostUsd ?? 0,
+      ...(costs.length
+        ? {
+            medianPersonCostUsd:
+              costs.length % 2
+                ? (costs[middle] ?? 0)
+                : ((costs[middle - 1] ?? 0) + (costs[middle] ?? 0)) / 2,
+          }
+        : undefined),
+    };
+  });
 }
 
 function conversationMetricHours(
@@ -2951,7 +3103,7 @@ export function setMockConversationArchived(
     mockArchivedAt.delete(id);
   }
   // Match the API: a manual root restore turns auto-archive off.
-  if (conversation.kind === "root") {
+  if (conversation.kind === "thread" && !conversation.parentConversationId) {
     mockAutoArchiveByConversationId.set(conversationId, false);
   }
   return { archivedAt: null };
@@ -3060,6 +3212,7 @@ export function setMockConversationSubscribed(
     mockAgentTree(conversation)?.[0]?.conversationId ?? conversationId;
   if (subscribed) {
     mockUnsubscribedConversationIds.delete(rootId);
+    mockJoinedConversationIds.add(rootId);
   } else {
     mockUnsubscribedConversationIds.add(rootId);
     mockPinnedConversationIds.delete(rootId);
@@ -3234,6 +3387,8 @@ export function readMockConversationChildAgents(
       archivedAt: mockArchivedAt.get(childConversationId) ?? null,
       cumulativeDurationMs: child.cumulativeDurationMs,
       cumulativeUsage: child.cumulativeUsage,
+      treeState: "done" as const,
+      watching: false,
     };
   };
   if (conversationId === DASHBOARD_QA_PLAN_ID) {
@@ -3243,8 +3398,8 @@ export function readMockConversationChildAgents(
           ...childMetrics(DASHBOARD_QA_PLAN_CHECK_ID),
           conversationId: DASHBOARD_QA_PLAN_CHECK_ID,
           kind: "task",
-          status: "completed",
-          task: "Check one claim in the dashboard plan.",
+          lastResult: "done",
+          status: "idle",
           title: "Check one plan claim",
           updatedAt: iso(startedAtMs, 16_000),
         },
@@ -3253,7 +3408,7 @@ export function readMockConversationChildAgents(
     };
   }
   // Match the API: archived children stay in the report.
-  const thread = (childConversationId: string, task: string) => {
+  const thread = (childConversationId: string) => {
     const child = conversations.find(
       (candidate) => candidate.conversationId === childConversationId,
     )!;
@@ -3261,20 +3416,25 @@ export function readMockConversationChildAgents(
       ...childMetrics(childConversationId),
       conversationId: childConversationId,
       kind: "thread",
-      status: "completed",
-      task,
+      lastResult: "done",
+      status: "idle",
       title: child.displayTitle,
       updatedAt: child.lastProgressAt,
     } as const;
   };
   if (conversationId === DASHBOARD_QA_THREAD_ID) {
     return {
-      agents: [
-        thread(
-          DASHBOARD_QA_NESTED_THREAD_ID,
-          "Recheck the pinned row order in Safari.",
-        ),
-      ],
+      agents: [thread(DASHBOARD_QA_NESTED_THREAD_ID)],
+      conversationId,
+    };
+  }
+  // Both Sentaur Threads have Inbox items that wait on the viewer.
+  if (conversationId === SENTAUR_CONVERSATION_ID) {
+    return {
+      agents: [SENTAUR_RUNS_THREAD_ID, SENTAUR_LOGS_THREAD_ID].map((id) => ({
+        ...thread(id),
+        treeState: "needs_input" as const,
+      })),
       conversationId,
     };
   }
@@ -3283,30 +3443,24 @@ export function readMockConversationChildAgents(
   }
   return {
     agents: [
-      thread(
-        DASHBOARD_QA_THREAD_ID,
-        "Check pinned row order with the person who reported it.",
-      ),
-      thread(
-        DASHBOARD_QA_ARCHIVED_THREAD_ID,
-        "Compare the sidebar badges with the design.",
-      ),
+      thread(DASHBOARD_QA_THREAD_ID),
+      thread(DASHBOARD_QA_ARCHIVED_THREAD_ID),
       {
         ...childMetrics(DASHBOARD_QA_REVIEW_ID),
         conversationId: DASHBOARD_QA_REVIEW_ID,
         kind: "task",
-        error: "GitHub access is needed to read the pull request.",
+        lastResult: "blocked",
         name: "reviewer",
-        status: "blocked",
-        task: "Review the open dashboard pull requests and list risky changes.",
+        status: "idle",
+        title: null,
         updatedAt: iso(startedAtMs, 44_000),
       },
       {
         ...childMetrics(DASHBOARD_QA_PLAN_ID),
         conversationId: DASHBOARD_QA_PLAN_ID,
         kind: "task",
-        status: "completed",
-        task: "Review the dashboard plan before editing.",
+        lastResult: "done",
+        status: "idle",
         title: "Review the dashboard plan",
         updatedAt: iso(startedAtMs, 20_000),
       },
@@ -3344,7 +3498,7 @@ function mockAgentTree(
     if (!item.parentConversationId) {
       return {
         conversationId: item.conversationId,
-        kind: "root" as const,
+        kind: "thread" as const,
         label: item.displayTitle,
       };
     }
@@ -3373,6 +3527,9 @@ export function readMockConversationDetail(
   );
   if (!conversation) return undefined;
   const agentTree = mockAgentTree(conversation);
+  const rootId = agentTree?.[0]?.conversationId ?? conversationId;
+  const isParticipant =
+    conversation.isParticipant || mockJoinedConversationIds.has(rootId);
   // Match the API: only readable root Conversations can be forked.
   const attached = mockAttachedAnnotations.get(conversationId) ?? [];
   const detail = {
@@ -3383,15 +3540,22 @@ export function readMockConversationDetail(
       !conversation.parentConversationId &&
       !isUnlistedMockConversation(conversationId) &&
       conversation.eventHistory.status !== "redacted",
-    ...(conversation.isParticipant
+    isParticipant,
+    // Match the API: only a Participant may Invite.
+    ...(isParticipant && conversation.visibility === "public"
+      ? { canInvite: true as const }
+      : undefined),
+    ...(isParticipant
       ? {
           autoArchive:
             mockAutoArchiveByConversationId.get(conversationId) ?? false,
-          subscribed: !mockUnsubscribedConversationIds.has(
-            agentTree?.[0]?.conversationId ?? conversationId,
-          ),
+          subscribed: !mockUnsubscribedConversationIds.has(rootId),
         }
-      : undefined),
+      : // Match the API: a reader of a public root can Join it.
+        !conversation.parentConversationId &&
+          conversation.visibility === "public"
+        ? { subscribed: false }
+        : undefined),
   };
   const withViewerState = withMockViewerState(
     detail,
@@ -3622,6 +3786,7 @@ export function readMockConversationStats(): ConversationStatsReport {
         ),
       };
     })(),
+    personSpendDays: mockPersonSpendDays(nowMs, summaries),
     source: "conversation_index",
     ...windowBounds(nowMs),
   };

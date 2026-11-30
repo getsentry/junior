@@ -4,6 +4,7 @@ import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,
   PluginServiceAccountConfig,
+  PluginWorkloadIdentityCredentials,
 } from "@sentry/junior-plugin-api";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 
@@ -50,7 +51,11 @@ export interface OAuthBearerCredentials {
   authTokenPlaceholder?: string;
 }
 
-export type PluginCredentials = OAuthBearerCredentials;
+export type WorkloadIdentityCredentials = PluginWorkloadIdentityCredentials;
+
+export type PluginCredentials =
+  | OAuthBearerCredentials
+  | WorkloadIdentityCredentials;
 
 export interface PluginEnvVarDeclaration {
   default?: string;
@@ -139,6 +144,7 @@ export interface PluginManifestConfig {
     oauthClient?: PluginMcpConfig["oauthClient"];
     allowedTools?: string[] | null;
     wrappedTools?: string[] | null;
+    viewerTools?: string[] | null;
   } | null;
   oauth?: PluginOAuthConfigPatch | null;
   accounts?: {

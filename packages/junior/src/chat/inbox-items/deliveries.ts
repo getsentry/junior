@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, max } from "drizzle-orm";
 import type { NotificationPause } from "@/chat/notifications/pause";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorInboxItemDeliveries } from "@/db/schema";
+import { juniorInboxItemDeliveries, juniorInboxSnoozes } from "@/db/schema";
 
 /**
  * Why a delivery sent nothing. `taken`: the User took the item themselves,
@@ -33,6 +33,60 @@ export async function listInboxItemPushUserIds(
       ),
     );
   return new Set(rows.map((row) => row.userId));
+}
+
+/**
+ * Forget every web push of one open item to these Users, so the next show
+ * pushes it to them again and no cleared push closes it. Call it when an
+ * event gives them a new ask on the item, such as a review request.
+ */
+export async function resetInboxItemPushes(
+  db: JuniorDatabase,
+  input: { itemId: string; userIds: readonly string[] },
+): Promise<void> {
+  if (input.userIds.length === 0) return;
+  await db
+    .delete(juniorInboxItemDeliveries)
+    .where(
+      and(
+        eq(juniorInboxItemDeliveries.itemId, input.itemId),
+        inArray(juniorInboxItemDeliveries.userId, [...input.userIds]),
+        eq(juniorInboxItemDeliveries.channel, "web_push"),
+      ),
+    );
+}
+
+/**
+ * Take Users off an open item that they no longer have an ask on: cancel
+ * their snooze of it, and clear their pushes of it, so their devices close
+ * it as for a closed item.
+ */
+export async function leaveInboxItem(
+  db: JuniorDatabase,
+  input: { itemId: string; nowMs: number; userIds: readonly string[] },
+): Promise<void> {
+  if (input.userIds.length === 0) return;
+  const userIds = [...input.userIds];
+  await db
+    .update(juniorInboxSnoozes)
+    .set({ state: "cancelled" })
+    .where(
+      and(
+        eq(juniorInboxSnoozes.inboxItemId, input.itemId),
+        inArray(juniorInboxSnoozes.userId, userIds),
+        eq(juniorInboxSnoozes.state, "snoozed"),
+      ),
+    );
+  await db
+    .update(juniorInboxItemDeliveries)
+    .set({ status: "cleared", updatedAt: new Date(input.nowMs) })
+    .where(
+      and(
+        eq(juniorInboxItemDeliveries.itemId, input.itemId),
+        inArray(juniorInboxItemDeliveries.userId, userIds),
+        eq(juniorInboxItemDeliveries.status, "sent"),
+      ),
+    );
 }
 
 /**
@@ -154,7 +208,10 @@ export async function recordRepeatInboxItemPush(
   });
 }
 
-/** Mark the sent deliveries of closed items as cleared. */
+/**
+ * Mark the sent deliveries of items as cleared: items that closed, or a
+ * To-do item that moved to another User.
+ */
 export async function clearInboxItemDeliveries(
   db: JuniorDatabase,
   itemIds: readonly string[],
@@ -168,6 +225,25 @@ export async function clearInboxItemDeliveries(
       and(
         inArray(juniorInboxItemDeliveries.itemId, [...itemIds]),
         eq(juniorInboxItemDeliveries.status, "sent"),
+      ),
+    );
+}
+
+/**
+ * Delete every delivery of one item to one User, so it pushes to them as a
+ * new item. A To-do item that comes back to an earlier assignee uses it: a
+ * new push with the item's tag replaces their old one on the device.
+ */
+export async function deleteInboxItemDeliveries(
+  db: JuniorDatabase,
+  input: { itemId: string; userId: string },
+): Promise<void> {
+  await db
+    .delete(juniorInboxItemDeliveries)
+    .where(
+      and(
+        eq(juniorInboxItemDeliveries.itemId, input.itemId),
+        eq(juniorInboxItemDeliveries.userId, input.userId),
       ),
     );
 }

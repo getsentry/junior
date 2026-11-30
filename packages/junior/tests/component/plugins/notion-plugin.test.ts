@@ -20,6 +20,7 @@ vi.mock("@/chat/mcp/client", () => ({
 }));
 
 import { McpToolManager } from "@/chat/mcp/tool-manager";
+import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
 const allowedTools = [
@@ -71,14 +72,14 @@ describe("Notion plugin package", () => {
       pluginRoots: () => [],
     }));
 
-    const { pluginCatalogRuntime } =
-      await import("@/chat/plugins/catalog-runtime");
     const { defineJuniorPlugins, pluginCatalogConfigFromPluginSet } =
       await import("@/plugins");
-    pluginCatalogRuntime.setConfig(
-      pluginCatalogConfigFromPluginSet(defineJuniorPlugins([notionPlugin()])),
-    );
-    const providers = pluginCatalogRuntime.getProviders();
+    const { catalog } = await installFreshAppContext({
+      pluginConfig: pluginCatalogConfigFromPluginSet(
+        defineJuniorPlugins([notionPlugin()]),
+      ),
+    });
+    const providers = catalog.getProviders();
 
     expect(providers).toHaveLength(1);
     expect(providers[0]?.manifest.mcp).toMatchObject({

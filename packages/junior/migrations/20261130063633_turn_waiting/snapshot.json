@@ -1,0 +1,140 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "703ee301-f7d5-4392-8419-562efa0a5a2f",
+  "prevIds": ["d60264d5-b6e1-4611-9f5b-0ac4157d3b70"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turns", "wait_reasons"],
+      "writes": [
+        "s|col|public.junior_turns.wait_reasons",
+        "n|col|public.junior_turns.wait_reasons",
+        "e|col|public.junior_turns.wait_reasons"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_turns", "wait_until"],
+      "writes": [
+        "s|col|public.junior_turns.wait_until",
+        "n|col|public.junior_turns.wait_until",
+        "e|col|public.junior_turns.wait_until"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turns",
+        "cleared_wait_reasons"
+      ],
+      "writes": [
+        "s|col|public.junior_turns.cleared_wait_reasons",
+        "n|col|public.junior_turns.cleared_wait_reasons",
+        "e|col|public.junior_turns.cleared_wait_reasons"
+      ],
+      "reads": ["n|tbl|public.junior_turns", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "junior_turns"],
+      "writes": [
+        "s|ck|public.junior_turns.junior_turns_wait_check",
+        "n|ck|public.junior_turns.junior_turns_wait_check",
+        "e|ck|public.junior_turns.junior_turns_wait_check",
+        "n|con|public.junior_turns.junior_turns_wait_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.state",
+        "n|col|public.junior_turns.wait_reasons",
+        "n|col|public.junior_turns.wait_until"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_turns"],
+      "writes": ["s|ck|public.junior_turns.junior_turns_state_check"],
+      "reads": [
+        "n|tbl|public.junior_turns",
+        "n|sch|public",
+        "n|col|public.junior_turns.state",
+        "e|col|public.junior_turns.state"
+      ],
+      "sqlHash": "92f1770d42fd1a0a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "wait_reasons",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "wait_until",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "cleared_wait_reasons",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turns",
+        "name": "junior_turns_wait_check",
+        "value": "(\"state\" = 'waiting') = (\"wait_reasons\" is not null) and (\"state\" = 'waiting') = (\"wait_until\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_turns\",\"junior_turns_state_check\"]",
+      "set": {
+        "value": "\"state\" in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')"
+      }
+    }
+  ]
+}

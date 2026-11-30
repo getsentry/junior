@@ -1,9 +1,11 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { botConfig } from "@/chat/config";
+import { mockBuiltSystemPrompts } from "../fixtures/built-system-prompts";
 
 afterEach(() => {
   vi.doUnmock("#junior/config");
+  vi.doUnmock("#junior/system-prompts");
   vi.unstubAllEnvs();
 });
 
@@ -19,10 +21,11 @@ describe("createApp bot name", () => {
       plugins: undefined,
       pluginRuntimeRegistrations: [],
     }));
+    mockBuiltSystemPrompts("jr");
 
     await createApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(botConfig.userName).toBe("jr");
+    expect(getAppContext().config.bot.userName).toBe("jr");
   });
 
   it("keeps JUNIOR_BOT_NAME without a juniorNitro() build", async () => {
@@ -30,7 +33,7 @@ describe("createApp bot name", () => {
 
     await createApp({ plugins: defineJuniorPlugins([]) });
 
-    expect(botConfig.userName).toBe("junior-example");
+    expect(getAppContext().config.bot.userName).toBe("junior-example");
   });
 
   it("rejects the removed botName option", async () => {

@@ -1,18 +1,21 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { setDashboardConversationLinkOptions } from "@/chat/dashboard-link";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { patchConfig } from "../../../fixtures/config";
 
 describe("conversation list API links", () => {
   test("lists the newest distinct links only where private content is visible", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const previousDashboard = setDashboardConversationLinkOptions({
-      baseURL: "https://junior.example.com",
+    patchConfig({
+      dashboard: {
+        baseURL: "https://junior.example.com",
+      },
     });
     try {
       await migrateSchema(fixture.sql);
@@ -71,12 +74,14 @@ describe("conversation list API links", () => {
       // query for them.
       const plain = conversationFeedSchema.parse(
         await (
-          await createJuniorApi().request("http://localhost/api/conversations")
+          await createJuniorApi({ app: getAppContext() }).request(
+            "http://localhost/api/conversations",
+          )
         ).json(),
       );
       expect(plain.conversations.some((item) => item.links)).toBe(false);
 
-      const response = await createJuniorApi().request(
+      const response = await createJuniorApi({ app: getAppContext() }).request(
         "http://localhost/api/conversations?include=links",
       );
       expect(response.status).toBe(200);
@@ -113,7 +118,6 @@ describe("conversation list API links", () => {
         ),
       ).toEqual([]);
     } finally {
-      setDashboardConversationLinkOptions(previousDashboard);
       await fixture.close();
     }
   });

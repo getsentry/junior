@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import {
+  digest,
   mockInboxItems,
   pinChecks,
   pinReview,
@@ -10,6 +11,7 @@ import {
 } from "./inbox-fixture";
 import { desktop, mobile, screenshot } from "../screenshot";
 import { expect, test } from "../test";
+import { mockFeedPage } from "../mock-reports";
 
 // A dashboard Conversation's reply notice. It stores a short preview; its
 // Turn's message holds the reply in full.
@@ -28,7 +30,7 @@ const replyNotice = {
   id: "item-reply-notice",
   kind: "notice" as const,
   owner: { id: replyConversationId, kind: "conversation" },
-  replyNotice: true as const,
+  subject: { kind: "reply", id: replyConversationId },
   rootConversationId: replyConversationId,
   status: "open" as const,
   title: "Roll back payments-v42",
@@ -83,8 +85,7 @@ async function mockReplyTurn(page: Page, options: { fail?: boolean } = {}) {
   );
 }
 
-// Only the inbox project runs `@new` tests.
-test.describe("new UI", { tag: "@new" }, () => {
+test.describe("new UI", () => {
   // A pull request card, and the notices that are FYI.
 
   const card = "Pull request: Pin the release train to payments 4.2";
@@ -334,6 +335,68 @@ test.describe("new UI", { tag: "@new" }, () => {
     ).toBeVisible();
   });
 
+  test("a notice's card lists its related links", async ({
+    dashboard,
+    page,
+  }) => {
+    // A notice asks nothing, so its request holds only related links.
+    const notice = {
+      ...digest,
+      request: {
+        related: [
+          {
+            label: "Alert rules",
+            note: "Both fired more than 20 times.",
+            url: "https://sentry.sentry.io/alerts/rules/",
+          },
+        ],
+      },
+    };
+    await mockInboxItems(page, { open: [notice] });
+    await page.goto(`${dashboard.baseURL}/inbox?item=${notice.id}`);
+    // The link opens its FYI row, which shows the links.
+    const related = page
+      .getByRole("region", { name: "FYI" })
+      .getByRole("region", { name: "Related" });
+    await expect(
+      related.getByRole("link", { name: "Alert rules" }),
+    ).toHaveAttribute("href", "https://sentry.sentry.io/alerts/rules/");
+    await expect(related).toContainText("Both fired more than 20 times.");
+    await screenshot(page, "inbox-notice-related-card", { lightTheme: true });
+  });
+
+  test("a sweep dismisses the FYIs of a pinned Conversation too", async ({
+    dashboard,
+    page,
+  }) => {
+    // A pin keeps its Conversation in place. It does not keep its notices.
+    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+      const feed = await mockFeedPage(route);
+      return route.fulfill({
+        json: {
+          ...feed,
+          conversations: feed.conversations.map(
+            (conversation: { conversationId: string }) =>
+              conversation.conversationId === releaseNotes.rootConversationId
+                ? { ...conversation, pinnedAt: "2026-08-07T10:00:00.000Z" }
+                : conversation,
+          ),
+        },
+      });
+    });
+    await mockInboxItems(page, { open: [releaseNotes, digest] });
+    // Pinned shows the pinned notice only.
+    await page.goto(`${dashboard.baseURL}/inbox?pinned=1`);
+    const fyi = page.getByRole("region", { name: "FYI" });
+    await expect(rowHead(fyi, releaseNotes.title)).toBeVisible();
+    await expect(rowHead(fyi, digest.title)).toHaveCount(0);
+    await page.goto(`${dashboard.baseURL}/inbox`);
+    await expect(rowHead(fyi, digest.title)).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss 2 in FYI" }).click();
+    await expect(page.getByText("Dismissed 2 FYIs")).toBeVisible();
+    await expect(fyi).toHaveCount(0);
+  });
+
   for (const view of [desktop, mobile]) {
     test(`a reply notice shows the reply in full and opens it in its Conversation (${view.name})`, async ({
       dashboard,
@@ -343,8 +406,11 @@ test.describe("new UI", { tag: "@new" }, () => {
       const actions = await mockInboxItems(page, { open: [replyNotice] });
       await mockReplyTurn(page);
       await page.goto(`${dashboard.baseURL}/inbox?item=${replyNotice.id}`);
+      // A phone opens the linked row in a sheet.
       const card = page
-        .getByRole("region", { name: "FYI" })
+        .getByRole(view === mobile ? "dialog" : "region", {
+          name: view === mobile ? replyNotice.title : "FYI",
+        })
         .getByRole("region", { name: replyNotice.title, exact: true });
       // The reply from its Turn takes the place of the stored preview.
       await expect(card).toContainText("the error rate is flat.");

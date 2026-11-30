@@ -20,6 +20,8 @@ export const juniorToolOutputSchema = z
     truncated: z.boolean().optional(),
     /** True when this attempt did not finish before its time budget. */
     timed_out: z.boolean().optional(),
+    /** True when the tool asked a person: the Turn waits on their answer. */
+    awaits_answer: z.literal(true).optional(),
     continuation: juniorToolContinuationSchema.optional(),
   })
   .passthrough();

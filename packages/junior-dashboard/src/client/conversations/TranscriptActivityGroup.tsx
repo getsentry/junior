@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { AGENT_UPDATE_EVENT_TYPE } from "@sentry/junior/api/schema";
 
 import { ShimmerText } from "../components/ShimmerText";
 import { Collapsible, CollapsibleContent } from "../components/ui/collapsible";
@@ -9,10 +10,12 @@ import {
   TooltipTrigger,
 } from "../components/ui/tooltip";
 import {
-  isAgentInvocationResultMessage,
+  isChildResultMessage,
   type RenderedTranscriptEntry,
 } from "./transcriptRenderModel";
 import { cn } from "../styles";
+import { isReceivedAgentMessage, isSentAgentMessage } from "./agentMessage";
+import type { TranscriptViewMessage } from "../types";
 import { useTranscriptSearch } from "./transcriptSearch";
 import { TranscriptActivityNesting } from "./TranscriptRailEvent";
 import { useTranscriptRowOpen } from "./TranscriptRows";
@@ -24,31 +27,35 @@ function countLabel(count: number, singular: string, plural: string): string {
   return count === 1 ? singular : `${count} ${plural}`;
 }
 
-/** True when an entry is non-message activity that can collapse between turns. */
+/**
+ * True when an entry is non-message activity that can collapse between
+ * turns. `cardChildIds` names the children whose card the entries hold.
+ */
 export function isCollapsibleActivityEntry(
   entry: RenderedTranscriptEntry,
+  cardChildIds: ReadonlySet<string>,
 ): boolean {
   if (entry.kind === "failure") return false;
   // Delivered files are human-facing media, not collapsible tool chrome.
   if (entry.kind === "attachments_delivered") return false;
-  // Thread cards, Task lines, and started Conversation cards stay in the
-  // main view.
+  // Thread cards and Task lines stay in the main view.
   if (entry.kind === "subagent") return false;
-  if (entry.kind === "tool" && entry.part.startedConversationId) return false;
-  // An agent invocation result left only for its recalled memories is
+  // A child result left only for its recalled memories is
   // activity of the Turn it started. Its Thread card or Task line shows the
   // outcome.
   if (entry.kind === "message") {
-    return isAgentInvocationResultMessage(entry.message);
+    return isChildResultMessage(entry.message, cardChildIds);
   }
-  return true;
+  // A message to another agent stays in view, like a message from one.
+  return !(entry.kind === "tool" && isSentAgentMessage(entry.part));
 }
 
 /**
  * Keys of message rows that fold into activity: each quiet reply and the
  * Event messages that started its Turn, and each Event message whose Turn
  * ended without a reply. Event messages wait for the next reply; a message
- * from a person clears them.
+ * from a person clears them. Watch Events are left out: the routine rule
+ * decides those. Messages from other agents are left out too.
  */
 export function quietTurnEntryKeys(
   entries: readonly RenderedTranscriptEntry[],
@@ -59,6 +66,10 @@ export function quietTurnEntryKeys(
     if (entry.kind !== "message") continue;
     const { message } = entry;
     if (message.role === "user") {
+      // A message from another agent stays in view, like a message to one.
+      if (isWatchEventMessage(message) || isReceivedAgentMessage(message)) {
+        continue;
+      }
       if (message.noReply) {
         keys.add(entry.key);
         continue;
@@ -72,6 +83,73 @@ export function quietTurnEntryKeys(
       for (const key of eventKeys) keys.add(key);
     }
     eventKeys = [];
+  }
+  return keys;
+}
+
+/** True for a message that a Watch delivered: a child update or a provider Event. */
+function isWatchEventMessage(message: TranscriptViewMessage): boolean {
+  return (
+    message.role === "user" &&
+    message.eventWatchId !== undefined &&
+    // A relay of a person change shows like the person's own message.
+    !message.reviewItemChanges?.length
+  );
+}
+
+// Agent update statuses that ask for a person.
+const ATTENTION_STATUSES = new Set(["blocked", "failed", "waiting"]);
+
+/**
+ * Keys of routine Watch Event messages. Every Watch Event is routine except:
+ * the latest status of a watched Conversation, when it needs a person or
+ * failed; and the last Watch Event before a reply that Junior posted, since
+ * the reply answers it. Routine Events fold into activity like quiet ones,
+ * so a long run of child updates, bot comments, and check results is one
+ * row that opens in place.
+ */
+export function routineEventEntryKeys(
+  entries: readonly RenderedTranscriptEntry[],
+): Set<string> {
+  const messages = entries.flatMap((entry) =>
+    entry.kind === "message"
+      ? [{ key: entry.key, message: entry.message }]
+      : [],
+  );
+  // A message without an identifier is its own source.
+  const source = (entry: (typeof messages)[number]) =>
+    entry.message.eventIdentifier === undefined
+      ? entry.key
+      : `${entry.message.eventNamespace}\n${entry.message.eventIdentifier}`;
+  const latest = new Map<string, string>();
+  const replied = new Set<string>();
+  let lastEvent: string | undefined;
+  for (const entry of messages) {
+    if (isWatchEventMessage(entry.message)) {
+      latest.set(source(entry), entry.key);
+      lastEvent = entry.key;
+      continue;
+    }
+    const { message } = entry;
+    if (message.role === "assistant") {
+      if (!message.quiet && lastEvent !== undefined) replied.add(lastEvent);
+      lastEvent = undefined;
+    } else if (message.role === "user" && message.eventType === undefined) {
+      // A person's message is what the next reply answers. Other Turn
+      // inputs, such as a child result, keep the Event.
+      lastEvent = undefined;
+    }
+  }
+  const keys = new Set<string>();
+  for (const entry of messages) {
+    if (!isWatchEventMessage(entry.message) || replied.has(entry.key)) continue;
+    const { eventStatus, eventType } = entry.message;
+    const attention =
+      eventType === AGENT_UPDATE_EVENT_TYPE &&
+      eventStatus !== undefined &&
+      ATTENTION_STATUSES.has(eventStatus);
+    if (attention && latest.get(source(entry)) === entry.key) continue;
+    keys.add(entry.key);
   }
   return keys;
 }
@@ -132,6 +210,14 @@ export function activityGroupDurationMs(
 
 /** Build a uniform collapsed label for one activity group. */
 export function activityGroupLabel(entries: RenderedTranscriptEntry[]): string {
+  // A run of Watch Events only took time between deliveries, not work.
+  if (
+    entries.every(
+      (entry) => entry.kind === "message" && isWatchEventMessage(entry.message),
+    )
+  ) {
+    return countLabel(entries.length, "1 routine update", "routine updates");
+  }
   const count = countLabel(entries.length, "1 event", "events");
   const durationMs = activityGroupDurationMs(entries);
   if (typeof durationMs !== "number" || durationMs <= 0) return count;

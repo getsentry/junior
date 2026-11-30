@@ -1,10 +1,12 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { canExposeConversationPayload } from "@/chat/conversation-privacy";
+import {
+  canExposeConversationPayload,
+  type ConversationPrivacy,
+} from "@/chat/conversation-privacy";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
-import type { JuniorDestinationVisibility } from "@/db/schema/destinations";
 import { conversationIdsWithParticipantUser } from "./membership";
 
 const rootConversation = alias(juniorConversations, "access_root_conversation");
@@ -17,12 +19,14 @@ export interface ConversationAccess {
    * stored tree is invalid or the root has no Destination.
    */
   destinationId?: string;
+  /** Whether the viewer is a Participant of the root. */
   isParticipant: boolean;
   /** Root of the Conversation tree. Missing when the stored tree is invalid. */
   rootConversationId?: string | undefined;
   /** Provider tenant of the root Location, such as a Slack workspace. */
   tenant?: ProviderTenant;
-  visibility: JuniorDestinationVisibility | null;
+  /** Visibility of the root. Null is private. */
+  visibility: ConversationPrivacy | null;
 }
 
 /** A provider tenant, such as one Slack workspace. */
@@ -56,15 +60,15 @@ export async function readConversationAccessFromSql(
   return conversationAccessFromRows(rows, participantRootIds);
 }
 
-/** The stored tree and root Destination that access reads. */
+/** The stored tree, visibility, and root Destination that access reads. */
 type ConversationAccessRow = Awaited<
   ReturnType<typeof readConversationAccessRows>
 >[number];
 
 /**
- * Read the stored tree and root Destination of each conversation. A caller
- * that reads the viewer's participant rows itself passes these rows to
- * `conversationAccessFromRows`.
+ * Read the stored tree, visibility, and root Destination of each
+ * conversation. A caller that reads the viewer's participant rows itself
+ * passes these rows to `conversationAccessFromRows`.
  */
 export async function readConversationAccessRows(
   db: JuniorDatabase,
@@ -80,7 +84,7 @@ export async function readConversationAccessRows(
       rootParentConversationId: rootConversation.parentConversationId,
       rootRootConversationId: rootConversation.rootConversationId,
       destinationId: rootDestination.id,
-      visibility: rootDestination.visibility,
+      visibility: juniorConversations.visibility,
       provider: rootDestination.provider,
       providerTenantId: rootDestination.providerTenantId,
     })
@@ -102,7 +106,7 @@ export async function readConversationAccessRows(
 /**
  * Resolve access from `readConversationAccessRows`. `participantRootIds`
  * holds the viewer's participant roots among the conversations and their
- * stored roots, and is empty without a viewer.
+ * stored roots. It is empty without a viewer.
  */
 export function conversationAccessFromRows(
   rows: readonly ConversationAccessRow[],
@@ -124,6 +128,8 @@ export function conversationAccessFromRows(
         validRootConversationId === undefined ? null : row.visibility;
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
+      // A Space's members are the Participants of its Lead, the root of
+      // every Conversation in it, so this covers Spaces too.
       const isParticipant =
         (row.parentConversationId === null &&
           participantRootIds.has(row.conversationId)) ||
@@ -164,15 +170,48 @@ export function conversationAccessFromRows(
 }
 
 /**
- * Whether the viewer may add a Message to a Conversation. A signed-in person
- * joins a public Conversation by posting in it, the same as a public Slack
- * thread: their first Turn adds their Participant row. A private one takes
- * Messages only from its Participants.
+ * Whether the viewer may add a Message to a Conversation. Only its
+ * Participants act on a Conversation. A person who can read a public root
+ * Joins it first.
  */
 export function canAddConversationMessages(
   access: ConversationAccess | undefined,
 ): boolean {
-  return Boolean(access?.isParticipant || access?.visibility === "public");
+  return Boolean(access?.isParticipant);
+}
+
+/**
+ * Whether the viewer may add a person to a Conversation's Participants. Only
+ * a Participant may. In a public one it grants no access. In a private one
+ * it shares the Conversation, except that a Slack-backed private
+ * Conversation follows its Slack channel, so it takes no Invites.
+ */
+export function canInviteToConversation(
+  access: ConversationAccess | undefined,
+): boolean {
+  if (!access?.rootConversationId || !access.isParticipant) return false;
+  return access.visibility === "public" || !isSlackBacked(access);
+}
+
+/**
+ * Whether Leave ends the viewer's access: it removes their own Participant
+ * row. Only a private Conversation with an explicit Participant list has
+ * one. Elsewhere Leave only takes it out of their feed, because the
+ * Conversation is public, or a Slack channel decides who reads it.
+ */
+export function leaveEndsAccess(
+  access: ConversationAccess | undefined,
+): boolean {
+  return Boolean(
+    access?.rootConversationId &&
+    access.visibility !== "public" &&
+    access.isParticipant &&
+    !isSlackBacked(access),
+  );
+}
+
+function isSlackBacked(access: ConversationAccess): boolean {
+  return access.tenant?.provider === "slack";
 }
 
 /**
@@ -234,7 +273,8 @@ export type ConversationReach = Pick<
  * person of the Turn does not change the result. A public Conversation is
  * reachable from any Conversation, on any surface and in any provider tenant.
  * A private Conversation is reachable only from its own tree and from
- * Conversations at the same Destination, which have the same audience.
+ * Conversations with the same audience: the same Destination. A Space's Lead
+ * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessConversation(args: {
   requester: ConversationReach;
@@ -248,7 +288,7 @@ export function canAccessConversation(args: {
     return true;
   }
   // Conversations share a Destination only when they have the same
-  // audience, so no data leaves that audience. No provider check belongs here.
+  // audience. No provider check belongs here.
   if (
     requester.destinationId !== undefined &&
     requester.destinationId === target.destinationId

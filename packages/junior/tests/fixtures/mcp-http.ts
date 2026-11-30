@@ -7,6 +7,7 @@ import { createApp } from "@/app";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
+import { mockBuiltSystemPrompts } from "./built-system-prompts";
 
 export const MCP_TEST_ORIGIN = "http://junior.test";
 export const MCP_TEST_URL = `${MCP_TEST_ORIGIN}/api/mcp`;
@@ -49,6 +50,7 @@ export function mockMcpDashboardConfig(): void {
     plugins: undefined,
     pluginRuntimeRegistrations: [],
   }));
+  mockBuiltSystemPrompts();
 }
 
 /** Build the cookie header that signs one viewer in to the fake dashboard. */
@@ -133,13 +135,14 @@ export async function openMcpConsentPage(
 }
 
 /**
- * Approve consent as the viewer who opened the page. The `Origin` header
- * follows the page's referrer policy the way a browser form POST does: under
- * `no-referrer`, browsers send `Origin: null`.
+ * Approve or deny consent as the viewer who opened the page. The `Origin`
+ * header follows the page's referrer policy the way a browser form POST does:
+ * under `no-referrer`, browsers send `Origin: null`.
  */
-export async function approveMcpConsent(
+export async function submitMcpConsent(
   app: Hono,
   args: {
+    action?: "approve" | "deny";
     consentUrl: string;
     csrf: string;
     email: string;
@@ -153,8 +156,26 @@ export async function approveMcpConsent(
       cookie: viewerCookie(args.email),
       origin: args.referrerPolicy === "no-referrer" ? "null" : MCP_TEST_ORIGIN,
     },
-    body: new URLSearchParams({ action: "approve", csrf: args.csrf }),
+    body: new URLSearchParams({
+      action: args.action ?? "approve",
+      csrf: args.csrf,
+    }),
   });
+}
+
+/**
+ * Read the client callback URL from a consent decision: the redirect page's
+ * meta refresh for a web callback, or the `location` of a custom-scheme 303.
+ */
+export async function readMcpCallback(response: Response): Promise<URL> {
+  const location = response.headers.get("location");
+  if (location) return new URL(location);
+  const html = await response.clone().text();
+  const target = html.match(
+    /<meta http-equiv="refresh" content="0;url=([^"]+)"/,
+  )?.[1];
+  if (!target) throw new Error("MCP consent returned no callback");
+  return new URL(target.replaceAll("&amp;", "&"));
 }
 
 /** POST one form-encoded request to the MCP token endpoint. */
@@ -186,15 +207,13 @@ export async function approveMcpClient(
   );
   const consentUrl = authorize.headers.get("location") ?? "";
   const page = await openMcpConsentPage(app, consentUrl, email);
-  const approved = await approveMcpConsent(app, {
+  const approved = await submitMcpConsent(app, {
     consentUrl,
     csrf: page.csrf ?? "",
     email,
     referrerPolicy: page.referrerPolicy,
   });
-  const code = new URL(approved.headers.get("location") ?? "").searchParams.get(
-    "code",
-  );
+  const code = (await readMcpCallback(approved)).searchParams.get("code");
   if (!code) throw new Error("MCP consent returned no code");
   return { code, consentHtml: page.html, verifier: pkce.verifier };
 }
@@ -252,7 +271,7 @@ export async function connectMcpTools(
   scope = "",
   appOptions: Parameters<typeof createApp>[0] = {},
 ) {
-  const app = await createApp({
+  const { app } = await createApp({
     ...appOptions,
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
   });

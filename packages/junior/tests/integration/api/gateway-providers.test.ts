@@ -1,22 +1,24 @@
+import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { gatewayProvidersSchema } from "@/api/schema";
-import { botConfig } from "@/chat/config";
+import { readChatConfig } from "@/chat/config";
 import { closeDb, getDb } from "@/chat/db";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
-import { resolveGatewayModel } from "@/chat/pi/client";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { getStateAdapter } from "@/chat/state/adapter";
 
 const BASE_URL = "https://junior.example.com";
+const MODEL_ID = readChatConfig(process.env).bot.modelId;
 const ADMIN = "admin@example.com";
 const PERSON = "person@example.com";
 const UNLISTED_MODEL = "openai/gpt-6-astra";
 const SERVED: Record<string, string[]> = {
-  [botConfig.modelId]: ["anthropic", "bedrock", "claudeaws", "vertex"],
+  [MODEL_ID]: ["anthropic", "bedrock", "claudeaws", "vertex"],
   [UNLISTED_MODEL]: ["azure", "openai"],
 };
 
@@ -28,7 +30,7 @@ async function authenticatedApi(email: string) {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi());
+  app.route("/", createJuniorApi({ app: getAppContext() }));
   return app;
 }
 
@@ -91,13 +93,13 @@ describe("gateway providers API", () => {
       providers: ["anthropic", "bedrock", "claudeaws", "vertex"],
       models: [
         {
-          id: botConfig.modelId,
+          id: MODEL_ID,
           providers: ["anthropic", "bedrock", "claudeaws", "vertex"],
         },
       ],
     });
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
     });
 
@@ -106,8 +108,8 @@ describe("gateway providers API", () => {
     expect(gatewayProvidersSchema.parse(await saved.json()).enabled).toEqual([
       "anthropic",
     ]);
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
       providerOptions: { gateway: { only: ["anthropic"] } },
     });
@@ -122,7 +124,7 @@ describe("gateway providers API", () => {
     const admin = await authenticatedApi(ADMIN);
     await setEnabled(admin, ["anthropic"]);
     await getStateAdapter().delete(
-      `${cacheKeyPrefix("gateway-served-providers")}${botConfig.modelId}`,
+      `${cacheKeyPrefix("gateway-served-providers")}${MODEL_ID}`,
     );
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(null, { status: 503 }),
@@ -140,27 +142,27 @@ describe("gateway providers API", () => {
     const state = getStateAdapter();
     await setEnabled(admin, ["anthropic"]);
     const only = (providers: string[]) => ({
-      model: botConfig.modelId,
+      model: MODEL_ID,
       messages: [],
       providerOptions: { gateway: { only: providers } },
     });
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["anthropic"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
 
     // Another process saves a new list. This process keeps its copy, and a
     // model call makes no state read.
     await state.set("junior:gateway:enabled_providers", ["bedrock"]);
     const reads = vi.spyOn(state, "get");
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["anthropic"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
     expect(reads).not.toHaveBeenCalled();
 
     vi.setSystemTime(Date.now() + 61_000);
-    expect(await sentBody(botConfig.modelId)).toEqual(only(["bedrock"]));
+    expect(await sentBody(MODEL_ID)).toEqual(only(["bedrock"]));
     expect(reads).toHaveBeenCalled();
 
     // A save in this process applies to the next model call right away.
     await setEnabled(admin, null);
-    expect(await sentBody(botConfig.modelId)).toEqual({
-      model: botConfig.modelId,
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
       messages: [],
     });
   });
