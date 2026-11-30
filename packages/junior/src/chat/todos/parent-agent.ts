@@ -31,7 +31,7 @@ function parentTodo(todo: Todo, conversationId: string) {
  * only close its own.
  */
 export function parentTodosField(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",

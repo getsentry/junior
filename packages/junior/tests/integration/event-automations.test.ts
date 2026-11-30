@@ -615,10 +615,16 @@ describe("event automations", () => {
       },
     }));
     await expect(
-      saveEventAutomation(db, { ...task, destination: threadDestination }),
+      saveEventAutomation(db, {
+        ...task,
+        destination: threadDestination,
+      }),
     ).rejects.toThrow(/threadTs/);
     await expect(
-      saveEventAutomation(db, { ...task, outcomes: threadOutcomes }),
+      saveEventAutomation(db, {
+        ...task,
+        outcomes: threadOutcomes,
+      }),
     ).rejects.toThrow(/threadTs/);
   });
 

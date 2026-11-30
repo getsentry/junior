@@ -230,7 +230,7 @@ export async function insertScheduledAutomation(args: {
     updatedAtMs: nowMs - 60_000,
   };
   await insertCreationThread(args.destination);
-  await saveScheduledAutomation(getDb(), automation);
+  await saveScheduledAutomation(getAppContext(), getDb(), automation);
   return { id };
 }
 
@@ -249,7 +249,7 @@ export async function insertEventAutomation(args: {
   const identity = await insertSlackIdentity(author);
   const id = `evt_${fixtureId("event-automation", 20)}`;
   await insertCreationThread(args.destination);
-  await createEventAutomation(getDb(), {
+  await createEventAutomation(getAppContext(), getDb(), {
     id,
     createdAtMs: Date.now() - 60_000,
     createdBy: {
@@ -300,7 +300,7 @@ export async function insertInboxItem(args: {
         status: "completed",
       });
   }
-  const item = await insertStoredInboxItem(getDb(), {
+  const item = await insertStoredInboxItem(getAppContext(), getDb(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [identity.userId],
@@ -327,7 +327,7 @@ export async function insertWebInboxItem(args: {
 }): Promise<{ id: string }> {
   const user = await resolveViewerUserFromSql(getDb(), args.viewerEmail);
   if (!user) throw new Error(`No User for ${args.viewerEmail}`);
-  const item = await insertStoredInboxItem(getDb(), {
+  const item = await insertStoredInboxItem(getAppContext(), getDb(), {
     owner: { id: args.conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [user.id],

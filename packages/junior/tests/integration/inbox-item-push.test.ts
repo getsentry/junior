@@ -397,7 +397,7 @@ describe("inbox item push", () => {
     const items = ownedPluginInboxItems({
       conversationId,
       plugin: "reviews",
-      show: syncInboxItemPush,
+      show: (itemId) => syncInboxItemPush(itemId),
     });
     const review = {
       askedIdentityIds: [identityId!],

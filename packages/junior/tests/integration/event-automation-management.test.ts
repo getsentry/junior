@@ -194,7 +194,8 @@ describe("event automation management", () => {
     );
     const update = (channelId: string, input: Record<string, unknown>) =>
       execute(
-        createUpdateAutomationTool(getAppContext(), 
+        createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999", channelId)),
           getEventCatalog(),
         ),

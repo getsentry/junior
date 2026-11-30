@@ -147,11 +147,15 @@ describe("Automation lifecycle API", () => {
         nextRunAtMs: Date.now() - 1000,
       });
       // Use a real claim to cover work that started before pause.
-      const run = (await claimDueScheduledRun(getDb(), { nowMs: Date.now() }))!;
+      const run = (await claimDueScheduledRun(getDb(), {
+        nowMs: Date.now(),
+      }))!;
       expect(run).toMatchObject({ taskId: id });
       expect((await lifecycle("pause")).status).toBe(200);
       expect(
-        await claimDueScheduledRun(getDb(), { nowMs: Date.now() }),
+        await claimDueScheduledRun(getDb(), {
+          nowMs: Date.now(),
+        }),
       ).toBeUndefined();
       await markScheduledRunFailed(getDb(), {
         runId: run.id,
@@ -168,10 +172,14 @@ describe("Automation lifecycle API", () => {
       const resumed = (await readScheduledAutomation(getDb(), id))!;
       expect(resumed.nextRunAtMs).toBeGreaterThan(Date.now());
       expect(
-        await claimDueScheduledRun(getDb(), { nowMs: Date.now() }),
+        await claimDueScheduledRun(getDb(), {
+          nowMs: Date.now(),
+        }),
       ).toBeUndefined();
       expect(
-        await claimDueScheduledRun(getDb(), { nowMs: resumed.nextRunAtMs! }),
+        await claimDueScheduledRun(getDb(), {
+          nowMs: resumed.nextRunAtMs!,
+        }),
       ).toMatchObject({ taskId: id });
       await saveScheduledAutomation(getDb(), {
         ...resumed,

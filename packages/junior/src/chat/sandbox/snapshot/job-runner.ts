@@ -33,7 +33,7 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);

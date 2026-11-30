@@ -267,7 +267,7 @@ describe("inbox item prompt inputs", () => {
     // arrives as a system Event. The model reads the same answer as on web.
     for (const id of [deployId, ownerId]) {
       const item = await getInboxItem(getDb(), id);
-      await sendInboxItemMessages({
+      await sendInboxItemMessages(getAppContext(), {
         change: { kind: "submitted", user: alice },
         item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
         nowMs: Date.now(),

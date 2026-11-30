@@ -193,7 +193,7 @@ export function createConversationWork(
     );
   };
   return {
-    beforeWorkStops: failStoppedDispatch,
+    beforeWorkStops: (conversationId) => failStoppedDispatch(conversationId),
     conversationStore: options.conversationStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,

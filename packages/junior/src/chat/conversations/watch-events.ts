@@ -132,7 +132,7 @@ async function findUpdateWatches(
  * once.
  */
 export async function publishAgentUpdate(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   key: UpdateKey,
   options: {

@@ -11,7 +11,6 @@ import {
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
@@ -88,10 +87,13 @@ const NOBODY_LEFT_REASON = "Nobody on the item has an ask now.";
  * The picked label names the action by its label or, after the label
  * changed, by its id, as "Resume" names `resume`.
  */
-export function legacyChoiceAction(item: InboxItem): string | undefined {
+export function legacyChoiceAction(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+): string | undefined {
   const label = item.answer?.values["choice"]?.[0];
   if (!label) return undefined;
-  return subjectKindActions(item.subject.kind, getPlugins()).find(
+  return subjectKindActions(item.subject.kind, app.plugins).find(
     (action) => action.label === label || action.id === label.toLowerCase(),
   )?.id;
 }
@@ -218,7 +220,7 @@ export async function closePluginInboxItem(
  * each item, and its Destination sets who can see the item.
  */
 export function createPluginInboxItems(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     conversationId: string;
     plugin: string;
@@ -237,7 +239,7 @@ export function createPluginInboxItems(
   ): Promise<{ itemId: string; waitText?: string } | undefined> => {
     const existing = await getOpenInboxItemBySubject(db, subject);
     if (existing) requireOwner(existing, conversationId);
-    const roles = hasAssigneeRoles({ subject });
+    const roles = hasAssigneeRoles(app, { subject });
     const [withAsk, asked] = await Promise.all([
       assigneeUsers(db, notice.assigneeIdentityIds, conversationId, roles),
       assigneeUsers(db, notice.askedIdentityIds, conversationId, roles),
@@ -281,7 +283,7 @@ export function createPluginInboxItems(
       // So is one whose kind has actions, such as Resume.
       kind:
         notice.waitsOnAssignees ||
-        subjectKindActions(subject.kind, getPlugins()).length > 0
+        subjectKindActions(subject.kind, app.plugins).length > 0
           ? "action"
           : "notice",
       title: notice.title,
@@ -351,7 +353,7 @@ export function createPluginInboxItems(
           id: item.id,
           status: item.status,
         };
-        const action = item.closeAction ?? legacyChoiceAction(item);
+        const action = item.closeAction ?? legacyChoiceAction(app, item);
         if (action) record.action = action;
         if (item.closedAt) record.closedAtMs = item.closedAt.getTime();
         return record;
@@ -359,7 +361,7 @@ export function createPluginInboxItems(
     },
     async upsert(notice) {
       const subject = pluginItemSubject(args.plugin, notice.subject);
-      if (!subjectKindLabel(subject.kind, getPlugins())) {
+      if (!subjectKindLabel(subject.kind, app.plugins)) {
         throw new Error(
           `Plugin "${args.plugin}" has no inbox subject kind "${notice.subject.kind}"`,
         );

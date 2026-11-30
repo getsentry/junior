@@ -157,7 +157,7 @@ export async function setConversationArchive(
  * earlier call left running.
  */
 export async function stopArchivedWork(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   queue: ConversationWorkQueue,
 ): Promise<void> {
@@ -209,7 +209,7 @@ export async function stopArchivedWork(
  * stops the running work of what it archived.
  */
 export async function archiveConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: ArchiveConversationBody,

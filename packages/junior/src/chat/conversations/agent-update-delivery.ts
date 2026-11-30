@@ -176,7 +176,7 @@ function starterMessageKey(
  * and its update is not read.
  */
 export async function deliverToStarter(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     actor?: Actor | undefined;
     conversationId: string;

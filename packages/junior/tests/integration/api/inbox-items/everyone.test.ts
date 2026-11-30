@@ -119,7 +119,9 @@ describe("inbox item with no assignees", () => {
     // Its Slack card names Everyone, as the card of an item for Everyone does.
     const item = await getInboxItem(getDb(), unassigned);
     if (!item) throw new Error("the ask is missing");
-    expect(buildSlackInboxItemCard(item, undefined).blocks[1]).toMatchObject({
+    expect(
+      buildSlackInboxItemCard(getAppContext(), item, undefined).blocks[1],
+    ).toMatchObject({
       elements: expect.arrayContaining([
         { type: "mrkdwn", text: "For Everyone" },
       ]),

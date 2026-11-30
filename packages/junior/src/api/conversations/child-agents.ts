@@ -18,7 +18,7 @@ import {
  * so the dashboard can show and restore them.
  */
 export async function requireConversationChildAgents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationChildAgentsReport> {

@@ -77,7 +77,7 @@ async function postAutomatedTurnLimitNotice(args: {
  * by itself, so then nothing stops.
  */
 export async function stopAtAutomatedTurnLimit(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     conversationId: string;
     maxTurns: number;

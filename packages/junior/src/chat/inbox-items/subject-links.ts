@@ -10,7 +10,6 @@ import type { AppContext } from "@/app/context-types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import { codeChangeUrl } from "@/chat/code/links";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
@@ -32,7 +31,7 @@ export function subjectKey(subject: InboxItemSubject): string {
  */
 export function codeChangeSubjectProvider(
   kind: string,
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): string | undefined {
   const plugin = subjectKindPlugin(kind);
   if (!plugin) return undefined;
@@ -48,7 +47,7 @@ export function codeChangeSubjectProvider(
  * `github:pull_request`.
  */
 export function codeChangeSubjectKinds(
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): string[] {
   return plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).flatMap((subject) =>
@@ -67,13 +66,12 @@ export async function readSubjectLinks(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   items: readonly InboxItemLinkSource[],
-  plugins: readonly PluginRegistration[] = getPlugins(),
 ): Promise<Map<string, string>> {
   const links = new Map<string, string>();
   const changes: Array<{ provider: string; subject: InboxItemSubject }> = [];
   for (const item of items) {
     const { subject } = item;
-    const provider = codeChangeSubjectProvider(subject.kind, plugins);
+    const provider = codeChangeSubjectProvider(subject.kind, app.plugins);
     if (provider) {
       changes.push({ provider, subject });
       continue;

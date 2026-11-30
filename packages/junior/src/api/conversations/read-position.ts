@@ -130,7 +130,7 @@ export async function markConversationRead(
  * Conversation.
  */
 export async function reportConversationRead(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
   conversationId: string,
   body: ConversationReadPosition,
