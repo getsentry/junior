@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -10,6 +10,9 @@ import { createTools } from "@/chat/tool-support/create-tools";
 import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "local:user-customization:current";
 const IDENTITY: Identity = {
@@ -19,6 +22,7 @@ const IDENTITY: Identity = {
 };
 
 function context(
+  appContext: AppContext,
   overrides: Partial<ToolRuntimeContext> = {},
 ): ToolRuntimeContext {
   return {
@@ -36,7 +40,7 @@ function context(
       hasParent: false,
       personInput: true,
     }).tools,
-    app: getAppContext(),
+    app: appContext,
     ...overrides,
   } as ToolRuntimeContext;
 }
@@ -56,18 +60,20 @@ describe("user customization tool", () => {
   it("exists only when the app opts in, and never for child agents", () => {
     const toolNames = (runtime: ToolRuntimeContext): string[] =>
       Object.keys(createTools([], {}, runtime));
-    expect(toolNames(context())).not.toContain("updateUserCustomization");
+    expect(toolNames(context(testApp()))).not.toContain(
+      "updateUserCustomization",
+    );
 
-    patchConfig(getAppContext(), {
+    const configured = patchConfig(testApp(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,
       },
     });
-    expect(toolNames(context())).toContain("updateUserCustomization");
+    expect(toolNames(context(configured))).toContain("updateUserCustomization");
     expect(
       toolNames(
-        context({
+        context(configured, {
           parentConversationId: "local:user-customization:parent",
           turnTools: turnBehavior({
             kind: "task",
@@ -80,30 +86,30 @@ describe("user customization tool", () => {
   });
 
   it("replaces the current user's text and rejects people without a user", async () => {
-    patchConfig(getAppContext(), {
+    const configured = patchConfig(testApp(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,
       },
     });
-    const user = await resolveViewerUser(getAppContext(), "person@example.com");
+    const user = await resolveViewerUser(configured, "person@example.com");
     if (!user) throw new Error("missing user");
-    const runtime = context({
+    const runtime = context(configured, {
       resolveActorIdentity: async () => ({ identity: IDENTITY, user }),
     });
 
     await updateCustomization(runtime, "Keep replies short.");
-    expect(await readUserCustomization(getAppContext(), user.id)).toBe(
+    expect(await readUserCustomization(configured, user.id)).toBe(
       "Keep replies short.",
     );
     await updateCustomization(runtime, "");
-    expect(
-      await readUserCustomization(getAppContext(), user.id),
-    ).toBeUndefined();
+    expect(await readUserCustomization(configured, user.id)).toBeUndefined();
 
     await expect(
       updateCustomization(
-        context({ resolveActorIdentity: async () => ({ identity: IDENTITY }) }),
+        context(configured, {
+          resolveActorIdentity: async () => ({ identity: IDENTITY }),
+        }),
         "Keep replies short.",
       ),
     ).rejects.toBeInstanceOf(ToolInputError);
