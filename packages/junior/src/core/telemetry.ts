@@ -74,7 +74,7 @@ const SPAN_STATUS_ERROR = 2;
 
 /**
  * Runs `run` in a span whose op is `name`, and whose name is too by default.
- * The span has the bound log context's attributes, as main's spans do.
+ * The span also has the attributes of the bound log context.
  */
 export function withSpan<T>(
   name: string,

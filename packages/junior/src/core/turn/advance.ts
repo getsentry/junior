@@ -34,7 +34,7 @@ import { assemblePrompt } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
 import { setActiveSpanAttributes } from "@/core/telemetry";
 import type { StepTools } from "@/core/tool";
-import { TurnFailedError } from "@/core/turn/failure";
+import { TurnFailedError, type CaptureFailure } from "@/core/turn/failure";
 import {
   findTurnInputs,
   findUnreadInputs,
@@ -122,31 +122,10 @@ export type AdvanceTurnOptions = {
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
-  /**
-   * Runs the work of one step of the claimed Turn in the host's telemetry
-   * context, so each span, log and failure capture of the step carries it.
-   */
+  /** Runs one step inside a host-provided context. */
   withStepContext?: <T>(turn: ClaimedTurn, run: () => Promise<T>) => Promise<T>;
-  /**
-   * Reports a failure to the host's error tracker under main's event name,
-   * and gives the event id. When the failure ends the Turn, core stores the
-   * id as its `failure_event_id`.
-   */
   captureFailure?: CaptureFailure;
 };
-
-/** The event names of main for the failures that core reports. */
-type FailureEventName =
-  | "conversation.work.failed"
-  | "conversation.work.retry.exhausted"
-  | "conversation.turn.agent_run_failed"
-  | "agent.turn.execution.failed";
-
-type CaptureFailure = (
-  error: unknown,
-  eventName: FailureEventName,
-  attributes: Record<string, string | number>,
-) => string | undefined;
 
 /** A wake that the queue delivers. */
 export type Wake = {
@@ -282,10 +261,12 @@ export async function runNextStep(
           options,
         );
       } catch (error) {
-        // Model requests do not throw, so no provider retry reaches here,
-        // unlike main's worker. Captured in the step's context.
-        options.captureFailure?.(error, "conversation.work.failed", {
-          "app.worker.elapsed_ms": Date.now() - startedAtMs,
+        // Inside the step's context, so the report carries it.
+        options.captureFailure?.({
+          kind: "step_error",
+          error,
+          turnId: claim.turnId,
+          elapsedMs: Date.now() - startedAtMs,
         });
         throw error;
       }
@@ -452,7 +433,11 @@ async function runClaimedStep(
       }
       // The capture comes before the commit. A crash between the two runs
       // the step again, so a failure that repeats is captured twice.
-      const failure = captureModelFailure(result.failure);
+      const failure = captureModelFailure(
+        claim,
+        result.failure,
+        captureFailure,
+      );
       return (await endFailedTurn(
         { executor },
         claim,
@@ -517,7 +502,7 @@ async function endTurnOnTurnFailedError<T>(
       { executor },
       claim,
       failed.message,
-      captureExecutionFailure(failed, captureFailure),
+      captureExecutionFailure(claim, failed, captureFailure),
     ))
       ? await turnEnded({ executor, queue }, claim.turnId)
       : undefined;
@@ -525,56 +510,66 @@ async function endTurnOnTurnFailedError<T>(
 }
 
 /**
- * The failure of a host's `TurnFailedError`. One with no event id, which the
- * host did not report, is reported as main's failed agent run.
+ * The failure of a host's `TurnFailedError`. One with no reference, which
+ * the host did not report, is reported now.
  */
 function captureExecutionFailure(
+  claim: ClaimedTurn,
   failed: TurnFailedError,
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
   const { failure } = failed;
-  if (failure.eventId || !captureFailure) {
+  if (failure.eventId) {
     return failure;
   }
-  const eventId = captureFailure(failed, "agent.turn.execution.failed", {
-    "app.ai.execution_failure_reason": failure.failureCode,
-    ...(failure.failureReason
-      ? { "app.ai.failure_reason": failure.failureReason }
-      : undefined),
-  });
-  return eventId ? { ...failure, eventId } : failure;
+  return withReference(
+    failure,
+    captureFailure?.({
+      kind: "host_failed",
+      error: failed,
+      turnId: claim.turnId,
+    }),
+  );
 }
 
-/**
- * The failure of a Turn whose step failed on each try, reported as main's
- * worker reports its last retry and the failed Turn. The Turn's event is the
- * failed Turn's.
- */
+/** The failure of a Turn whose step failed on each try. */
 function captureAttemptsExhausted(
   claim: ClaimedTurn,
   captureFailure: CaptureFailure | undefined,
 ): TurnFailure {
-  const failure: TurnFailure = { failureCode: "agent_run_failed" };
-  if (!captureFailure) {
-    return failure;
-  }
-  // Sentry drops a second capture of the same error, so each has its own.
-  const message = "The Turn's step failed on each try";
-  captureFailure(new Error(message), "conversation.work.retry.exhausted", {
-    "app.run.id": claim.turnId,
-    "app.worker.retry_count": claim.attempts - 1,
-  });
-  // Main's keys. The Turn is the Run.
-  const eventId = captureFailure(
-    new Error(message),
-    "conversation.turn.agent_run_failed",
-    {
+  return withReference(
+    { failureCode: "agent_run_failed" },
+    captureFailure?.({
+      kind: "attempts_exhausted",
       conversationId: claim.conversationId,
-      runId: claim.turnId,
       turnId: claim.turnId,
-    },
+      attempts: claim.attempts - 1,
+    }),
   );
-  return eventId ? { ...failure, eventId } : failure;
+}
+
+/** A failed model request's stored failure, with the host's reference. */
+function captureModelFailure(
+  claim: ClaimedTurn,
+  failure: ModelFailure,
+  captureFailure: CaptureFailure | undefined,
+): TurnFailure {
+  return withReference(
+    { failureCode: "model_execution_failed", failureReason: failure.kind },
+    captureFailure?.({
+      kind: "model_failed",
+      error: new ModelRequestError(failure),
+      turnId: claim.turnId,
+      failure,
+    }),
+  );
+}
+
+function withReference(
+  failure: TurnFailure,
+  reference: string | undefined,
+): TurnFailure {
+  return reference ? { ...failure, eventId: reference } : failure;
 }
 
 /**
@@ -619,29 +614,6 @@ function modelRetryDelayMs(
   // before the provider's Retry-After. It applies after the cap, or every
   // capped retry would land at once.
   return delayMs * (1 + Math.random() / 2);
-}
-
-/**
- * Reports a failed model request to Sentry under main's event name, and
- * returns the failure details that `endFailedTurn` stores.
- */
-function captureModelFailure(failure: ModelFailure): TurnFailure {
-  const eventId = logException(
-    new ModelRequestError(failure),
-    "agent.turn.provider_error",
-    {
-      ...modelFailureAttributes(failure),
-      "app.ai.failure_reason": failure.kind,
-    },
-  );
-  if (!eventId) {
-    throw new Error("Sentry did not return an event ID for a model failure");
-  }
-  return {
-    failureCode: "model_execution_failed",
-    failureReason: failure.kind,
-    eventId,
-  };
 }
 
 /**
