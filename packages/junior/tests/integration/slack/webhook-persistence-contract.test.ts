@@ -10,6 +10,8 @@ import {
   it,
   vi,
 } from "vitest";
+import { createSlackActor } from "@/chat/actor";
+import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { getChatConfig } from "@/chat/config";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import {
@@ -29,7 +31,12 @@ import { withConversationEventLock } from "@/conversation-events/lock";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { placeInputs } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
-import { juniorIdentities, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorIdentities,
+  juniorTurnInbox,
+  juniorTurns,
+} from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnPlacementRules } from "@/turn-steps/placement-rules";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -41,6 +48,7 @@ import {
 import {
   SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
+  createConversationWorkHarness,
   createConversationWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
@@ -49,6 +57,7 @@ import {
   slackEnvelope,
   slackWebhookRequest,
 } from "../../fixtures/conversation-work";
+import { finishRun } from "../../fixtures/thread-input";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
@@ -701,6 +710,47 @@ describe("Slack webhook Turn engine switch", () => {
         }),
       }),
     ]);
+  });
+
+  it("stores an allowed bot's mention with no author Identity, so Guardian reads it as another person's", async () => {
+    allowBot();
+    const work = await createConversationWorkHarness({
+      run: async (run) => await finishRun(run, { finalText: "Done." }),
+    });
+    const response = await handleSlackWebhookAndFlush({
+      request: slackWebhookRequest(allowedBotMention),
+      services: {
+        app: getAppContext(),
+        getSlackAdapter: () => work.adapter,
+        queue: work.queue,
+        runtime: work.runtime,
+        state: work.state,
+      },
+    });
+    expect(response.status).toBe(200);
+    await work.process(work.queue.takeMessage());
+
+    // Main stores the bot's mention with no author Identity.
+    await expect(
+      getDb()
+        .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
+        .from(juniorConversationEvents)
+        .where(
+          and(
+            eq(juniorConversationEvents.conversationId, conversationId),
+            eq(juniorConversationEvents.type, "message"),
+          ),
+        ),
+    ).resolves.toEqual([{ actorIdentityId: null }]);
+    // The bot is the Turn's Actor, but its own request never authorizes.
+    await expect(
+      readRootConversation({
+        actor: createSlackActor("T123", "UBOT", null),
+        conversationId,
+      }),
+    ).resolves.toMatchObject({
+      messages: [{ author: "other person", text: expect.any(String) }],
+    });
   });
 
   it("appends an allowed bot's mention as a core input with the bot's Identity on the core Turn engine", async () => {

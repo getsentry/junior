@@ -44,9 +44,12 @@ export function toConversationMessage(
   const imageAttachmentCount = messageHasPotentialImageAttachment
     ? countPotentialImageAttachments(args.entry.attachments)
     : 0;
-  const authorIdentityId = args.entry.author.isMe
-    ? undefined
-    : getMessageAuthorIdentityId(args.entry);
+  // A bot is not a person, so its message names no author Identity. Guardian
+  // and activity reads count a message with one as a person's.
+  const authorIdentityId =
+    args.entry.author.isMe || args.entry.author.isBot === true
+      ? undefined
+      : getMessageAuthorIdentityId(args.entry);
   const reviewItemChange = getMessageInboxItemChange(args.entry);
 
   return {
