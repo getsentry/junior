@@ -208,7 +208,6 @@ function startLeaseCheckIn(args: {
     void checkInConversationWork({
       conversationId: args.conversationId,
       leaseToken: args.leaseToken,
-      conversationStore: args.options.conversationStore,
       nowMs,
       state: args.options.state,
     }).then(
@@ -463,7 +462,6 @@ async function processConversationWorkInContext(
     const checkedIn = await checkInConversationWork({
       conversationId,
       leaseToken: lease.leaseToken,
-      conversationStore: options.conversationStore,
       nowMs: now(options),
       state: options.state,
     });
