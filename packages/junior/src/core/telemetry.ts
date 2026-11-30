@@ -6,6 +6,7 @@
 // Conversation history writer, but never chat's Turn engine, which core
 // replaces.
 import * as Sentry from "@sentry/node";
+import { getLogContextAttributesForSpan } from "@/chat/logging";
 
 /** Attribute values a span accepts. `undefined` values are not recorded. */
 export type SpanAttributes = Record<
@@ -71,7 +72,10 @@ export function countMetric(name: string, attributes: SpanAttributes): void {
 // OpenTelemetry status code for an error.
 const SPAN_STATUS_ERROR = 2;
 
-/** Runs `run` in a span whose op is `name`, and whose name is too by default. */
+/**
+ * Runs `run` in a span whose op is `name`, and whose name is too by default.
+ * The span has the bound log context's attributes, as main's spans do.
+ */
 export function withSpan<T>(
   name: string,
   attributes: SpanAttributes,
@@ -85,7 +89,7 @@ export function withSpan<T>(
       {
         name: options.spanName ?? name,
         op: name,
-        attributes,
+        attributes: { ...getLogContextAttributesForSpan(name), ...attributes },
         links: options.links?.flatMap(spanLink),
       },
       async (span) => {

@@ -122,7 +122,31 @@ export type AdvanceTurnOptions = {
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
+  /**
+   * Runs the work of one step of the claimed Turn in the host's telemetry
+   * context, so each span, log and failure capture of the step carries it.
+   */
+  withStepContext?: <T>(turn: ClaimedTurn, run: () => Promise<T>) => Promise<T>;
+  /**
+   * Reports a failure to the host's error tracker under main's event name,
+   * and gives the event id. When the failure ends the Turn, core stores the
+   * id as its `failure_event_id`.
+   */
+  captureFailure?: CaptureFailure;
 };
+
+/** The event names of main for the failures that core reports. */
+type FailureEventName =
+  | "conversation.work.failed"
+  | "conversation.work.retry.exhausted"
+  | "conversation.turn.agent_run_failed"
+  | "agent.turn.execution.failed";
+
+type CaptureFailure = (
+  error: unknown,
+  eventName: FailureEventName,
+  attributes: Record<string, string | number>,
+) => string | undefined;
 
 /** A wake that the queue delivers. */
 export type Wake = {
@@ -225,31 +249,47 @@ export async function runNextStep(
   if (!claim) {
     return undefined;
   }
+  const startedAtMs = Date.now();
+  const inStepContext = options.withStepContext ?? ((_turn, run) => run());
   try {
     // Inside the try, so a failed write here also releases the lease. After
     // the Turn ends, the release matches nothing, so an error in
     // reconcileTurn only makes the queue retry the wake.
-    // An attempt takes the inputs that are unread when it claims the Turn. A
-    // failed Turn drops them, and moves only inputs that came after its last
-    // claim.
-    const unread = await findUnreadInputs({ executor }, claim.turnId);
-    await markInputsAttempted(
-      { executor },
-      unread.map((input) => input.inputId),
-    );
-    if (claim.attempts > options.maxAttempts) {
-      return (await endFailedTurn({ executor }, claim, "attempts_exhausted", {
-        failureCode: "agent_run_failed",
-      }))
-        ? await turnEnded({ executor, queue }, claim.turnId)
-        : undefined;
-    }
-    return await runClaimedStep(
-      { executor, queue },
-      claim,
-      { unread, deadlineAtMs },
-      options,
-    );
+    return await inStepContext(claim, async () => {
+      try {
+        // An attempt takes the inputs that are unread when it claims the
+        // Turn. A failed Turn drops them, and moves only inputs that came
+        // after its last claim.
+        const unread = await findUnreadInputs({ executor }, claim.turnId);
+        await markInputsAttempted(
+          { executor },
+          unread.map((input) => input.inputId),
+        );
+        if (claim.attempts > options.maxAttempts) {
+          return (await endFailedTurn(
+            { executor },
+            claim,
+            "attempts_exhausted",
+            captureAttemptsExhausted(claim, options.captureFailure),
+          ))
+            ? await turnEnded({ executor, queue }, claim.turnId)
+            : undefined;
+        }
+        return await runClaimedStep(
+          { executor, queue },
+          claim,
+          { unread, deadlineAtMs },
+          options,
+        );
+      } catch (error) {
+        // Model requests do not throw, so no provider retry reaches here,
+        // unlike main's worker. Captured in the step's context.
+        options.captureFailure?.(error, "conversation.work.failed", {
+          "app.worker.elapsed_ms": Date.now() - startedAtMs,
+        });
+        throw error;
+      }
+    });
   } catch (error) {
     // The queue retries the wake. With a live lease, the retry would claim
     // nothing and the Turn would stay running.
@@ -277,6 +317,7 @@ async function runClaimedStep(
     tools,
     maxAttempts,
     compat__inputsRead,
+    captureFailure,
   }: AdvanceTurnOptions,
 ): Promise<ClaimedTurn | EndedTurn | undefined> {
   if (unread.length > 0) {
@@ -290,6 +331,7 @@ async function runClaimedStep(
   const step = await endTurnOnTurnFailedError(
     { executor, queue },
     claim,
+    captureFailure,
     async () => {
       const stepTools = await tools(
         claim,
@@ -461,6 +503,7 @@ async function retryStep(
 async function endTurnOnTurnFailedError<T>(
   { executor, queue }: Pick<EngineContext, "executor" | "queue">,
   claim: ClaimedTurn,
+  captureFailure: CaptureFailure | undefined,
   run: () => Promise<T>,
 ): Promise<T | EndedTurn | undefined> {
   try {
@@ -474,11 +517,64 @@ async function endTurnOnTurnFailedError<T>(
       { executor },
       claim,
       failed.message,
-      failed.failure,
+      captureExecutionFailure(failed, captureFailure),
     ))
       ? await turnEnded({ executor, queue }, claim.turnId)
       : undefined;
   }
+}
+
+/**
+ * The failure of a host's `TurnFailedError`. One with no event id, which the
+ * host did not report, is reported as main's failed agent run.
+ */
+function captureExecutionFailure(
+  failed: TurnFailedError,
+  captureFailure: CaptureFailure | undefined,
+): TurnFailure {
+  const { failure } = failed;
+  if (failure.eventId || !captureFailure) {
+    return failure;
+  }
+  const eventId = captureFailure(failed, "agent.turn.execution.failed", {
+    "app.ai.execution_failure_reason": failure.failureCode,
+    ...(failure.failureReason
+      ? { "app.ai.failure_reason": failure.failureReason }
+      : undefined),
+  });
+  return eventId ? { ...failure, eventId } : failure;
+}
+
+/**
+ * The failure of a Turn whose step failed on each try, reported as main's
+ * worker reports its last retry and the failed Turn. The Turn's event is the
+ * failed Turn's.
+ */
+function captureAttemptsExhausted(
+  claim: ClaimedTurn,
+  captureFailure: CaptureFailure | undefined,
+): TurnFailure {
+  const failure: TurnFailure = { failureCode: "agent_run_failed" };
+  if (!captureFailure) {
+    return failure;
+  }
+  // Sentry drops a second capture of the same error, so each has its own.
+  const message = "The Turn's step failed on each try";
+  captureFailure(new Error(message), "conversation.work.retry.exhausted", {
+    "app.run.id": claim.turnId,
+    "app.worker.retry_count": claim.attempts - 1,
+  });
+  // Main's keys. The Turn is the Run.
+  const eventId = captureFailure(
+    new Error(message),
+    "conversation.turn.agent_run_failed",
+    {
+      conversationId: claim.conversationId,
+      runId: claim.turnId,
+      turnId: claim.turnId,
+    },
+  );
+  return eventId ? { ...failure, eventId } : failure;
 }
 
 /**
