@@ -284,9 +284,8 @@ export function ConversationPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useConversationMemories(conversationId).data;
-  // The outline needs only the id. Start it with the page's other reads,
-  // not after the transcript's first render, which can take longer than
-  // those reads.
+  // The outline needs only the id, so it starts with the page's other
+  // reads, not after the transcript's first render, which can be slower.
   useConversationOutline(
     conversationId,
     view === "rich" &&
