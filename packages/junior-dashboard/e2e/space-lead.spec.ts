@@ -137,11 +137,11 @@ test("the Lead's own link shows the Conversation header", async ({
   const space = await page.request.get(
     `${dashboard.baseURL}/api/spaces/${BILLING_ID}`,
   );
-  const { leadConversationId } = (await space.json()) as {
-    leadConversationId: string;
+  const { rootConversationId } = (await space.json()) as {
+    rootConversationId: string;
   };
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(leadConversationId)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(rootConversationId)}`,
   );
   await expect(
     page.getByLabel("Conversation transcript").getByText(LEAD_REPLY),

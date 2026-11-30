@@ -134,7 +134,7 @@ export async function createSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
   name: string,
-): Promise<{ id: string; leadConversationId: string }> {
+): Promise<{ id: string; rootConversationId: string }> {
   const created = await api.request(
     "/api/spaces",
     jsonRequest(viewerEmail, { name }),
@@ -175,7 +175,7 @@ export async function createLeadConversation(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
 ): Promise<string> {
-  return (await createSpace(api, viewerEmail, "Eval work")).leadConversationId;
+  return (await createSpace(api, viewerEmail, "Eval work")).rootConversationId;
 }
 
 /**

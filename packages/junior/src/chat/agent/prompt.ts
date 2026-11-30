@@ -54,6 +54,7 @@ import {
   startsWithTag,
 } from "@sentry/junior-plugin-api";
 import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
+import type { ConversationSpace } from "@/chat/spaces/configuration";
 import { listWorkspaces } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
@@ -641,6 +642,8 @@ export async function assemblePrompt(args: {
   configurationValues: Record<string, unknown>;
   contextContentParts: UserContentPart[];
   conversationPrivacy?: ConversationPrivacy | undefined;
+  /** The Space that the Conversation is in. */
+  space?: ConversationSpace | undefined;
   existingSessionPiMessages?: PiMessage[] | undefined;
   existingTurnMessages: PiMessage[];
   priorPiMessages?: PiMessage[] | undefined;
@@ -748,6 +751,7 @@ export async function assemblePrompt(args: {
           : undefined,
         actor: isUserActor(args.currentActor) ? args.currentActor : undefined,
         configuration: args.configurationValues,
+        space: args.space,
       })
     : null;
   const turnContextParts: UserContentPart[] = turnContextPrompt

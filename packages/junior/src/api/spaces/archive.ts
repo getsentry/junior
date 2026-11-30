@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   setConversationArchive,
@@ -16,9 +16,9 @@ import {
 } from "./access";
 
 /**
- * Create the route that archives or restores a Space. A Space is its Lead,
- * so this archives or restores the Lead's tree, as for any root, and an
- * archive stops the tree's running work.
+ * Create the route that archives or restores a Space. A Space is its root
+ * Conversation, so this archives or restores the root's tree, as for any root,
+ * and an archive stops the tree's running work.
  */
 export function createSpaceArchiveRoutes(options: {
   queue: ConversationWorkQueue;
@@ -35,28 +35,28 @@ export function createSpaceArchiveRoutes(options: {
       const { spaceId } = context.req.valid("param");
       const { archived } = context.req.valid("json");
       const space = await requireMemberSpace(viewerUserId, spaceId);
-      const lead = await getSpaceLead(spaceId);
+      const root = await getSpaceRoot(spaceId);
       if (archived !== (space.archivedAt !== null)) {
-        // A Space archive applies whatever the Lead did since the page read
-        // it, so it does not check the Lead's activity.
+        // A Space archive applies whatever the root did since the page read
+        // it, so it does not check the root's activity.
         await setConversationArchive(
           archived
             ? {
                 applyToChildren: true,
                 archived: true,
-                conversationId: lead.conversationId,
+                conversationId: root.conversationId,
               }
             : {
                 applyToChildren: true,
                 archived: false,
-                conversationId: lead.conversationId,
+                conversationId: root.conversationId,
                 userId: viewerUserId,
               },
         );
       }
       // A retry after a failed stop finds the Space archived, so it stops
       // what is still running.
-      if (archived) await stopArchivedWork(lead.conversationId, options.queue);
+      if (archived) await stopArchivedWork(root.conversationId, options.queue);
       return await spaceResponse(viewerUserId, spaceId);
     },
   );

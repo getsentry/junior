@@ -135,11 +135,11 @@ export function useLeaveSpace() {
     mutationFn: (space: SpaceReport) =>
       post(
         conversationLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.leadConversationId)}/leave`,
+        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/leave`,
         {},
       ),
     onSuccess: (_left, space) => {
-      const leadId = space.leadConversationId;
+      const leadId = space.rootConversationId;
       if (space.visibility === "private") {
         queryClient.removeQueries({ queryKey: spaceKey(space.id) });
         queryClient.removeQueries({

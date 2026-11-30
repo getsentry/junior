@@ -107,9 +107,9 @@
     "id": "agent-teams:auto-archive-roots-only",
     "domain": "agent-teams",
     "area": "archive",
-    "behavior": "Auto-archive archives only root Conversations, and only when the whole tree is quiet and no Conversation in it needs a person; done child agents are not auto-archived and a Lead is never auto-archived.",
+    "behavior": "Auto-archive archives only root Conversations, and only when the whole tree is quiet and no Conversation in it needs a person; done child agents are not auto-archived and a Space's root is never auto-archived.",
     "sources": [
-      "src/api/conversations/auto-archive.ts:treeIsQuiet, 191 (root.kind <> lead)",
+      "src/api/conversations/auto-archive.ts:rootIsArchivable (root has no Space)",
       "design/agent-teams.md tree-auto-archive; Gaps \"auto-archive covers only roots\" (getsentry/junior#4409)"
     ],
     "entryPoints": ["scheduled auto-archive", "manual archive-done"],
@@ -447,10 +447,10 @@
     "id": "agent-teams:lead-child-update-starts-turn",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "Every child update to a Lead, done included, is Turn input in the Lead's mailbox; a done result (and a child message) carries a reminder to end with noReply when there is no news.",
+    "behavior": "Every child update to a Lead, done included, is Turn input in the Lead's mailbox; a done result (and a child message) to any root parent carries a reminder to end with noReply when there is no news.",
     "sources": [
       "src/chat/child-agents/result.ts:renderResultInput, withNoReplyReminder",
-      "src/chat/conversations/kind-behavior.ts:remindsNoReplyForChildStatus",
+      "src/chat/child-agents/child-input.ts:readChildConversationSender (parentIsRoot)",
       "design/lead.md Rules \"A child's done update reaches the Lead as a Conversation note and starts no Turn\"; Gaps \"Every child update starts a Lead Turn, also done\" (getsentry/junior#4413)"
     ],
     "entryPoints": ["child Turn end"],
@@ -490,17 +490,14 @@
     "domain": "agent-teams",
     "area": "lead",
     "behavior": "Each Space has exactly one Lead, a public-or-private-as-the-Space root Conversation named for the Space that follows a rename.",
-    "sources": [
-      "src/chat/lead/conversation.ts:getSpaceLead",
-      "design/lead.md intro"
-    ],
+    "sources": ["src/chat/spaces/root.ts:getSpaceRoot", "design/lead.md intro"],
     "entryPoints": ["create Space", "rename Space"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-conversation.test.ts",
         "line": 134,
-        "name": "keeps one public Lead for each Space, named for the Space",
+        "name": "keeps one public root for each Space, named for the Space",
         "path": "engine-neutral"
       },
       {
@@ -6800,7 +6797,7 @@
     "area": "web-api",
     "behavior": "A Conversation created in a Space starts as a child Thread of the Space's Lead, with the Space's visibility. A different visibility gets 400, and only members can message the Lead.",
     "sources": [
-      "packages/junior/src/api/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceLead)",
+      "packages/junior/src/api/conversations/create.ts:createConversationForViewer (requireSpaceForWork, getSpaceRoot)",
       "design/spaces.md"
     ],
     "entryPoints": ["POST /api/conversations spaceId"],

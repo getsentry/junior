@@ -73,7 +73,6 @@ failed, or still runs, without opening each Conversation.
   on one person comes from their Inbox, not from a status.
 - `archived-out` An archived Conversation keeps its status. It and its
   descendants do not count in the roll-up of an ancestor.
-- `space-roll-up` The roll-up of a Space is the roll-up of its Lead's tree.
 - `where-shown` Lists of Conversations, the Space sidebar, and the Threads
   panel show roll-ups. A Conversation's own page shows its own status.
 
