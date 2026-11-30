@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createAutomationTool } from "@/chat/automations/tools/create";
 import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { automationToolContext } from "@/chat/automations/tool-access";
@@ -22,6 +21,9 @@ import {
   createConfiguredJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -33,11 +35,11 @@ let queue: ConversationWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -59,7 +61,7 @@ describe("event automations with no identifier", () => {
 
   it("runs a trigger with no identifier once for each event, within its filters", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    await createApp({
+    const { context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         githubPlugin({
           pullRequestEvents: {
@@ -69,12 +71,12 @@ describe("event automations with no identifier", () => {
       ]),
     });
     try {
-      const catalog = buildEventCatalog(getAppContext());
+      const catalog = buildEventCatalog(appContext);
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
           createAutomationTool(
-            getAppContext(),
-            automationToolContext(context(getAppContext())),
+            appContext,
+            automationToolContext(context(appContext)),
             catalog,
           ),
           {
@@ -191,7 +193,7 @@ describe("event automations with no identifier", () => {
         let dispatched = 0;
         for (const event of events) {
           dispatched += (
-            await ingestEventAutomations(getAppContext(), event, {
+            await ingestEventAutomations(appContext, event, {
               queue,
               teamId,
             })
@@ -207,7 +209,7 @@ describe("event automations with no identifier", () => {
       ).toBe(0);
       const [sent] = queue.sentRecords();
       const dispatch = await getDispatchRecord(
-        getAppContext(),
+        appContext,
         sent!.conversationId.replace(/^agent-dispatch:/, ""),
       );
       // Guidance belongs to the event, so a trigger with no resource type
@@ -234,8 +236,8 @@ describe("event automations with no identifier", () => {
       ) =>
         execute(
           createUpdateAutomationTool(
-            getAppContext(),
-            automationToolContext(context(getAppContext())),
+            appContext,
+            automationToolContext(context(appContext)),
             catalog,
           ),
           { automation_id: automationId, trigger: { type: "event", ...next } },
@@ -312,9 +314,11 @@ describe("event automations with no identifier", () => {
   });
   it("skips events that an exclude filter names", async () => {
     vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
-    await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
+    const { context: appContext } = await createApp({
+      plugins: defineJuniorPlugins([sentryPlugin()]),
+    });
     try {
-      const catalog = buildEventCatalog(getAppContext());
+      const catalog = buildEventCatalog(appContext);
       const trigger = {
         type: "event",
         namespace: "sentry",
@@ -324,8 +328,8 @@ describe("event automations with no identifier", () => {
       const create = (next: Record<string, unknown>, toolCallId: string) =>
         execute(
           createAutomationTool(
-            getAppContext(),
-            automationToolContext(context(getAppContext())),
+            appContext,
+            automationToolContext(context(appContext)),
             catalog,
           ),
           {
@@ -358,7 +362,7 @@ describe("event automations with no identifier", () => {
       let key = 0;
       const ingest = (data: Record<string, unknown>) =>
         ingestEventAutomations(
-          getAppContext(),
+          appContext,
           {
             eventKey: `sentry:alert-${(key += 1)}`,
             eventType: "metric_alert.critical",
@@ -387,8 +391,8 @@ describe("event automations with no identifier", () => {
       // Null removes one exclude filter and keeps the other.
       const updated = (await execute(
         createUpdateAutomationTool(
-          getAppContext(),
-          automationToolContext(context(getAppContext())),
+          appContext,
+          automationToolContext(context(appContext)),
           catalog,
         ),
         {

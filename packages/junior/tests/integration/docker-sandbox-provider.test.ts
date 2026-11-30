@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import nodeHttp from "node:http";
 import net from "node:net";
 import tls from "node:tls";
@@ -49,11 +49,14 @@ async function curlJson(session: SandboxSession, url: string) {
 }
 
 /** Return the port of this process's egress proxy for one sandbox. */
-async function proxyPort(session: SandboxSession): Promise<number> {
+async function proxyPort(
+  app: AppContext,
+  session: SandboxSession,
+): Promise<number> {
   if (usesEgressRelay()) {
     const relay = await dockerJson<{
       Config: { Labels: Record<string, string> };
-    }>(getAppContext(), {
+    }>(app, {
       path: `/containers/${session.sandboxId}-egress/json`,
     });
     return Number(relay.Config.Labels["dev.junior.sandbox.relay-target"]);
@@ -103,14 +106,17 @@ async function countLoopbackHits(fn: () => Promise<void>): Promise<number> {
  * Send one credentialed request straight to the proxy from this process,
  * which is not a sandbox. Return what the proxy sent back.
  */
-async function unauthenticatedProxyReply(port: number): Promise<string> {
+async function unauthenticatedProxyReply(
+  app: AppContext,
+  port: number,
+): Promise<string> {
   const socket = usesEgressRelay()
     ? // A relay client that trusts the proxy but has no client certificate.
       tls.connect({
         host: "127.0.0.1",
         port,
         servername: RELAY_PROXY_HOST,
-        ca: await egressCaPem(getAppContext()),
+        ca: await egressCaPem(app),
       })
     : // A direct client from an address that is not a sandbox.
       net.connect({ host: "127.0.0.1", port });
@@ -135,9 +141,10 @@ async function unauthenticatedProxyReply(port: number): Promise<string> {
 describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
   "Docker sandbox provider",
   () => {
+    let appContext: AppContext;
     beforeEach(async () => {
       const { createApp, defineJuniorPlugins } = await import("@/app");
-      await createApp({
+      ({ context: appContext } = await createApp({
         plugins: defineJuniorPlugins([
           defineJuniorPlugin({
             manifest: {
@@ -170,8 +177,8 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
         waitUntil(task) {
           if (typeof task === "function") void task();
         },
-      });
-      await getAppContext().state.connect();
+      }));
+      await appContext.state.connect();
     });
 
     it(
@@ -184,7 +191,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
         const sessions: SandboxSession[] = [];
         try {
           const session = await createDockerSandboxProvider(
-            getAppContext(),
+            appContext,
           ).createSession({
             runtime: SANDBOX_RUNTIME,
             timeoutMs: SANDBOX_TIMEOUT_MS,
@@ -192,7 +199,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           sessions.push(session);
           await session.writeFiles([{ path: "notes/a.txt", content: "kept" }]);
           const resumed = await createDockerSandboxProvider(
-            getAppContext(),
+            appContext,
           ).getSession({
             name: session.sandboxId,
           });
@@ -203,15 +210,12 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // Production binds the credential token to the session id after
           // the sandbox exists, then updates the policy.
           await session.update({
-            networkPolicy: buildSandboxEgressNetworkPolicy(getAppContext(), {
-              credentialToken: createSandboxEgressCredentialToken(
-                getAppContext(),
-                {
-                  credentials: { actor: { type: "user", userId: "U123" } },
-                  egressId: session.sessionId,
-                  ttlMs: 60_000,
-                },
-              ),
+            networkPolicy: buildSandboxEgressNetworkPolicy(appContext, {
+              credentialToken: createSandboxEgressCredentialToken(appContext, {
+                credentials: { actor: { type: "user", userId: "U123" } },
+                egressId: session.sessionId,
+                ttlMs: 60_000,
+              }),
               traceConfig: { domains: [TRACE_DOMAIN] },
               traceHeaders: TRACE_HEADERS,
             }),
@@ -261,7 +265,10 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // Only sandboxes, or their relays with a client certificate, can
           // use the proxy.
           expect(
-            await unauthenticatedProxyReply(await proxyPort(session)),
+            await unauthenticatedProxyReply(
+              appContext,
+              await proxyPort(appContext, session),
+            ),
           ).toBe("");
 
           // Pass-through never reaches an address that is not public. The
@@ -295,7 +302,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
 
           const { snapshotId } = await session.snapshot();
           const booted = await createDockerSandboxProvider(
-            getAppContext(),
+            appContext,
           ).createSession({
             snapshotId,
             timeoutMs: SANDBOX_TIMEOUT_MS,

@@ -1,5 +1,4 @@
 import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
-import { getAppContext } from "@/app/context";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
@@ -30,6 +29,9 @@ import {
 } from "../fixtures/plugin-app";
 import { signedInViewer } from "../fixtures/user";
 import { resetTestEnv } from "../fixtures/stub-env";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockAcpDashboardConfig();
 
@@ -47,8 +49,8 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("JUNIOR_BASE_URL", "");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "junior.example.com");
     vi.stubEnv("VERCEL_URL", "preview.example.com");
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: {
         authRequired: false,
@@ -108,7 +110,7 @@ describe("remote ACP recovery", () => {
       completeAcpAuthorization({
         state: harness.state,
         transactionId,
-        user: await signedInViewer(getAppContext(), harness.actor.email),
+        user: await signedInViewer(appContext, harness.actor.email),
         userCode:
           userCode === "0000-0000-0000" ? "1111-1111-1111" : "0000-0000-0000",
       }),
@@ -144,7 +146,7 @@ describe("remote ACP recovery", () => {
       completeAcpAuthorization({
         state: harness.state,
         transactionId,
-        user: await signedInViewer(getAppContext(), harness.actor.email),
+        user: await signedInViewer(appContext, harness.actor.email),
         userCode,
       }),
     ).resolves.toBe("expired");
@@ -156,7 +158,7 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("JUNIOR_BASE_URL", "");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
     vi.stubEnv("VERCEL_URL", "");
-    const harness = await createConversationWebHarness(getAppContext());
+    const harness = await createConversationWebHarness(testApp());
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
       dashboard: { authRequired: false },
@@ -221,8 +223,8 @@ describe("remote ACP recovery", () => {
   });
 
   it("rejects a second authenticate request without replacing the pending sign-in", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const initialized = await app.fetch(initializeRequest());
@@ -295,7 +297,7 @@ describe("remote ACP recovery", () => {
       completeAcpAuthorization({
         state: harness.state,
         transactionId,
-        user: await signedInViewer(getAppContext(), harness.actor.email),
+        user: await signedInViewer(appContext, harness.actor.email),
         userCode: verificationCodeFromElicitation(params),
       }),
     ).resolves.toBe("completed");
@@ -314,7 +316,7 @@ describe("remote ACP recovery", () => {
     const modelStarted = deferred();
     const releaseModel = deferred();
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       createModelStream([
         {
           type: "text",
@@ -324,11 +326,11 @@ describe("remote ACP recovery", () => {
         },
       ]),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const sessionCreated = deferred<string>();
-    const firstPrompt = withAcpClient(getAppContext(), {
+    const firstPrompt = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -353,7 +355,7 @@ describe("remote ACP recovery", () => {
     const draining = harness.drain();
     await modelStarted.promise;
 
-    const secondPromptError = await withAcpClient(getAppContext(), {
+    const secondPromptError = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -401,7 +403,7 @@ describe("remote ACP recovery", () => {
       // The search connects the MCP provider. Without credentials, the Turn
       // pauses for authorization and never reaches the reply.
       const harness = await createConversationWebHarness(
-        getAppContext(),
+        testApp(),
         createModelStream([
           {
             type: "toolCall",
@@ -415,12 +417,12 @@ describe("remote ACP recovery", () => {
           { type: "text", text: "Auth-paused Turn must not reply." },
         ]),
       );
-      const { app } = await createApp({
+      const { app, context: appContext } = await createApp({
         conversationWork: harness.conversationWork,
       });
       const sessionCreated = deferred<string>();
       let cancelActiveTurn: (() => Promise<void>) | undefined;
-      const prompt = withAcpClient(getAppContext(), {
+      const prompt = withAcpClient(appContext, {
         app,
         email: harness.actor.email,
         run: async (context) => {
@@ -452,7 +454,7 @@ describe("remote ACP recovery", () => {
         "authorization",
       );
 
-      const secondPromptError = await withAcpClient(getAppContext(), {
+      const secondPromptError = await withAcpClient(appContext, {
         app,
         email: harness.actor.email,
         run: async (context) => {
@@ -496,18 +498,18 @@ describe("remote ACP recovery", () => {
 
   it("cancels a yielded Turn from another request", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       createModelStream([
         { type: "toolCall", name: "systemTime", arguments: {} },
         { type: "text", text: "Cancelled resume must not reply." },
       ]),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
-    const prompt = withAcpClient(getAppContext(), {
+    const prompt = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch: appFetch(app),
@@ -561,7 +563,7 @@ describe("remote ACP recovery", () => {
     const terminalPersisted = deferred();
     const releaseWorker = deferred();
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("Follow-up complete."),
     );
     let holdFirstAcknowledgement = true;
@@ -651,7 +653,7 @@ describe("remote ACP recovery", () => {
       if (isFollowUp) secondPromptPosted.resolve();
       return response;
     };
-    const prompts = withAcpClient(getAppContext(), {
+    const prompts = withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       fetch,
@@ -704,7 +706,7 @@ describe("remote ACP recovery", () => {
 
     let prematurePromptError: unknown;
     try {
-      prematurePromptError = await withAcpClient(getAppContext(), {
+      prematurePromptError = await withAcpClient(appContext, {
         app,
         email: harness.actor.email,
         run: async (context) => {
@@ -750,18 +752,18 @@ describe("remote ACP recovery", () => {
 
   it("returns a terminal after failed cleanup and during a later Turn", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("First Turn complete."),
     );
-    const conversations = createAcpConversations(getAppContext(), {
-      sql: getAppContext().sql,
+    const conversations = createAcpConversations(testApp(), {
+      sql: testApp().sql,
       conversationStore: harness.conversationStore,
-      eventStore: getAppContext().stores.events,
+      eventStore: testApp().stores.events,
       queue: harness.queue,
       state: harness.state,
     });
     const conversationId = `local:acp:${"1".repeat(32)}`;
-    const user = await signedInViewer(getAppContext(), harness.actor.email);
+    const user = await signedInViewer(testApp(), harness.actor.email);
     await conversations.create({ conversationId, user });
     const first = await conversations.prompt({
       conversationId,
@@ -803,7 +805,7 @@ describe("remote ACP recovery", () => {
     if (second.status !== "accepted") {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
-    await createTurnLifecycle(getAppContext()).start({
+    await createTurnLifecycle(testApp()).start({
       conversationId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],
@@ -825,13 +827,13 @@ describe("remote ACP recovery", () => {
 
   it("recovers prompt acceptance after the first queue send fails", async () => {
     const harness = await createConversationWebHarness(
-      getAppContext(),
+      testApp(),
       streamReplies("Recovered queue reply."),
     );
-    const { app } = await createApp({
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const sessionId = await withAcpClient(getAppContext(), {
+    const sessionId = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -845,7 +847,7 @@ describe("remote ACP recovery", () => {
       state: harness.state,
     });
     const { connectionId, cookie } = await openAuthenticatedAcpConnection(
-      getAppContext(),
+      appContext,
       {
         app,
         email: harness.actor.email,
@@ -891,11 +893,11 @@ describe("remote ACP recovery", () => {
   }, 20_000);
 
   it("rejects a prompt before acceptance when its output stream is full", async () => {
-    const harness = await createConversationWebHarness(getAppContext());
-    const { app } = await createApp({
+    const harness = await createConversationWebHarness(testApp());
+    const { app, context: appContext } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const sessionId = await withAcpClient(getAppContext(), {
+    const sessionId = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -909,7 +911,7 @@ describe("remote ACP recovery", () => {
       state: harness.state,
     });
     const { connectionId, cookie } = await openAuthenticatedAcpConnection(
-      getAppContext(),
+      appContext,
       {
         app,
         email: harness.actor.email,

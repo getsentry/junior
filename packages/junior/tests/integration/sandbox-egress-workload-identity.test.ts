@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +29,9 @@ import {
   workloadIdentityRequests,
 } from "../msw/handlers/workload-identity";
 import { resetTestEnv } from "../fixtures/stub-env";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/workload-identity",
@@ -48,7 +51,7 @@ const WORKLOAD_IDENTITY_PROVIDER =
  */
 async function startApp() {
   const provider = { workloadIdentityProvider: WORKLOAD_IDENTITY_PROVIDER };
-  await createApp({
+  const { context: appContext } = await createApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: {
@@ -113,6 +116,7 @@ async function startApp() {
       }
     },
   });
+  return appContext;
 }
 
 describe("sandbox egress workload identity credentials", () => {
@@ -127,27 +131,25 @@ describe("sandbox egress workload identity credentials", () => {
 
   /** Send one request from the sandbox through the real egress proxy. */
   async function sendFromSandbox(
+    app: AppContext,
     host: string,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    const credentialToken = createSandboxEgressCredentialToken(
-      getAppContext(),
-      {
-        credentials: { actor: { type: "user", userId: "U123" } },
-        egressId: EGRESS_ID,
-        ttlMs: 2 * 60 * 60 * 1000,
-      },
-    );
+    const credentialToken = createSandboxEgressCredentialToken(app, {
+      credentials: { actor: { type: "user", userId: "U123" } },
+      egressId: EGRESS_ID,
+      ttlMs: 2 * 60 * 60 * 1000,
+    });
     const policy = toVercelNetworkPolicy(
-      getAppContext(),
-      buildSandboxEgressNetworkPolicy(getAppContext(), { credentialToken }),
+      app,
+      buildSandboxEgressNetworkPolicy(app, { credentialToken }),
     ) as { allow: Record<string, Array<{ forwardURL: string }>> };
     const forwardURL = policy.allow[host]?.[0]?.forwardURL;
     if (!forwardURL) {
       throw new Error(`Missing forwardURL for ${host}`);
     }
     return await proxyVercelSandboxEgressRequest(
-      getAppContext(),
+      app,
       new Request(`${forwardURL}/api/queries`, {
         headers: {
           "vercel-forwarded-host": host,
@@ -164,6 +166,7 @@ describe("sandbox egress workload identity credentials", () => {
     );
   }
 
+  let appContext: AppContext;
   beforeEach(async () => {
     resetTestEnv({
       JUNIOR_BASE_URL: BASE_URL,
@@ -175,8 +178,8 @@ describe("sandbox egress workload identity credentials", () => {
     upstreamHeaders.length = 0;
     upstreamFetch.mockClear();
     pluginApp = await createPluginAppFixture([FIXTURE_PLUGIN_ROOT]);
-    await getAppContext().state.connect();
-    await startApp();
+    await testApp().state.connect();
+    appContext = await startApp();
   });
 
   afterEach(async () => {
@@ -188,7 +191,7 @@ describe("sandbox egress workload identity credentials", () => {
 
   it("sends an IAP service account JWT in Proxy-Authorization next to static API headers, keeps only the token in the shared lease, and mints again when it expires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const response = await sendFromSandbox(IAP_HOST, {
+    const response = await sendFromSandbox(appContext, IAP_HOST, {
       "proxy-authorization": "Bearer host_managed_credential",
     });
 
@@ -224,12 +227,12 @@ describe("sandbox egress workload identity credentials", () => {
 
     // Host state keeps only the minted token, never the static API key.
     const stored = await getSandboxEgressCredentialLease(
-      getAppContext(),
+      appContext,
       "iap-app",
       { name: "installation-workload-identity", access: "read" },
       parseSandboxEgressCredentialToken(
-        getAppContext(),
-        createSandboxEgressCredentialToken(getAppContext(), {
+        appContext,
+        createSandboxEgressCredentialToken(appContext, {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: EGRESS_ID,
           ttlMs: 60_000,
@@ -248,14 +251,14 @@ describe("sandbox egress workload identity credentials", () => {
     // API headers resolve from env on each request.
     vi.stubEnv("IAP_APP_API_KEY", "rotated-api-key");
     vi.setSystemTime(Date.now() + 54 * 60 * 1000);
-    expect((await sendFromSandbox(IAP_HOST)).status).toBe(200);
+    expect((await sendFromSandbox(appContext, IAP_HOST)).status).toBe(200);
     expect(workloadIdentityRequests()).toHaveLength(2);
     expect(upstreamHeaders[1]?.get("authorization")).toBe(
       "Key rotated-api-key",
     );
 
     vi.setSystemTime(Date.now() + 2 * 60 * 1000);
-    expect((await sendFromSandbox(IAP_HOST)).status).toBe(200);
+    expect((await sendFromSandbox(appContext, IAP_HOST)).status).toBe(200);
     expect(workloadIdentityRequests()).toHaveLength(4);
     expect(upstreamHeaders[2]?.get("proxy-authorization")).toBe(
       `Bearer ${GCP_SIGNED_JWT}`,
@@ -264,7 +267,7 @@ describe("sandbox egress workload identity credentials", () => {
 
   it("sends Cloud Run ID tokens, Google access tokens, and Azure access tokens in the configured header", async () => {
     for (const host of [CLOUD_RUN_HOST, GOOGLE_API_HOST, AZURE_HOST]) {
-      expect((await sendFromSandbox(host)).status).toBe(200);
+      expect((await sendFromSandbox(appContext, host)).status).toBe(200);
     }
 
     const [cloudRun, googleApi, azure] = upstreamHeaders;
@@ -329,7 +332,7 @@ describe("sandbox egress workload identity credentials", () => {
 
     const started = createApp({
       plugins: defineJuniorPlugins([plugin("alpha"), plugin("beta")]),
-    }).then(() => sendFromSandbox("alpha.example.test"));
+    }).then(({ context }) => sendFromSandbox(context, "alpha.example.test"));
 
     await expect(started).rejects.toThrow(
       'Duplicate workload identity gcp service account shared@example-project.iam.gserviceaccount.com in plugin "beta" already declared by plugin "alpha"',
@@ -340,12 +343,12 @@ describe("sandbox egress workload identity credentials", () => {
     // Injected fault: IAM Credentials denies the service account.
     failWorkloadIdentityStep("gcp-iam-credentials", 403);
 
-    const response = await sendFromSandbox(IAP_HOST);
+    const response = await sendFromSandbox(appContext, IAP_HOST);
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).not.toHaveBeenCalled();
     const signal = await consumeSandboxEgressAuthRequiredSignal(
-      getAppContext(),
+      appContext,
       EGRESS_ID,
     );
     expect(signal).toMatchObject({
@@ -363,12 +366,12 @@ describe("sandbox egress workload identity credentials", () => {
       new Response("denied", { status: 401 }),
     );
 
-    const response = await sendFromSandbox(IAP_HOST);
+    const response = await sendFromSandbox(appContext, IAP_HOST);
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
     const signal = await consumeSandboxEgressAuthRequiredSignal(
-      getAppContext(),
+      appContext,
       EGRESS_ID,
     );
     expect(signal).toMatchObject({
@@ -387,7 +390,7 @@ describe("sandbox egress workload identity credentials", () => {
       new Response('{"error":{"status":"PERMISSION_DENIED"}}', { status: 403 }),
     );
 
-    const denied = await sendFromSandbox(GOOGLE_API_HOST);
+    const denied = await sendFromSandbox(appContext, GOOGLE_API_HOST);
 
     expect(denied.status).toBe(403);
     expect(await denied.text()).toBe(
@@ -395,10 +398,12 @@ describe("sandbox egress workload identity credentials", () => {
     );
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
     expect(
-      await consumeSandboxEgressAuthRequiredSignal(getAppContext(), EGRESS_ID),
+      await consumeSandboxEgressAuthRequiredSignal(appContext, EGRESS_ID),
     ).toBeUndefined();
 
-    expect((await sendFromSandbox(GOOGLE_API_HOST)).status).toBe(200);
+    expect((await sendFromSandbox(appContext, GOOGLE_API_HOST)).status).toBe(
+      200,
+    );
     expect(
       workloadIdentityRequests().filter(
         (request) => request.step === "gcp-iam-credentials",
