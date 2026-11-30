@@ -68,7 +68,7 @@ async function echoPayload(
   return (await options?.onPayload?.(payload, model)) ?? payload;
 }
 const sentBody = (modelId: string) =>
-  withEnabledGatewayProviders(getStateAdapter(), echoPayload)(
+  withEnabledGatewayProviders(getAppContext(), echoPayload)(
     resolveGatewayModel(modelId),
     {},
   );

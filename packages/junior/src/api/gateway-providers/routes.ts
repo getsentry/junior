@@ -79,7 +79,7 @@ export function createGatewayProviderRoutes(options: {
       // Read before the write, so a failed provider lookup fails the save
       // instead of reporting an error for a setting that changed.
       const current = await readGatewayProviders(options.app.state, warmed);
-      await saveEnabledProviders(options.app.state, enabled);
+      await saveEnabledProviders(options.app, enabled);
       logInfo("dashboard.gateway_providers.updated", {
         "app.gateway.enabled_providers": enabled ?? ["*"],
       });

@@ -496,7 +496,7 @@ describe("cache warming gap segments", () => {
         definitionsKey,
       );
       await (
-        await recorder.wrap(modelStreamFor(getAppContext().state))(
+        await recorder.wrap(modelStreamFor(getAppContext()))(
           model,
           imageContext,
           {},

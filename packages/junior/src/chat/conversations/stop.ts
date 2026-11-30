@@ -46,6 +46,7 @@ export async function stopConversation(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;
@@ -142,6 +143,7 @@ export async function stopConversationAndChildAgents(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: Omit<Parameters<typeof stopConversationTree>[2], "nowMs"> & {
     conversationId: string;

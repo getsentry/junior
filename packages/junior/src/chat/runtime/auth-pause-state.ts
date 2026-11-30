@@ -43,6 +43,7 @@ export async function persistAuthPauseTurnState(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     sessionId: string;

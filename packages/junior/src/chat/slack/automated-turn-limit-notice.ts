@@ -89,6 +89,7 @@ export async function stopAtAutomatedTurnLimit(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;

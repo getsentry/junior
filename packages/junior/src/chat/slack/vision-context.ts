@@ -240,7 +240,7 @@ function visionCost(conversationId: string | undefined): ConversationModelCost {
 }
 
 async function summarizeImageWithVision(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     completeText: typeof completeText;
     visionModelId: string | undefined;
@@ -353,7 +353,10 @@ async function storeSlackFile(
 }
 
 async function resolveUserAttachmentsWithDeps(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
   deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
@@ -646,7 +649,7 @@ async function resolveUserAttachmentsWithDeps(
 }
 
 async function summarizeConversationImage(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     imageData: Buffer;
     mimeType: string;
@@ -705,7 +708,7 @@ async function summarizeConversationImage(
 }
 
 async function hydrateConversationVisionContextWithDeps(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   conversation: ThreadConversationState,
   context: {
     conversationId?: string;
@@ -923,7 +926,10 @@ async function hydrateConversationVisionContextWithDeps(
 
 /** Build the vision service that owns thread image hydration and attachment preprocessing. */
 export function createVisionContextService(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   deps: VisionContextDeps,
 ): VisionContextService {
   return {

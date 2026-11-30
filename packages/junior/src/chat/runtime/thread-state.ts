@@ -129,6 +129,7 @@ export async function persistThreadStateById(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   threadId: string,
   patch: ThreadStatePatch,

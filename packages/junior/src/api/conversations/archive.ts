@@ -167,6 +167,7 @@ export async function stopArchivedWork(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
   queue: ConversationWorkQueue,
@@ -229,6 +230,7 @@ export async function archiveConversation(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   viewer: User,
   conversationId: string,

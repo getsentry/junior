@@ -83,7 +83,7 @@ function parseCatchUp(reply: string): CatchUp | undefined {
 
 /** Summarize the rows a reader has not read with the fast model. */
 export async function generateCatchUp(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     completeText: typeof completeText;
     conversationId: string;

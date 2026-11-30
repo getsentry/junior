@@ -189,6 +189,7 @@ export function createPrepareTurnState(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   deps: PrepareTurnStateDeps,
 ) {

@@ -231,6 +231,7 @@ export function createAutomationTool(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,

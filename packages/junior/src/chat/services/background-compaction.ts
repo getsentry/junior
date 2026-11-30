@@ -189,7 +189,7 @@ function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
  * is written, the request times out and counts as a failed attempt.
  */
 export async function requestBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     agent: Agent;
     conversationId: string;
@@ -225,7 +225,7 @@ export async function requestBackgroundCompaction(
 }
 
 async function requestAboveMark(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     agent: Agent;
     conversationId: string;
@@ -366,7 +366,7 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -392,7 +392,7 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
@@ -488,7 +488,7 @@ async function prepareSummary(
         const summaryStreamFn = createTracedStreamFn({
           conversationPrivacy: snapshot.conversationPrivacy,
           promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          base: streamFn ?? modelStreamFor(app.state),
+          base: streamFn ?? modelStreamFor(app),
         });
         const tools = snapshot.tools.map((tool) => ({
           ...tool,

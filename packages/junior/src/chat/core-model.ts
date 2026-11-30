@@ -104,14 +104,14 @@ async function recordCost(
 
 /** Run a text completion and attribute its cost. */
 export async function completeText(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   params: Attributed<
     Omit<Parameters<typeof gateway.completeText>[0], "stream">
   >,
 ): Promise<Awaited<ReturnType<typeof gateway.completeText>>> {
   const result = await gateway.completeText({
     ...gatewayParams(params),
-    stream: modelStreamFor(app.state),
+    stream: modelStreamFor(app),
   });
   await recordCost(
     app,

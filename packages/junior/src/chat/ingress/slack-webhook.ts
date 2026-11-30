@@ -387,6 +387,7 @@ async function routeParsedMessage(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     adapter: SlackAdapter;

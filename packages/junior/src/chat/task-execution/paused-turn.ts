@@ -131,6 +131,7 @@ async function persistCompletedReplyState(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     turn: TurnRecord;
@@ -197,6 +198,7 @@ async function persistFailedReplyState(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   turn: TurnRecord,
   errorMessage = "Paused agent run failed while continuing",
@@ -237,6 +239,7 @@ async function persistStoppedTurnState(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   turn: TurnRecord,
 ): Promise<void> {
@@ -278,6 +281,7 @@ async function failPausedTurnStart(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     errorMessage: string;
@@ -714,6 +718,7 @@ async function failStrandedTurnWithFallback(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;
