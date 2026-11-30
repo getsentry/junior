@@ -5,7 +5,7 @@
 // Main's Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
-import { credentialContextForActor } from "@/chat/credentials/context";
+import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createAgentSandbox } from "@/chat/agent/sandbox";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -28,6 +28,7 @@ import type {
   ToolExecutionContext,
 } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
+import { withAuthGate } from "./auth-gate";
 import type { TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
 import { turnToolHooks } from "./tool-hooks";
@@ -141,10 +142,10 @@ async function turnTools(
   turn: ClaimedTurn,
   limits: TurnLimits,
 ): Promise<StepTools> {
-  const [sandboxRef, { actor, review }] = await Promise.all([
+  const [sandboxRef, { requester, review }] = await Promise.all([
     getPersistedThreadState(turn.conversationId).then(getPersistedSandboxState),
-    findTurnRequester(deps, turn.turnId).then(async (requester) => ({
-      actor: requester.requester.payload.actor,
+    findTurnRequester(deps, turn).then(async (requester) => ({
+      requester,
       review: await createTurnToolReview(deps, turn, requester),
     })),
   ]);
@@ -157,7 +158,8 @@ async function turnTools(
     skills: [],
     traceContext: { conversationId: turn.conversationId },
     conversationId: turn.conversationId,
-    credentialEgress: credentialContextForActor(actor),
+    credentialEgress: requester.credentialContext,
+    credentialAuditSource: credentialAuditSource(requester.requester.source),
     prepareSandbox: () => {},
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
@@ -175,12 +177,17 @@ async function turnTools(
         ),
       ),
       ...sandboxTools.map(([name, tool]) =>
-        coreTool(name, tool, (input, context) =>
-          sandbox.tools.execute({
-            toolName: name,
-            input: sandboxInput(name, input, context),
-            signal: context.signal,
-          }),
+        withAuthGate(
+          deps,
+          turn,
+          requester,
+          coreTool(name, tool, (input, context) =>
+            sandbox.tools.execute({
+              toolName: name,
+              input: sandboxInput(name, input, context),
+              signal: context.signal,
+            }),
+          ),
         ),
       ),
     ],

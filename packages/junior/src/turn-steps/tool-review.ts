@@ -9,7 +9,6 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { recordGuardianActionReviewed } from "@/chat/conversations/projection";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { completeObject } from "@/chat/core-model";
-import { credentialContextForActor } from "@/chat/credentials/context";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
@@ -60,7 +59,7 @@ function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
-  { inputs, requester }: TurnRequester,
+  { inputs, requester, credentialContext }: TurnRequester,
 ): Promise<ToolActionReview> {
   const [turnMessages, { destination }] = await Promise.all([
     loadTurnAgentHistory({ executor }, turn.turnId),
@@ -86,7 +85,7 @@ export async function createTurnToolReview(
     context: {
       actor,
       conversationId: turn.conversationId,
-      credentialContext: credentialContextForActor(actor),
+      credentialContext,
       destination,
       source: requester.source,
       userIntent: () => userIntent,

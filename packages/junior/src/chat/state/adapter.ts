@@ -6,11 +6,12 @@ import { getAppContext } from "@/app/context";
 import { getChatConfig, type ChatConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
+import {
+  REDIS_STATE_KEY_PREFIX,
+  REDIS_STATE_VALUE_KEY_PREFIX,
+} from "@/chat/state/redis-keys";
 
 const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
-// The Redis adapter keeps `get` and `set` values as JSON under
-// `{prefix}:cache:{key}`. The batch reads and writes below use the same keys.
-const REDIS_STATE_KEY_PREFIX = "chat-sdk";
 
 /**
  * Open the base adapter on first use and connect before each operation,
@@ -347,7 +348,7 @@ export async function getDefaultRedisStateAdapterFor(
 /** The Redis key that the default Redis adapter uses for one state value key. */
 export function redisStateKey(key: string): string {
   const prefix = getChatConfig().state.keyPrefix;
-  return `${REDIS_STATE_KEY_PREFIX}:cache:${prefix ? `${prefix}:` : ""}${key}`;
+  return `${REDIS_STATE_VALUE_KEY_PREFIX}${prefix ? `${prefix}:` : ""}${key}`;
 }
 
 /** Read state values in one Redis round trip. Other adapters read each key. */

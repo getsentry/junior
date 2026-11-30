@@ -18,6 +18,7 @@ import {
 } from "@/chat/agent-dispatch/store";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
+import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -41,6 +42,7 @@ type InputFacts = {
   actor: Actor;
   /** Undefined when the message names no Identity of its own. */
   actorIdentityId: string | undefined;
+  credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
   source: Source;
   text: string;
@@ -114,14 +116,21 @@ async function webFacts(message: InboundMessage): Promise<InputFacts> {
   };
 }
 
-function eventFacts(message: InboundMessage): InputFacts {
+// A timer Watch's Event carries its creator's subject. The Event code
+// imports the mailbox store, which imports this file, so it loads here.
+async function eventFacts(message: InboundMessage): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Event input has invalid metadata");
   }
+  const { timerWatchCredentialSubject } =
+    await import("@/chat/events/notification");
   return {
     actor: EVENT_SYSTEM_ACTOR,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    credentialSubject: timerWatchCredentialSubject(message.conversationId, [
+      message,
+    ]),
     destination: null,
     source: createEventSource(metadata.event),
     text: message.input.text,
@@ -139,6 +148,7 @@ async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
   return {
     actor: dispatch.actor,
     actorIdentityId: message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID,
+    credentialSubject: dispatch.credentialSubject,
     destination: dispatch.destination,
     source: dispatch.source,
     text: dispatch.input,
@@ -152,7 +162,7 @@ async function inputFacts(message: InboundMessage): Promise<InputFacts> {
     case "web":
       return await webFacts(message);
     case "event":
-      return eventFacts(message);
+      return await eventFacts(message);
     case "plugin":
       return await dispatchFacts(message);
     default:
@@ -194,6 +204,9 @@ export async function appendCoreInboundMessage(
       payload: turnInputPayloadSchema.parse({
         text: facts.text,
         actor: facts.actor,
+        ...(facts.credentialSubject
+          ? { credentialSubject: facts.credentialSubject }
+          : undefined),
         ...(answer
           ? {
               runtimeInput: {

@@ -95,4 +95,10 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
    * every result. Same rule as pi-agent-core's `terminate`.
    */
   endsTurn?: boolean;
+  /**
+   * The Turn waits after this batch, with its results committed, until the
+   * host clears `reason` with `clearWait` or `untilMs` (epoch ms) passes.
+   * One result that waits is enough. Core only compares `reason`.
+   */
+  waits?: { reason: string; untilMs: number };
 };

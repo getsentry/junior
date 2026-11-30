@@ -2,8 +2,9 @@
 // values does not bundle the store.
 
 /**
- * What an agent does now, for every agent that a list shows. The words are
- * the Conversation execution status, plus `stopped` after a stop.
+ * What a child agent's worker does now, as the dashboard's list of child
+ * agents shows it. The words are the Conversation execution status, plus
+ * `stopped` after a stop.
  */
 export const AGENT_STATUSES = [
   "pending",

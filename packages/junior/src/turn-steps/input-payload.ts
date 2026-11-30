@@ -3,6 +3,7 @@
 // the tools of each step.
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { credentialSubjectSchema } from "@/chat/credentials/context";
 
 /** Parses the payload of an inbox row that the host wrote. */
 export const turnInputPayloadSchema = z
@@ -16,6 +17,9 @@ export const turnInputPayloadSchema = z
       .object({ text: z.string().min(1), requestText: z.string().optional() })
       .strict()
       .optional(),
+    // The delegated subject that main gives this input: a creator-mode
+    // Automation's, or a timer Watch's that verified at intake.
+    credentialSubject: credentialSubjectSchema.optional(),
   })
   .strict();
 

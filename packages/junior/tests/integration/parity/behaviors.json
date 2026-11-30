@@ -15,8 +15,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "likely-core-gap",
-    "note": "Inferred: core maps credentials from the Turn's Actor only (src/turn-steps/tools.ts header)."
+    "note": "Core maps credentials from the Turn requester's Actor and the delegated subject that every input carries (src/turn-steps/requester.ts). Core takes no parent messages, so a timer subject is checked for the Turn's own Conversation only and never comes from an ancestor."
   },
   {
     "id": "agent-teams:archive-closes-child-todos",
@@ -4453,7 +4452,7 @@
     "sources": [
       "packages/junior/src/chat/event-automations/ingest.ts (dispatchEventAutomation options)",
       "packages/junior/src/chat/agent-dispatch/work.ts:buildDispatchRoutingContext",
-      "packages/junior/src/turn-steps/ingress.ts:dispatchFacts (text, actor, source, destination only)"
+      "packages/junior/src/turn-steps/ingress.ts:dispatchFacts (text, actor, source, destination, credential subject)"
     ],
     "entryPoints": ["Event automation", "Scheduled automation"],
     "mainCases": [
@@ -4487,7 +4486,7 @@
       }
     ],
     "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... dispatch skill, outcomes and attribution' and 'credential subjects'. The open questions are part of the input text, so they reach core."
+    "note": "Still missing on core: the dispatch skill, outcome Destinations and reply attribution (getsentry/junior#4622 body, 'Not handled on core yet'). The creator credential subject reaches core: ingress stores the dispatch's subject and the Turn acts with it (src/turn-steps/requester.ts). The open questions are part of the input text, so they reach core."
   },
   {
     "id": "intake:automation-run-owns-its-thread",
@@ -6426,8 +6425,7 @@
         "path": "main-only"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "getsentry/junior#4622 body, 'Not handled on core yet': 'Not mapped: ... credential subjects'."
+    "note": "Core ingress stores the subject that timerWatchCredentialSubject verifies, and each step checks it again with verifiedTimerWatchSubject and acts with it only when every input of the Turn has a valid subject for the same user (src/turn-steps/requester.ts)."
   },
   {
     "id": "intake:timer-watch-fires",
@@ -9489,7 +9487,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools. Credential subjects on run dispatch are also unmapped (getsentry/junior#4622)."
+    "note": "Still missing on core: the Automation tools that set the credential mode. Core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools (packages/junior/src/turn-steps/tools.ts header). A creator-mode run's credential subject does reach core, and the Turn acts with it (src/turn-steps/requester.ts)."
   },
   {
     "id": "product-features:auto-delete-dismisses-run-items",
@@ -9860,7 +9858,8 @@
     "area": "automations-runs",
     "behavior": "A run that cannot work (blocked report or missing authorization) blocks the Automation until resumed, DMs only its creator once with the reason, adds an Automation alert to their Inbox, and posts nothing to the Destination.",
     "sources": [
-      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn / missingAuthorizationReason",
+      "packages/junior/src/chat/agent-dispatch/work.ts:persistBlockedDispatchTurn",
+      "packages/junior/src/chat/services/auth-pause.ts:missingAuthorizationReason",
       "packages/junior/src/chat/agent-dispatch/store.ts:markDispatchBlocked (notifyAutomationBlocked)",
       "packages/junior/src/chat/automations/block-run.ts:blockRunAutomation",
       "design/automations.md: \"A block pauses the Automation until someone resumes it.\"",
@@ -12852,8 +12851,7 @@
         "path": "engine-neutral"
       }
     ],
-    "coreFlag": "known-core-gap",
-    "note": "core builds the context with credentialContextForActor(actor) of the latest input (turn-steps/tools.ts); delegated credential subjects are not mapped on core per #4622 ('credential subjects' unmapped) → known-core-gap for Automation/creator-credential Turns"
+    "note": "Core Turns use main's sandbox and its egress, which issue and check these credentials. Core gives it the context from credentialContextForActor of the Turn requester's Actor and the delegated subject that every input carries, from a creator-mode Automation run or a timer Watch (turn-steps/requester.ts), and the run Source's credentialAuditSource (turn-steps/tools.ts)."
   },
   {
     "id": "tools-guardian:dangling-calls-after-turn-end",

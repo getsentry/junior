@@ -13,11 +13,13 @@ import { locationSchema } from "@/chat/conversations/location";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
+  fragment,
   inputs,
   type InputPrompt,
   type PromptLayout,
@@ -25,6 +27,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
+import { parseAuthWaitReason } from "./auth-gate";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { isInstructionInput } from "./requester";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
@@ -65,6 +68,30 @@ function formatInput(input: UnreadInput): InputPrompt {
   };
 }
 
+// A cleared sign-in gets main's note that the authorization completed. Any
+// other reason gets a neutral note.
+function resumeNoteText(reason: string): string {
+  const signIn = parseAuthWaitReason(reason);
+  return signIn
+    ? authorizationCompletedText(signIn)
+    : `The wait on ${reason} cleared. Continue the work that waited for it.`;
+}
+
+// The step after a Turn's wait cleared can follow other Turns' replies, so
+// the model gets a note to answer. It is committed like other fragments.
+const resumeNote = fragment("resume-note", {
+  enabled: ({ turn }) => turn.resumedFrom.length > 0,
+  format: (_, { turn }) => ({
+    role: "user" as const,
+    content: [
+      {
+        type: "text" as const,
+        text: turn.resumedFrom.map(resumeNoteText).join("\n\n"),
+      },
+    ],
+  }),
+});
+
 /** The prompt layout of each platform that core Turns reply on. */
 type TurnPromptLayouts = Readonly<Record<Platform, PromptLayout>>;
 
@@ -84,7 +111,11 @@ async function platformPromptLayout(
         ),
       },
     ],
-    messages: [turnContextFragment(deps), inputs({ format: formatInput })],
+    messages: [
+      resumeNote,
+      turnContextFragment(deps),
+      inputs({ format: formatInput }),
+    ],
   });
 }
 

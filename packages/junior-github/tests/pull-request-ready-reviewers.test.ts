@@ -281,6 +281,7 @@ describe("review request when a draft is ready", () => {
                 headRefOid: "head-1",
                 isDraft: false,
                 isInMergeQueue: false,
+                queueRemovalOrForcePush: { nodes: [] },
                 mergeStateStatus: "BLOCKED",
                 reviewRequests: { nodes: [] },
                 reviews: {

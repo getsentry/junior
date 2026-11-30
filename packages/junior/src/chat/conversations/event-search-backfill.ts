@@ -6,15 +6,11 @@
  * keeps runs apart. Runs and the task lock each Conversation, skip stored rows.
  */
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { and, desc, eq, gt, gte, lt, notExists, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { JuniorDatabase } from "@/db/db";
 import { isPostgresErrorCode } from "@/db/postgres-error";
-import {
-  juniorConversationEventEmbeddings,
-  juniorConversationEventLexemes,
-  juniorConversations,
-} from "@/db/schema";
+import { juniorConversations } from "@/db/schema";
 import { getDb } from "@/chat/db";
 import { withSpan } from "@/chat/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
@@ -143,42 +139,6 @@ async function listActiveConversations(
   );
 }
 
-// Whether one Conversation has an event with lexemes and no vector of the
-// embedder's model. An event without lexemes yet counts after a run stores
-// them. Empty lexemes mean the event has no text to embed.
-async function hasMissingVector(
-  tx: JuniorDatabase,
-  embedder: PluginEmbedder,
-  conversationId: string,
-): Promise<boolean> {
-  const lexemes = juniorConversationEventLexemes;
-  const vectors = juniorConversationEventEmbeddings;
-  const rows = await tx
-    .select({ seq: lexemes.seq })
-    .from(lexemes)
-    .where(
-      and(
-        eq(lexemes.conversationId, conversationId),
-        sql`length(${lexemes.lexemes}) > 0`,
-        notExists(
-          tx
-            .select({ seq: vectors.seq })
-            .from(vectors)
-            .where(
-              and(
-                eq(vectors.conversationId, lexemes.conversationId),
-                eq(vectors.seq, lexemes.seq),
-                eq(vectors.provider, embedder.provider),
-                eq(vectors.model, embedder.model),
-              ),
-            ),
-        ),
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
 // Store the missing lexemes, then the missing vectors, of one Conversation
 // within the room left in the run. `more` is set when rows may remain.
 async function indexConversation(
@@ -196,21 +156,16 @@ async function indexConversation(
     eventIndexLockKey(args.conversationId),
     async (): Promise<ConversationIndexResult> => {
       let lexemes: number;
-      let vectorMissing: boolean;
       try {
-        [lexemes, vectorMissing] = await withScanTimeout(db, async (tx) => {
-          const stored = await storeConversationEventLexemes(
-            tx,
-            args.conversationId,
-            args.lexemeRoom,
-          );
-          return [
-            stored,
-            args.embedder
-              ? await hasMissingVector(tx, args.embedder, args.conversationId)
-              : false,
-          ] as const;
-        });
+        lexemes = await withScanTimeout(
+          db,
+          async (tx) =>
+            await storeConversationEventLexemes(
+              tx,
+              args.conversationId,
+              args.lexemeRoom,
+            ),
+        );
       } catch (error) {
         // A Conversation with too much history for one query is skipped, so
         // the pass goes on.
@@ -218,23 +173,24 @@ async function indexConversation(
         return { kind: "skipped" };
       }
       // The embedding call is not in the transaction, so it holds no
-      // connection while it waits for the model.
-      const vectors =
-        args.embedder && vectorMissing
-          ? await embedConversationEvents(
-              db,
-              args.embedder,
-              args.conversationId,
-              { deadlineMs: args.deadlineMs, maxEvents: args.vectorRoom },
-            )
-          : 0;
+      // connection while it waits for the model. Its first page reads no
+      // lexemes of embedded events, which are often large rows in TOAST, so
+      // a fully embedded Conversation costs one index pass.
+      const vectors = args.embedder
+        ? await embedConversationEvents(
+            db,
+            args.embedder,
+            args.conversationId,
+            { deadlineMs: args.deadlineMs, maxEvents: args.vectorRoom },
+          )
+        : 0;
       return {
         kind: "indexed",
         lexemes,
         vectors,
         more:
           lexemes >= args.lexemeRoom ||
-          (vectorMissing &&
+          (args.embedder !== undefined &&
             (vectors >= args.vectorRoom || Date.now() >= args.deadlineMs)),
       };
     },

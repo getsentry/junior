@@ -560,11 +560,30 @@ describe("merge conflict check on webhook events", () => {
 
     it("closes the merge conflict item when the conflict is gone", async () => {
       await askedInSlack();
+      await fixture
+        .db()
+        .insert(juniorGitHubPullRequestRequesters)
+        .values({
+          conversationId: "slack:C1:2.0",
+          createdAt: new Date(pushedAt),
+          identityId: "identity-jane",
+          number: 947,
+          pullRequestId: "9470",
+          repositoryFullName: "getsentry/junior",
+          updatedAt: new Date(pushedAt),
+        });
       await fixThatDoesNotLand();
       expect(h.notices).toHaveLength(1);
 
       mergeability[946] = "MERGEABLE";
+      h.batches.length = 0;
       await checkAt(pushedAt + day + hour, "2");
+      // One batch closes the items of every mergeable pull request.
+      expect(
+        h.batches.map((batch) =>
+          batch.inboxItems?.map((entry) => entry.close.subject.id).sort(),
+        ),
+      ).toEqual([["9460", "9470"]]);
       // Nothing is left to close.
       await checkAt(pushedAt + day + 2 * hour, "2");
       expect(h.closedNotices).toEqual(["merge_conflict:9460"]);

@@ -29,6 +29,11 @@ end-of-Turn contract. A person can see and steer each agent.
 
 **Teams and tools**
 
+- `writes-stay-here` An agent delegates reading, not writing. A Task
+  researches, investigates, or reviews, and returns what it found. The
+  agent that owns the work makes its changes, such as code changes and pull
+  requests, so one agent holds the decisions behind each change. A child
+  makes changes only when people want to steer that work as its own Thread.
 - `team` A team is an agent and its child agents. A team sets who manages
   an agent, not who can read it. Visibility and access come from the root,
   as `../policies/conversation-access.md` states.

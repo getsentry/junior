@@ -249,6 +249,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: { nodes: [] },
                   reviews: {
@@ -403,6 +404,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: !github.requested
@@ -641,6 +643,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: github.reviewers.map((login) => ({
@@ -873,6 +876,7 @@ describe("the ask of a Junior pull request", () => {
                   headRefOid: "head-1",
                   isDraft: false,
                   isInMergeQueue: false,
+                  queueRemovalOrForcePush: { nodes: [] },
                   mergeStateStatus: "CLEAN",
                   reviewRequests: {
                     nodes: [...github.reviewers, "copilot"].map((login) => ({
