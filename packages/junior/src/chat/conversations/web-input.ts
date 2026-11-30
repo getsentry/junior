@@ -273,9 +273,9 @@ export async function recordWebConversationActivity(args: {
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
     actor: storedActorFromWeb(args.actor),
-    // A dashboard continuation does not replace the root Source.
-    ...(isNewRoot ? { source: "web" as const } : undefined),
-    ...(source ? { sessionSource: source } : undefined),
+    // A new root stores the kind of its Turn Source. A dashboard
+    // continuation does not replace it.
+    ...(source ? { source: source.kind, sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
     ...(isNewRoot && args.rootSpaceId
