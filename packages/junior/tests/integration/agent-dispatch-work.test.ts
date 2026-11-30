@@ -105,12 +105,16 @@ describe("agent dispatch conversation work", () => {
     mockTitleModel("");
     await enqueueAgentDispatch(dispatch, { queue, state });
     const titleWork: Promise<unknown>[] = [];
-    await processConversationQueueMessage(queue.takeMessage(), {
-      queue,
-      run,
-      state,
-      waitUntil: (work) => titleWork.push(work),
-    });
+    await processConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        queue,
+        run,
+        state,
+        waitUntil: (work) => titleWork.push(work),
+      },
+    );
     await Promise.all(titleWork);
 
     // A failed run title stays unset, so the dashboard keeps its fallback label.
@@ -188,13 +192,13 @@ describe("agent dispatch conversation work", () => {
 
     await enqueueAgentDispatch(dispatch, { queue, state });
     const queueMessage = queue.takeMessage();
-    await processConversationQueueMessage(queueMessage, {
+    await processConversationQueueMessage(getAppContext(), queueMessage, {
       queue,
       run: runWork,
       state,
       waitUntil,
     });
-    await processConversationQueueMessage(queueMessage, {
+    await processConversationQueueMessage(getAppContext(), queueMessage, {
       queue,
       run: runWork,
       state,
@@ -318,11 +322,15 @@ describe("agent dispatch conversation work", () => {
     const { adapter, queue, run, runtime, state } =
       await createConversationWorkHarness(createModelAgentRunner(modelStream));
     const processNext = async () =>
-      await processConversationQueueMessage(queue.takeMessage(), {
-        queue,
-        run,
-        state,
-      });
+      await processConversationQueueMessage(
+        getAppContext(),
+        queue.takeMessage(),
+        {
+          queue,
+          run,
+          state,
+        },
+      );
     const threadPosts = () =>
       slackApiOutbox
         .messages()
@@ -494,11 +502,15 @@ describe("agent dispatch conversation work", () => {
     );
 
     await enqueueAgentDispatch(dispatch, { queue, state });
-    await processConversationQueueMessage(queue.takeMessage(), {
-      queue,
-      run,
-      state,
-    });
+    await processConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        queue,
+        run,
+        state,
+      },
+    );
 
     expect(
       slackApiOutbox.messages().map((message) => message.params["channel"]),
@@ -572,12 +584,16 @@ describe("agent dispatch conversation work", () => {
     const { queue, run, state } =
       await createConversationWorkHarness(agentRunner);
     const processNext = async (softYieldAfterMs?: number) =>
-      await processConversationQueueMessage(queue.takeMessage(), {
-        queue,
-        run,
-        softYieldAfterMs,
-        state,
-      });
+      await processConversationQueueMessage(
+        getAppContext(),
+        queue.takeMessage(),
+        {
+          queue,
+          run,
+          softYieldAfterMs,
+          state,
+        },
+      );
 
     await enqueueAgentDispatch(dispatch, { queue, state });
     await processNext();
@@ -697,11 +713,15 @@ describe("agent dispatch conversation work", () => {
     );
 
     await enqueueAgentDispatch(dispatch, { queue, state });
-    await processConversationQueueMessage(queue.takeMessage(), {
-      queue,
-      run,
-      state,
-    });
+    await processConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        queue,
+        run,
+        state,
+      },
+    );
 
     expect(queue.hasQueuedMessages()).toBe(false);
     await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({

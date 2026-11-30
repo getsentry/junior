@@ -267,7 +267,9 @@ describe("cache warming gap backfill", () => {
     ]);
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps({ nowMs: T0 + 130 * MINUTE });
+    await backfillCacheWarmingGaps(getAppContext(), {
+      nowMs: T0 + 130 * MINUTE,
+    });
     expect(await gaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
     expect(await gaps("user:1:none")).toEqual([]);
   });
@@ -307,7 +309,10 @@ describe("cache warming gap backfill", () => {
     }
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps({ nowMs: T0 + 130 * MINUTE, budgetMs: 0 });
+    await backfillCacheWarmingGaps(getAppContext(), {
+      nowMs: T0 + 130 * MINUTE,
+      budgetMs: 0,
+    });
     expect(await gaps("user:1:none")).toEqual([7 * MINUTE]);
     expect(await gaps("system:1:none")).toEqual([]);
 
@@ -553,7 +558,7 @@ describe("cache warming savings re-fill", () => {
       refill: { status: "pending", totalConversations: 13 },
     });
     expect(await savings(nowMs)).toEqual(before);
-    await runSavingsRefillSlice({ nowMs, budgetMs: 0 });
+    await runSavingsRefillSlice(getAppContext(), { nowMs, budgetMs: 0 });
     expect(await refill(admin, nowMs, "POST")).toMatchObject({
       status: 409,
       refill: {
@@ -666,8 +671,10 @@ describe("cache warming savings re-fill", () => {
     const nowMs = DAY_1 + 26 * 60 * MINUTE;
 
     vi.setSystemTime(nowMs);
-    expect((await startSavingsRefill(nowMs)).started).toBe(true);
-    await runSavingsRefillSlice({ nowMs });
+    expect((await startSavingsRefill(getAppContext(), nowMs)).started).toBe(
+      true,
+    );
+    await runSavingsRefillSlice(getAppContext(), { nowMs });
     const report = await savings(nowMs);
     expect(report.days.at(-3)).toMatchObject({
       date: "2031-06-30",

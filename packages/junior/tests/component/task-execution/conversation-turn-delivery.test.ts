@@ -107,16 +107,23 @@ describe("Event Turn delivery to a Location", () => {
       deliverMessage,
     );
 
-    await consumeConversationQueueMessage(queue.takeMessage(), {
-      messageId: "msg_child_event",
-      queue,
-      run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(getAppContext(), context);
-        if (!resolved) throw new Error("Expected Conversation mailbox work");
-        return await worker(context, resolved);
+    await consumeConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        messageId: "msg_child_event",
+        queue,
+        run: async (context) => {
+          const resolved = await resolveMailboxTurnWork(
+            getAppContext(),
+            context,
+          );
+          if (!resolved) throw new Error("Expected Conversation mailbox work");
+          return await worker(context, resolved);
+        },
+        state,
       },
-      state,
-    });
+    );
 
     expect(deliverMessage).not.toHaveBeenCalled();
     const replies = (

@@ -338,6 +338,7 @@ async function runPausedTurnInContext(
     ...(target.threadTs ? { threadTs: target.threadTs } : undefined),
     executeTurn: async (run, saveResult) =>
       await executeTurn(
+        options.app,
         options.agentRunner,
         run,
         saveResult,
@@ -653,7 +654,7 @@ async function runPausedTurnInContext(
 
 /** Terminally fail a stranded turn and post the standard visible fallback. */
 async function failStrandedTurnWithFallback(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     errorMessage: string;

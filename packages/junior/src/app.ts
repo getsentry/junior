@@ -634,7 +634,7 @@ async function mountApp({
   const conversationWorkQueue: ConversationWorkQueue =
     options?.conversationWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
-      consumeConversationQueueMessage(message, {
+      consumeConversationQueueMessage(context, message, {
         ...getConversationWorkOptions(),
         messageId: delivery.messageId,
       }),
@@ -870,11 +870,11 @@ async function mountApp({
   });
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsGET(c.req.raw);
+    return sandboxEgressSignalsGET(context, c.req.raw);
   });
 
   app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(c.req.raw);
+    return sandboxEgressSignalsDELETE(context, c.req.raw);
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {
@@ -900,6 +900,7 @@ async function mountApp({
   );
   app.post(JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE, (c) => {
     agentContinuePOST ??= createVercelConversationWorkCallback(
+      context,
       getConversationWorkOptions(),
     );
     return agentContinuePOST(c.req.raw);

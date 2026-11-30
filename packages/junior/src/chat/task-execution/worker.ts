@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
@@ -304,15 +305,17 @@ function createConversationStopSignal(args: {
 
 /** Process one queue wake-up for a conversation. */
 export async function processConversationWork(
+  app: Pick<AppContext, "plugins" | "state">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
   return withLogContext({ conversationId: message.conversationId }, () =>
-    processConversationWorkInContext(message, options),
+    processConversationWorkInContext(app, message, options),
   );
 }
 
 async function processConversationWorkInContext(
+  app: Pick<AppContext, "plugins" | "state">,
   message: ConversationQueueMessage,
   options: ProcessConversationWorkOptions,
 ): Promise<ConversationWorkProcessResult> {
@@ -787,7 +790,7 @@ async function processConversationWorkInContext(
     }
     /* oxlint-enable no-await-in-loop */
 
-    const completion = await completeConversationWork({
+    const completion = await completeConversationWork(app, {
       conversationId,
       leaseToken: lease.leaseToken,
       madeProgress: !failedWithoutProgress,

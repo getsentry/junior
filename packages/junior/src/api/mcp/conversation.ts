@@ -242,7 +242,7 @@ type McpPendingWork = {
  * Turn waits for. The caller must check that `user` is a participant.
  */
 export async function readMcpPendingWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   user: User,
   conversationId: string,
 ): Promise<McpPendingWork> {
@@ -284,7 +284,7 @@ export async function readMcpPendingWork(
  * send into a tool error that a client may retry.
  */
 export async function readMcpPendingWorkAfterSend(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   user: User,
   conversationId: string,
 ): Promise<Partial<McpPendingWork>> {

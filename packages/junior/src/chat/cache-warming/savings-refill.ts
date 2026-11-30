@@ -5,6 +5,7 @@
  * history has no warm state split. Each slice saves its sums and position in
  * one write, so a retry counts once. A job whose lease expires fails.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logInfo, withSpan } from "@/chat/logging";
@@ -98,8 +99,10 @@ const isStopped = (job: RefillJob, nowMs: number) =>
   isActive(job) &&
   (job.leaseExpiresAtMs <= nowMs || nowMs - job.startedAtMs > MAX_JOB_AGE_MS);
 
-async function readJob(): Promise<RefillJob | undefined> {
-  const state = await connectedState();
+async function readJob(
+  app: Pick<AppContext, "state">,
+): Promise<RefillJob | undefined> {
+  const state = await connectedState(app);
   const stored = await state.get(JOB_KEY);
   return stored === null ? undefined : refillJobSchema.parse(stored);
 }
@@ -119,9 +122,10 @@ function toStatus(job: RefillJob | undefined, nowMs: number) {
 
 /** Read the state of the last savings re-fill. */
 export async function readSavingsRefill(
+  app: Pick<AppContext, "state">,
   nowMs = Date.now(),
 ): Promise<SavingsRefillStatus> {
-  return toStatus(await readJob(), nowMs);
+  return toStatus(await readJob(app), nowMs);
 }
 
 /**
@@ -129,14 +133,15 @@ export async function readSavingsRefill(
  * when a job is still pending or running.
  */
 export async function startSavingsRefill(
+  app: Pick<AppContext, "state">,
   nowMs = Date.now(),
 ): Promise<{ started: boolean; refill: SavingsRefillStatus }> {
-  const state = await connectedState();
+  const state = await connectedState(app);
   if (!(await state.setIfNotExists(START_LOCK_KEY, true, START_LOCK_TTL_MS))) {
-    return { started: false, refill: await readSavingsRefill(nowMs) };
+    return { started: false, refill: await readSavingsRefill(app, nowMs) };
   }
   try {
-    const current = await readJob();
+    const current = await readJob(app);
     if (current && isActive(current) && !isStopped(current, nowMs)) {
       return { started: false, refill: toStatus(current, nowMs) };
     }
@@ -204,14 +209,17 @@ function addPeriod(job: RefillJob, period: ReplayedToolWait): void {
  * Run the next slice of a pending or running savings re-fill. The heartbeat
  * calls it each minute. With no job to run, it makes one state request.
  */
-export async function runSavingsRefillSlice(args: {
-  nowMs: number;
-  budgetMs?: number;
-}): Promise<void> {
+export async function runSavingsRefillSlice(
+  app: Pick<AppContext, "state">,
+  args: {
+    nowMs: number;
+    budgetMs?: number;
+  },
+): Promise<void> {
   const { nowMs } = args;
-  const job = await readJob();
+  const job = await readJob(app);
   if (!job || !isActive(job)) return;
-  const state = await connectedState();
+  const state = await connectedState(app);
   // A stopped job reads as failed, and stays as it is until an admin starts
   // a new one. A write here could replace a job that started since the read.
   if (isStopped(job, nowMs)) return;
@@ -245,7 +253,7 @@ export async function runSavingsRefillSlice(args: {
         }
         for (const toolWait of scan?.toolWaits ?? []) addPeriod(job, toolWait);
         // An admin started a new job after this one stopped.
-        if ((await readJob())?.id !== job.id) return;
+        if ((await readJob(app))?.id !== job.id) return;
         const next: RefillJob = {
           ...job,
           status: "running",
@@ -303,7 +311,7 @@ export async function runSavingsRefillSlice(args: {
   } catch (error) {
     // The job keeps running, and the next heartbeat tries the slice again.
     // The lease ends a job whose slices keep failing, with this error.
-    const current = await readJob();
+    const current = await readJob(app);
     if (current?.id === job.id) {
       await state.set(
         JOB_KEY,

@@ -75,6 +75,7 @@ function createGithubPrSubscription(input: {
   state?: StateAdapter;
 }) {
   return createWatch(
+    getAppContext(),
     {
       conversationId: CONVERSATION_ID,
       events: input.events,
@@ -170,6 +171,7 @@ describe("event delivery", () => {
       events: ["pull_request.checks.failed"],
     });
     const opaqueWatch = await createWatch(
+      getAppContext(),
       {
         conversationId: "agent:deadbeefcafebabe",
         events: ["pull_request.checks.failed"],
@@ -425,7 +427,7 @@ describe("event delivery", () => {
     );
 
     await expect(
-      listWatches({
+      listWatches(getAppContext(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),
@@ -437,6 +439,7 @@ describe("event delivery", () => {
   it("keeps one issue subscription active across multiple issue states", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     const subscription = await createWatch(
+      getAppContext(),
       {
         conversationId: CONVERSATION_ID,
         events: ["issue.closed", "issue.reopened"],
@@ -478,7 +481,7 @@ describe("event delivery", () => {
       getConversationWorkState({ conversationId: CONVERSATION_ID }),
     ).resolves.toMatchObject({ messages: [{}, {}] });
     await expect(
-      listWatches({
+      listWatches(getAppContext(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),
@@ -533,7 +536,7 @@ describe("event delivery", () => {
       events: ["pull_request.checks.failed"],
     });
 
-    await cancelWatch({
+    await cancelWatch(getAppContext(), {
       conversationId: CONVERSATION_ID,
       id: subscription.id,
       nowMs: 1_200,
@@ -564,12 +567,12 @@ describe("event delivery", () => {
       events: ["pull_request.merged"],
     });
 
-    await cancelSubscriptions({
+    await cancelSubscriptions(getAppContext(), {
       conversationId: CONVERSATION_ID,
       nowMs: 1_200,
     });
     await expect(
-      listWatches({
+      listWatches(getAppContext(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_300,
       }),
@@ -622,7 +625,7 @@ describe("event delivery", () => {
     const subscription = await createGithubPrSubscription({
       events: ["pull_request.checks.failed"],
     });
-    const matches = await findMatchingWatches({
+    const matches = await findMatchingWatches(getAppContext(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -630,7 +633,7 @@ describe("event delivery", () => {
     });
     expect(matches).toEqual([expect.objectContaining({ id: subscription.id })]);
 
-    await cancelWatch({
+    await cancelWatch(getAppContext(), {
       conversationId: CONVERSATION_ID,
       id: subscription.id,
       nowMs: 1_600,
@@ -638,7 +641,7 @@ describe("event delivery", () => {
 
     const deliver = vi.fn(async () => true);
     await expect(
-      deliverWatch({
+      deliverWatch(getAppContext(), {
         deliver,
         eventType: "pull_request.checks.failed",
         nowMs: 1_700,
@@ -695,6 +698,7 @@ describe("event delivery", () => {
       state,
     });
     await createWatch(
+      getAppContext(),
       {
         conversationId: "slack:C456:1712345.0002",
         events: ["pull_request.checks.failed"],
@@ -748,7 +752,7 @@ describe("event delivery", () => {
       state,
     });
     let finishDelivery: (() => void) | undefined;
-    const delivery = deliverWatch({
+    const delivery = deliverWatch(getAppContext(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -801,7 +805,7 @@ describe("event delivery", () => {
       events: ["pull_request.checks.failed"],
       state,
     });
-    const delivery = deliverWatch({
+    const delivery = deliverWatch(getAppContext(), {
       eventType: "pull_request.checks.failed",
       nowMs: 1_500,
       namespace: "github",
@@ -829,7 +833,7 @@ describe("event delivery", () => {
     });
 
     await expect(
-      deliverWatch({
+      deliverWatch(getAppContext(), {
         eventType: "pull_request.merged",
         nowMs: 1_500,
         namespace: "github",
@@ -849,7 +853,7 @@ describe("event delivery", () => {
     ).resolves.toBe(true);
 
     await expect(
-      listWatches({
+      listWatches(getAppContext(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_600,
       }),

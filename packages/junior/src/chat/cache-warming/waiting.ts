@@ -55,14 +55,14 @@ function askedInboxItem(
  * an Inbox item does not count.
  */
 export async function readPendingWork(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   messages: Context["messages"],
   final: AssistantMessage,
   idleNeedsPendingWork: boolean,
 ): Promise<{ watches: Watch[]; waitingOn?: WaitingOn }> {
   const [watches, children] = await Promise.all([
-    listWatches({ conversationId }),
+    listWatches(app, { conversationId }),
     listChildAgents(app, conversationId),
   ]);
   if (children.some((child) => child.running)) {

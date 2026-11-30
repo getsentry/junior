@@ -49,7 +49,7 @@ async function readSlackChannelLocation(
 
 /** Move a participant's public dashboard Conversation to a new Slack thread. */
 export async function continueConversationInSlackForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: ContinueConversationInSlackBody,
@@ -76,11 +76,11 @@ export async function continueConversationInSlackForViewer(
   const channel = await readSlackChannelLocation(db, body.locationId);
   if (!channel) throwApiError(404, "Channel not found.");
 
-  const result = await runWithSlackInstallation({
+  const result = await runWithSlackInstallation(app, {
     adapter: getProductionSlackAdapter(),
     installation: { teamId: channel.teamId },
     task: () =>
-      continueConversationInSlack({
+      continueConversationInSlack(app, {
         actorName: viewer.displayName ?? viewer.email,
         channel,
         conversation,

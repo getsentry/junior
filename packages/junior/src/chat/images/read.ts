@@ -14,7 +14,6 @@ import { logWarn } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createCache } from "@/chat/state/cache";
 import { fetchImage, type ImageRequest } from "./fetch";
 import type { ImageRef, ImageWidth } from "./ids";
@@ -46,7 +45,7 @@ const CORE_SOURCES: Record<string, ImageSource> = {
 };
 
 function pluginSource(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   plugin: PluginRegistration,
 ): ImageSource | undefined {
   const images = plugin.images;
@@ -72,7 +71,7 @@ function pluginSource(
 }
 
 function findSource(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   source: string,
 ): ImageSource | undefined {
   if (Object.hasOwn(CORE_SOURCES, source)) return CORE_SOURCES[source];
@@ -114,7 +113,7 @@ async function scaleImage(
  * is unknown, the viewer may not see the image, or the fetch fails.
  */
 export async function readImage(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   viewer: User,
   image: ImageRef,
   width: ImageWidth,
@@ -127,7 +126,7 @@ export async function readImage(
   // of that source. Sources fetch with different credentials, so a source
   // never reads the image of another source.
   const key = `image:${image.source}:${width}:${createHash("sha256").update(request.url).digest("hex")}`;
-  const served = await createCache(getStateAdapter(), "core").getOrLoad(
+  const served = await createCache(app.state, "core").getOrLoad(
     key,
     async () => {
       const fetched = await fetchImage(request);

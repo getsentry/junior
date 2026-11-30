@@ -36,7 +36,7 @@ function installationFromInteractive(
 
 /** Handle a Slack interactive payload form. */
 export async function handleSlackForm(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     adapter: SlackAdapter;
     body: string;
@@ -82,7 +82,7 @@ export async function handleSlackForm(
       },
       () =>
         runWithWorkspaceTeamId(installation.teamId, () =>
-          runWithSlackInstallation({
+          runWithSlackInstallation(app, {
             adapter,
             installation,
             state,

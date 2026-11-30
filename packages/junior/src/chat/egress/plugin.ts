@@ -83,7 +83,7 @@ function credentialContextForPluginEgress(
 
 /** Create host-owned provider egress for plugin runtime tools. */
 export function createPluginEgress(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   deps: PluginEgressDeps,
 ): PluginEgress {
   const credentialContext = deps.credentialContext
@@ -149,7 +149,7 @@ export function createPluginEgress(
   return {
     async fetch(input) {
       if (input.request.method !== "GET") return await egress.fetch(input);
-      return await readThroughHttpCache({
+      return await readThroughHttpCache(app, {
         ...httpCache,
         request: input.request,
         scope,

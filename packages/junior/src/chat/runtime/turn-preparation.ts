@@ -5,6 +5,7 @@
  * into the state needed before agent execution. It owns conversation backfill,
  * memory/context rendering, vision hydration, and configuration; it should not execute the agent or post replies.
  */
+import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Message, Thread } from "chat";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -178,7 +179,10 @@ async function seedConversationBackfill(
 }
 
 /** Build the turn-state preparer from injected conversation services. */
-export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
+export function createPrepareTurnState(
+  app: Pick<AppContext, "state">,
+  deps: PrepareTurnStateDeps,
+) {
   return async function prepareTurnState(
     args: PrepareTurnStateInput,
   ): Promise<PreparedTurnState> {
@@ -187,7 +191,10 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
     const sandboxRef = getPersistedSandboxState(existingState);
     const conversation = coerceThreadConversationState(existingState);
     if (isVisionEnabled(deps.bot)) {
-      conversation.vision = await loadConversationVisionCache(conversationId);
+      conversation.vision = await loadConversationVisionCache(
+        app,
+        conversationId,
+      );
     }
     await hydrateConversationMessages({ conversation, conversationId });
     const locationConfiguration =
@@ -250,7 +257,11 @@ export function createPrepareTurnState(deps: PrepareTurnStateDeps) {
         runId: args.context.runId,
         threadTs: getThreadTs(args.message),
       });
-      await persistConversationVisionCache(conversationId, conversation.vision);
+      await persistConversationVisionCache(
+        app,
+        conversationId,
+        conversation.vision,
+      );
     }
 
     // Record the visible transcript after vision hydration (so the current

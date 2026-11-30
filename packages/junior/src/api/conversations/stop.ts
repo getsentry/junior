@@ -20,7 +20,7 @@ import { readConversationAccessFromSql } from "./access";
  * composer instead of losing it.
  */
 export async function stopConversationTurnForViewer(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   services: { queue: ConversationWorkQueue },
@@ -55,7 +55,7 @@ export async function stopConversationTurnForViewer(
         stoppedMessages: [],
       };
     }
-    await clearSlackPendingReactions({
+    await clearSlackPendingReactions(app, {
       getSlackAdapter: getProductionSlackAdapter,
       messages: result.pendingMessages,
     });

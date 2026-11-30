@@ -45,6 +45,7 @@ export const realAgentRunner: AgentRunner = {
 export function createTestTurnExecution(agentRunner: AgentRunner): ExecuteTurn {
   return async (run, saveResult) =>
     await executeTurn(
+      getAppContext(),
       agentRunner,
       run,
       saveResult,

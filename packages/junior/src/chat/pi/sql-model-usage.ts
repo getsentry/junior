@@ -1,4 +1,5 @@
 /** SQL reporting adapter for usage stored on assistant history events. */
+import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { notInheritedByForkChild } from "@/chat/child-agents/fork-history";
@@ -9,11 +10,7 @@ import {
   type SeqRange,
 } from "@/chat/conversations/sql/event-watermarks";
 import type { JuniorSqlDatabase } from "@/db/db";
-import {
-  getStateAdapter,
-  getStateValues,
-  setStateValues,
-} from "@/chat/state/adapter";
+import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { juniorConversationEvents } from "@/db/schema";
 import {
   agentTurnUsageSchema,
@@ -267,6 +264,7 @@ function mergeModels(
  * watermark. Racing reads each write a correct entry, so the last one wins.
  */
 export async function readConversationModelUsageFromSql(
+  app: Pick<AppContext, "state">,
   executor: JuniorSqlDatabase,
   options: { conversationId: string },
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
@@ -277,7 +275,7 @@ export async function readConversationModelUsageFromSql(
       ? []
       : [{ conversationId, seq, originMs }],
   );
-  const state = getStateAdapter();
+  const state = app.state;
   // One batched read for the whole subtree, not one per Conversation.
   const cachedValues = await getStateValues(
     state,

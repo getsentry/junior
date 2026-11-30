@@ -747,10 +747,11 @@ export async function readConversationFeedFromSql(
           : undefined,
     ),
     listConversationAnnotationsById(db, conversationIds),
-    readConversationAuxiliaryCostsFromSql(db, conversationIds),
+    readConversationAuxiliaryCostsFromSql(app, db, conversationIds),
     readConversationTreeMetricsFromSql(db, conversationIds),
     readConversationParticipants(db, conversationIds),
     resolveSlackTeamDomains(
+      app,
       conversations.flatMap((conversation) =>
         conversation.location?.provider === "slack"
           ? [conversation.location.teamId]
@@ -773,9 +774,10 @@ export async function readConversationFeedFromSql(
     readConversationActivityPreviews(db, conversationIds),
     readAutomationTitlesByConversationId(conversations),
     readFirstHumanMessageTexts(db, conversations),
-    readConversationTreeStates(db, conversationIds),
+    readConversationTreeStates(app, db, conversationIds),
     // A Thread shows only while its root is not archived.
     readFeedThreadRecords(
+      app,
       db,
       conversations
         .filter(
@@ -816,6 +818,7 @@ export async function readConversationFeedFromSql(
   const [visibleActivityPreviews, sidebarAnnotationsByConversation] =
     await Promise.all([
       attachActivityPreviewMentions(
+        app,
         app.sql,
         new Map(
           [...activityPreviewByConversation].filter(

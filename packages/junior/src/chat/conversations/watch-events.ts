@@ -103,11 +103,12 @@ function updateEventKey(conversationId: string, key: UpdateKey): string {
 export type MatchedWatch = { eventType: string; watch: Watch };
 
 async function findUpdateWatches(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   nowMs: number,
   state: StateAdapter | undefined,
 ): Promise<MatchedWatch[]> {
-  const watches = await findMatchingWatches({
+  const watches = await findMatchingWatches(app, {
     eventType: AGENT_UPDATE_EVENT_TYPE,
     identifier: conversationId,
     namespace: CORE_EVENT_NAMESPACE,
@@ -132,7 +133,7 @@ async function findUpdateWatches(
  * once.
  */
 export async function publishAgentUpdate(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   key: UpdateKey,
   options: {
@@ -170,6 +171,7 @@ export async function publishAgentUpdate(
   }
   try {
     const watches = await findUpdateWatches(
+      app,
       conversationId,
       nowMs,
       options.state,

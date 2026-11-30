@@ -39,12 +39,15 @@ async function tryRecordWorkspaceSwitchStat(workspace: Workspace) {
   }
 }
 
-async function stopWorkspaceSnapshotWatch(input: {
-  conversationId: string;
-  subscriptionId: string;
-}): Promise<void> {
+async function stopWorkspaceSnapshotWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    subscriptionId: string;
+  },
+): Promise<void> {
   try {
-    await cancelWatch({
+    await cancelWatch(app, {
       conversationId: input.conversationId,
       id: input.subscriptionId,
     });
@@ -105,7 +108,7 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 
 /** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
 export function createSwitchWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   context: {
     conversationId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
@@ -129,7 +132,7 @@ export function createSwitchWorkspaceTool(
       });
       const conversationId = context.conversationId.trim();
       const subscription = conversationId
-        ? await createWatch({
+        ? await createWatch(app, {
             conversationId,
             events: [
               WORKSPACE_SNAPSHOT_READY_EVENT,
@@ -175,7 +178,7 @@ export function createSwitchWorkspaceTool(
         };
       } finally {
         if (!keepWatch && subscription && conversationId) {
-          await stopWorkspaceSnapshotWatch({
+          await stopWorkspaceSnapshotWatch(app, {
             conversationId,
             subscriptionId: subscription.id,
           });

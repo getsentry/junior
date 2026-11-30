@@ -55,7 +55,7 @@ async function leaveEmptyWake(
   });
   await stopConversationWork({ conversationId, state });
   await expect(
-    completeConversationWork({
+    completeConversationWork(getAppContext(), {
       conversationId,
       leaseToken: lease.leaseToken,
       resumeIfStopped: true,

@@ -124,11 +124,14 @@ function getConnectedState(stateAdapter?: StateAdapter): StateAdapter {
 }
 
 /** Clear cancelled Slack receipts without failing the stop or cancellation. */
-export async function clearSlackPendingReactions(args: {
-  getSlackAdapter: () => SlackAdapter;
-  messages: readonly InboundMessage[];
-  state?: StateAdapter;
-}): Promise<void> {
+export async function clearSlackPendingReactions(
+  app: Pick<AppContext, "state">,
+  args: {
+    getSlackAdapter: () => SlackAdapter;
+    messages: readonly InboundMessage[];
+    state?: StateAdapter;
+  },
+): Promise<void> {
   const clear = async (record: InboundMessage) => {
     try {
       const metadata = parseSlackMetadata(record.input.metadata);
@@ -137,7 +140,7 @@ export async function clearSlackPendingReactions(args: {
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
       const target = parseSlackThreadId(metadata.thread.id);
       if (!timestamp || !target) return;
-      await runWithSlackInstallation({
+      await runWithSlackInstallation(app, {
         adapter: args.getSlackAdapter(),
         installation: metadata.installation ?? {},
         state: args.state,
@@ -288,7 +291,7 @@ function getPendingRecords(
 
 /** Build the worker run function for queued Slack conversation work. */
 export function createSlackConversationWorker(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   options: CreateSlackConversationWorkerOptions,
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
   return async (context) => {
@@ -311,7 +314,7 @@ export function createSlackConversationWorker(
         "Slack paused-turn recovery",
       );
       try {
-        await runWithSlackInstallation({
+        await runWithSlackInstallation(app, {
           adapter,
           installation: { teamId: destination.teamId },
           state,
@@ -367,7 +370,7 @@ export function createSlackConversationWorker(
       message: latestRecord,
     });
 
-    const turnResult = await runWithSlackInstallation({
+    const turnResult = await runWithSlackInstallation(app, {
       adapter,
       installation: getInstallation(records),
       state,

@@ -364,7 +364,7 @@ async function persistSlackMessage(args: {
 }
 
 async function routeParsedMessage(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     adapter: SlackAdapter;
     allowedBotUserIds: readonly string[];
@@ -613,7 +613,7 @@ async function handleSlackEvent(args: {
   }
 
   await runWithWorkspaceTeamId(installation.teamId, () =>
-    runWithSlackInstallation({
+    runWithSlackInstallation(args.services.app, {
       adapter,
       installation,
       state,
@@ -897,7 +897,7 @@ export async function handleSlackWebhook(args: {
       enqueue(
         args.waitUntil,
         withLogContext({ platform: "slack", destinationName: channelId }, () =>
-          joinCreatedSlackChannel({
+          joinCreatedSlackChannel(args.services.app, {
             adapter,
             channelId,
             installation: installationFromEnvelope(channelCreated.data),

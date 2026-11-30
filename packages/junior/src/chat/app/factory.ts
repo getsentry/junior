@@ -61,7 +61,7 @@ function clearSkippedTurnIfActive(
 export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
   const { bot } = options.app.config;
   const services = createJuniorRuntimeServices(options.app, options.services);
-  const prepareTurnState = createPrepareTurnState({
+  const prepareTurnState = createPrepareTurnState(options.app, {
     hydrateConversationVisionContext:
       services.visionContext.hydrateConversationVisionContext,
     resolveBackfillMessageActors: async (messages, destination) => {
@@ -105,7 +105,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
   >({
     app: options.app,
     assistantUserName: bot.userName,
-    cancelWatches,
+    cancelWatches: (input) => cancelWatches(options.app, input),
     getBotUserId: () => options.getSlackAdapter().botUserId,
     modelId: bot.modelId,
     now: options.now ?? (() => Date.now()),
@@ -224,7 +224,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
   });
   return {
     ...runtime,
-    runDispatchTurn: createSlackDispatchTurnRunner({
+    runDispatchTurn: createSlackDispatchTurnRunner(options.app, {
       getLocationConfiguration: getLocationConfigurationService,
       getSlackAdapter: options.getSlackAdapter,
       executeSlackTurn,

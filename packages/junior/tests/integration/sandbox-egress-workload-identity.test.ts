@@ -223,6 +223,7 @@ describe("sandbox egress workload identity credentials", () => {
 
     // Host state keeps only the minted token, never the static API key.
     const stored = await getSandboxEgressCredentialLease(
+      getAppContext(),
       "iap-app",
       { name: "installation-workload-identity", access: "read" },
       parseSandboxEgressCredentialToken(
@@ -341,7 +342,10 @@ describe("sandbox egress workload identity credentials", () => {
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).not.toHaveBeenCalled();
-    const signal = await consumeSandboxEgressAuthRequiredSignal(EGRESS_ID);
+    const signal = await consumeSandboxEgressAuthRequiredSignal(
+      getAppContext(),
+      EGRESS_ID,
+    );
     expect(signal).toMatchObject({
       kind: "unavailable",
       provider: "iap-app",
@@ -361,7 +365,10 @@ describe("sandbox egress workload identity credentials", () => {
 
     expect(response.status).toBe(401);
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
-    const signal = await consumeSandboxEgressAuthRequiredSignal(EGRESS_ID);
+    const signal = await consumeSandboxEgressAuthRequiredSignal(
+      getAppContext(),
+      EGRESS_ID,
+    );
     expect(signal).toMatchObject({
       kind: "unavailable",
       provider: "iap-app",
@@ -386,7 +393,7 @@ describe("sandbox egress workload identity credentials", () => {
     );
     expect(upstreamFetch).toHaveBeenCalledTimes(1);
     expect(
-      await consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      await consumeSandboxEgressAuthRequiredSignal(getAppContext(), EGRESS_ID),
     ).toBeUndefined();
 
     expect((await sendFromSandbox(GOOGLE_API_HOST)).status).toBe(200);

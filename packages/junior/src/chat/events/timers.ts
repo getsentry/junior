@@ -5,7 +5,7 @@ import { takeDueTimerWatches } from "@/chat/events/store";
 
 /** Publish a bounded batch of due timers; the mailbox owns agent execution. */
 export async function runTimerWatchHeartbeat(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     nowMs: number;
     queue: ConversationWorkQueue;
@@ -13,7 +13,7 @@ export async function runTimerWatchHeartbeat(
 ): Promise<void> {
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Ingest dispatches take an index lock that does not wait. */
-  for (const watch of await takeDueTimerWatches(args.nowMs)) {
+  for (const watch of await takeDueTimerWatches(app, args.nowMs)) {
     try {
       await ingestEvent(
         app,

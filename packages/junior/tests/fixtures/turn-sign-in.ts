@@ -90,8 +90,10 @@ export function egressBash(credentials: CredentialContext): ToolDefinition {
           egressId,
         }),
       });
-      const authRequired =
-        await consumeSandboxEgressAuthRequiredSignal(egressId);
+      const authRequired = await consumeSandboxEgressAuthRequiredSignal(
+        getAppContext(),
+        egressId,
+      );
       const result = formatSandboxCommandResult({
         ok: response.ok,
         command: `curl -sS --fail-with-body ${ISSUES_URL}`,

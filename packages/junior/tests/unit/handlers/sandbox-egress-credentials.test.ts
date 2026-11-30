@@ -12,12 +12,10 @@ const {
   hasEgressCredentialHooks,
   issuePluginCredential,
   issueProviderCredentialLease,
-  getStateAdapter,
 } = vi.hoisted(() => ({
   hasEgressCredentialHooks: vi.fn(),
   issuePluginCredential: vi.fn(),
   issueProviderCredentialLease: vi.fn(),
-  getStateAdapter: vi.fn(),
 }));
 
 vi.mock("@/chat/plugins/credential-hooks", () => ({
@@ -28,10 +26,6 @@ vi.mock("@/chat/plugins/credential-hooks", () => ({
 vi.mock("@/chat/capabilities/factory", () => ({
   createUserTokenStore: vi.fn(() => ({})),
   issueProviderCredentialLease,
-}));
-vi.mock("@/chat/state/adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getStateAdapter,
 }));
 
 const PROVIDER = "sentry";
@@ -101,18 +95,12 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
         "No sentry credentials available.",
       ),
     );
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
 
     const selection = brokerGrant();
     await expect(
       sandboxEgressCredentialLease(
-        getAppContext(),
+        app,
         PROVIDER,
         selection,
         credentialContext(),
@@ -137,17 +125,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
         "No sentry credentials available.",
       ),
     );
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
 
     await expect(
       sandboxEgressCredentialLease(
-        getAppContext(),
+        app,
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -165,17 +147,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     hasEgressCredentialHooks.mockReturnValue(false);
     const tokenStoreError = new Error("token store unavailable");
     issueProviderCredentialLease.mockRejectedValue(tokenStoreError);
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
 
     await expect(
       sandboxEgressCredentialLease(
-        getAppContext(),
+        app,
         PROVIDER,
         brokerGrant(),
         credentialContext(),
@@ -190,13 +166,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       type: "unavailable",
       message: "plugin cannot issue credential for this actor",
     });
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn(() => null),
-      set: vi.fn(),
-      delete: vi.fn(),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
 
     const pluginSelection = {
       grant: { name: "user-write", access: "write" as const },
@@ -204,7 +174,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
     await expect(
       sandboxEgressCredentialLease(
-        getAppContext(),
+        app,
         PROVIDER,
         pluginSelection,
         credentialContext(),
@@ -221,14 +191,8 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("reuses installation leases across sandboxes", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockResolvedValue({
       type: "lease",
       lease: {
@@ -255,26 +219,21 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
 
     await sandboxEgressCredentialLease(
-      getAppContext(),
+      app,
       PROVIDER,
       first,
       credentialContext(),
     );
+    await sandboxEgressCredentialLease(app, PROVIDER, first, secondContext);
     await sandboxEgressCredentialLease(
-      getAppContext(),
-      PROVIDER,
-      first,
-      secondContext,
-    );
-    await sandboxEgressCredentialLease(
-      getAppContext(),
+      app,
       PROVIDER,
       first,
       credentialContext(),
     );
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(1);
-    expect(stateStub.set.mock.calls.map(([key]) => key)).toEqual([
+    expect(setState.mock.calls.map(([key]) => key)).toEqual([
       "sandbox-egress-lease:sentry:installation-write:shared",
     ]);
   });
@@ -282,14 +241,8 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
   it("does not remember user grants on the host", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
       async (
         _app: unknown,
@@ -328,39 +281,28 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
     };
 
     await sandboxEgressCredentialLease(
-      getAppContext(),
+      app,
       PROVIDER,
       grant,
       credentialContext(),
     );
     await sandboxEgressCredentialLease(
-      getAppContext(),
+      app,
       PROVIDER,
       grant,
       credentialContext(),
     );
-    await sandboxEgressCredentialLease(
-      getAppContext(),
-      PROVIDER,
-      grant,
-      otherActor,
-    );
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, otherActor);
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
-    expect(stateStub.set).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
   });
 
   it("issues user grants from the live credential subject on system runs", async () => {
     hasEgressCredentialHooks.mockReturnValue(true);
     issuePluginCredential.mockClear();
-    const state = new Map<string, unknown>();
-    const stateStub = {
-      connect: vi.fn(),
-      get: vi.fn((key: string) => state.get(key)),
-      set: vi.fn((key: string, value: unknown) => state.set(key, value)),
-      delete: vi.fn((key: string) => state.delete(key)),
-    };
-    getStateAdapter.mockReturnValue(stateStub);
+    const app = getAppContext();
+    const setState = vi.spyOn(app.state, "set");
     issuePluginCredential.mockImplementation(
       async (input: { credentialSubject?: { userId?: string } }) => ({
         type: "lease",
@@ -426,26 +368,11 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
       contextId: "ctx-subject-2",
     };
 
-    await sandboxEgressCredentialLease(
-      getAppContext(),
-      PROVIDER,
-      grant,
-      firstSubject,
-    );
-    await sandboxEgressCredentialLease(
-      getAppContext(),
-      PROVIDER,
-      grant,
-      firstSubject,
-    );
-    await sandboxEgressCredentialLease(
-      getAppContext(),
-      PROVIDER,
-      grant,
-      secondSubject,
-    );
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, firstSubject);
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, firstSubject);
+    await sandboxEgressCredentialLease(app, PROVIDER, grant, secondSubject);
 
     expect(issuePluginCredential).toHaveBeenCalledTimes(3);
-    expect(stateStub.set).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
   });
 });

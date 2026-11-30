@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { Lock, StateAdapter } from "chat";
 import {
@@ -9,7 +10,7 @@ import {
   type EventMatch,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { getStateAdapter, getStateValues } from "@/chat/state/adapter";
+import { getStateValues } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { TIMER_WATCH_INDEX, updateTimerIndex } from "@/chat/events/timer-index";
@@ -353,10 +354,11 @@ export function turnEvents(
 
 /** Create or replace the active subscription for one conversation/resource/event set. */
 export async function createWatch(
+  app: Pick<AppContext, "state">,
   input: CreateWatchInput,
   options: { nowMs?: number; state?: StateAdapter | undefined } = {},
 ): Promise<Watch> {
-  const state = options.state ?? getStateAdapter();
+  const state = options.state ?? app.state;
   await state.connect();
   const nowMs = options.nowMs ?? Date.now();
   const events = [...new Set(input.events.map((event) => event.trim()))].filter(
@@ -428,15 +430,18 @@ export async function createWatch(
 }
 
 /** Create a retry-stable timer without keeping a process open. */
-export async function createTimerWatch(input: {
-  conversationId: string;
-  creator?: WatchCreator | undefined;
-  creatorUserId?: string;
-  toolCallId: string;
-  afterMs: number;
-  intent: string;
-}): Promise<Watch> {
-  const state = getStateAdapter();
+export async function createTimerWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    creator?: WatchCreator | undefined;
+    creatorUserId?: string;
+    toolCallId: string;
+    afterMs: number;
+    intent: string;
+  },
+): Promise<Watch> {
+  const state = app.state;
   await state.connect();
   const identifier = digest(`${input.conversationId}\0${input.toolCallId}`);
   const selector = {
@@ -514,8 +519,11 @@ export async function createTimerWatch(input: {
 }
 
 /** Claim live timer Watches and discard stale due-index entries. */
-export async function takeDueTimerWatches(nowMs: number): Promise<Watch[]> {
-  const state = getStateAdapter();
+export async function takeDueTimerWatches(
+  app: Pick<AppContext, "state">,
+  nowMs: number,
+): Promise<Watch[]> {
+  const state = app.state;
   await state.connect();
   const watches: Watch[] = [];
   /* oxlint-disable no-await-in-loop -- A stale entry updates the timer index, whose lock does not wait. */
@@ -540,12 +548,15 @@ export async function takeDueTimerWatches(nowMs: number): Promise<Watch[]> {
 }
 
 /** List active subscriptions bound to one conversation. */
-export async function listWatches(input: {
-  conversationId: string;
-  nowMs?: number;
-  state?: StateAdapter | undefined;
-}): Promise<Watch[]> {
-  const state = input.state ?? getStateAdapter();
+export async function listWatches(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    nowMs?: number;
+    state?: StateAdapter | undefined;
+  },
+): Promise<Watch[]> {
+  const state = input.state ?? app.state;
   await state.connect();
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
@@ -568,11 +579,14 @@ export async function listWatches(input: {
  * the Conversation indexes in one batch, then the Watches in one batch, so a
  * page of Conversations costs two state reads.
  */
-export async function listConversationsWithWatches(input: {
-  conversationIds: readonly string[];
-}): Promise<Set<string>> {
+export async function listConversationsWithWatches(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationIds: readonly string[];
+  },
+): Promise<Set<string>> {
   if (input.conversationIds.length === 0) return new Set();
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const nowMs = Date.now();
   const indexes = await getStateValues(
@@ -599,23 +613,29 @@ export async function listConversationsWithWatches(input: {
  * Read one watch by id in any status. The caller checks that its Conversation
  * owns the watch before it acts on it.
  */
-export async function getWatch(input: {
-  id: string;
-  state?: StateAdapter;
-}): Promise<Watch | undefined> {
-  const state = input.state ?? getStateAdapter();
+export async function getWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    id: string;
+    state?: StateAdapter;
+  },
+): Promise<Watch | undefined> {
+  const state = input.state ?? app.state;
   await state.connect();
   return parseSubscription(await state.get(subscriptionKey(input.id)));
 }
 
 /** Cancel a current-conversation subscription and remove it from match indexes. */
-export async function cancelWatch(input: {
-  conversationId: string;
-  id: string;
-  nowMs?: number | undefined;
-  state?: StateAdapter | undefined;
-}): Promise<Watch | undefined> {
-  const state = input.state ?? getStateAdapter();
+export async function cancelWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    id: string;
+    nowMs?: number | undefined;
+    state?: StateAdapter | undefined;
+  },
+): Promise<Watch | undefined> {
+  const state = input.state ?? app.state;
   await state.connect();
   return await withSubscriptionLock(state, input.id, async () => {
     const current = parseSubscription(
@@ -658,15 +678,18 @@ export async function cancelWatch(input: {
 }
 
 /** Cancel every active watch bound to one conversation. */
-export async function cancelSubscriptions(input: {
-  conversationId: string;
-  nowMs?: number;
-  state?: StateAdapter | undefined;
-}): Promise<void> {
-  const subscriptions = await listWatches(input);
+export async function cancelSubscriptions(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    nowMs?: number;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
+  const subscriptions = await listWatches(app, input);
   /* oxlint-disable no-await-in-loop -- Each cancel updates the timer index, whose lock does not wait. */
   for (const subscription of subscriptions) {
-    await cancelWatch({
+    await cancelWatch(app, {
       conversationId: input.conversationId,
       id: subscription.id,
       nowMs: input.nowMs,
@@ -680,14 +703,17 @@ export async function cancelSubscriptions(input: {
  * Collect match keys from active watches for these identifiers and event types.
  * Does not evaluate match values — only reports keys that filters use.
  */
-export async function collectEventMatchKeys(input: {
-  eventTypes: string[];
-  identifiers: string[];
-  namespace: string;
-  nowMs?: number;
-  state?: StateAdapter | undefined;
-}): Promise<string[]> {
-  const state = input.state ?? getStateAdapter();
+export async function collectEventMatchKeys(
+  app: Pick<AppContext, "state">,
+  input: {
+    eventTypes: string[];
+    identifiers: string[];
+    namespace: string;
+    nowMs?: number;
+    state?: StateAdapter | undefined;
+  },
+): Promise<string[]> {
+  const state = input.state ?? app.state;
   await state.connect();
   const nowMs = input.nowMs ?? Date.now();
   const eventTypes = new Set(
@@ -725,15 +751,18 @@ export async function collectEventMatchKeys(input: {
 }
 
 /** Find active subscriptions interested in a normalized event. */
-export async function findMatchingWatches(input: {
-  data?: EventData | undefined;
-  eventType: string;
-  nowMs?: number;
-  namespace: string;
-  identifier: string;
-  state?: StateAdapter | undefined;
-}): Promise<Watch[]> {
-  const state = input.state ?? getStateAdapter();
+export async function findMatchingWatches(
+  app: Pick<AppContext, "state">,
+  input: {
+    data?: EventData | undefined;
+    eventType: string;
+    nowMs?: number;
+    namespace: string;
+    identifier: string;
+    state?: StateAdapter | undefined;
+  },
+): Promise<Watch[]> {
+  const state = input.state ?? app.state;
   await state.connect();
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
@@ -755,19 +784,22 @@ export async function findMatchingWatches(input: {
 }
 
 /** Recheck and deliver a matched subscription while holding its status lock. */
-export async function deliverWatch(input: {
-  data?: EventData | undefined;
-  deliver: (subscription: Watch) => Promise<boolean>;
-  eventType: string;
-  nowMs?: number;
-  namespace: string;
-  identifier: string;
-  state?: StateAdapter | undefined;
-  subscription: Watch;
-  terminal?: boolean | undefined;
-  waitDeadlineMs?: number;
-}): Promise<boolean> {
-  const state = input.state ?? getStateAdapter();
+export async function deliverWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    data?: EventData | undefined;
+    deliver: (subscription: Watch) => Promise<boolean>;
+    eventType: string;
+    nowMs?: number;
+    namespace: string;
+    identifier: string;
+    state?: StateAdapter | undefined;
+    subscription: Watch;
+    terminal?: boolean | undefined;
+    waitDeadlineMs?: number;
+  },
+): Promise<boolean> {
+  const state = input.state ?? app.state;
   await state.connect();
   return await withSubscriptionLock(
     state,

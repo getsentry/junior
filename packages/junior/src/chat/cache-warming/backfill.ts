@@ -5,6 +5,7 @@
  * it fills only unarchived `none` segments. The others fill live, and until
  * then `decideWarmup` uses their `parentGapSegment`.
  */
+import type { AppContext } from "@/app/context-types";
 import { performance } from "node:perf_hooks";
 import {
   and,
@@ -29,7 +30,6 @@ import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-e
 import { getChatConfig } from "@/chat/config";
 import { getDb } from "@/chat/db";
 import { logInfo, withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
 import { mapBounded } from "@/chat/fan-out";
@@ -741,12 +741,15 @@ function gapsBySegment(
  * what it has and completes, because a run that cannot finish would
  * otherwise retry each hour.
  */
-export async function backfillCacheWarmingGaps(args: {
-  nowMs: number;
-  budgetMs?: number;
-}): Promise<void> {
+export async function backfillCacheWarmingGaps(
+  app: Pick<AppContext, "state">,
+  args: {
+    nowMs: number;
+    budgetMs?: number;
+  },
+): Promise<void> {
   if (!getChatConfig().cacheWarmingEnabled) return;
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   if (
     !(await state.setIfNotExists(

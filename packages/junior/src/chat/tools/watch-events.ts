@@ -220,7 +220,7 @@ export function createWatchEventsTool(
         if (starterWatch) return starterWatch;
       }
       const nowMs = Date.now();
-      const subscription = await createWatch({
+      const subscription = await createWatch(context.app, {
         conversationId: context.conversationId,
         creator: context.watchCreator,
         events,

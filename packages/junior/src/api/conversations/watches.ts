@@ -13,7 +13,7 @@ import { readConversationAccessFromSql } from "./access";
  * resource type, event types, and times of each Watch.
  */
 export async function requireConversationWatches(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationWatchesReport> {
@@ -81,7 +81,7 @@ export async function requireConversationWatches(
  * The agent gets no notice. Its next `listWatches` no longer shows the Watch.
  */
 export async function cancelConversationWatchForViewer(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   viewer: User,
   conversationId: string,
   watchId: string,
@@ -95,7 +95,7 @@ export async function cancelConversationWatchForViewer(
   if (!access.isParticipant) {
     throwApiError(403, "Only conversation participants can cancel a Watch.");
   }
-  const watch = await cancelWatch({ conversationId, id: watchId });
+  const watch = await cancelWatch(app, { conversationId, id: watchId });
   if (!watch) throwApiError(404, "Watch not found.");
   if (watch.status === "completed") {
     throwApiError(409, "Watch already completed.");

@@ -203,7 +203,7 @@ function credentialRequestInput(
  * credentials and contact the upstream provider.
  */
 export async function executeSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   input: SandboxEgressRequest,
   deps: SandboxEgressProxyDeps = {},
 ): Promise<Response> {
@@ -271,6 +271,7 @@ export async function executeSandboxEgressRequest(
       // The sandbox command reads this signal to ask the person to connect.
       if (result.authRequired) {
         await setSandboxEgressAuthRequiredSignal(
+          app,
           credentialContext,
           result.authRequired,
         );

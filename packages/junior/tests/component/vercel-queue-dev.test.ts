@@ -275,7 +275,7 @@ describe("conversation work Vercel queue integration", () => {
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
     expect(
-      createVercelConversationWorkCallback({
+      createVercelConversationWorkCallback(getAppContext(), {
         run: vi.fn(),
         visibilityTimeoutSeconds: 45,
       }),
@@ -292,7 +292,7 @@ describe("conversation work Vercel queue integration", () => {
       { JUNIOR_CONVERSATION_WORK_ENABLED: "false", JUNIOR_SECRET: undefined },
     );
     const run = vi.fn();
-    createVercelConversationWorkCallback({ run });
+    createVercelConversationWorkCallback(getAppContext(), { run });
     const { handler } = lastPushCallback();
 
     await expect(

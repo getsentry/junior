@@ -510,7 +510,7 @@ export async function createConversationWorkHarness(
     message: ConversationQueueMessage,
     processOptions: { softYieldAfterMs?: number } = {},
   ) =>
-    await processConversationQueueMessage(message, {
+    await processConversationQueueMessage(getAppContext(), message, {
       beforeWorkStops: work.beforeWorkStops,
       conversationStore,
       queue,

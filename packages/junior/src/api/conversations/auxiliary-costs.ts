@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, inArray, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import {
@@ -6,11 +7,7 @@ import {
   type ConversationEventWatermark,
   type SeqRange,
 } from "@/chat/conversations/sql/event-watermarks";
-import {
-  getStateAdapter,
-  getStateValues,
-  setStateValues,
-} from "@/chat/state/adapter";
+import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents } from "@/db/schema";
 import type { ConversationAuxiliaryCosts } from "../schema/conversation";
@@ -160,6 +157,7 @@ async function sumOperationCosts(
  * copied events and its fork note in one transaction.
  */
 async function readOperationsByConversation(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   watermarks: readonly ConversationEventWatermark[],
 ): Promise<Map<string, OperationSums[]>> {
@@ -169,7 +167,7 @@ async function readOperationsByConversation(
       latest.set(conversationId, { seq, originMs });
     }
   }
-  const state = getStateAdapter();
+  const state = app.state;
   const watermarkEntries = [...latest];
   // One batched read for the whole list, not one per Conversation.
   const cachedValues = await getStateValues(
@@ -226,6 +224,7 @@ async function readOperationsByConversation(
  * selected Conversation includes itself and all its child agents at any depth.
  */
 export async function readConversationAuxiliaryCostsFromSql(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ): Promise<Map<string, ConversationTreeAuxiliaryCosts>> {
@@ -233,6 +232,7 @@ export async function readConversationAuxiliaryCostsFromSql(
 
   const watermarks = await readSubtreeEventWatermarks(db, conversationIds);
   const operationsByConversation = await readOperationsByConversation(
+    app,
     db,
     watermarks,
   );

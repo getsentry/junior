@@ -24,7 +24,7 @@ import { readConversationAccessFromSql } from "./access";
  * the open items of the Conversation without the Slack card wait.
  */
 export async function setConversationDeliveryForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: ConversationDeliveryBody,
@@ -48,7 +48,7 @@ export async function setConversationDeliveryForViewer(
       // Best-effort: the detach is saved, and a retry would not post again.
       await runBestEffort(
         () =>
-          runWithSlackInstallation({
+          runWithSlackInstallation(app, {
             adapter: getProductionSlackAdapter(),
             installation: { teamId: location.teamId },
             task: () =>

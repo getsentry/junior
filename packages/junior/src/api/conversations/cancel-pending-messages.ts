@@ -12,7 +12,7 @@ import { readConversationAccessFromSql } from "./access";
 
 /** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelConversationPendingMessagesForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: CancelConversationPendingMessagesBody = {},
@@ -43,7 +43,7 @@ export async function cancelConversationPendingMessagesForViewer(
         : undefined),
       conversationStore: app.stores.conversations,
     });
-    await clearSlackPendingReactions({
+    await clearSlackPendingReactions(app, {
       getSlackAdapter: getProductionSlackAdapter,
       messages: result.cancelledMessages,
     });

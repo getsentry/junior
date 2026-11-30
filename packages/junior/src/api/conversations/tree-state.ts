@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { ConversationReportStatus } from "@/api/schema/conversation-status";
 import {
@@ -86,6 +87,7 @@ export async function readConversationRollUps(
 
 /** Read the roll-up of each Conversation's tree, and whether it watches. */
 export async function readConversationTreeStates(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   conversationIds: readonly string[],
 ): Promise<Map<string, ConversationTreeRead>> {
@@ -94,7 +96,7 @@ export async function readConversationTreeStates(
     treeState: rollUp,
     watchable,
   });
-  const watched = await listConversationsWithWatches({
+  const watched = await listConversationsWithWatches(app, {
     conversationIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
   });
   return new Map(

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, asc, desc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { isThread } from "@/chat/conversations/kind-behavior";
 import type { JuniorDatabase } from "@/db/db";
@@ -55,6 +56,7 @@ type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
  * hides its tree with no writes to the children.
  */
 export async function readFeedThreadRecords(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   rootIds: string[],
 ) {
@@ -92,6 +94,7 @@ export async function readFeedThreadRecords(
       threads.map(({ conversation }) => conversation),
     ),
     readConversationTreeStates(
+      app,
       db,
       threads.map(({ conversation }) => conversation.conversationId),
     ),

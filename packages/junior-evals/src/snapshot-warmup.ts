@@ -60,10 +60,10 @@ export async function warmSandboxSnapshot(
       : {};
     const snapshot = saved[profileHash];
     if (snapshot && Date.now() - snapshot.createdAtMs < MAX_SAVED_AGE_MS) {
-      await setCachedSnapshot(snapshot);
+      await setCachedSnapshot(context, snapshot);
     }
     await runSnapshotCreate(undefined, { pluginSet });
-    const current = await getCachedSnapshot(profileHash);
+    const current = await getCachedSnapshot(context, profileHash);
     if (current && current.snapshotId !== snapshot?.snapshotId) {
       mkdirSync(path.dirname(SAVED_SNAPSHOTS_FILE), { recursive: true });
       writeFileSync(

@@ -270,7 +270,9 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       status: "done",
     },
   ]);
-  expect(await listWatches({ conversationId: CONVERSATION_ID })).toEqual([
+  expect(
+    await listWatches(getAppContext(), { conversationId: CONVERSATION_ID }),
+  ).toEqual([
     expect.objectContaining({
       events: ["deploy.stopped"],
       identifier: "api",

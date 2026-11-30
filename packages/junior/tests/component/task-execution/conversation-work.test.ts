@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StateAdapter } from "chat";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
@@ -796,7 +797,7 @@ describe("conversation work execution", () => {
 
     const attempted: string[] = [];
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           attempted.push(
@@ -850,20 +851,24 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
     let runs = 0;
 
-    const first = processConversationWork(conversationQueueMessage(), {
-      queue,
-      run: async (context) => {
-        runs += 1;
-        await context.attempt.drain(async () => {});
-        entered.resolve();
-        await finish.promise;
-        return { status: "completed" };
+    const first = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        queue,
+        run: async (context) => {
+          runs += 1;
+          await context.attempt.drain(async () => {});
+          entered.resolve();
+          await finish.promise;
+          return { status: "completed" };
+        },
       },
-    });
+    );
     await entered.promise;
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async () => {
           runs += 1;
@@ -890,21 +895,25 @@ describe("conversation work execution", () => {
     const entered = deferred<void>();
     const finish = deferred<void>();
 
-    const first = processConversationWork(conversationQueueMessage(), {
-      nowMs: () => currentNowMs,
-      queue,
-      run: async (context) => {
-        await context.attempt.drain(async () => {});
-        entered.resolve();
-        await finish.promise;
-        return { status: "completed" };
+    const first = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        nowMs: () => currentNowMs,
+        queue,
+        run: async (context) => {
+          await context.attempt.drain(async () => {});
+          entered.resolve();
+          await finish.promise;
+          return { status: "completed" };
+        },
       },
-    });
+    );
     await entered.promise;
 
     currentNowMs = 2_000;
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -917,7 +926,7 @@ describe("conversation work execution", () => {
 
     currentNowMs = 4_000;
     await expect(
-      processConversationWork(queue.takeMessage(), {
+      processConversationWork(getAppContext(), queue.takeMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -958,7 +967,7 @@ describe("conversation work execution", () => {
 
     try {
       await expect(
-        processConversationWork(conversationQueueMessage(), {
+        processConversationWork(getAppContext(), conversationQueueMessage(), {
           queue,
           run,
         }),
@@ -1042,7 +1051,7 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      completeConversationWork({
+      completeConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         leaseToken: lease.leaseToken,
         nowMs: 4_000,
@@ -1066,7 +1075,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1102,7 +1111,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1142,7 +1151,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1220,7 +1229,7 @@ describe("conversation work execution", () => {
     ]);
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           attempts.push(
@@ -1245,7 +1254,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -1281,7 +1290,7 @@ describe("conversation work execution", () => {
 
     currentNowMs = 3_000;
     await expect(
-      processConversationWork(queue.takeMessage(), {
+      processConversationWork(getAppContext(), queue.takeMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1309,7 +1318,7 @@ describe("conversation work execution", () => {
     async function runSlice(nowMs: number): Promise<void> {
       currentNowMs = nowMs;
       await expect(
-        processConversationWork(conversationQueueMessage(), {
+        processConversationWork(getAppContext(), conversationQueueMessage(), {
           nowMs: () => currentNowMs,
           queue,
           run: async () => ({ status: "yielded" }),
@@ -1336,7 +1345,7 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async () => {
@@ -1366,7 +1375,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -1409,7 +1418,7 @@ describe("conversation work execution", () => {
     // handling the attempted message, which requeued forever before
     // attempts were bounded.
     const runSlice = () =>
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async () => ({ status: "completed" }),
@@ -1476,7 +1485,7 @@ describe("conversation work execution", () => {
     const run = vi.fn(async () => ({ status: "completed" as const }));
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run,
         state,
@@ -1497,7 +1506,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async () => {
@@ -1531,7 +1540,7 @@ describe("conversation work execution", () => {
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       currentNowMs = attempt * 1_000;
       await expect(
-        processConversationWork(conversationQueueMessage(), {
+        processConversationWork(getAppContext(), conversationQueueMessage(), {
           beforeWorkStops,
           nowMs: () => currentNowMs,
           queue,
@@ -1560,7 +1569,7 @@ describe("conversation work execution", () => {
     const injected: InboundMessage[][] = [];
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           injected.push(await context.attempt.drain(async () => {}));
@@ -1594,7 +1603,7 @@ describe("conversation work execution", () => {
     const injected: string[][] = [];
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -1651,7 +1660,7 @@ describe("conversation work execution", () => {
       });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           runs += 1;
@@ -1689,7 +1698,7 @@ describe("conversation work execution", () => {
       });
     }
     const attempts: string[][] = [];
-    await processConversationWork(conversationQueueMessage(), {
+    await processConversationWork(getAppContext(), conversationQueueMessage(), {
       queue,
       run: async (context) => {
         attempts.push(
@@ -1717,7 +1726,7 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
     });
     const attempts: string[][] = [];
-    await processConversationWork(conversationQueueMessage(), {
+    await processConversationWork(getAppContext(), conversationQueueMessage(), {
       queue,
       run: async (context) => {
         attempts.push(
@@ -1744,7 +1753,7 @@ describe("conversation work execution", () => {
       }),
     });
 
-    await processConversationWork(conversationQueueMessage(), {
+    await processConversationWork(getAppContext(), conversationQueueMessage(), {
       queue,
       run: async (context) => {
         attempts.push(
@@ -1821,7 +1830,7 @@ describe("conversation work execution", () => {
 
     let drainError: unknown;
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           try {
@@ -1863,7 +1872,7 @@ describe("conversation work execution", () => {
     const finishInjection = deferred<void>();
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -1912,16 +1921,20 @@ describe("conversation work execution", () => {
     const entered = deferred<void>();
     const finish = deferred<void>();
 
-    const running = processConversationWork(conversationQueueMessage(), {
-      checkInIntervalMs: 15_000,
-      queue,
-      run: async (context) => {
-        await context.attempt.drain(async () => {});
-        entered.resolve();
-        await finish.promise;
-        return { status: "completed" };
+    const running = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        checkInIntervalMs: 15_000,
+        queue,
+        run: async (context) => {
+          await context.attempt.drain(async () => {});
+          entered.resolve();
+          await finish.promise;
+          return { status: "completed" };
+        },
       },
-    });
+    );
     await entered.promise;
     const before = await getConversationWorkState({
       conversationId: CONVERSATION_ID,
@@ -1970,28 +1983,32 @@ describe("conversation work execution", () => {
     const stopObserved = deferred<void>();
     const finishRun = deferred<void>();
 
-    const running = processConversationWork(conversationQueueMessage(), {
-      nowMs: () => currentNowMs,
-      queue,
-      softYieldAfterMs: 1_000,
-      state: workerState,
-      run: async (context) => {
-        await context.attempt.ack();
-        const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
-        if (signal.aborted) {
-          stopObserved.resolve();
-        } else {
-          signal.addEventListener("abort", () => stopObserved.resolve(), {
-            once: true,
-          });
-        }
-        entered.resolve();
-        await stopObserved.promise;
-        await finishRun.promise;
-        return { status: "completed" };
+    const running = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        nowMs: () => currentNowMs,
+        queue,
+        softYieldAfterMs: 1_000,
+        state: workerState,
+        run: async (context) => {
+          await context.attempt.ack();
+          const signal = context.stopSignal?.();
+          if (!signal) throw new Error("Expected a Conversation stop signal");
+          if (signal.aborted) {
+            stopObserved.resolve();
+          } else {
+            signal.addEventListener("abort", () => stopObserved.resolve(), {
+              once: true,
+            });
+          }
+          entered.resolve();
+          await stopObserved.promise;
+          await finishRun.promise;
+          return { status: "completed" };
+        },
       },
-    });
+    );
 
     await entered.promise;
     const conversationReadsBeforeStop = workerGetKeys.filter(
@@ -2049,15 +2066,19 @@ describe("conversation work execution", () => {
     const finish = deferred<void>();
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
-    const first = processConversationWork(conversationQueueMessage(), {
-      queue,
-      run: async (context) => {
-        await context.attempt.ack();
-        entered.resolve();
-        await finish.promise;
-        return { status: "completed" };
+    const first = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        queue,
+        run: async (context) => {
+          await context.attempt.ack();
+          entered.resolve();
+          await finish.promise;
+          return { status: "completed" };
+        },
       },
-    });
+    );
     await entered.promise;
     await expect(
       stopConversationWork({
@@ -2076,7 +2097,7 @@ describe("conversation work execution", () => {
       nowMs: 3_000,
     });
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           const signal = context.stopSignal?.();
@@ -2097,19 +2118,23 @@ describe("conversation work execution", () => {
     const entered = deferred<void>();
     const finish = deferred<void>();
 
-    const running = processConversationWork(conversationQueueMessage(), {
-      nowMs: () => currentNowMs,
-      queue,
-      run: async (context) => {
-        await context.attempt.ack();
-        const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
-        expect(signal.aborted).toBe(false);
-        entered.resolve();
-        await finish.promise;
-        return { status: "paused" };
+    const running = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        nowMs: () => currentNowMs,
+        queue,
+        run: async (context) => {
+          await context.attempt.ack();
+          const signal = context.stopSignal?.();
+          if (!signal) throw new Error("Expected a Conversation stop signal");
+          expect(signal.aborted).toBe(false);
+          entered.resolve();
+          await finish.promise;
+          return { status: "paused" };
+        },
       },
-    });
+    );
 
     await entered.promise;
     currentNowMs = 2_000;
@@ -2134,7 +2159,7 @@ describe("conversation work execution", () => {
     ).resolves.toBe(true);
 
     await expect(
-      processConversationWork(queue.takeMessage(), {
+      processConversationWork(getAppContext(), queue.takeMessage(), {
         nowMs: () => currentNowMs,
         queue,
         run: async (context) => {
@@ -2182,17 +2207,21 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    const running = processConversationWork(conversationQueueMessage(), {
-      queue,
-      state: workerState,
-      run: async (context) => {
-        const signal = context.stopSignal?.();
-        if (!signal) throw new Error("Expected a Conversation stop signal");
-        expect(signal.aborted).toBe(false);
-        holdCompletion = true;
-        return { status: "completed" };
+    const running = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        queue,
+        state: workerState,
+        run: async (context) => {
+          const signal = context.stopSignal?.();
+          if (!signal) throw new Error("Expected a Conversation stop signal");
+          expect(signal.aborted).toBe(false);
+          holdCompletion = true;
+          return { status: "completed" };
+        },
       },
-    });
+    );
 
     await completionBlocked.promise;
     await expect(
@@ -2219,7 +2248,7 @@ describe("conversation work execution", () => {
     ).resolves.toBe(true);
 
     await expect(
-      processConversationWork(queue.takeMessage(), {
+      processConversationWork(getAppContext(), queue.takeMessage(), {
         queue,
         state: workerState,
         run: async (context) => {
@@ -2246,18 +2275,22 @@ describe("conversation work execution", () => {
     }>();
     const finish = deferred<void>();
 
-    const running = processConversationWork(conversationQueueMessage(), {
-      checkInIntervalMs: 15_000,
-      queue,
-      run: async (context) => {
-        await context.attempt.drain(async () => {});
-        entered.resolve({
-          shouldYield: context.shouldYield,
-        });
-        await finish.promise;
-        return { status: context.shouldYield() ? "yielded" : "completed" };
+    const running = processConversationWork(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        checkInIntervalMs: 15_000,
+        queue,
+        run: async (context) => {
+          await context.attempt.drain(async () => {});
+          entered.resolve({
+            shouldYield: context.shouldYield,
+          });
+          await finish.promise;
+          return { status: context.shouldYield() ? "yielded" : "completed" };
+        },
       },
-    });
+    );
     const runningContext = await entered.promise;
     const leased = await getConversationWorkState({
       conversationId: CONVERSATION_ID,
@@ -2335,7 +2368,7 @@ describe("conversation work execution", () => {
   it("does not reset retries when new input arrives", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
-    await processConversationWork(conversationQueueMessage(), {
+    await processConversationWork(getAppContext(), conversationQueueMessage(), {
       nowMs: () => 2_000,
       queue,
       run: async () => ({ status: "lost_lease" }),
@@ -2382,7 +2415,7 @@ describe("conversation work execution", () => {
       },
     });
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async () => ({ status: "completed" }),
       }),
@@ -2578,7 +2611,7 @@ describe("conversation work execution", () => {
     const injected: string[][] = [];
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           const first = await context.attempt.drain(async () => {});
@@ -2605,7 +2638,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         run: async (context) => {
           await context.attempt.drain(async () => {});
@@ -2635,7 +2668,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -2667,7 +2700,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 240_000,
@@ -2699,7 +2732,7 @@ describe("conversation work execution", () => {
     await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         nowMs: () => currentNowMs,
         queue,
         softYieldAfterMs: 1_000,
@@ -2768,7 +2801,7 @@ describe("conversation work execution", () => {
       }),
     ).rejects.toThrow("lease is not held");
     await expect(
-      completeConversationWork({
+      completeConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         leaseToken: "wrong-token",
         nowMs: 3_000,
@@ -2870,14 +2903,20 @@ describe("conversation work execution", () => {
     const injected: string[] = [];
 
     await expect(
-      processConversationQueueMessage(conversationQueueMessage(), {
-        queue,
-        run: async (context) => {
-          const messages = await context.attempt.drain(async () => {});
-          injected.push(...messages.map((message) => message.inboundMessageId));
-          return { status: "completed" };
+      processConversationQueueMessage(
+        getAppContext(),
+        conversationQueueMessage(),
+        {
+          queue,
+          run: async (context) => {
+            const messages = await context.attempt.drain(async () => {});
+            injected.push(
+              ...messages.map((message) => message.inboundMessageId),
+            );
+            return { status: "completed" };
+          },
         },
-      }),
+      ),
     ).resolves.toEqual({ status: "completed" });
 
     expect(injected).toEqual(["m1"]);
@@ -2891,7 +2930,7 @@ describe("conversation work execution", () => {
     const queue = createConversationWorkQueueTestAdapter();
 
     await expect(
-      processConversationQueueMessage(message, {
+      processConversationQueueMessage(getAppContext(), message, {
         queue,
         run: async () => ({ status: "completed" }),
       }),

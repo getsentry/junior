@@ -11,7 +11,7 @@ import { syncInboxItemPush } from "./inbox-item-push";
  * token of its workspace.
  */
 export function createInboxItemShow(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   getSlackAdapter?: () => SlackAdapter,
 ): ShowInboxItem {
   return async (itemId) => {

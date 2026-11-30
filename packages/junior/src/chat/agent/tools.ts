@@ -186,6 +186,7 @@ export async function createRunSandbox(
       const actor = args.currentActor;
       if (actor) {
         await renewPreviewOrigins(
+          args.app,
           sandbox,
           async () => (await readActorIdentity(actor))?.user,
         );

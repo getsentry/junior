@@ -549,10 +549,14 @@ describe("remote ACP recovery", () => {
       expect(harness.queue.hasQueuedMessages()).toBe(true);
     });
     await expect(
-      processConversationQueueMessage(harness.queue.takeMessage(), {
-        ...harness.conversationWork,
-        softYieldAfterMs: 0,
-      }),
+      processConversationQueueMessage(
+        getAppContext(),
+        harness.queue.takeMessage(),
+        {
+          ...harness.conversationWork,
+          softYieldAfterMs: 0,
+        },
+      ),
     ).resolves.toMatchObject({ status: "yielded" });
     if (!cancelActiveTurn) {
       throw new Error("ACP cancellation handler was not ready");
@@ -701,6 +705,7 @@ describe("remote ACP recovery", () => {
     }
     await cancelActiveTurn();
     const draining = processConversationQueueMessage(
+      getAppContext(),
       harness.queue.takeMessage(),
       harness.conversationWork,
     );

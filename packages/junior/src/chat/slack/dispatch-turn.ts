@@ -1,10 +1,10 @@
+import type { AppContext } from "@/app/context-types";
 import { Message, ThreadImpl } from "chat";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type {
   DispatchTurnContext,
   DispatchTurnResult,
 } from "@/chat/agent-dispatch/types";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import {
   getDispatchConversationId,
@@ -30,13 +30,16 @@ type ExecuteSlackTurn = (
 ) => Promise<void>;
 
 /** Build the Slack provider adapter for agent-dispatched conversation turns. */
-export function createSlackDispatchTurnRunner(options: {
-  getLocationConfiguration: (
-    destination: DispatchRecord["destination"],
-  ) => DispatchTurnContext["locationConfiguration"];
-  getSlackAdapter: () => SlackAdapter;
-  executeSlackTurn: ExecuteSlackTurn;
-}) {
+export function createSlackDispatchTurnRunner(
+  app: Pick<AppContext, "state">,
+  options: {
+    getLocationConfiguration: (
+      destination: DispatchRecord["destination"],
+    ) => DispatchTurnContext["locationConfiguration"];
+    getSlackAdapter: () => SlackAdapter;
+    executeSlackTurn: ExecuteSlackTurn;
+  },
+) {
   return async function runSlackDispatchTurn(
     dispatch: DispatchRecord,
     hooks: {
@@ -45,7 +48,7 @@ export function createSlackDispatchTurnRunner(options: {
       checkIn?: () => Promise<boolean>;
     },
   ): Promise<DispatchTurnResult | undefined> {
-    const state = getStateAdapter();
+    const state = app.state;
     await state.connect();
     const conversationId = getDispatchConversationId(dispatch);
     const adapter = options.getSlackAdapter();
