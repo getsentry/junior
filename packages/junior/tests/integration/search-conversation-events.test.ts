@@ -428,6 +428,16 @@ describe("searchConversationEvents", () => {
         embedder,
       }),
     ).resolves.toMatchObject({ events: [] });
+    // An event gets a vector after its lexemes are stored.
+    await expect(
+      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(0);
+    await expect(
+      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(4);
+    await expect(
+      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(0);
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
@@ -454,12 +464,6 @@ describe("searchConversationEvents", () => {
 
     // Stored lexemes give the same matches. Newer events without stored
     // lexemes stay searchable, and an event without text gets empty ones.
-    await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(4);
-    await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(0);
     await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 6,
@@ -503,10 +507,6 @@ describe("searchConversationEvents", () => {
         },
       },
     ]);
-    // Text that trims to nothing is not embedded and does not stop the rest.
-    await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(1);
     await expect(executeTool({ query: "lease.ts" })).resolves.toMatchObject({
       events: [{ seq: 2 }],
     });
@@ -522,6 +522,10 @@ describe("searchConversationEvents", () => {
     await expect(executeTool({ query: "4822" })).resolves.toMatchObject({
       events: [{ seq: 6 }],
     });
+    // Text that trims to nothing is not embedded and does not stop the rest.
+    await expect(
+      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(1);
 
     // The input of the running Turn is in the model context already, so a
     // search in that Turn does not return it.
@@ -576,6 +580,7 @@ describe("searchConversationEvents", () => {
         },
       })),
     );
+    await storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID);
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(2);
