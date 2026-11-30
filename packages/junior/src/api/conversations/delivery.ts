@@ -4,7 +4,6 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import type { AppContext } from "@/app/context-types";
 import { runBestEffort } from "@/chat/logging";
 import { pushConversationInboxItemsNow } from "@/chat/notifications/inbox-item-push";
@@ -24,7 +23,10 @@ import { readConversationAccessFromSql } from "./access";
  * the open items of the Conversation without the Slack card wait.
  */
 export async function setConversationDeliveryForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "plugins" | "slackAdapter" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: ConversationDeliveryBody,
@@ -49,7 +51,7 @@ export async function setConversationDeliveryForViewer(
       await runBestEffort(
         () =>
           runWithSlackInstallation(app, {
-            adapter: getProductionSlackAdapter(),
+            adapter: app.slackAdapter(),
             installation: { teamId: location.teamId },
             task: () =>
               postSlackDetachNotice({

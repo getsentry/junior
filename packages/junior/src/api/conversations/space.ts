@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -44,7 +43,7 @@ export async function requireSpaceForWork(
  * Location, so the Slack thread hears about it once, as on a detach.
  */
 export async function setConversationSpaceForViewer(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: SetConversationSpaceBody,
@@ -106,7 +105,7 @@ export async function setConversationSpaceForViewer(
     await runBestEffort(
       () =>
         runWithSlackInstallation(app, {
-          adapter: getProductionSlackAdapter(),
+          adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
           task: () => postSlackMovedNotice({ conversationId, location }),
         }),

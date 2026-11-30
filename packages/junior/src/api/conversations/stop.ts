@@ -1,5 +1,4 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { stopConversation } from "@/chat/conversations/stop";
 import { webActorUserIds } from "@/chat/conversations/legacy-web-actor-id";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
@@ -22,7 +21,7 @@ import { readConversationAccessFromSql } from "./access";
 export async function stopConversationTurnForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   viewer: User,
   conversationId: string,
@@ -60,7 +59,7 @@ export async function stopConversationTurnForViewer(
     }
     await clearSlackPendingReactions(app, {
       state: app.state,
-      getSlackAdapter: getProductionSlackAdapter,
+      getSlackAdapter: () => app.slackAdapter(),
       messages: result.pendingMessages,
     });
     return {

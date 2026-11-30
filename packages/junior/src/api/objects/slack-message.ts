@@ -10,7 +10,6 @@ import type {
   ObjectLinkFilter,
   User,
 } from "@sentry/junior-plugin-api";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -136,7 +135,7 @@ async function readMessageCard(
  * account, or without access to the channel, the link gets no card.
  */
 export async function resolveSlackMessageLink(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "slackAdapter" | "state">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
@@ -150,7 +149,7 @@ export async function resolveSlackMessageLink(
       if (identity.provider !== "slack" || !teamId) return undefined;
       const run = <T>(task: () => Promise<T>) =>
         runWithSlackInstallation(app, {
-          adapter: getProductionSlackAdapter(),
+          adapter: app.slackAdapter(),
           installation: { teamId },
           task,
         });

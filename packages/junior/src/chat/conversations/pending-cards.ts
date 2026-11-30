@@ -161,7 +161,13 @@ async function readConversationOwner(
 export async function loadPendingMessageCards(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
 ): Promise<MessageCard[]> {

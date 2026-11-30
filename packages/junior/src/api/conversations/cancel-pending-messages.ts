@@ -2,7 +2,6 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { cancelHumanFacingPendingMessages } from "@/chat/task-execution/store";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { throwApiError } from "../http";
 import type {
   CancelConversationPendingMessagesBody,
@@ -12,7 +11,7 @@ import { readConversationAccessFromSql } from "./access";
 
 /** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelConversationPendingMessagesForViewer(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: CancelConversationPendingMessagesBody = {},
@@ -46,7 +45,7 @@ export async function cancelConversationPendingMessagesForViewer(
     });
     await clearSlackPendingReactions(app, {
       state: app.state,
-      getSlackAdapter: getProductionSlackAdapter,
+      getSlackAdapter: () => app.slackAdapter(),
       messages: result.cancelledMessages,
     });
     return {

@@ -1,6 +1,7 @@
 // The app context type, apart from the module that builds it. Code that takes
 // the context, or a `Pick` of it, imports the type from here, so it does not
 // import the builder and its dependencies.
+import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
@@ -48,6 +49,11 @@ export interface AppContext {
   /** The plugin catalog, built from the app plugin config. */
   catalog: PluginCatalogRuntime;
   clock: Clock;
+  /**
+   * The Slack adapter of this app. It is built from `config.slack` on first
+   * use, so an app without Slack config can start.
+   */
+  slackAdapter(): SlackAdapter;
   /** Slack workspace domains that this instance looked up. */
   slackTeamDomains: SlackTeamDomainCache;
   /** The Slack team id of each bot token, looked up once per token. */
