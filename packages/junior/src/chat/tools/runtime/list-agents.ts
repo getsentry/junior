@@ -3,6 +3,7 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
+import { readRootAutomationRun } from "@/chat/automations/conversation-run";
 import { listAgentRelatives } from "@/chat/child-agents/list";
 import {
   searchConversations,
@@ -252,6 +253,13 @@ function listAgentsInputSchema(
               .describe("Channel of the conversation."),
           }
         : undefined),
+      same_automation: z
+        .boolean()
+        .nullable()
+        .optional()
+        .describe(
+          "Only other runs of the automation that this conversation's root is a run of, in any channel. Default false. Fails outside an automation run.",
+        ),
       participating: z
         .boolean()
         .nullable()
@@ -362,6 +370,7 @@ export function createListAgentsTool(
         Boolean(input.before) ||
         ("channel_id" in input && Boolean(input.channel_id)) ||
         input.participating === true ||
+        input.same_automation === true ||
         input.roots_only === false ||
         input.include_archived === true;
       if (!searches) {
@@ -381,13 +390,21 @@ export function createListAgentsTool(
         "channel_id" in input && typeof input.channel_id === "string"
           ? input.channel_id
           : undefined;
-      const [team, personUserId, channelId] = await Promise.all([
+      const [team, personUserId, channelId, automationRun] = await Promise.all([
         listTeam(context),
         context.resolvePersonUserId?.(),
         channels && channelInput
           ? channels.resolveChannel(channelInput)
           : undefined,
+        input.same_automation
+          ? readRootAutomationRun(context.conversationId)
+          : undefined,
       ]);
+      if (input.same_automation && !automationRun) {
+        throw new ToolInputError(
+          "`same_automation` needs an automation run: this conversation is not part of one. Leave out `same_automation`.",
+        );
+      }
       if (input.participating && !personUserId) {
         throw new ToolInputError(
           "`participating` needs a person: this Turn has none. Leave out `participating`.",
@@ -402,6 +419,9 @@ export function createListAgentsTool(
         search: {
           ...(afterMs !== undefined ? { afterMs } : undefined),
           ...(annotation ? { annotation } : undefined),
+          ...(automationRun
+            ? { automationId: automationRun.automationId }
+            : undefined),
           ...(beforeMs !== undefined ? { beforeMs } : undefined),
           ...(channelId ? { channelId } : undefined),
           ...(input.conversation_ids
@@ -414,7 +434,8 @@ export function createListAgentsTool(
             : undefined),
           ...(input.query ? { query: input.query } : undefined),
           rootsOnly: input.roots_only ?? true,
-          team: { personUserId },
+          // The requester's own tree is the current run, not a past one.
+          ...(automationRun ? undefined : { team: { personUserId } }),
         },
       });
       // A team member keeps the state and relation of the team listing.

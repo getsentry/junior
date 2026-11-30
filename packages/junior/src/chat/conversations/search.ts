@@ -43,6 +43,7 @@ import {
   type StoredConversationStatus,
 } from "@/chat/conversations/sql/stored-status";
 import {
+  juniorAutomationRuns,
   juniorConversationEmbeddings,
   juniorConversationParticipants,
   juniorConversations,
@@ -110,6 +111,8 @@ export interface ConversationSearchChannelPort {
 export interface ConversationSearch {
   /** Only Conversations with activity at or after this time. */
   afterMs?: number;
+  /** Only Conversations whose root is a run of this Automation. */
+  automationId?: string;
   /** Only Conversations with an Annotation of these objects. */
   annotation?: AnnotationFilter;
   /**
@@ -237,6 +240,15 @@ export async function searchConversations(
             conversations.conversationId,
             search.annotation,
           ),
+        )
+      : undefined,
+    search.automationId
+      ? inArray(
+          conversations.rootConversationId,
+          db
+            .select({ conversationId: juniorAutomationRuns.conversationId })
+            .from(juniorAutomationRuns)
+            .where(eq(juniorAutomationRuns.automationId, search.automationId)),
         )
       : undefined,
     search.statuses
