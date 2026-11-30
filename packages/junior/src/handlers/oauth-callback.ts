@@ -62,6 +62,8 @@ import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
 import { getChatConfig } from "@/chat/config";
+import { resumeSignInTurn } from "@/turn-steps/auth-callback";
+import type { EngineContext } from "@/core/engine-context";
 
 interface OAuthCallbackOptions {
   /** The bot's `userName`, which brands the callback page. */
@@ -70,6 +72,8 @@ interface OAuthCallbackOptions {
   catalog: AppContext["catalog"];
   /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ConversationWorkQueue;
+  /** Continues the core Turn that waits on the sign-in, if any. */
+  engineCtx?: EngineContext;
 }
 
 function htmlErrorResponse(
@@ -468,6 +472,24 @@ export async function GET(
     );
   }
 
+  // A core Turn that waits on this sign-in continues, and its reply is the
+  // answer, so no "connected" notice posts.
+  const { coreTurn } = stored;
+  const resumesCoreTurn =
+    coreTurn && options.engineCtx
+      ? await resumeSignInTurn(options.engineCtx, coreTurn, {
+          provider,
+          userId: stored.userId,
+        })
+      : false;
+  if (coreTurn && stored.source?.kind === "web") {
+    // Also when the Turn ended: a late sign-in must not leave the prompt.
+    await deleteWebAuthorization({
+      actorId: stored.userId,
+      conversationId: coreTurn.conversationId,
+    });
+  }
+
   // Dashboard-started connections belong to a web actor with no App Home.
   const webActor = stored.actor?.platform === "web";
   if (
@@ -539,7 +561,7 @@ export async function GET(
     });
   } else if (resumesAgentTurn) {
     await wakeAuthorizedPluginTurn(stored, options);
-  } else if (stored.channelId && stored.threadTs) {
+  } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
     const { channelId, threadTs } = stored;
     waitUntil(() =>
       // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
@@ -552,16 +574,18 @@ export async function GET(
   }
 
   const { botName } = options;
+  const continuesOnWeb =
+    resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
   const statusMessage =
     stored.destination?.platform === "local" && !resumesWebTurn
       ? `Your request is continuing in the local ${botName} client.`
-      : resumesWebTurn
+      : continuesOnWeb
         ? `Your request is continuing in ${botName}.`
-        : resumesAgentTurn
+        : resumesAgentTurn || resumesCoreTurn
           ? "Your request is being processed in Slack."
           : `Your ${providerLabel} account is connected.`;
   const footerMessage =
-    stored.destination?.platform === "local" || resumesWebTurn || webActor
+    stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
   return htmlCallbackResponse(

@@ -39,9 +39,11 @@ import { juniorConversations } from "@/db/schema";
 import type { TurnRequester } from "./requester";
 import { readTurnDestination, type TurnContextDeps } from "./turn-context";
 
-// The wait reason of a plugin sign-in. It names no Turn, so a Turn that
-// waits again on the same provider waits on the same reason.
-function pluginWaitReason(provider: string): string {
+/**
+ * The wait reason of a plugin sign-in. It names no Turn, so a Turn that
+ * waits again on the same provider waits on the same reason.
+ */
+export function pluginWaitReason(provider: string): string {
   return `auth:plugin:${provider}`;
 }
 
@@ -195,6 +197,7 @@ async function sendLink(
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
+      coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
           ? createWebAuthorization({

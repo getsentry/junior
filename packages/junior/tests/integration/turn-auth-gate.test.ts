@@ -7,7 +7,10 @@ import {
   onTestFinished,
 } from "vitest";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
@@ -19,11 +22,19 @@ import {
   consumeSandboxEgressAuthRequiredSignal,
   createSandboxEgressCredentialToken,
 } from "@/chat/sandbox/egress/session";
+import { getStateAdapter } from "@/chat/state/adapter";
 import type { ToolDefinition } from "@/core/tool";
+import { stopTurns } from "@/core/turn/schedule";
 import { clearWait } from "@/core/turn/wait";
+import { juniorConversations } from "@/db/schema";
+import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { withAuthGate } from "@/turn-steps/auth-gate";
 import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
+import {
+  testWaitUntil,
+  waitUntilCallbacks,
+} from "../fixtures/oauth-callback-after-harness";
 import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -33,7 +44,9 @@ import {
   createTurnHarness,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { EVAL_OAUTH_CODE } from "../msw/handlers/eval-oauth";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
+import { mswServer } from "../msw/server";
 
 // A sandbox call of a core Turn that finds missing credentials, through the
 // host's sign-in gate and main's OAuth link delivery. Only Slack and the
@@ -95,10 +108,10 @@ function egressBash(credentials: CredentialContext): ToolDefinition {
       const authRequired =
         await consumeSandboxEgressAuthRequiredSignal(egressId);
       const result = formatSandboxCommandResult({
-        ok: false,
+        ok: response.ok,
         command: `curl -sS --fail-with-body ${ISSUES_URL}`,
         cwd: "/vercel/sandbox",
-        exit_code: 22,
+        exit_code: response.ok ? 0 : 22,
         signal: null,
         timed_out: false,
         stdout: await response.text(),
@@ -126,13 +139,25 @@ let harness: TurnHarness;
 
 async function startHarness(
   tool: (requester: TurnRequester) => ToolDefinition = () => bash,
+  // Runs after the gated tool, before its step commits.
+  afterGate?: () => Promise<unknown>,
 ) {
   harness = await createTurnHarness({
     tools: async (turn) => {
       const deps = { executor: getSqlExecutor(), app: getAppContext() };
       const requester = await findTurnRequester(deps, turn);
+      const gated = withAuthGate(deps, turn, requester, tool(requester));
       return {
-        definitions: [withAuthGate(deps, turn, requester, tool(requester))],
+        definitions: [
+          {
+            ...gated,
+            async execute(args, context) {
+              const result = await gated.execute(args, context);
+              await afterGate?.();
+              return result;
+            },
+          },
+        ],
         close: () => {},
       };
     },
@@ -140,13 +165,94 @@ async function startHarness(
   onTestFinished(() => harness.close());
 }
 
-async function authorizationRequests() {
+/** The `state` of the newest sign-in link, in Slack or in a web prompt. */
+async function linkState(webActorId?: string): Promise<string> {
+  const url = webActorId
+    ? (
+        await getWebAuthorization({
+          actorId: webActorId,
+          conversationId: harness.conversationId,
+        })
+      )?.authorizationUrl
+    : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
+  return new URL(url!).searchParams.get("state")!;
+}
+
+/** The person finishes the sign-in: the provider redirects to the callback. */
+async function completeSignIn(state: string) {
+  const response = await oauthCallback(
+    new Request(
+      `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${state}&code=${EVAL_OAUTH_CODE}`,
+    ),
+    PROVIDER,
+    testWaitUntil,
+    {
+      botName: getAppContext().config.bot.userName,
+      catalog: getAppContext().catalog,
+      engineCtx: harness.engineCtx,
+    },
+  );
+  for (const callback of waitUntilCallbacks.splice(0)) {
+    await callback();
+  }
+  return response;
+}
+
+/** The `Authorization` headers of the provider requests that egress sent. */
+function captureIssueRequests(): string[] {
+  const headers: string[] = [];
+  mswServer.use(
+    http.get(ISSUES_URL, ({ request }) => {
+      headers.push(request.headers.get("authorization") ?? "");
+      return HttpResponse.json([{ title: "Fix login" }]);
+    }),
+  );
+  return headers;
+}
+
+async function conversationStatus() {
+  const [row] = await getSqlExecutor()
+    .db()
+    .select({ status: juniorConversations.status })
+    .from(juniorConversations)
+    .where(eq(juniorConversations.conversationId, harness.conversationId));
+  return row?.status;
+}
+
+function connectedNotices() {
+  return slackApiOutbox
+    .calls("chat.postMessage")
+    .filter(({ params }) => String(params["text"]).includes("now connected"));
+}
+
+async function authorizationEvents(
+  type: "authorization_requested" | "authorization_completed",
+) {
   const events = await getConversationEventStore().loadEventsOfType(
     harness.conversationId,
-    "authorization_requested",
+    type,
   );
   return events.map(({ data }) => data);
 }
+
+function authorizationRequests() {
+  return authorizationEvents("authorization_requested");
+}
+
+/** The last message of the model call after the sign-in: main's note. */
+async function resumeNote() {
+  const calls = await modelCalls();
+  return calls[1]?.messages.at(-1);
+}
+
+const SIGN_IN_NOTE = expect.objectContaining({
+  role: "user",
+  parts: [
+    expect.objectContaining({
+      text: authorizationCompletedText({ kind: "plugin", provider: PROVIDER }),
+    }),
+  ],
+});
 
 function toolResults() {
   return harness
@@ -315,6 +421,156 @@ describe("the sign-in gate of a core Turn", () => {
         turnId,
       }),
     ]);
+  });
+
+  it("continues the same Turn with the token when the person finishes the sign-in", async () => {
+    await startHarness(({ credentialContext }) =>
+      egressBash(credentialContext),
+    );
+    const providerRequests = captureIssueRequests();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue: Fix login." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    await expect(conversationStatus()).resolves.toBe("needs_input");
+
+    const page = await completeSignIn(await linkState());
+    await harness.runUntilIdle();
+
+    expect(page.status).toBe(200);
+    await expect(page.text()).resolves.toContain(
+      "Your request is being processed in Slack.",
+    );
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(modelCalls()).resolves.toHaveLength(3);
+    expect(providerRequests).toEqual(["Bearer eval-oauth-access-token"]);
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({ text: "One issue: Fix login." }),
+    ]);
+    await expect(resumeNote()).resolves.toEqual(SIGN_IN_NOTE);
+    expect(connectedNotices()).toEqual([]);
+    await expect(
+      authorizationEvents("authorization_completed"),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        actorId: ACTOR.userId,
+        authorizationId: `${turnId}:plugin:${PROVIDER}`,
+      }),
+    ]);
+    await expect(conversationStatus()).resolves.toBe("done");
+  });
+
+  it("continues a web Turn and closes its sign-in prompt", async () => {
+    await startHarness(({ credentialContext }) =>
+      egressBash(credentialContext),
+    );
+    captureIssueRequests();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue." }),
+    ]);
+    const actor = { platform: "web", userId: "web-user-1" } as const;
+    const { turnId } = await harness.send({
+      text: "List my issues.",
+      actor,
+      source: {
+        kind: "web",
+        visibility: "private",
+        conversationId: harness.conversationId,
+      },
+      destination: null,
+    });
+    await harness.runUntilIdle();
+
+    const page = await completeSignIn(await linkState(actor.userId));
+    await harness.runUntilIdle();
+
+    await expect(page.text()).resolves.toContain("Your request is continuing");
+    await expect(
+      getWebAuthorization({
+        actorId: actor.userId,
+        conversationId: harness.conversationId,
+      }),
+    ).resolves.toBeUndefined();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+
+  it("only connects the account when the Turn of the link has ended", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    await stopTurns(harness.engineCtx, harness.conversationId);
+    await harness.runUntilIdle();
+
+    await completeSignIn(await linkState());
+    await harness.runUntilIdle();
+
+    await expect(
+      createUserTokenStore().get(ACTOR.userId, PROVIDER),
+    ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+    });
+    await expect(modelCalls()).resolves.toHaveLength(1);
+    expect(connectedNotices()).toEqual([
+      expect.objectContaining({
+        params: expect.objectContaining({
+          text: "Your Eval OAuth account is now connected. You can start using Eval OAuth commands.",
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps the Turn waiting when the link's user did not ask for the sign-in", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    const state = await linkState();
+    const key = `oauth-state:${state}`;
+    const stored = (await getStateAdapter().get(key)) as object;
+    await getStateAdapter().set(key, { ...stored, userId: "U-OTHER" });
+
+    await completeSignIn(state);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+    });
+    await expect(modelCalls()).resolves.toHaveLength(1);
+  });
+
+  it("queues instead of waiting when the sign-in ends before the step commits", async () => {
+    await startHarness(
+      ({ credentialContext }) => egressBash(credentialContext),
+      async () => {
+        await completeSignIn(await linkState());
+      },
+    );
+    captureIssueRequests();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(resumeNote()).resolves.toEqual(SIGN_IN_NOTE);
   });
 
   it.each([
