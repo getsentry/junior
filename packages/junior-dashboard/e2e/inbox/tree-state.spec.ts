@@ -65,7 +65,7 @@ test.describe("new UI", () => {
         name: anyStatus,
       }),
     ).toHaveCount(0);
-    // A pinned done tree is in flight too, and shows no pin.
+    // A pinned done tree is in flight too, with its pin but no status.
     // The Inbox lists only what needs the viewer, so pin from Conversations.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const list = page.getByRole("region", {
