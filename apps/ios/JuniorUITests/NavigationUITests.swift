@@ -10,8 +10,13 @@ final class NavigationUITests: XCTestCase {
   /// `scripts/sim.sh` sets it from `JUNIOR_IOS_SERVER`.
   private let server = ProcessInfo.processInfo.environment["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317"
 
-  override func setUp() async throws {
-    // Undo writes from earlier journeys (`scripts/mock-server.mjs`).
+  // Undo writes (`scripts/mock-server.mjs`) before each journey, and after
+  // it for the screenshots that CI takes next against the same server.
+  override func setUp() async throws { try await resetServer() }
+
+  override func tearDown() async throws { try await resetServer() }
+
+  private func resetServer() async throws {
     var request = URLRequest(url: URL(string: "\(server)/__reset")!)
     request.httpMethod = "POST"
     _ = try await URLSession.shared.data(for: request)
