@@ -32,7 +32,7 @@ export type FailureNoticeBot = Pick<
  * before the Turn's replies are delivered, so the notice goes out last.
  */
 export async function recordFailureNotice(
-  engineCtx: Pick<EngineContext, "executor">,
+  engineCtx: Pick<EngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
   bot: FailureNoticeBot,
 ): Promise<void> {
@@ -55,7 +55,7 @@ export async function recordFailureNotice(
   await executor.transaction(async () => {
     const place = await findTurnPlace({ executor }, turn.turnId);
     const eventSeq = await compat__writeFailureNotice(
-      { executor },
+      { executor, state: engineCtx.state },
       {
         botName: bot.userName,
         conversationId: turn.conversationId,

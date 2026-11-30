@@ -153,7 +153,7 @@ function required(value: string | undefined, name: string): string {
 }
 
 function createBetterAuth(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   config: SignInAuthConfig,
 ) {
   const secret = required(
@@ -259,6 +259,7 @@ function createBetterAuth(
         }
         const nowMs = Date.now();
         const previousSignedInAtMs = await recordGoogleSignIn(
+          app,
           app.sql,
           {
             email,
@@ -289,7 +290,7 @@ function createBetterAuth(
  * that never sign in need no Google credentials.
  */
 export function createSignInAuth(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   config: SignInAuthConfig,
 ): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;

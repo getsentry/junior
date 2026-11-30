@@ -99,13 +99,13 @@ async function waitForInputTurnEnd(
 }
 
 async function lastAssistantText(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   conversationId: string,
 ): Promise<string> {
-  const events =
-    await createSqlConversationEventStore(executor).loadCurrentHistory(
-      conversationId,
-    );
+  const events = await createSqlConversationEventStore(
+    executor,
+    state,
+  ).loadCurrentHistory(conversationId);
   const reply = projectConversationEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);

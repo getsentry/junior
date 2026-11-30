@@ -85,7 +85,11 @@ const tryLockResultSchema = z.object({
  * each in event order. `botName` authors the replies in main's events.
  */
 export async function deliverConversation(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    state,
+  }: Pick<EngineContext, "executor" | "queue" | "state">,
   conversationId: string,
   delivery: Delivery,
   botName: string,
@@ -104,7 +108,7 @@ export async function deliverConversation(
   for (const { destinationKey } of streams) {
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
     await deliverStream(
-      { executor, queue },
+      { executor, queue, state },
       { conversationId, destinationKey },
       delivery,
       botName,
@@ -131,7 +135,11 @@ export function deliveryRetryConsumer(
  * sends the stream's retry message, with a delay.
  */
 async function deliverStream(
-  { executor, queue }: Pick<EngineContext, "executor" | "queue">,
+  {
+    executor,
+    queue,
+    state,
+  }: Pick<EngineContext, "executor" | "queue" | "state">,
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
@@ -140,7 +148,7 @@ async function deliverStream(
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow({ executor }, stream, delivery, botName),
+      sendNextRow({ executor, state }, stream, delivery, botName),
     );
     if (next.kind === "settled") {
       settledTurnIds.add(next.turnId);
@@ -160,7 +168,7 @@ async function deliverStream(
   for (const turnId of settledTurnIds) {
     // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
     await compat__writeTurnEnded(
-      { executor },
+      { executor, state },
       { conversationId: stream.conversationId, turnId },
       botName,
     );
@@ -184,7 +192,7 @@ function retryKey(rowId: string, attempts: number): string {
  * wait.
  */
 async function sendNextRow(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   { conversationId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
@@ -290,7 +298,7 @@ async function sendNextRow(
   const writeSettled = async (createdAtMs: number) => {
     if (noticeText === undefined) {
       await compat__writeReplySettled(
-        { executor },
+        { executor, state },
         {
           botName,
           conversationId,

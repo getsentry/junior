@@ -349,6 +349,7 @@ async function historyUserMessage(args: {
     const message = buildWebInboundMessage({
       actor,
       authorIdentityId: await resolveActorIdentityId(
+        getAppContext(),
         getAppContext().sql,
         actor,
       ),

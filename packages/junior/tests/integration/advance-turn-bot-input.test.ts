@@ -62,6 +62,7 @@ describe("advanceTurn with a Slack bot's input", () => {
         ...built.input,
         // Slack intake binds an allowed bot's own Identity.
         authorIdentityId: await resolveActorIdentityId(
+          getAppContext(),
           getAppContext().sql,
           bot,
         ),

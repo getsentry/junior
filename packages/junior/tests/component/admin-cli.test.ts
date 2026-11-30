@@ -41,7 +41,7 @@ describe("junior admin CLI", () => {
       expect(log).toHaveBeenLastCalledWith("Person@Example.com");
 
       // The list reads the identities of every admin in one query.
-      const slack = await upsertIdentity(fixture.sql, {
+      const slack = await upsertIdentity(getAppContext(), fixture.sql, {
         email: "person@example.com",
         emailVerified: true,
         kind: "user",

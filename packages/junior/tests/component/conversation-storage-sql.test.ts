@@ -430,7 +430,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await store.append(CONVERSATION_ID, [
         {
@@ -488,7 +491,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       const structured = (
         namespace: string,
         name: string,
@@ -543,7 +549,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await store.append(CONVERSATION_ID, [
         {
@@ -585,7 +594,10 @@ describe("SQL conversation storage", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       const firstEvent = {
         data: userMessageEvent("first", "instruction"),
         idempotencyKey: "event:first",
@@ -649,7 +661,10 @@ describe("SQL conversation storage", () => {
 
   it("deduplicates repeated keys within one append without leaving seq gaps", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
-    const store = createSqlConversationEventStore(fixture.sql);
+    const store = createSqlConversationEventStore(
+      fixture.sql,
+      getAppContext().state,
+    );
 
     try {
       await migrateSchema(fixture.sql);
@@ -711,7 +726,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       const lifecycle = new ConversationTurnLifecycleService(store, {
         app: getAppContext(),
         watchQueue: createConversationWorkQueueTestAdapter,
@@ -758,7 +776,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await store.append(CONVERSATION_ID, [
         {
@@ -805,7 +826,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await store.append(CONVERSATION_ID, [
         {
@@ -876,7 +900,10 @@ describe("SQL conversation storage", () => {
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       await store.append(CONVERSATION_ID, [
         {
           data: userMessageEvent("committed"),
@@ -920,7 +947,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await fixture.sql.execute(
         `
@@ -1029,7 +1059,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       const data = {
         type: "subagent_started" as const,
         subagentInvocationId: "future-subagent-call",
@@ -1051,7 +1084,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       await store.append(CONVERSATION_ID, [
         {
           data: userMessageEvent("epoch0"),
@@ -1069,7 +1105,10 @@ INSERT INTO junior_conversation_events (
           }),
         transaction: (callback) => fixture.sql.transaction(callback),
       };
-      const failingStore = createSqlConversationEventStore(failing);
+      const failingStore = createSqlConversationEventStore(
+        failing,
+        getAppContext().state,
+      );
 
       await expect(
         failingStore.replaceHistory(CONVERSATION_ID, {
@@ -1107,7 +1146,10 @@ INSERT INTO junior_conversation_events (
       try {
         await migrateSchema(fixture.sql);
         await seedConversation(fixture, CONVERSATION_ID);
-        const store = createSqlConversationEventStore(fixture.sql);
+        const store = createSqlConversationEventStore(
+          fixture.sql,
+          getAppContext().state,
+        );
 
         await fixture.sql.execute(
           `
@@ -1151,7 +1193,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await fixture.sql.execute(
         `
@@ -1184,7 +1229,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await fixture.sql.execute(
         `
@@ -1231,7 +1279,10 @@ INSERT INTO junior_conversation_events (
     try {
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
-      const store = createSqlConversationEventStore(fixture.sql);
+      const store = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       await store.append(CONVERSATION_ID, [
         {
           idempotencyKey: "message:m1",
@@ -1321,7 +1372,10 @@ INSERT INTO junior_conversation_events (
         .update(juniorConversations)
         .set({ lastActivityAt: new Date(1_000) })
         .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
-      const events = createSqlConversationEventStore(fixture.sql);
+      const events = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       await events.append(CONVERSATION_ID, [
         {
@@ -1385,7 +1439,10 @@ INSERT INTO junior_conversation_events (
       await migrateSchema(fixture.sql);
       await seedConversation(fixture, CONVERSATION_ID);
       await seedConversation(fixture, CHILD_CONVERSATION_ID, CONVERSATION_ID);
-      const events = createSqlConversationEventStore(fixture.sql);
+      const events = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
 
       for (const conversationId of [CONVERSATION_ID, CHILD_CONVERSATION_ID]) {
         await events.append(conversationId, [

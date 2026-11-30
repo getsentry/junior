@@ -22,7 +22,6 @@ import * as z from "zod";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 // A write clears the entry, so the TTL is only a safety net.
 const USER_TTL_MS = 24 * 60 * 60 * 1000;
@@ -323,12 +322,4 @@ export async function clearCachedLinkedHandles(app: {
   state: StateAdapter;
 }): Promise<void> {
   await writeVersion(app, LINKED_HANDLE_VERSION_KEY);
-}
-
-/**
- * The installed app's state, for Identity writes that get no app. The
- * conversation stores record actor Identities through those writes.
- */
-export function installedIdentityCacheApp(): { state: StateAdapter } {
-  return { state: getStateAdapter() };
 }

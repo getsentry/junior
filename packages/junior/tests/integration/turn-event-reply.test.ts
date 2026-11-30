@@ -276,12 +276,16 @@ describe("a Watch Event's Turn on core", () => {
       const automationId = `sched_${randomUUID()}`;
       const { teamId, channelId } = harness.location;
       const destination = { platform: "slack" as const, teamId, channelId };
-      const creator = await upsertIdentity(getAppContext().sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: teamId,
-        providerSubjectId: "U123",
-      });
+      const creator = await upsertIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        {
+          kind: "user",
+          provider: "slack",
+          providerTenantId: teamId,
+          providerSubjectId: "U123",
+        },
+      );
       await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
         id: automationId,
         conversationAccess: { audience: "channel", visibility: "public" },

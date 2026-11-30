@@ -184,7 +184,7 @@ describe("conversation messages API", () => {
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
     const { actor } = await createConversationFixture();
-    await resolveActorIdentityId(getAppContext().sql, {
+    await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
       email: "cleo@example.com",
       fullName: "Cleo Person",
       platform: "slack",

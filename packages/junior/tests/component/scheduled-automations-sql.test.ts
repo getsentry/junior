@@ -23,7 +23,7 @@ const TEST_NOW_MS = Date.parse("2026-05-26T12:05:00.000Z");
 /** Migrate a fresh database and store the Slack identity that creates tasks. */
 async function prepareDatabase(sql: JuniorSqlExecutor): Promise<string> {
   await migrateSchema(sql);
-  const identity = await upsertIdentity(sql, {
+  const identity = await upsertIdentity(getAppContext(), sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: "T123",

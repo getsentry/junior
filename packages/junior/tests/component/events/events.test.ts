@@ -231,12 +231,16 @@ describe("event delivery", () => {
       const queue = createConversationWorkQueueTestAdapter();
       const nowMs = Date.now();
       eventAutomationId = `evt_webhook_bridge_${nowMs}`;
-      const creator = await upsertIdentity(getAppContext().sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: SLACK_DESTINATION.teamId,
-        providerSubjectId: "U123",
-      });
+      const creator = await upsertIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        {
+          kind: "user",
+          provider: "slack",
+          providerTenantId: SLACK_DESTINATION.teamId,
+          providerSubjectId: "U123",
+        },
+      );
       await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id: eventAutomationId,
         createdAtMs: nowMs,

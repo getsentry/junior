@@ -13,7 +13,7 @@ describe("conversation list API page versions", () => {
     try {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:versioned";
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
         conversationId,
         nowMs: Date.now(),
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },

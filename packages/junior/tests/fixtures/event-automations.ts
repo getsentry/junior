@@ -47,7 +47,7 @@ export function context(
     actor,
     // Slack turns store the actor identity before tools run.
     resolveActorIdentity: async () => {
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: workspaceTeamId,

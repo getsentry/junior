@@ -13,7 +13,7 @@ describe("conversation list API summaries", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const summarizedId = "slack:C123:summarized";
       const unsummarizedId = "slack:C123:unsummarized";
       const privateId = "slack:D123:private";

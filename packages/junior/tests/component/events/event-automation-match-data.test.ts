@@ -30,12 +30,16 @@ describe("event automation match data", () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
     try {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      const creator = await upsertIdentity(getAppContext().sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: SLACK_DESTINATION.teamId,
-        providerSubjectId: "U123",
-      });
+      const creator = await upsertIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        {
+          kind: "user",
+          provider: "slack",
+          providerTenantId: SLACK_DESTINATION.teamId,
+          providerSubjectId: "U123",
+        },
+      );
       await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
         id: automationId,
         createdAtMs: Date.now(),

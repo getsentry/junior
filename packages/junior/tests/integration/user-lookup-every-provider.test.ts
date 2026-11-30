@@ -383,7 +383,7 @@ describe("findLinkedHandle", () => {
     });
 
     // A second Slack user with the same verified email joins the same User.
-    await upsertIdentity(getAppContext().sql, {
+    await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T0TEST",

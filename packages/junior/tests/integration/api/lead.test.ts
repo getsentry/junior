@@ -157,6 +157,7 @@ describe("Lead API", () => {
     const nowMs = Date.now();
     await getAppContext().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
+        getAppContext(),
         getAppContext().sql,
         webActorFromUser(viewer),
       ),

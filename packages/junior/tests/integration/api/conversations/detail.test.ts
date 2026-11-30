@@ -724,7 +724,10 @@ describe("conversation detail API", () => {
     const { bindScheduledAutomationCredentialSubject } =
       await import("@/chat/credentials/subject");
     const fixture = createConfiguredJuniorSqlFixture();
-    const conversationStore = createSqlStore(fixture.sql);
+    const conversationStore = createSqlStore(
+      fixture.sql,
+      getAppContext().state,
+    );
     try {
       await migrateSchema(fixture.sql);
       const dispatch = await createAgentDispatchTestRecord(

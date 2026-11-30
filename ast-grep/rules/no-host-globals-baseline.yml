@@ -74,7 +74,6 @@ ignores:
   - packages/junior/src/chat/gateway-providers/routing.ts
   - packages/junior/src/chat/identities/timezone.ts
   - packages/junior/src/chat/identities/trust.ts
-  - packages/junior/src/chat/identities/user-cache.ts
   - packages/junior/src/chat/images/ids.ts
   - packages/junior/src/chat/inbox-items/reply-match.ts
   - packages/junior/src/chat/inbox-snoozes/viewer.ts
@@ -251,7 +250,6 @@ metadata:
     packages/junior/src/chat/gateway-providers/routing.ts: 2
     packages/junior/src/chat/identities/timezone.ts: 4
     packages/junior/src/chat/identities/trust.ts: 3
-    packages/junior/src/chat/identities/user-cache.ts: 2
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/inbox-items/reply-match.ts: 3
     packages/junior/src/chat/inbox-snoozes/viewer.ts: 3
@@ -347,7 +345,7 @@ metadata:
     packages/junior/src/handlers/scheduler-auth.ts: 2
     packages/junior/src/reporting.ts: 4
     packages/junior/src/turn-steps/engine-context.ts: 2
-    packages/junior/src/turn-steps/ingress.ts: 3
+    packages/junior/src/turn-steps/ingress.ts: 4
     packages/junior/src/chat/inbox-items/store.ts: 2
     packages/junior/src/turn-steps/run-answer.ts: 2
     packages/junior/src/chat/guardian/call-facts.ts: 4

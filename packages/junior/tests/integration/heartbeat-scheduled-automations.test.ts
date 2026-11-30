@@ -160,7 +160,7 @@ describe("scheduled automation heartbeat", () => {
     );
     await disconnectStateAdapter();
     creatorIdentityId = (
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",

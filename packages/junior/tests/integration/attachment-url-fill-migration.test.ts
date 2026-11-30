@@ -53,7 +53,7 @@ describe("attachment url fill migration", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const recentId = "slack:C123:recent";
       const oldId = "slack:C123:old";
       for (const conversationId of [recentId, oldId]) {

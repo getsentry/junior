@@ -387,7 +387,7 @@ describe("sendSlackReply", () => {
 
   it("formats plugin references with the Location config and known people", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const slack = await upsertIdentity(getAppContext().sql, {
+    const slack = await upsertIdentity(getAppContext(), getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

@@ -20,7 +20,7 @@ describe("Automation last run", () => {
         platform: "slack" as const,
         teamId: "T123",
       };
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
         actor: {
           email: "viewer@example.com",
           platform: "slack",

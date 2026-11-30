@@ -58,11 +58,15 @@ describe("conversation outline API", () => {
     // The mention starts before the cut and ends after it.
     const long = `${"a".repeat(195)} <@U123456789> rest`;
     const link = `https://example.com/${"b".repeat(300)}`;
-    const askerIdentityId = await resolveActorIdentityId(getAppContext().sql, {
-      platform: "slack",
-      userId: "U-asker",
-      teamId: "TOUTLINE",
-    });
+    const askerIdentityId = await resolveActorIdentityId(
+      getAppContext(),
+      getAppContext().sql,
+      {
+        platform: "slack",
+        userId: "U-asker",
+        teamId: "TOUTLINE",
+      },
+    );
     await getAppContext().stores.events.append(conversationId, [
       message("first", "user", "  first question  ", {}, askerIdentityId),
       // More events than one default detail page.

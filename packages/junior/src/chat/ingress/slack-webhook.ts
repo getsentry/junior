@@ -199,7 +199,7 @@ function shouldIgnoreMessage(message: Message): boolean {
  * those bots start Turns.
  */
 async function bindSlackAuthorIdentity(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   message: Message,
   installation: SlackInstallationContext,
   allowedBotUserIds: readonly string[],
@@ -216,6 +216,7 @@ async function bindSlackAuthorIdentity(
   bindMessageAuthorIdentityId(
     message,
     await resolveActorIdentityId(
+      app,
       app.sql,
       createSlackActor(teamId, userId, null),
     ),

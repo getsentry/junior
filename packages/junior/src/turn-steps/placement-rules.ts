@@ -114,7 +114,7 @@ export function decidePlacement({
 
 /** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
 ): PlacementRules {
   return {
     async decide(conversationId, inputs, context) {
@@ -133,7 +133,7 @@ export function createTurnPlacementRules(
         );
       });
       await compat__writeHeldInputs(
-        context,
+        { executor: context.executor, state: app.state },
         conversationId,
         newlyHeld.map((input) => input.inputId),
       );

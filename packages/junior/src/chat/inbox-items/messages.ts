@@ -172,7 +172,7 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
  * the note key are the change key.
  */
 async function recordInboxItemChange(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     change: RecordedChange;
     conversationId: string;
@@ -192,6 +192,7 @@ async function recordInboxItemChange(
   }
   // The dashboard finds the person, and their photo, by this Identity.
   const authorIdentityId = await resolveActorIdentityId(
+    app,
     app.sql,
     webActorFromUser(change.user),
     args.nowMs,

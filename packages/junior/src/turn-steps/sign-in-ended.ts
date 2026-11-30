@@ -22,7 +22,7 @@ import { findTurn } from "@/core/turn/state";
  * `needs_input` when no sign-in wait is left.
  */
 export async function endOpenSignIns(
-  ctx: Pick<EngineContext, "executor">,
+  ctx: Pick<EngineContext, "executor" | "state">,
   { conversationId, turnId }: TurnEndedMessage,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
@@ -45,11 +45,11 @@ export async function endOpenSignIns(
 
 // The people with a request of this Turn that no completion came after.
 async function openRequestUsers(
-  { executor }: Pick<EngineContext, "executor">,
+  { executor, state }: Pick<EngineContext, "executor" | "state">,
   conversationId: string,
   turnId: string,
 ): Promise<Set<string>> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(conversationId, "authorization_requested"),
     store.loadEventsOfType(conversationId, "authorization_completed"),

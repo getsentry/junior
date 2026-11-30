@@ -410,7 +410,11 @@ export async function appendAndEnqueueWebMessage(
   const enqueue = options.exclusive
     ? appendAndEnqueueExclusiveInboundMessage
     : appendAndEnqueueInboundMessage;
-  const authorIdentityId = await resolveActorIdentityId(app.sql, input.actor);
+  const authorIdentityId = await resolveActorIdentityId(
+    app,
+    app.sql,
+    input.actor,
+  );
   const enqueueTo = (destination: Destination | undefined) =>
     enqueue(app, {
       message: buildWebInboundMessage({

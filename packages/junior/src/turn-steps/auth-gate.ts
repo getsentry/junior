@@ -250,12 +250,12 @@ async function sendLink(
 // The expiry of the newest link of this request, when main's reuse window
 // still covers it.
 async function reusableLinkExpiry(
-  { executor }: TurnContextDeps,
+  { app, executor }: TurnContextDeps,
   turn: ClaimedTurn,
   id: string,
   pending: { actorId: string; provider: string; scope: string | undefined },
 ): Promise<number | undefined> {
-  const store = createSqlConversationEventStore(executor);
+  const store = createSqlConversationEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.conversationId, "authorization_requested"),
     store.loadEventsOfType(turn.conversationId, "authorization_completed"),

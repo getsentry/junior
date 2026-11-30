@@ -445,6 +445,7 @@ describe("reply notification task", () => {
     // The starter takes part in the private Conversation, so they can read it.
     await recordConversationParticipant(getAppContext().sql, {
       actorIdentityId: (await resolveActorIdentityId(
+        getAppContext(),
         getAppContext().sql,
         webActorFromUser({ ...user!, displayName: "Alice Example" }),
       ))!,
@@ -720,6 +721,7 @@ describe("reply notification task", () => {
     const nextMinute = () => vi.setSystemTime(Date.now() + 60_000);
     const api = await viewerApi();
     await resolveActorIdentityId(
+      getAppContext(),
       getAppContext().sql,
       createSlackActor("T123", "U0ALICE", { email: EMAIL }),
     );

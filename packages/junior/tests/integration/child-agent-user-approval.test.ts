@@ -44,7 +44,7 @@ async function recordRootMessage(
     !message.author.isBot &&
     !message.eventType &&
     !message.noAuthorIdentity
-      ? await resolveActorIdentityId(getAppContext().sql, {
+      ? await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
           platform: "slack",
           teamId: user.teamId,
           userId: message.author.userId,
@@ -82,7 +82,7 @@ describe("user approval for child agents", () => {
       // Webhook ingress saves the Slack Identity without an email. The Slack
       // Turn then saves it again with the users.info profile email, which
       // links it to the User of that email. This is that Turn write.
-      await resolveActorIdentityId(getAppContext().sql, {
+      await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
         ...user,
         email: "maya@example.com",
       });
@@ -95,6 +95,7 @@ describe("user approval for child agents", () => {
         await recordRootMessage(slackParentConversationId, {
           author: { userId: actor.userId },
           authorIdentityId: await resolveActorIdentityId(
+            getAppContext(),
             getAppContext().sql,
             actor,
           ),

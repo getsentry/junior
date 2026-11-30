@@ -61,7 +61,7 @@ function systemRun(conversationId: string, turnId: string): AgentRun {
  */
 async function prepare() {
   await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-  await upsertIdentity(getAppContext().sql, {
+  await upsertIdentity(getAppContext(), getAppContext().sql, {
     displayName: "Pat Requester",
     kind: "user",
     provider: "slack",
@@ -245,12 +245,16 @@ describe("pull request attribution", () => {
       });
       // The run writer links the run to its Conversation before the run's
       // agent acts.
-      const creator = await upsertIdentity(getAppContext().sql, {
-        kind: "user",
-        provider: "slack",
-        providerSubjectId: "U1",
-        providerTenantId: "T123",
-      });
+      const creator = await upsertIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        {
+          kind: "user",
+          provider: "slack",
+          providerSubjectId: "U1",
+          providerTenantId: "T123",
+        },
+      );
       await getAppContext()
         .sql.db()
         .insert(juniorAutomations)
