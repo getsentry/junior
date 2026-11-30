@@ -206,7 +206,10 @@ describe("Quiet Events from GitHub", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     queue = createConversationWorkQueueTestAdapter();
     ({ app } = await createApp({
-      conversationWork: { queue, run: async () => ({ status: "completed" }) },
+      conversationWork: () => ({
+        queue,
+        run: async () => ({ status: "completed" }),
+      }),
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
     // A merge webhook records the pull request outcome in GitHub's tables.

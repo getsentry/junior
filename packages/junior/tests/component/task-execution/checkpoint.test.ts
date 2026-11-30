@@ -227,7 +227,7 @@ describe("turn checkpoint", () => {
         state: "running",
       });
 
-      await expect(listTurnSummaries(conversationId)).resolves.toEqual([
+      await expect(listTurnSummaries(app, conversationId)).resolves.toEqual([
         expect.objectContaining({ state: summaryState, turnId }),
       ]);
       await expect(getTurnRecord(app, conversationId, turnId)).resolves.toEqual(
@@ -659,7 +659,7 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
     });
 
-    const summaries = await listTurnSummaries(conversationId);
+    const summaries = await listTurnSummaries(app, conversationId);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).not.toHaveProperty("destination");
     expect(summaries[0]).not.toHaveProperty("source");
@@ -830,7 +830,7 @@ describe("turn checkpoint", () => {
     ).rejects.toThrow("conversation metadata unavailable");
 
     await expect(
-      listTurnSummaries("slack:C123:summary-metadata-failure"),
+      listTurnSummaries(app, "slack:C123:summary-metadata-failure"),
     ).resolves.toEqual([]);
   });
 
@@ -841,7 +841,7 @@ describe("turn checkpoint", () => {
     const getList = vi.spyOn(getStateAdapter(), "getList");
 
     await expect(
-      listTurnSummaries("slack:C123:bounded-summary"),
+      listTurnSummaries(app, "slack:C123:bounded-summary"),
     ).resolves.toEqual([]);
     expect(getList).toHaveBeenCalledExactlyOnceWith(
       "junior:turn_cursor:v2:conversation:slack:C123:bounded-summary:index",
@@ -886,7 +886,7 @@ describe("turn checkpoint", () => {
       { ttlMs: 60_000 },
     );
 
-    const summaries = await listTurnSummaries(conversationId);
+    const summaries = await listTurnSummaries(app, conversationId);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({
       conversationId,

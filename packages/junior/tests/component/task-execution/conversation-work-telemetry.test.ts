@@ -224,7 +224,6 @@ describe("conversation work telemetry", () => {
           },
           state,
         }),
-        state,
       },
     );
 
@@ -286,7 +285,6 @@ describe("conversation work telemetry", () => {
           if (!resolved) throw new Error("Expected Conversation mailbox work");
           return await worker(context, resolved);
         },
-        state,
       },
     );
 

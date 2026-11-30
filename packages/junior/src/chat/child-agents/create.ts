@@ -87,7 +87,7 @@ function assertChildAgentCapacity(
  * same transaction, so no other create can take this name or room first.
  */
 async function createChildAgentConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   input: SpawnInput,
   childConversationId: string,
   nowMs: number,
@@ -271,7 +271,7 @@ async function assertSameSpawn(
  * the same transaction.
  */
 export async function spawnChildAgent(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -339,7 +339,7 @@ export async function spawnChildAgent(
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   input: {
     actor: Actor;
     childConversationId: string;

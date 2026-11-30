@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { StateAdapter } from "chat";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -42,7 +41,6 @@ interface ConversationWorkOptions {
   queue: ConversationWorkQueue;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  state?: StateAdapter;
   /** Keeps background work started by turns, such as titles, alive. */
   waitUntil?: (task: Promise<unknown>) => void;
   /**
@@ -67,7 +65,6 @@ export function createConversationWork(
   const pausedTurns = createPausedTurns(options.app, {
     conversationStore: options.conversationStore,
     queue: options.queue,
-    ...(options.state ? { state: options.state } : undefined),
   });
   const baseRuntime = createSlackRuntime({
     app: options.app,
@@ -95,7 +92,7 @@ export function createConversationWork(
         runOptions,
       ),
     runtime,
-    state: options.state,
+    state: options.app.state,
   });
   const dispatchWorker = createAgentDispatchConversationWorker(options.app, {
     resumeTurn: async (dispatch, hooks) => {
@@ -119,9 +116,9 @@ export function createConversationWork(
     options.agentRunner,
     createSlackSystemTurnDelivery(options.app, {
       getSlackAdapter: options.getSlackAdapter,
-      state: options.state,
+      state: options.app.state,
     }),
-    { queue: options.queue, state: options.state },
+    { queue: options.queue, state: options.app.state },
   );
   const runWithStopCascade = async (
     context: ConversationWorkerContext,
@@ -135,7 +132,7 @@ export function createConversationWork(
         await stopChildAgentsOf(
           options.app,
           context.conversationId,
-          options.state,
+          options.app.state,
         );
       }
     };
@@ -153,7 +150,7 @@ export function createConversationWork(
           destinations: { slack: slackWorker },
           runDispatch: dispatchWorker,
           runTurn: conversationTurnWorker,
-          state: options.state,
+          state: options.app.state,
         },
       );
     } catch (error) {
@@ -200,7 +197,6 @@ export function createConversationWork(
     queue: options.queue,
     run,
     runtime,
-    state: options.state,
     waitUntil: options.waitUntil,
   };
 }

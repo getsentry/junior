@@ -111,7 +111,7 @@ async function turnSkipReason(
  * Turns whose own task skips them on purpose do not count.
  */
 async function readNewerTurnNeedingMetadata(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   db: JuniorDatabase,
   conversationId: string,
   afterSeq: number,

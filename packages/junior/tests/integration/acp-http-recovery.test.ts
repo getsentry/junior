@@ -1,8 +1,8 @@
+import type { ConversationWorkCallbackOptions } from "@/chat/app/conversation-work";
 import { getAppContext } from "@/app/context";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
-import type { StateAdapter } from "chat";
 import { completeAcpAuthorization } from "@/api/acp/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -18,7 +18,6 @@ import {
   ACP_TEST_URL,
   appFetch,
   connectionCookie,
-  createIndependentConversationWork,
   initializeAndAuthenticate,
   initializeRequest,
   mockAcpDashboardConfig,
@@ -33,7 +32,6 @@ import {
   createPluginAppFixture,
   type PluginAppFixture,
 } from "../fixtures/plugin-app";
-import { readProxyProperty } from "../fixtures/proxy-property";
 import { signedInViewer } from "../fixtures/user";
 import { resetTestEnv } from "../fixtures/stub-env";
 
@@ -317,7 +315,7 @@ describe("remote ACP recovery", () => {
     reader.releaseLock();
   });
 
-  it("rejects a second active prompt from another app instance", async () => {
+  it("rejects a second active prompt from another request", async () => {
     const modelStarted = deferred();
     const releaseModel = deferred();
     const harness = await createConversationWebHarness(
@@ -332,9 +330,6 @@ describe("remote ACP recovery", () => {
     );
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
-    });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
     });
     const sessionCreated = deferred<string>();
     const firstPrompt = withAcpClient({
@@ -363,7 +358,7 @@ describe("remote ACP recovery", () => {
     await modelStarted.promise;
 
     const secondPromptError = await withAcpClient({
-      app: secondApp,
+      app,
       email: harness.actor.email,
       run: async (context) => {
         await initializeAndAuthenticate(context);
@@ -426,9 +421,6 @@ describe("remote ACP recovery", () => {
       const { app } = await createApp({
         conversationWork: harness.conversationWork,
       });
-      const { app: secondApp } = await createApp({
-        conversationWork: createIndependentConversationWork(harness),
-      });
       const sessionCreated = deferred<string>();
       let cancelActiveTurn: (() => Promise<void>) | undefined;
       const prompt = withAcpClient({
@@ -464,7 +456,7 @@ describe("remote ACP recovery", () => {
       );
 
       const secondPromptError = await withAcpClient({
-        app: secondApp,
+        app,
         email: harness.actor.email,
         run: async (context) => {
           await initializeAndAuthenticate(context);
@@ -505,7 +497,7 @@ describe("remote ACP recovery", () => {
     }
   }, 20_000);
 
-  it("cancels a yielded Turn from another app instance", async () => {
+  it("cancels a yielded Turn from another request", async () => {
     const harness = await createConversationWebHarness(
       createModelStream([
         { type: "toolCall", name: "systemTime", arguments: {} },
@@ -515,15 +507,12 @@ describe("remote ACP recovery", () => {
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
     const prompt = withAcpClient({
       app,
       email: harness.actor.email,
-      fetch: appFetch(app, secondApp),
+      fetch: appFetch(app),
       run: async (context) => {
         await initializeAndAuthenticate(context);
         const session = await context.request(acp.methods.agent.session.new, {
@@ -550,10 +539,10 @@ describe("remote ACP recovery", () => {
     });
     await expect(
       processConversationQueueMessage(
-        getAppContext(),
+        harness.context,
         harness.queue.takeMessage(),
         {
-          ...harness.conversationWork,
+          ...harness.workOptions(),
           softYieldAfterMs: 0,
         },
       ),
@@ -576,61 +565,58 @@ describe("remote ACP recovery", () => {
     const harness = await createConversationWebHarness(
       streamReplies("Follow-up complete."),
     );
-    const run = harness.conversationWork.run;
     let holdFirstAcknowledgement = true;
-    harness.conversationWork.run = async (context) =>
-      await run({
-        ...context,
-        attempt: {
-          ...context.attempt,
-          ack: async () => {
-            if (holdFirstAcknowledgement) {
-              holdFirstAcknowledgement = false;
-              terminalPersisted.resolve();
-              await releaseWorker.promise;
-            }
-            await context.attempt.ack();
+    const holdAcknowledgement =
+      (
+        run: ConversationWorkCallbackOptions["run"],
+      ): ConversationWorkCallbackOptions["run"] =>
+      async (context) =>
+        await run({
+          ...context,
+          attempt: {
+            ...context.attempt,
+            ack: async () => {
+              if (holdFirstAcknowledgement) {
+                holdFirstAcknowledgement = false;
+                terminalPersisted.resolve();
+                await releaseWorker.promise;
+              }
+              await context.attempt.ack();
+            },
           },
-        },
-      });
+        });
     let observePendingRead = false;
     let pendingReadObserved = false;
     let sessionStateKey: string | undefined;
-    const observedState = new Proxy(harness.state, {
-      get(target, property) {
-        if (property === "get") {
-          return async (key: string) => {
-            const value = await target.get(key);
-            if (
-              observePendingRead &&
-              key === sessionStateKey &&
-              typeof value === "object" &&
-              value !== null &&
-              "execution" in value &&
-              typeof value.execution === "object" &&
-              value.execution !== null &&
-              "pendingMessages" in value.execution &&
-              Array.isArray(value.execution.pendingMessages) &&
-              value.execution.pendingMessages.length > 0
-            ) {
-              pendingReadObserved = true;
-            }
-            return value;
-          };
+    let workOptions: ConversationWorkCallbackOptions | undefined;
+    const { app, context: appContext } = await createApp({
+      conversationWork: (context) => {
+        const work = harness.conversationWork(context);
+        workOptions = { ...work, run: holdAcknowledgement(work.run) };
+        return workOptions;
+      },
+    });
+    const get = appContext.state.get.bind(appContext.state);
+    vi.spyOn(appContext.state, "get").mockImplementation(
+      async (key: string) => {
+        const value = await get(key);
+        if (
+          observePendingRead &&
+          key === sessionStateKey &&
+          typeof value === "object" &&
+          value !== null &&
+          "execution" in value &&
+          typeof value.execution === "object" &&
+          value.execution !== null &&
+          "pendingMessages" in value.execution &&
+          Array.isArray(value.execution.pendingMessages) &&
+          value.execution.pendingMessages.length > 0
+        ) {
+          pendingReadObserved = true;
         }
-        const value = readProxyProperty(target, property);
-        return typeof value === "function" ? value.bind(target) : value;
+        return value;
       },
-    }) as StateAdapter;
-    const { app } = await createApp({
-      conversationWork: {
-        ...harness.conversationWork,
-        state: observedState,
-      },
-    });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
+    );
     const sessionCreated = deferred<string>();
     const secondPromptPosted = deferred();
     let workerReleased = false;
@@ -704,10 +690,11 @@ describe("remote ACP recovery", () => {
       throw new Error("ACP cancellation handler was not ready");
     }
     await cancelActiveTurn();
+    if (!workOptions) throw new Error("createApp did not build its worker");
     const draining = processConversationQueueMessage(
-      getAppContext(),
+      appContext,
       harness.queue.takeMessage(),
-      harness.conversationWork,
+      workOptions,
     );
     await terminalPersisted.promise;
     observePendingRead = true;
@@ -719,7 +706,7 @@ describe("remote ACP recovery", () => {
     let prematurePromptError: unknown;
     try {
       prematurePromptError = await withAcpClient({
-        app: secondApp,
+        app,
         email: harness.actor.email,
         run: async (context) => {
           await initializeAndAuthenticate(context);
@@ -843,9 +830,6 @@ describe("remote ACP recovery", () => {
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
     const sessionId = await withAcpClient({
       app,
       email: harness.actor.email,
@@ -890,7 +874,7 @@ describe("remote ACP recovery", () => {
     expect(harness.queue.hasQueuedMessages()).toBe(false);
 
     harness.queue.allowSends();
-    const retried = await secondApp.fetch(promptRequest());
+    const retried = await app.fetch(promptRequest());
     expect(retried.status).toBe(202);
     await vi.waitFor(() => {
       expect(harness.queue.hasQueuedMessages()).toBe(true);

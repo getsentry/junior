@@ -108,7 +108,6 @@ async function createHarness(
       conversationStore,
       queue,
       run: route,
-      state,
     });
   };
 

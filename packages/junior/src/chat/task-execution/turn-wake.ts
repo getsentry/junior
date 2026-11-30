@@ -197,7 +197,7 @@ export function createPausedTurns(
 
 /** Record completed authorization and wake the sole execution owner. */
 export async function wakeAuthorizedTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Parameters<typeof recordTurnAuthorization>[1],
   queue?: ConversationWorkQueue,
 ): Promise<void> {

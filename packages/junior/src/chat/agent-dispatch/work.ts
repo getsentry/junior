@@ -274,7 +274,7 @@ export async function resolveAgentDispatchId(
     return undefined;
   }
 
-  const summaries = await listTurnSummaries(context.conversationId);
+  const summaries = await listTurnSummaries(app, context.conversationId);
   const activeDispatchIds = new Set(
     summaries
       .filter(
@@ -315,13 +315,13 @@ export async function resolveAgentDispatchId(
 }
 
 async function readDispatchTurnResult(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
   const conversationId = getDispatchConversationId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
   const storedSession = await getTurnRecord(app, conversationId, turnId);
-  const summary = (await listTurnSummaries(conversationId)).find(
+  const summary = (await listTurnSummaries(app, conversationId)).find(
     (candidate) => candidate.turnId === turnId,
   );
   const session = storedSession ?? summary;

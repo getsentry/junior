@@ -111,7 +111,7 @@ function siblingLabel(sibling: ChildAgent): string {
  * sent at the same moment, so two siblings cannot each name the other.
  */
 function renderResultUnderLock(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   sender: ChildAgentSender,
   result: { output: string; status: AgentUpdateStatus },
 ): RenderInboundText {

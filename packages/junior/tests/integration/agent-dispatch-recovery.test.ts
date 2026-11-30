@@ -133,7 +133,6 @@ describe("agent dispatch recovery", () => {
         {
           queue,
           run,
-          state,
         },
       );
     }
@@ -230,7 +229,6 @@ describe("agent dispatch recovery", () => {
               // In the resumed slice, a yield is due after the `reply` result.
               // No step follows it, so the Turn ends instead.
               softYieldAfterMs: deliveries === 2 ? 0 : undefined,
-              state,
             },
           ),
         // The first slice gets only 2.5s of the host request.

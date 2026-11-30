@@ -208,8 +208,8 @@ export interface JuniorAppOptions extends BotModelConfig {
   };
   /** Install-wide provider defaults. Unregistered `provider.key` entries warn at startup. */
   configDefaults?: Record<string, unknown>;
-  /** Queue consumer wiring for the durable conversation worker. */
-  conversationWork?: ConversationWorkCallbackOptions;
+  /** Build the conversation worker's queue wiring from this app's context. */
+  conversationWork?: (context: AppContext) => ConversationWorkCallbackOptions;
   /**
    * Replace the Vercel Queue transport for conversation work, for example
    * with an in-process queue. `consume` runs one message through this app's
@@ -571,8 +571,9 @@ async function mountApp({
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
+  const providedConversationWork = options?.conversationWork?.(context);
   const conversationWorkQueue: ConversationWorkQueue =
-    options?.conversationWork?.queue ??
+    providedConversationWork?.queue ??
     options?.conversationWorkQueue?.((message, delivery) =>
       consumeConversationQueueMessage(context, message, {
         ...getConversationWorkOptions(),
@@ -619,7 +620,7 @@ async function mountApp({
   let conversationWorkOptions: ConversationWorkCallbackOptions | undefined;
   const getConversationWorkOptions = (): ConversationWorkCallbackOptions => {
     conversationWorkOptions ??=
-      options?.conversationWork ??
+      providedConversationWork ??
       createProductionConversationWorkOptions({
         agentRunner,
         app: context,
@@ -640,7 +641,7 @@ async function mountApp({
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
     const work = getConversationWorkOptions();
-    const state = work.state ?? context.state;
+    const state = context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
         ...(dashboard && !dashboard.disabled
@@ -669,14 +670,13 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(dashboard);
-  const getMcpState = () => options?.conversationWork?.state ?? context.state;
   const mcpConsentRoute: AuthenticatedRoute = {
     handler: (request, user) =>
       handleMcpConsentPage({
         agentName: config.bot.userName,
         baseURL: getChatConfig().deployment.baseUrl,
         request,
-        state: getMcpState(),
+        state: context.state,
         user,
       }),
     method: ["GET", "POST"],
@@ -746,7 +746,7 @@ async function mountApp({
         baseURL: getChatConfig().deployment.baseUrl,
         attachmentStorage,
         queue: conversationWorkQueue,
-        state: getMcpState(),
+        state: context.state,
       });
       return handleMcpRequest(c.req.raw);
     });

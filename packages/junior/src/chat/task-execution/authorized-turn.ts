@@ -27,7 +27,7 @@ function authorizationKey(
 
 /** Save authorization for this parked boundary without changing model history. */
 export async function recordTurnAuthorization(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: z.infer<typeof authorizationSchema> & {
     conversationId: string;
     destination: Destination;

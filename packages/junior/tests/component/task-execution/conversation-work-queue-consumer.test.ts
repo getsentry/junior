@@ -76,7 +76,6 @@ async function startAckingConsumer(
     conversationStore: fixture.conversationStore,
     queue: fixture.queue,
     run,
-    state: fixture.state,
   });
   const topic = `junior_test_conversation_work_${randomUUID()}`;
   const url = `http://app.localhost/api/queue/${topic}`;

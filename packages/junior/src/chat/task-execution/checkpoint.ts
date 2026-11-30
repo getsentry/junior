@@ -174,7 +174,7 @@ export function continuableMessages(
 
 /** Load resume cursor for one turn. */
 export async function loadTurnCheckpoint(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     turnId: string;
@@ -198,15 +198,15 @@ export async function loadTurnCheckpoint(
  * - `completed` / `failed`: retries until write accepts; throws on hard failure
  */
 export function saveTurnCheckpoint(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ProgressCheckpointArgs,
 ): Promise<TurnRecord | undefined>;
 export function saveTurnCheckpoint(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: TerminalCheckpointArgs,
 ): Promise<void>;
 export async function saveTurnCheckpoint(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: SaveTurnCheckpointArgs,
 ): Promise<TurnRecord | undefined | void> {
   // A resumed turn continues the trace from the caller's span, not from the
@@ -263,7 +263,7 @@ function sharedWrite(
 }
 
 async function saveRunning(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "running" }>,
   traceContext: TraceContext,
   setSpanAttributes: SetSpanAttributes,
@@ -309,7 +309,7 @@ async function saveRunning(
 }
 
 async function savePaused(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "paused" }>,
   traceContext: TraceContext,
   setSpanAttributes: SetSpanAttributes,
@@ -406,7 +406,7 @@ async function savePaused(
 }
 
 async function saveDone(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Extract<SaveTurnCheckpointArgs, { mode: "completed" | "failed" }>,
   traceContext: TraceContext,
 ): Promise<void> {
@@ -463,7 +463,7 @@ export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
  * left.
  */
 export async function pauseLostWorkerTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
   maxSlicesPerTurn: number,
 ): Promise<boolean> {

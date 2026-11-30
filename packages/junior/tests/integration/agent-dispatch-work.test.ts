@@ -111,7 +111,6 @@ describe("agent dispatch conversation work", () => {
       {
         queue,
         run,
-        state,
         waitUntil: (work) => titleWork.push(work),
       },
     );
@@ -195,13 +194,11 @@ describe("agent dispatch conversation work", () => {
     await processConversationQueueMessage(getAppContext(), queueMessage, {
       queue,
       run: runWork,
-      state,
       waitUntil,
     });
     await processConversationQueueMessage(getAppContext(), queueMessage, {
       queue,
       run: runWork,
-      state,
       waitUntil,
     });
     await Promise.all(titleWork);
@@ -330,7 +327,6 @@ describe("agent dispatch conversation work", () => {
         {
           queue,
           run,
-          state,
         },
       );
     const threadPosts = () =>
@@ -516,7 +512,6 @@ describe("agent dispatch conversation work", () => {
       {
         queue,
         run,
-        state,
       },
     );
 
@@ -599,7 +594,6 @@ describe("agent dispatch conversation work", () => {
           queue,
           run,
           softYieldAfterMs,
-          state,
         },
       );
 
@@ -740,7 +734,6 @@ describe("agent dispatch conversation work", () => {
       {
         queue,
         run,
-        state,
       },
     );
 

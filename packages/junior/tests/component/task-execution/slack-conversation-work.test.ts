@@ -112,7 +112,6 @@ function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
               ? await slackWorker(context)
               : await runOtherSource(context)
         : slackWorker,
-      state: args.state,
     },
   );
 }

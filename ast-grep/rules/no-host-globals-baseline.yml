@@ -234,7 +234,6 @@ ignores:
   - packages/junior/src/chat/task-execution/store.ts
   - packages/junior/src/chat/task-execution/supersede-turns.ts
   - packages/junior/src/chat/task-execution/turn-cancel.ts
-  - packages/junior/src/chat/task-execution/turn-cursor.ts
   - packages/junior/src/chat/task-execution/turn-wake.ts
   - packages/junior/src/chat/task-execution/vercel-callback.ts
   - packages/junior/src/chat/task-execution/vercel-queue.ts
@@ -494,7 +493,6 @@ metadata:
     packages/junior/src/chat/task-execution/store.ts: 5
     packages/junior/src/chat/task-execution/supersede-turns.ts: 2
     packages/junior/src/chat/task-execution/turn-cancel.ts: 2
-    packages/junior/src/chat/task-execution/turn-cursor.ts: 7
     packages/junior/src/chat/task-execution/turn-wake.ts: 4
     packages/junior/src/chat/task-execution/vercel-callback.ts: 7
     packages/junior/src/chat/task-execution/vercel-queue.ts: 5

@@ -56,7 +56,8 @@ if (!hasCreateApp(built)) {
 const { createApp } = built;
 
 // The harness runs Junior's source modules, which read this context. Both
-// contexts use the same Postgres and Redis.
+// contexts use the same Postgres. createApp moves the harness to its own
+// context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   env: process.env,
