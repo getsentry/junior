@@ -6,7 +6,12 @@ import {
   DENY_RULES,
 } from "@/chat/guardian/agent/policy";
 import type { Action } from "@/chat/guardian/guardian";
-import { renderAction, renderMessages } from "@/chat/guardian/agent/render";
+import {
+  renderAction,
+  renderDestinationFacts,
+  renderMessages,
+} from "@/chat/guardian/agent/render";
+import { tagJson } from "@sentry/junior-plugin-api";
 
 const RULES = ["none", ...ASK_RULES, ...DENY_RULES] as const;
 type RuleId = (typeof RULES)[number];
@@ -248,5 +253,18 @@ describe("agent Guardian prompt", () => {
     expect(AGENT_GUARDIAN_POLICY).toContain(
       "It never clears a deny rule or a person's restriction.",
     );
+  });
+
+  it("shows the installed plugins' destination facts, sorted, only when there are some", () => {
+    const linear = {
+      plugin: "linear",
+      text: "Team SDK syncs to public repos.",
+    };
+    const github = { plugin: "github", text: "Public repos are world." };
+
+    expect(renderDestinationFacts([linear, github])).toBe(
+      `<destination-facts>\n${tagJson([github, linear])}\n</destination-facts>`,
+    );
+    expect(renderDestinationFacts([])).toBeUndefined();
   });
 });

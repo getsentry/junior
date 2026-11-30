@@ -1,6 +1,7 @@
 /**
  * What the agent Guardian reads about one action: the ordered messages of
- * the work, and the exact action with the facts of its call.
+ * the work, the exact action with the facts of its call, and the installed
+ * plugins' destination facts.
  *
  * Code only renders facts here. No tool result body appears anywhere.
  */
@@ -11,6 +12,7 @@ import {
   tagJson,
 } from "@sentry/junior-plugin-api";
 import type { Action, Message, ReviewRequest } from "@/chat/guardian/guardian";
+import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 
 /** Largest action, as JSON, that the agent Guardian reviews. */
 const MAX_ACTION_CHARS = 64_000;
@@ -99,4 +101,19 @@ function hintsBesideAudience(
   }
   const { openWorldHint: _contradicted, ...rest } = hints;
   return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+/**
+ * The installed plugins' facts about their destinations, in a stable order,
+ * or nothing when no plugin declares one.
+ */
+export function renderDestinationFacts(
+  facts: readonly GuardianDestinationFact[],
+): string | undefined {
+  if (facts.length === 0) return undefined;
+  return renderTag("destination-facts", {}, [
+    tagJson(
+      [...facts].sort((left, right) => left.plugin.localeCompare(right.plugin)),
+    ),
+  ]);
 }

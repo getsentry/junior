@@ -4,7 +4,6 @@
  * result's body. Code maps the rule to its kind, and a failed review fails
  * one action.
  */
-import { renderTag, tagJson } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/chat/fan-out";
@@ -13,7 +12,11 @@ import {
   AGENT_GUARDIAN_RULE_IDS,
   DENY_RULES,
 } from "@/chat/guardian/agent/policy";
-import { renderAction, renderMessages } from "@/chat/guardian/agent/render";
+import {
+  renderAction,
+  renderDestinationFacts,
+  renderMessages,
+} from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
@@ -177,19 +180,4 @@ export function createAgentGuardian(
       );
     },
   };
-}
-
-/**
- * The installed plugins' facts about their destinations, in a stable order,
- * or nothing when no plugin declares one.
- */
-function renderDestinationFacts(
-  facts: readonly GuardianDestinationFact[],
-): string | undefined {
-  if (facts.length === 0) return undefined;
-  return renderTag("destination-facts", {}, [
-    tagJson(
-      [...facts].sort((left, right) => left.plugin.localeCompare(right.plugin)),
-    ),
-  ]);
 }
