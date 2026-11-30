@@ -145,12 +145,13 @@ const gitHubIssueOutputSchema = pluginToolOutputSchema.merge(
 );
 
 /**
- * Next step after an issue is created. Whether Junior does the work is the
- * requester's decision, so the note asks for an Inbox item. Only a Turn that
- * a person started gets it: no one can answer the item in other runs.
+ * Next step after an issue is created. A requester who asked for the fix gets
+ * a Thread that does it. One who asked only for the issue gets the issue, and
+ * no question about starting the work. Only a Turn that a person started gets
+ * the note.
  */
 function implementIssueNote(issue: string): string {
-  return `Unless the requester already asked you to fix ${issue}, ask whether to: the choice is theirs, even if they asked only for the issue. Use askUserQuestion: question "Start a Thread to implement ${issue}?", options "Start thread (Recommended)" and "Not now". If they asked for the fix, start the Thread now. Skip both for issues owned by another team and for security, feedback, or tracking reports. Start the Thread with startAgent, kind thread, and this brief: read ${issue} with github_getIssue, follow the github-code workflow, and open a pull request that references it.`;
+  return `If the requester asked you to fix ${issue}, start a Thread now with startAgent, kind thread, and this brief: read ${issue} with github_getIssue, follow the github-code workflow, and open a pull request that references it. Otherwise, do not ask whether to start the work.`;
 }
 
 async function gitHubIssueToolResult(
