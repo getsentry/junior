@@ -32,7 +32,7 @@ import {
 } from "@/core/model/failure";
 import { assemblePrompt } from "@/core/prompt/assemble";
 import type { PromptLayout } from "@/core/prompt/layout";
-import { setActiveSpanAttributes } from "@/core/telemetry";
+import { setActiveSpanAttributes, type CaptureFailure } from "@/core/telemetry";
 import type { StepTools } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import {
@@ -134,19 +134,6 @@ export type AdvanceTurnOptions = {
    */
   captureFailure?: CaptureFailure;
 };
-
-/** The event names of main for the failures that core reports. */
-type FailureEventName =
-  | "conversation.work.failed"
-  | "conversation.work.retry.exhausted"
-  | "conversation.turn.agent_run_failed"
-  | "agent.turn.execution.failed";
-
-type CaptureFailure = (
-  error: unknown,
-  eventName: FailureEventName,
-  attributes: Record<string, string | number>,
-) => string | undefined;
 
 /** A wake that the queue delivers. */
 export type Wake = {
@@ -374,6 +361,7 @@ async function runClaimedStep(
           skipDanglingToolCalls: claim.stepSeq === 0,
           signal,
           deadlineAtMs,
+          captureFailure,
         }),
       ).finally(() => stepTools.close());
     },

@@ -14,7 +14,8 @@ import {
 import { logException } from "@/chat/logging";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { withSpan } from "@/core/telemetry";
+import { toolPayloadAttributes } from "@/core/model/span";
+import { withSpan, type CaptureFailure } from "@/core/telemetry";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
   ToolExecutionHooks,
@@ -65,6 +66,8 @@ export type StepInput<T> = {
   signal: AbortSignal;
   /** When the invocation stops the step, in epoch milliseconds. */
   deadlineAtMs: number;
+  /** Reports a tool call that threw. */
+  captureFailure?: CaptureFailure;
 };
 
 /**
@@ -390,7 +393,12 @@ type ToolCallStatus =
   | "timed_out"
   | "not_started";
 
-type ToolCallRun = { status: ToolCallStatus; result: ToolResult };
+/** `thrown` is what the tool threw, when its result stands for a throw. */
+type ToolCallRun = {
+  status: ToolCallStatus;
+  result: ToolResult;
+  thrown?: unknown;
+};
 
 type ToolCallOutcome = { call: ToolCall; result: ToolResult };
 
@@ -414,18 +422,44 @@ function runToolCall(
   input: StepInput<unknown>,
 ): Promise<ToolCallOutcome> {
   const { call } = check;
+  const callAttributes = {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": call.name,
+    "gen_ai.tool.call.id": call.id,
+  };
   return withSpan(
     "gen_ai.execute_tool",
     {
-      "gen_ai.operation.name": "execute_tool",
-      "gen_ai.tool.name": call.name,
-      "gen_ai.tool.call.id": call.id,
+      ...callAttributes,
+      "gen_ai.tool.description": input.tools.find(
+        (tool) => tool.name === call.name,
+      )?.description,
       "gen_ai.tool.type": "function",
+      ...toolPayloadAttributes("gen_ai.tool.call.arguments", call.arguments),
     },
     async (span) => {
-      const { status, result } =
+      const run =
         "run" in check ? check.run : await executeBeforeDeadline(check, input);
+      const { status, result } = run;
       span.setAttribute("app.tool_call.outcome", status);
+      if ("thrown" in run) {
+        span.fail("internal_error");
+        span.setAttribute("error.type", errorType(run.thrown));
+        input.captureFailure?.(
+          run.thrown,
+          "agent.tool_call.failed",
+          callAttributes,
+        );
+      } else if (status === "completed" || status === "failed") {
+        // Main records what an executed tool returned: its details, or its
+        // content when it has none.
+        span.setAttributes(
+          toolPayloadAttributes(
+            "gen_ai.tool.call.result",
+            result.details ?? { content: result.content },
+          ),
+        );
+      }
       return {
         call,
         result: afterCall
@@ -433,6 +467,7 @@ function runToolCall(
           : result,
       };
     },
+    { spanName: `execute_tool ${call.name}` },
   );
 }
 
@@ -519,10 +554,10 @@ async function executeToolCall(
     });
     return { status: result.isError ? "failed" : "completed", result };
   } catch (error) {
-    return errorRun(
-      input.signal.aborted ? "aborted" : "failed",
-      errorText(error),
-    );
+    if (input.signal.aborted) {
+      return errorRun("aborted", errorText(error));
+    }
+    return { ...errorRun("failed", errorText(error)), thrown: error };
   }
 }
 
@@ -539,6 +574,10 @@ function danglingRun(call: ToolCall, input: StepInput<unknown>): ToolCallRun {
 // `validateToolArguments` returns `any`.
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorType(error: unknown): string {
+  return error instanceof Error ? error.name : "tool_execution_error";
 }
 
 function errorText(error: unknown): string {
