@@ -56,7 +56,6 @@ import {
   createSandboxEgressCredentialToken,
 } from "@/chat/sandbox/egress/session";
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
@@ -255,11 +254,9 @@ describe("sandbox egress proxy composition", () => {
       async (_options: unknown, callback: () => Promise<unknown>) =>
         await callback(),
     );
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
     delete process.env["JUNIOR_BASE_URL"];
     delete process.env["JUNIOR_SECRET"];

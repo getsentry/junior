@@ -45,6 +45,7 @@ import {
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import { createTracedStreamFn } from "@/chat/pi/traced-stream";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
@@ -487,7 +488,7 @@ async function prepareSummary(
         const summaryStreamFn = createTracedStreamFn({
           conversationPrivacy: snapshot.conversationPrivacy,
           promptName: CONTEXT_COMPACTION_PROMPT_NAME,
-          base: streamFn,
+          base: streamFn ?? modelStreamFor(app.state),
         });
         const tools = snapshot.tools.map((tool) => ({
           ...tool,

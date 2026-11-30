@@ -9,7 +9,7 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { juniorAutomations } from "@/db/schema/automations";
 import { context, execute } from "../../fixtures/event-automations";
@@ -120,7 +120,6 @@ async function postChannelMessage(input: {
 
 describe("Slack channel-message automations", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
@@ -143,7 +142,6 @@ describe("Slack channel-message automations", () => {
       .delete(juniorAutomations)
       .where(eq(juniorAutomations.teamId, TEAM_ID));
     await fixture.close();
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

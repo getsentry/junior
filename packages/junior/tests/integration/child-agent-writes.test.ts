@@ -30,7 +30,6 @@ import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { withConversationEventLock } from "@/conversation-events/lock";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_WORK_MAX_RETRIES,
   stopConversationWork,
@@ -76,7 +75,6 @@ async function startParentTurn(turnId = "parent-turn") {
 describe("spawn and messageAgent", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("runs a spawned child's task as the parent Turn's Actor, grants, and agent config", async () => {

@@ -2,10 +2,9 @@ import { getAppContext } from "@/app/context";
 // Runs the core Turn engine on this deployment: the queue consumer of wakes,
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
-// oxlint-disable-next-line no-restricted-imports -- The core Turn's model stream. Each reply keeps its usage in history; Conversation cost metrics do not count it yet.
-import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { completeText } from "@/chat/core-model";
@@ -42,11 +41,13 @@ import {
 const MAX_ATTEMPTS = 4;
 
 /** The model client of core Turns on this deployment: the AI Gateway. */
-export function createGatewayModelClient(): ModelClient {
+export function createGatewayModelClient(
+  app: Pick<AppContext, "state">,
+): ModelClient {
   return modelClient({
     apiKey: getGatewayApiKey,
     resolveModel: resolveGatewayModel,
-    send: streamSimple,
+    send: modelStreamFor(app.state),
   });
 }
 

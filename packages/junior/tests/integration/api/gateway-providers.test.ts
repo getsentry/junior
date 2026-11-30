@@ -1,7 +1,19 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import {
+  createAppContext,
+  getAppContext,
+  type AppContext,
+} from "@/app/context";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
 import { closeDb } from "@/chat/db";
@@ -11,6 +23,7 @@ import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { getStateAdapter } from "@/chat/state/adapter";
+import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";
 
 const BASE_URL = "https://junior.example.com";
 const MODEL_ID = readChatConfig(process.env).bot.modelId;
@@ -46,13 +59,19 @@ async function setEnabled(
 }
 
 // The Messages request body that one model call sends to the gateway.
-const send = withEnabledGatewayProviders(
-  async (model: Model<Api>, _context: unknown, options?: StreamOptions) => {
-    const payload = { model: model.id, messages: [] };
-    return (await options?.onPayload?.(payload, model)) ?? payload;
-  },
-);
-const sentBody = (modelId: string) => send(resolveGatewayModel(modelId), {});
+async function echoPayload(
+  model: Model<Api>,
+  _context: unknown,
+  options?: StreamOptions,
+) {
+  const payload = { model: model.id, messages: [] };
+  return (await options?.onPayload?.(payload, model)) ?? payload;
+}
+const sentBody = (modelId: string) =>
+  withEnabledGatewayProviders(getStateAdapter(), echoPayload)(
+    resolveGatewayModel(modelId),
+    {},
+  );
 
 describe("gateway providers API", () => {
   beforeEach(async () => {
@@ -170,5 +189,71 @@ describe("gateway providers API", () => {
       model: MODEL_ID,
       messages: [],
     });
+  });
+
+  it("sends each app's model calls through that app's own state", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await setModelRules([{ reply: [{ type: "text", text: "ok" }] }]);
+    const testApp = getAppContext();
+    const reads = new Map<string, MockInstance<AppContext["state"]["get"]>>();
+    const watch = (name: string, app: AppContext) => {
+      reads.set(name, vi.spyOn(app.state, "get"));
+      return app;
+    };
+    const newApp = (name: string) =>
+      watch(
+        name,
+        createAppContext({
+          config: testApp.config,
+          env: testApp.env,
+          paths: testApp.paths,
+        }),
+      );
+    // One model call of `app`: whether it failed, and the apps whose state
+    // it read for the setting.
+    const modelCall = async (app: AppContext) => {
+      for (const spy of reads.values()) spy.mockClear();
+      const reply = await emulatedModelClient(app).complete(
+        {
+          model: { id: MODEL_ID, reasoning: "none", privacy: "private" },
+          session: "model-streams",
+          context: {
+            messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
+          },
+        },
+        new AbortController().signal,
+      );
+      const read = [...reads]
+        .filter(([, spy]) =>
+          spy.mock.calls.some(
+            ([key]) => key === "junior:gateway:enabled_providers",
+          ),
+        )
+        .map(([name]) => name);
+      return { failed: reply.failure !== undefined, read };
+    };
+    watch("test", testApp);
+
+    const appA = newApp("A");
+    try {
+      expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
+      const appB = newApp("B");
+      try {
+        // A's copy of the setting is fresh, but B reads its own state.
+        expect(await modelCall(appB)).toEqual({ failed: false, read: ["B"] });
+        expect(await modelCall(appA)).toEqual({ failed: false, read: [] });
+      } finally {
+        await appB.close();
+      }
+      // Let every copy expire, so each call reads its app's state again.
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
+      // A closed app's call tries only its own state, which throws, so the
+      // call fails and reaches no other app.
+      expect(await modelCall(appB)).toEqual({ failed: true, read: ["B"] });
+    } finally {
+      await appA.close();
+    }
+    expect(await modelCall(testApp)).toEqual({ failed: false, read: ["test"] });
   });
 });

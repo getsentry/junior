@@ -303,7 +303,7 @@ export async function createTurnHarness({
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: getAppContext(),
-      client: emulatedModelClient(),
+      client: emulatedModelClient(getAppContext()),
       bot: getAppContext().config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
     }),

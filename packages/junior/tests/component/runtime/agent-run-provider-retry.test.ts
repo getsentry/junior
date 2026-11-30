@@ -690,7 +690,6 @@ import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import { createSandbox } from "@/chat/sandbox/sandbox";
 import { getPausedTurnRequest } from "@/chat/task-execution/turn-wake";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import * as turnSessionState from "@/chat/task-execution/turn-cursor";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import {
@@ -768,13 +767,11 @@ describe("agent run continuation", () => {
     sessionLogState.failToolExecutionAppend = false;
     sessionLogState.toolExecutionAppendCalls = 0;
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
     vi.useFakeTimers();
   });
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
     delete process.env["JUNIOR_STATE_ADAPTER"];
   });
 

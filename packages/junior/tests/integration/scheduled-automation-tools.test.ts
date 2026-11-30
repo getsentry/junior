@@ -26,7 +26,6 @@ import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { createTools } from "@/chat/tool-support/create-tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -284,7 +283,6 @@ async function createTask(
 
 describe("Scheduled automation tools", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     await initializeSchedulerSqlStore();
   });
 
@@ -292,7 +290,6 @@ describe("Scheduled automation tools", () => {
     vi.useRealTimers();
     await cleanupSchedulerSqlStore();
     vi.restoreAllMocks();
-    await disconnectStateAdapter();
   });
 
   it("exposes a required structured schedule without model-computed timestamps", async () => {
@@ -2420,14 +2417,6 @@ describe("Scheduled automation tools", () => {
 });
 
 describe("Scheduled automation tool wiring via createTools", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("scheduler tools bind to the runtime-owned source", async () => {
     // Verifies that real getPluginTools wiring passes Source through to
     // the scheduler, which stores it as the task destination.

@@ -8,7 +8,6 @@ import {
   loadTurnCheckpoint,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import type { PiMessage } from "@/chat/pi/messages";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
@@ -56,11 +55,9 @@ async function resumeState(conversationId: string, turnId: string) {
 describe("agent resume", () => {
   beforeEach(async () => {
     process.env["JUNIOR_STATE_ADAPTER"] = "memory";
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     if (originalStateAdapter === undefined) {
       delete process.env["JUNIOR_STATE_ADAPTER"];
     } else {

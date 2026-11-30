@@ -1,10 +1,9 @@
 import { getAppContext } from "@/app/context";
 import { readChatConfig } from "@/chat/config";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
 import { persistConversationMessages } from "@/chat/conversations/messages";
 import { createPrepareTurnState } from "@/chat/runtime/turn-preparation";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   createTestDestination,
@@ -38,14 +37,6 @@ async function prepare(thread: TestThread, message: Message) {
 }
 
 describe("turn state preparation", () => {
-  beforeEach(async () => {
-    await disconnectStateAdapter();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("reports a redelivered message that already has a delivered reply", async () => {
     const conversationId = "slack:C0PREPREPLAY:1700000000.000";
     const conversation = coerceThreadConversationState({});

@@ -23,7 +23,6 @@ ignores:
   - packages/junior/src/chat/automations/tool-destination.ts
   - packages/junior/src/chat/db.ts
   - packages/junior/src/chat/events/notification.ts
-  - packages/junior/src/chat/gateway-providers/routing.ts
   - packages/junior/src/chat/ingress/slack-webhook.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
   - packages/junior/src/chat/plugins/conversation-events.ts
@@ -84,7 +83,6 @@ metadata:
     packages/junior/src/chat/automations/tool-destination.ts: 3
     packages/junior/src/chat/db.ts: 2
     packages/junior/src/chat/events/notification.ts: 3
-    packages/junior/src/chat/gateway-providers/routing.ts: 2
     packages/junior/src/chat/ingress/slack-webhook.ts: 2
     packages/junior/src/chat/plugins/compaction-context.ts: 2
     packages/junior/src/chat/plugins/conversation-events.ts: 2

@@ -75,7 +75,7 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => ({
 }));
 
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import type { AppContext } from "@/app/context-types";
 import { installTestAppContext } from "../../fixtures/app-context";
 import { GET } from "@/handlers/oauth-callback";
@@ -110,7 +110,6 @@ beforeEach(async () => {
       ],
     },
   }));
-  await disconnectStateAdapter();
   await getStateAdapter().connect();
   lookupSlackActorMock.mockReset();
   lookupSlackActorMock.mockResolvedValue({
@@ -127,7 +126,6 @@ beforeEach(async () => {
 afterEach(async () => {
   process.env = { ...ORIGINAL_ENV };
   vi.restoreAllMocks();
-  await disconnectStateAdapter();
 });
 
 function makeRequest(url: string): Request {

@@ -18,7 +18,7 @@ import {
   markDispatchBlocked,
   markDispatchCompleted,
 } from "@/chat/agent-dispatch/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
@@ -158,7 +158,6 @@ describe("scheduled automation heartbeat", () => {
         JUNIOR_SECRET: "dispatch-secret",
       },
     );
-    await disconnectStateAdapter();
     creatorIdentityId = (
       await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
@@ -171,7 +170,6 @@ describe("scheduled automation heartbeat", () => {
 
   afterEach(async () => {
     global.fetch = originalFetch;
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });

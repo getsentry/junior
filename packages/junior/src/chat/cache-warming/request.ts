@@ -252,7 +252,7 @@ async function countOutcome(
  * Conversation.
  */
 export async function sendWarmup(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "state" | "stores">,
   state: ConnectedState,
   params: {
     conversationId: string;

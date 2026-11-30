@@ -15,12 +15,11 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import * as Sentry from "@/chat/sentry";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import type { AgentRun } from "@/chat/agent/types";
-import { closeDb } from "@/chat/db";
 import { withLogContext } from "@/chat/logging";
 import { withTurnSpan } from "@/chat/task-execution/turn-telemetry";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
@@ -105,7 +104,6 @@ describe("conversation work telemetry", () => {
 
   beforeEach(async () => {
     spans.length = 0;
-    await disconnectStateAdapter();
   });
 
   const byOp = (op: string) =>
@@ -113,8 +111,6 @@ describe("conversation work telemetry", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
-    await disconnectStateAdapter();
   });
 
   it("records Sentry queue publish and process spans for one conversation wake", async () => {

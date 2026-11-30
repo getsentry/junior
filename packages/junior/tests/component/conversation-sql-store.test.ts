@@ -11,7 +11,7 @@ import {
   requestAnotherSlice,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
+import { getStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
   juniorConversations,
@@ -1464,7 +1464,6 @@ ORDER BY metric
 
     try {
       vi.useFakeTimers({ now: 302_000 });
-      await disconnectStateAdapter();
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
@@ -1489,7 +1488,6 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1499,7 +1497,6 @@ ORDER BY metric
 
     try {
       vi.useFakeTimers({ now: 2_000 });
-      await disconnectStateAdapter();
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
@@ -1527,7 +1524,6 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1537,7 +1533,6 @@ ORDER BY metric
 
     try {
       vi.useFakeTimers({ now: 600_000 });
-      await disconnectStateAdapter();
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
@@ -1580,7 +1575,6 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1589,7 +1583,6 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      await disconnectStateAdapter();
       const state = getStateAdapter();
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
@@ -1625,7 +1618,6 @@ ORDER BY metric
         .where(eq(juniorConversations.conversationId, CONVERSATION_ID));
       expect(row?.executionStatus).toBe("paused");
     } finally {
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });
@@ -1634,7 +1626,6 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      await disconnectStateAdapter();
       const state = getStateAdapter();
       const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
@@ -1673,7 +1664,6 @@ ORDER BY metric
         },
       });
     } finally {
-      await disconnectStateAdapter();
       await fixture.close();
     }
   });

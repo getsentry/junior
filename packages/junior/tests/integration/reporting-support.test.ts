@@ -17,15 +17,9 @@ describe("reporting support", () => {
     });
     vi.resetModules();
     await installFreshAppContext();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    const { closeDb } = await import("@/chat/db");
-    await closeDb();
-    await disconnectStateAdapter();
     vi.resetModules();
     vi.unstubAllEnvs();
   });
