@@ -92,7 +92,7 @@ describe("resolveTurnSessionRouting", () => {
     });
 
     await expect(
-      resolveTurnSessionRouting({
+      resolveTurnSessionRouting(getAppContext(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -108,7 +108,7 @@ describe("resolveTurnSessionRouting", () => {
     });
 
     await expect(
-      resolveTurnSessionRouting({
+      resolveTurnSessionRouting(getAppContext(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -176,7 +176,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),
@@ -203,7 +203,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
@@ -229,7 +229,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "opaque-root",
         conversationStore: store,
       }),
@@ -263,7 +263,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "local:web:abc",
         conversationStore: store,
       }),
@@ -299,7 +299,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "local:web:dashboard",
         conversationStore: store,
       }),
@@ -333,7 +333,7 @@ describe("resolveConversationRouting", () => {
     });
 
     await expect(
-      resolveConversationRouting({
+      resolveConversationRouting(getAppContext(), {
         conversationId: "agent:child",
         conversationStore: store,
       }),

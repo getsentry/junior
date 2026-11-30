@@ -59,7 +59,10 @@ export async function recordLoadedSkill(
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
-    await recordSkillLoaded({ conversationId, skillName: skill.name });
+    await recordSkillLoaded(getAppContext(), {
+      conversationId,
+      skillName: skill.name,
+    });
   }
   try {
     await incrementStat(getAppContext(), {

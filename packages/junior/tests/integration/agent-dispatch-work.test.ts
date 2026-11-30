@@ -37,7 +37,6 @@ import {
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { getUserMessageInstructionText } from "@/chat/pi/transcript";
-import { getConversationStore } from "@/chat/db";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { createModelStream } from "../fixtures/model-stream";
@@ -117,7 +116,7 @@ describe("agent dispatch conversation work", () => {
     await Promise.all(titleWork);
 
     // A failed run title stays unset, so the dashboard keeps its fallback label.
-    const untitled = await getConversationStore().get({
+    const untitled = await getAppContext().stores.conversations.get({
       conversationId: getDispatchConversationId(dispatch),
     });
     expect(untitled?.title).toBeUndefined();
@@ -150,7 +149,7 @@ describe("agent dispatch conversation work", () => {
   }, 15_000);
 
   it("runs enqueued dispatch work through production routing with exact authority", async () => {
-    const store = getConversationStore();
+    const store = getAppContext().stores.conversations;
     // A live Slack event saw the channel as private after the Automation saved
     // its public visibility.
     await store.recordActivity({
@@ -389,12 +388,14 @@ describe("agent dispatch conversation work", () => {
     // The first reply binds the thread, so a person's reply before any later
     // Turn reaches this Conversation.
     await expect(
-      getConversationStore().getConversationIdByProviderConversation({
-        provider: "slack",
-        providerConversationId: "1700000000.000200",
-        providerDestinationId: destination.channelId,
-        providerTenantId: destination.teamId,
-      }),
+      getAppContext().stores.conversations.getConversationIdByProviderConversation(
+        {
+          provider: "slack",
+          providerConversationId: "1700000000.000200",
+          providerDestinationId: destination.channelId,
+          providerTenantId: destination.teamId,
+        },
+      ),
     ).resolves.toBe(conversationId);
 
     // Watch Event Turns reply in the run's thread, or stay quiet.
@@ -409,7 +410,7 @@ describe("agent dispatch conversation work", () => {
       childConversationId: `${conversationId}:watch-follow-up-child`,
       parentConversationId: conversationId,
     };
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: child.childConversationId,
       kind: "task",
       nowMs: Date.now() - 120_000,
@@ -478,7 +479,7 @@ describe("agent dispatch conversation work", () => {
       providerTenantId: destination.teamId,
     };
     const personConversationId = "slack:C456:1700000000.000400";
-    await getConversationStore().claimProviderConversation({
+    await getAppContext().stores.conversations.claimProviderConversation({
       ...personThread,
       atMs: Date.now(),
       conversationId: personConversationId,
@@ -524,7 +525,7 @@ describe("agent dispatch conversation work", () => {
     // The run stores its reply, and the thread stays with the person's
     // Conversation.
     const stored = coerceThreadConversationState({});
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(getAppContext(), {
       conversation: stored,
       conversationId: getDispatchConversationId(dispatch),
     });
@@ -532,7 +533,7 @@ describe("agent dispatch conversation work", () => {
       expect.objectContaining({ role: "assistant", text: "Work complete" }),
     );
     await expect(
-      getConversationStore().getConversationIdByProviderConversation(
+      getAppContext().stores.conversations.getConversationIdByProviderConversation(
         personThread,
       ),
     ).resolves.toBe(personConversationId);
@@ -640,7 +641,7 @@ describe("agent dispatch conversation work", () => {
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
       const stored = coerceThreadConversationState({});
-      await hydrateConversationMessages({
+      await hydrateConversationMessages(getAppContext(), {
         conversation: stored,
         conversationId,
       });
@@ -725,7 +726,10 @@ describe("agent dispatch conversation work", () => {
         },
       },
     );
-    await persistConversationMessages({ conversation, conversationId });
+    await persistConversationMessages(getAppContext(), {
+      conversation,
+      conversationId,
+    });
     const { queue, run, state } = await createConversationWorkHarness(
       neverRunAgentRunner(),
     );

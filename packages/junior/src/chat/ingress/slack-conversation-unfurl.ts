@@ -9,7 +9,6 @@ import { createSlackActor } from "@/chat/actor";
 import { getConversationIdByProviderConversation } from "@/chat/conversations/sql/bindings";
 import type { Conversation } from "@/chat/conversations/store";
 import { parseDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore } from "@/chat/db";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -122,10 +121,10 @@ function continueHereButton(value: ContinueHereValue): KnownBlock {
 }
 
 async function readPublicConversation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
 ): Promise<Conversation | undefined> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await app.stores.conversations.get({ conversationId });
   if (!conversation || conversation.parentConversationId) return undefined;
   const access = (
     await readConversationAccessFromSql(app.sql.db(), [conversationId])
@@ -135,7 +134,7 @@ async function readPublicConversation(
 
 /** Whether a thread in this channel can take a moved Conversation. */
 async function canReceiveConversation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   teamId: SlackTeamId,
   channelId: SlackChannelId,
   threadTs: string,
@@ -146,14 +145,15 @@ async function canReceiveConversation(
     providerTenantId: teamId,
     providerConversationId: threadTs,
   });
-  return !bound && (await isPublicChannel(teamId, channelId));
+  return !bound && (await isPublicChannel(app, teamId, channelId));
 }
 
 async function isPublicChannel(
+  app: Pick<AppContext, "stores">,
   teamId: SlackTeamId,
   channelId: SlackChannelId,
 ): Promise<boolean> {
-  const access = await checkSlackChannelReadAccess({
+  const access = await checkSlackChannelReadAccess(app, {
     currentChannelIds: [],
     targetChannelId: channelId,
     teamId,
@@ -169,7 +169,7 @@ async function isPublicChannel(
  * can still move gets a "Continue here" button when the channel is public.
  */
 export async function unfurlDashboardConversationLinks(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     event: unknown;
     channelScope: SlackChannelScope;
@@ -302,7 +302,7 @@ async function showContinuesIn(
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   click: ContinueHereClick,
   user: User,
   deferred: boolean,
@@ -311,7 +311,7 @@ async function continueHere(
   // A Run can end or start between the checks. Then try again, a few times.
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: click.conversationId,
     });
     const access = conversation
@@ -377,7 +377,7 @@ async function continueHere(
  * the Conversation, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
@@ -416,7 +416,7 @@ export async function handleSlackContinueHereClick(
  * the default bot token.
  */
 export async function continueDeferredSlackClick(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   value: unknown,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {

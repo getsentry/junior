@@ -2,11 +2,7 @@ import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { readConversationFeed } from "@/api/conversations/list";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -20,7 +16,7 @@ async function resolveViewer(email: string) {
 }
 
 async function recordActivity(conversationId: string, nowMs: number) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "local", conversationId },
     nowMs,
@@ -39,7 +35,7 @@ async function appendMessage(
 ): Promise<string> {
   const index = nextMessage++;
   const createdAtMs = 10_000 + index;
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs,
       data: {

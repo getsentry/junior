@@ -221,7 +221,7 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -330,6 +330,7 @@ export function createAutomationTool(
       const kind = triggerKind(input.trigger);
       const caller = await requireToolCaller(context);
       const { destination, visibility } = await resolveToolDestination(
+        app,
         context,
         caller,
         input.destination ?? "current_conversation",
@@ -416,7 +417,7 @@ export function createAutomationTool(
           destination,
           createdBy.slackUserId,
         ),
-        title: await resolveTaskTitle({
+        title: await resolveTaskTitle(app, {
           signal: options.signal,
           completeText,
           cost: { conversationId: context.conversationId },

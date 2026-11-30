@@ -151,6 +151,7 @@ describe("Thread spawn and archive", () => {
     });
     try {
       const tool = createStartAgentTool(
+        getAppContext(),
         bindSpawnAgent(getAppContext(), parentRun, {
           maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,

@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getConversationEventStore } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
@@ -74,7 +73,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     });
     expect(work?.messages ?? []).toEqual([]);
     const saved = projectConversationMessages(
-      await getConversationEventStore().loadMessageHistory(THREAD),
+      await getAppContext().stores.events.loadMessageHistory(THREAD),
     );
     expect(saved.map((message) => message.meta?.reviewItemChanges)).toEqual([
       [{ kind: "dismissed", reviewItemId: item.id }],

@@ -10,7 +10,6 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { getConversationEventStore } from "@/chat/db";
 import { urlAttachmentId } from "@/chat/conversations/message-links";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -46,7 +45,7 @@ describe("url Attachments", () => {
         nowMs,
         storage,
       });
-      await getConversationEventStore().append(conversationId, [
+      await getAppContext().stores.events.append(conversationId, [
         {
           createdAtMs: nowMs,
           data: {

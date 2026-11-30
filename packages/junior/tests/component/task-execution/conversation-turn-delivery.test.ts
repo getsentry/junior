@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSpawnedChildConversationId } from "@/chat/child-agents/ids";
-import { getConversationEventStore } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
@@ -126,7 +125,7 @@ describe("Event Turn delivery to a Location", () => {
 
     expect(deliverMessage).not.toHaveBeenCalled();
     const replies = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await getAppContext().stores.events.loadHistory(conversationId)
     ).flatMap((event) =>
       event.data.type === "message" && event.data.role === "assistant"
         ? [event.data.text]

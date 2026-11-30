@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
@@ -37,7 +38,7 @@ function threadContextBlocks(call: ModelCall | undefined): string[] {
 // A thread reply with no mention, which Slack intake saves as skipped.
 async function threadReply(text: string, ts: string) {
   const { channelId, threadTs } = harness.location;
-  await saveSkippedSlackMessage({
+  await saveSkippedSlackMessage(getAppContext(), {
     conversationId: harness.conversationId,
     message: createTestMessage({
       id: ts,

@@ -11,7 +11,6 @@ import {
 } from "./authorized-turn";
 import type { Destination } from "@sentry/junior-plugin-api";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationStore } from "@/chat/db";
 import {
   resolveTurnResumeRouting,
   type TurnResumeRouting,
@@ -77,7 +76,9 @@ export async function getPausedTurnRequest(
     (turn.resumeReason !== "timeout" &&
       turn.resumeReason !== "yield" &&
       turn.resumeReason !== "retry" &&
-      !(turn.resumeReason === "auth" && (await getTurnAuthorization(turn)))) ||
+      !(
+        turn.resumeReason === "auth" && (await getTurnAuthorization(app, turn))
+      )) ||
     (turn.resumeReason === "timeout" && turn.sliceId < 2)
   ) {
     return undefined;
@@ -147,15 +148,15 @@ export async function recordFailedDispatchTurn(
 
 /** Wake the conversation worker for a paused turn. */
 export async function wakePausedTurn(
-  app: Pick<AppContext, "config" | "queue" | "state">,
+  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
   request: PausedTurnRequest,
   options: TurnWakeOptions = {},
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
   const conversation = await (
-    options.conversationStore ?? getConversationStore()
+    options.conversationStore ?? app.stores.conversations
   ).get({ conversationId: request.conversationId });
-  await requestConversationWork({
+  await requestConversationWork(app, {
     conversationId: request.conversationId,
     // A child keeps no Destination. Its workers read the Conversation.
     destination:
@@ -166,7 +167,7 @@ export async function wakePausedTurn(
     state: options.state ?? app.state,
   });
   const queue = options.queue ?? createVercelConversationWorkQueue(app);
-  await ensureConversationWake({
+  await ensureConversationWake(app, {
     conversationId: request.conversationId,
     idempotencyKey: [
       "agent-continue",

@@ -278,7 +278,7 @@ function selectedGuardian(
   if (agentGuardian) {
     return (batch) => createAgentGuardian(options, batch);
   }
-  const reviewer = createGuardianActionReviewer(options);
+  const reviewer = createGuardianActionReviewer(app, options);
   return (batch) => createCurrentGuardian(reviewer, batch);
 }
 
@@ -627,7 +627,7 @@ export async function wireAgentTools(
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(args.app, {
         conversationId: args.run.conversationId,
         turnId: args.run.turnId,
         toolCallId,
@@ -755,7 +755,7 @@ export async function wireAgentTools(
         await emitEvent({ type: "tool_finished", report });
       }
     : undefined;
-  const agentTools = createPiAgentTools(tools, args.skillSandbox, {
+  const agentTools = createPiAgentTools(args.app, tools, args.skillSandbox, {
     spanContext: args.spanContext,
     searchToolsRerank: {
       cost: {

@@ -6,7 +6,7 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { closeDb, getConversationEventStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { getStateAdapter } from "@/chat/state/adapter";
 import {
@@ -137,12 +137,12 @@ describe("oauth identity link", () => {
       actorEmail: actor.email!,
       idempotencyKey: "web-identity-link",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor,
       conversationId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: Date.parse("2026-08-21T12:00:01.000Z"),
         data: {

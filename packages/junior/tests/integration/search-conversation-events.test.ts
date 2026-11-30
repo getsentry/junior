@@ -10,11 +10,7 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { embedConversationEvents } from "@/chat/conversations/event-embedding";
 import {
   backfillEventSearchIndex,
@@ -99,7 +95,7 @@ async function recordSlackConversation(args: {
   teamId?: string;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: {
       platform: "slack",
@@ -146,7 +142,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 1,
@@ -318,7 +314,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const filler = "worker 3 ok\n".repeat(2_000);
     await events.append(CURRENT_CONVERSATION_ID, [
       {
@@ -612,7 +608,7 @@ describe("searchConversationEvents", () => {
       nowMs: nowMs - 2 * dayMs,
       visibility: "public",
     });
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       busyConversationId,
       Array.from({ length: 300 }, (_, index) => ({
         createdAtMs: index + 1,
@@ -630,7 +626,7 @@ describe("searchConversationEvents", () => {
       CURRENT_CONVERSATION_ID,
       staleConversationId,
     ]) {
-      await getConversationEventStore().append(conversationId, [
+      await getAppContext().stores.events.append(conversationId, [
         {
           createdAtMs: 1,
           data: {
@@ -789,13 +785,13 @@ describe("searchConversationEvents", () => {
     });
     const publicWebConversationId = "local:web:public-events";
     const privateWebConversationId = "local:web:private-events";
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor: webActor,
       conversationId: publicWebConversationId,
       nowMs: 1,
       rootVisibility: "public",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor: webActor,
       conversationId: privateWebConversationId,
       nowMs: 1,
@@ -818,7 +814,7 @@ describe("searchConversationEvents", () => {
       otherWorkspaceConversationId,
       publicWebConversationId,
     ]) {
-      await getConversationEventStore().append(conversationId, turnStarted);
+      await getAppContext().stores.events.append(conversationId, turnStarted);
     }
 
     // Public is public: a Slack requester reads public Slack Conversations
@@ -880,7 +876,7 @@ describe("searchConversationEvents", () => {
       conversationId: privateNeighborId,
       visibility: "private",
     });
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       privateConversationId,
       turnStarted,
     );

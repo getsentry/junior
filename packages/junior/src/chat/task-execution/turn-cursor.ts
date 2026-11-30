@@ -600,7 +600,7 @@ async function materializeStoredTurnRecord(
     return undefined;
   }
 
-  const pinnedProjection = await loadTurnProjection({
+  const pinnedProjection = await loadTurnProjection(app, {
     conversationId,
     committedSeq: parsed.committedSeq,
     // Unfinished records include the current-epoch tail so parked input

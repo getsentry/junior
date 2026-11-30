@@ -231,7 +231,7 @@ async function sendLink(
       return privateLinkFailedMessage(formatProviderLabel(provider));
     }
   }
-  await recordAuthorizationRequested({
+  await recordAuthorizationRequested(deps.app, {
     conversationId: turn.conversationId,
     kind: "plugin",
     provider,

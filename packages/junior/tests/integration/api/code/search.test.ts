@@ -9,7 +9,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -43,7 +43,7 @@ async function conversation(
   conversationId: string,
   visibility: "public" | "private",
 ) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: {
       channelId: conversationId.split(":")[1]!,

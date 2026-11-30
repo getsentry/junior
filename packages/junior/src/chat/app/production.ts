@@ -13,7 +13,6 @@ import { createChatSdkLogger } from "@/chat/logging";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import type { SlackWebhookServices } from "@/chat/ingress/slack-webhook";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   createConversationWork,
@@ -56,7 +55,7 @@ export function createProductionSlackWebhookServices(options: {
   queue: ConversationWorkQueue;
   services?: JuniorRuntimeServiceOverrides;
 }): SlackWebhookServices {
-  const conversationStore = getConversationStore();
+  const conversationStore = options.app.stores.conversations;
   const runtime = createSlackRuntime({
     app: options.app,
     getSlackAdapter: getProductionSlackAdapter,
@@ -85,7 +84,7 @@ export function createProductionConversationWorkOptions(options: {
   services?: JuniorRuntimeServiceOverrides;
   waitUntil: (task: Promise<unknown>) => void;
 }): ConversationWorkCallbackOptions {
-  const conversationStore = getConversationStore();
+  const conversationStore = options.app.stores.conversations;
   return createConversationWork({
     agentRunner: options.agentRunner,
     app: options.app,

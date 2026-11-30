@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
-import { getConversationEventStore } from "@/chat/db";
 import { createPersonalToken } from "@/personal-tokens/store";
 import {
   closeConversationFixture,
@@ -801,10 +800,13 @@ describe("remote ACP HTTP", () => {
     await expect(harness.historyTexts(sessionId)).resolves.toEqual([
       "Cancel this Turn.",
     ]);
-    const terminalEvents = await getConversationEventStore().query(sessionId, {
-      limit: 50,
-      types: ["turn_completed", "turn_failed"],
-    });
+    const terminalEvents = await getAppContext().stores.events.query(
+      sessionId,
+      {
+        limit: 50,
+        types: ["turn_completed", "turn_failed"],
+      },
+    );
     expect(terminalEvents.events).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
@@ -892,7 +894,7 @@ describe("remote ACP HTTP", () => {
     await harness.drain();
     await failedResult;
     if (!sessionId) throw new Error("ACP session was not created");
-    const events = await getConversationEventStore().query(sessionId, {
+    const events = await getAppContext().stores.events.query(sessionId, {
       limit: 50,
       types: ["turn_failed"],
     });

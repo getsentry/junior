@@ -10,7 +10,6 @@ import {
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { getConversationStore } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   getDispatchConversationId,
@@ -222,7 +221,9 @@ describe("scheduled automation heartbeat", () => {
       getDispatchConversationId({ id: running!.dispatchId! }),
     );
     await expect(
-      getConversationStore().get({ conversationId: running!.conversationId! }),
+      getAppContext().stores.conversations.get({
+        conversationId: running!.conversationId!,
+      }),
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(conversationWorkQueue.sentRecords()).toHaveLength(1);
@@ -405,7 +406,9 @@ describe("scheduled automation heartbeat", () => {
     expect(run?.status).not.toBe("running");
     expect(run?.conversationId).toEqual(expect.any(String));
     await expect(
-      getConversationStore().get({ conversationId: run!.conversationId! }),
+      getAppContext().stores.conversations.get({
+        conversationId: run!.conversationId!,
+      }),
     ).resolves.toMatchObject({ kind: "automation" });
   }, 30_000);
 

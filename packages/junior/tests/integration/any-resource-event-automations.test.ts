@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { getConversationStore } from "@/chat/db";
 import { ingestEventAutomations } from "@/chat/event-automations/ingest";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -39,7 +38,7 @@ describe("event automations with no identifier", () => {
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",

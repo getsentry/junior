@@ -384,12 +384,15 @@ export function createEventInboundMessage(input: {
  * runtime context. Core writes how to use it before the Event facts, so a
  * long summary that the note limit cuts never loses that rule.
  */
-export async function addQuietEventNote(args: {
-  event: EventNotification;
-  subscription: Pick<Watch, "conversationId" | "id" | "label">;
-}): Promise<void> {
+export async function addQuietEventNote(
+  app: Pick<AppContext, "stores">,
+  args: {
+    event: EventNotification;
+    subscription: Pick<Watch, "conversationId" | "id" | "label">;
+  },
+): Promise<void> {
   const { event, subscription } = args;
-  await addConversationNote({
+  await addConversationNote(app, {
     conversationId: subscription.conversationId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
@@ -420,7 +423,10 @@ async function authorIsCreator(
  * and is applied when the worker runs. A stopped Conversation holds the Event.
  */
 export async function enqueueEventNotification(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     /** Core's decision for the Event author. */
     author?: AuthorTrust;

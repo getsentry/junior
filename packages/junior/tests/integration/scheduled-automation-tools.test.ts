@@ -6,7 +6,6 @@ import { createUpdateAutomationTool } from "@/chat/automations/tools/update";
 import { createDeleteAutomationTool } from "@/chat/automations/tools/delete";
 import { createSearchAutomationsTool } from "@/chat/automations/tools/search";
 import { createRunAutomationNowTool } from "@/chat/automations/tools/run-now";
-import { getConversationStore } from "@/chat/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   automationToolContext,
@@ -77,7 +76,7 @@ async function useSchedulerSqlPlugin() {
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       source: "local",
@@ -1162,7 +1161,7 @@ describe("Scheduled automation tools", () => {
     };
     const automationId = created.automation.id;
     // The dashboard reads Destination visibility from the directory.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C123:schedule-public",
       destination: {
         platform: "slack",

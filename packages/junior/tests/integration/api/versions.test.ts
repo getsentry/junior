@@ -12,11 +12,7 @@ import {
   VERSIONS_CONVERSATION_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -55,7 +51,7 @@ async function authenticatedApi() {
 
 /** Record a child agent Turn: an Event and its running execution. */
 async function childAgentTurn(conversationId: string, atMs: number) {
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       data: {
         type: "tool_execution_started",
@@ -65,7 +61,7 @@ async function childAgentTurn(conversationId: string, atMs: number) {
       createdAtMs: atMs,
     },
   ]);
-  await getConversationStore().recordExecution({
+  await getAppContext().stores.conversations.recordExecution({
     conversationId,
     createdAtMs: atMs,
     execution: {
@@ -183,7 +179,7 @@ describe("versions API", () => {
 
     // Input that waits in the mailbox of an idle Conversation is part of its
     // detail, so it moves the tree token.
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       state: getAppContext().state,
       message: {
         conversationId: OWN,
@@ -272,7 +268,7 @@ describe("versions API", () => {
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
-    await getConversationStore().recordExecution({
+    await getAppContext().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: OWN,
       createdAtMs: nowMs,
@@ -292,7 +288,7 @@ describe("versions API", () => {
     // A Task Turn runs as the person whose Turn started it, so the cost of
     // the viewer's own Task moves spend. It writes the Task's row, so the
     // feed moves only its tree input.
-    await getConversationStore().recordExecution({
+    await getAppContext().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -312,7 +308,7 @@ describe("versions API", () => {
 
     // A checkpoint rewrites every metric row of its Turn. One that adds
     // time and tokens but no cost does not move spend.
-    await getConversationStore().recordExecution({
+    await getAppContext().stores.conversations.recordExecution({
       actorIdentityId,
       conversationId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -335,7 +331,7 @@ describe("versions API", () => {
     // stored version, so each one moves the status input. Its age shows in
     // whole minutes, so the activity input moves when the minute changes.
     const rootToolEvent = async (atMs: number) => {
-      await getConversationEventStore().append(OWN, [
+      await getAppContext().stores.events.append(OWN, [
         {
           data: {
             type: "tool_execution_started",
@@ -363,7 +359,7 @@ describe("versions API", () => {
     // A running row shows that it runs in place of its age, so the Events
     // of a live Turn do not move the feed. Its end moves the status.
     const rootTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationStore().recordExecution({
+      await getAppContext().stores.conversations.recordExecution({
         conversationId: OWN,
         createdAtMs: atMs,
         execution: { runId: "turn-2", status, updatedAtMs: atMs },
@@ -392,7 +388,7 @@ describe("versions API", () => {
     });
     const withThread = await read();
     const threadTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationEventStore().append(threadId, [
+      await getAppContext().stores.events.append(threadId, [
         {
           data: {
             type: "tool_execution_started",
@@ -402,7 +398,7 @@ describe("versions API", () => {
           createdAtMs: atMs,
         },
       ]);
-      await getConversationStore().recordExecution({
+      await getAppContext().stores.conversations.recordExecution({
         conversationId: threadId,
         createdAtMs: atMs,
         execution: { runId: "thread-turn", status, updatedAtMs: atMs },
@@ -437,7 +433,7 @@ describe("versions API", () => {
 
     // A Task has no row, but its work moves the root's tree state.
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
-      await getConversationStore().recordExecution({
+      await getAppContext().stores.conversations.recordExecution({
         conversationId: `${OWN}:child`,
         createdAtMs: atMs,
         execution: { runId: "task-turn-2", status, updatedAtMs: atMs },
@@ -497,7 +493,7 @@ describe("versions API", () => {
 
     // A reply changes the feed row but costs nothing, so spend stays.
     await appendVisibleHistory(OWN, "Root answer");
-    await getConversationEventStore().append(OWN, [
+    await getAppContext().stores.events.append(OWN, [
       {
         data: {
           type: "tool_execution_started",

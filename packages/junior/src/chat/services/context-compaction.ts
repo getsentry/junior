@@ -36,7 +36,6 @@ import {
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import type { HistoryReplacementResult } from "@/chat/conversations/history";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import {
@@ -505,10 +504,11 @@ function retainedMessageKey(message: PiMessage): string {
  * original author and source event.
  */
 async function loadRetainedUserMessages(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
   pendingMessages: PiMessage[],
 ) {
-  const projection = await loadConversationProjection({ conversationId });
+  const projection = await loadConversationProjection(app, { conversationId });
   // The Turn can commit its context and new instruction before compaction.
   // They follow the summary, so leave them and everything after them out of
   // the selection.
@@ -558,9 +558,11 @@ export function renderCompactionSummary(summary: string): string {
   ].join("\n");
 }
 
-async function loadLastInstruction(conversationId: string) {
-  const event =
-    await getConversationEventStore().loadLatestInstruction(conversationId);
+async function loadLastInstruction(
+  app: Pick<AppContext, "stores">,
+  conversationId: string,
+) {
+  const event = await app.stores.events.loadLatestInstruction(conversationId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
     if (event.data.provenance.authority !== "instruction") return undefined;
@@ -681,7 +683,7 @@ async function compactActiveAboveThreshold(
 
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
-      ? await loadLastInstruction(args.conversationId)
+      ? await loadLastInstruction(args.app, args.conversationId)
       : undefined;
   const instructionMessages = retainedInstruction
     ? [retainedInstruction.message]
@@ -710,7 +712,11 @@ async function compactActiveAboveThreshold(
   // At Turn start, earlier asks and the summary come first, then the new
   // Turn's context and instruction, as they would after a normal Turn.
   const retainedUserMessages = retainUserMessages
-    ? await loadRetainedUserMessages(args.conversationId, instructionMessages)
+    ? await loadRetainedUserMessages(
+        args.app,
+        args.conversationId,
+        instructionMessages,
+      )
     : [];
   const systemMessage = foldSystemMessages(args.piMessages);
   const systemEntries = systemMessage
@@ -807,7 +813,7 @@ async function compactActiveAboveThreshold(
     );
   }
   args.signal?.throwIfAborted();
-  const result = await getConversationEventStore().replaceHistory(
+  const result = await args.app.stores.events.replaceHistory(
     args.conversationId,
     {
       createdAtMs: Date.now(),

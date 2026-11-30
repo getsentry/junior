@@ -143,7 +143,6 @@ describe("active-turn context compaction", () => {
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadConversationProjection } =
       await import("@/chat/conversations/projection");
-    const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-active-capacity";
     await commitMessages(getAppContext(), {
       conversationId,
@@ -280,10 +279,13 @@ describe("active-turn context compaction", () => {
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
-    const durable = (await loadConversationProjection({ conversationId }))
-      .messages;
+    const durable = (
+      await loadConversationProjection(getAppContext(), { conversationId })
+    ).messages;
     expect(durable).toEqual(result.piMessages);
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
     expect(projection.provenance[1]).toMatchObject({
       authority: "instruction",
@@ -291,7 +293,7 @@ describe("active-turn context compaction", () => {
     });
     expect(projection.provenance[2]).toEqual({ authority: "context" });
     const compactionEvent = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await getAppContext().stores.events.loadHistory(conversationId)
     ).find((event) => event.data.type === "compaction");
     expect(compactionEvent?.data).toMatchObject({
       type: "compaction",

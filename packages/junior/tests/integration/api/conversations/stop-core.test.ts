@@ -23,7 +23,6 @@ import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getConversationEventStore } from "@/chat/db";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
@@ -186,7 +185,7 @@ describe("conversation stop API on the core Turn engine", () => {
       "The subscribed check failed.",
     ]);
     // Main's readers tell them from person messages by the Event fields.
-    const history = await getConversationEventStore().loadMessageHistory(
+    const history = await getAppContext().stores.events.loadMessageHistory(
       created.conversationId,
     );
     expect(
@@ -489,7 +488,7 @@ describe("conversation stop API on the core Turn engine", () => {
 
     expect(
       projectConversationMessages(
-        await getConversationEventStore().loadMessageHistory(
+        await getAppContext().stores.events.loadMessageHistory(
           created.conversationId,
         ),
       ).map((message) => message.text),

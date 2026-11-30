@@ -127,7 +127,8 @@ describe("bot image hydration", () => {
       meta: { slackTs: "1700000000.100" },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages({
+    const { getAppContext } = await import("@/app/context");
+    await persistConversationMessages(getAppContext(), {
       conversation: seededConversation,
       conversationId: "slack:C0IMAGE:1700000000.000",
     });
@@ -228,7 +229,8 @@ describe("bot image hydration", () => {
       },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages({
+    const { getAppContext } = await import("@/app/context");
+    await persistConversationMessages(getAppContext(), {
       conversation: seededConversation,
       conversationId: threadId,
     });
@@ -256,7 +258,6 @@ describe("bot image hydration", () => {
     expect(completeTextMock).toHaveBeenCalledTimes(1);
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
-    const { getAppContext } = await import("@/app/context");
     expect(
       (await loadConversationVisionCache(getAppContext(), threadId)).byFileId[
         "F_EXPIRED"
@@ -321,7 +322,8 @@ describe("bot image hydration", () => {
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
     const conversation = coerceThreadConversationState(await thread.getState());
-    await hydrateConversationMessages({
+    const { getAppContext } = await import("@/app/context");
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: thread.id,
     });
@@ -465,7 +467,8 @@ describe("bot image hydration", () => {
     const conversation = coerceThreadConversationState(
       await secondThread.getState(),
     );
-    await hydrateConversationMessages({
+    const { getAppContext } = await import("@/app/context");
+    await hydrateConversationMessages(getAppContext(), {
       conversation,
       conversationId: secondThread.id,
     });
@@ -481,7 +484,6 @@ describe("bot image hydration", () => {
     expect(persistedState.conversation).not.toHaveProperty("vision");
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
-    const { getAppContext } = await import("@/app/context");
     const visionCache = await loadConversationVisionCache(
       getAppContext(),
       secondThread.id,

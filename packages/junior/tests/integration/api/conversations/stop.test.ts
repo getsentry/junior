@@ -17,7 +17,6 @@ import {
   resumeConversationTree,
 } from "@/chat/conversations/stop-state";
 import { stopConversation } from "@/chat/conversations/stop";
-import { getConversationEventStore } from "@/chat/db";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import {
   ackMessages,
@@ -74,13 +73,13 @@ async function startParentTurn(
     { actor, idempotencyKey, message: "Start a long Turn." },
     { conversationStore, queue, state },
   );
-  const lease = await startConversationWork({
+  const lease = await startConversationWork(getAppContext(), {
     conversationId: created.conversationId,
     conversationStore,
     state,
   });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
-  await ackMessages({
+  await ackMessages(getAppContext(), {
     conversationId: created.conversationId,
     conversationStore,
     inboundMessageIds: [created.messageId],
@@ -229,7 +228,7 @@ describe("conversation stop API", () => {
       update: { status: "done", text: "Child fact: 42." },
       turnId: "turn_done-child",
     });
-    await ackMessages({
+    await ackMessages(getAppContext(), {
       conversationId: created.conversationId,
       conversationStore,
       inboundMessageIds: [
@@ -286,7 +285,7 @@ describe("conversation stop API", () => {
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
-      eventStore: getConversationEventStore(),
+      eventStore: getAppContext().stores.events,
       queue,
       state,
     });

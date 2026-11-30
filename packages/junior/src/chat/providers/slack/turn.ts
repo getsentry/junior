@@ -70,7 +70,6 @@ import { buildDeliveredTurnStatePatch } from "@/chat/runtime/delivered-turn-stat
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { completeAuthPauseTurn } from "@/chat/runtime/auth-pause-state";
 import type { PreparedTurnState } from "@/chat/runtime/turn-preparation";
-import { getConversationStore } from "@/chat/db";
 import {
   type PrepareTurnStateInput,
   type QueuedTurnMessage,
@@ -223,7 +222,7 @@ async function loadPiMessagesForTurn(
     }
   }
 
-  const projection = await loadConversationProjection({
+  const projection = await loadConversationProjection(app, {
     conversationId: args.conversationId,
   });
   if (projection.messages.length > 0) {
@@ -335,7 +334,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         teamId,
         threadTs,
         visibility:
-          (await resolveDestinationVisibility({
+          (await resolveDestinationVisibility(deps.app, {
             destination,
             visibility: destinationVisibility,
           })) ?? "private",
@@ -359,7 +358,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       },
       async () => {
         // Save Location and visibility before the agent reads the Conversation.
-        await getConversationStore().recordActivity({
+        await deps.app.stores.conversations.recordActivity({
           activityAtMs: message.metadata.dateSent.getTime(),
           channelName,
           conversationId,
@@ -1031,7 +1030,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           // Title generation is automatic on transcript persist. DM threads only
           // project the stored/in-flight title to Slack once it settles. The
           // turn does not wait for slow titles; the worker's waitUntil owns it.
-          const titleProjection = resolveConversationTitle({ conversationId })
+          const titleProjection = resolveConversationTitle(deps.app, {
+            conversationId,
+          })
             .then(async (title) => {
               if (!title) return;
               await maybeSyncAssistantTitle({
@@ -1050,23 +1051,26 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             actor?.userId ?? parseActorUserId(message.author.userId);
           const activeInstructionAuthorName =
             actor?.fullName ?? actor?.userName;
-          const promptConversationContext = await buildTurnThreadContext({
-            assistantName: bot.userName,
-            conversation: preparedState.conversation,
-            conversationId,
-            // Queued mentions steer in as history. Queued untagged Messages
-            // reach the agent only through thread context.
-            excludeMessageIds: [
-              ...(options.queuedMessages ?? [])
-                .filter((queued) => queued.explicitMention)
-                .map((queued) => queued.message.id),
-              ...(preparedState.userMessageId
-                ? [preparedState.userMessageId]
-                : []),
-            ],
-            hasHistory,
-            turnId,
-          });
+          const promptConversationContext = await buildTurnThreadContext(
+            deps.app,
+            {
+              assistantName: bot.userName,
+              conversation: preparedState.conversation,
+              conversationId,
+              // Queued mentions steer in as history. Queued untagged Messages
+              // reach the agent only through thread context.
+              excludeMessageIds: [
+                ...(options.queuedMessages ?? [])
+                  .filter((queued) => queued.explicitMention)
+                  .map((queued) => queued.message.id),
+                ...(preparedState.userMessageId
+                  ? [preparedState.userMessageId]
+                  : []),
+              ],
+              hasHistory,
+              turnId,
+            },
+          );
           const drainSteeringMessages = options.drainSteeringMessages
             ? async (
                 accept: (messages: AgentSteeringMessage[]) => Promise<void>,
@@ -1088,7 +1092,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                         }),
                       );
                     }
-                    await persistConversationMessages({
+                    await persistConversationMessages(deps.app, {
                       conversation: preparedState.conversation,
                       conversationId,
                     });
@@ -1102,7 +1106,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               }
             : undefined;
           const location = (
-            await getConversationStore().get({ conversationId })
+            await deps.app.stores.conversations.get({ conversationId })
           )?.location;
           const savedInput = await savedInputInstruction(deps.app, {
             runtime: Boolean(options.execution?.dispatch),
@@ -1124,6 +1128,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 ...(slackMessageTs ? { slackTs: slackMessageTs } : undefined),
               },
               ...(await withHeldInput(
+                deps.app,
                 {
                   conversation: preparedState.conversation,
                   conversationId,
@@ -1293,7 +1298,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 });
               }
               await persistWithRetry(() =>
-                persistConversationMessages({
+                persistConversationMessages(deps.app, {
                   conversation: completedState.conversation,
                   conversationId,
                 }),

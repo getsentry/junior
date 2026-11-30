@@ -129,12 +129,16 @@ describe("tool wait cache warming", () => {
     // At about 4 and 7.5 minutes a return in the next 5 minutes is likely.
     // At about 11 minutes, every recorded tool has returned.
     expect(mocks.sendWarmup).toHaveBeenCalledTimes(2);
-    expect(mocks.sendWarmup).toHaveBeenCalledWith(expect.anything(), {
-      conversationId: "local:test:tool-wait",
-      modelId: model.id,
-      context,
-      prefixTokens: 60_000,
-    });
+    expect(mocks.sendWarmup).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      {
+        conversationId: "local:test:tool-wait",
+        modelId: model.id,
+        context,
+        prefixTokens: 60_000,
+      },
+    );
     warmer.stop();
   });
 

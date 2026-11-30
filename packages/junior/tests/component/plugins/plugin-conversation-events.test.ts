@@ -136,10 +136,9 @@ describe("plugin conversation events", () => {
     });
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
-    const { getConversationEventStore } = await import("@/chat/db");
     installTestAppContext({ plugins: [plugin] });
     await recordCompletedSession({ conversationId, sessionId });
-    const eventStore = getConversationEventStore();
+    const eventStore = getAppContext().stores.events;
     await eventStore.append(conversationId, [
       turnContext("prompt-event-demo"),
       turnContext("other-plugin"),
@@ -306,7 +305,6 @@ describe("plugin conversation events", () => {
     });
 
     // Past days come from the cache, and the current day is read again.
-    const { getConversationEventStore } = await import("@/chat/db");
     const costEvent = (createdAtMs: number) => ({
       createdAtMs,
       data: {
@@ -318,7 +316,7 @@ describe("plugin conversation events", () => {
       },
     });
     const threeDaysAgoMs = Date.now() - 3 * 24 * 60 * 60 * 1_000;
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       conversationId,
       [costEvent(threeDaysAgoMs), costEvent(Date.now())],
       { activity: "preserve" },
@@ -384,7 +382,6 @@ describe("plugin conversation events", () => {
           },
         },
       });
-    const { getConversationEventStore } = await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     installTestAppContext({ plugins: [plugin([completedEventV1])] });
     await recordCompletedSession({ conversationId, sessionId });
@@ -424,7 +421,7 @@ describe("plugin conversation events", () => {
 
     expect(await readConversationState()).toEqual(conversationState);
     const events =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     expect(
       events.filter((event) => event.data.type === "structured_event"),
     ).toEqual([

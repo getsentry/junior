@@ -127,7 +127,10 @@ async function runPluginHeartbeats(args: {
  * leases, retries, and continuation after the mailbox append succeeds.
  */
 export async function recoverPendingDispatchMailboxAppends(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;
@@ -257,7 +260,7 @@ export async function runHeartbeat(args: {
   try {
     await runConversationEmbeddingBackfill(
       args.app,
-      createConversationEmbedder({
+      createConversationEmbedder(args.app, {
         // One batch embeds the metadata of many Conversations, so no one
         // Conversation pays. The cost stays on the span.
         cost: { owner: "none" },
@@ -273,7 +276,7 @@ export async function runHeartbeat(args: {
     await runEventSearchBackfill(args.app, {
       ...(isEventEmbeddingsEnabled()
         ? {
-            embedder: createConversationEmbedder({
+            embedder: createConversationEmbedder(args.app, {
               // The cost stays on the span, like the embedding backfill above.
               cost: { owner: "none" },
               modelId: args.app.config.bot.embeddingModelId,

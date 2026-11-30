@@ -1,6 +1,7 @@
+import { getAppContext } from "@/app/context";
 /** Where a new or moved Automation delivers, for the Automation tools. */
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getConversationStore } from "@/chat/db";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import {
   parseSlackTeamId,
@@ -81,6 +82,7 @@ async function requireDestinationTeamId(
  * Conversation can name only a public channel.
  */
 export async function resolveToolDestination(
+  app: Pick<AppContext, "stores">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   value: z.output<typeof automationDestinationParam>,
@@ -92,7 +94,7 @@ export async function resolveToolDestination(
     };
   }
   const teamId = await requireDestinationTeamId(context, caller);
-  const { channelId, channelName } = await resolveSlackChannelRef({
+  const { channelId, channelName } = await resolveSlackChannelRef(app, {
     field: "destination",
     value,
     teamId,
@@ -101,7 +103,7 @@ export async function resolveToolDestination(
   if (here && channelId === here.channelId) {
     return { destination: here, visibility: context.visibility };
   }
-  const access = await checkSlackChannelReadAccess({
+  const access = await checkSlackChannelReadAccess(app, {
     currentChannelIds: [],
     targetChannelId: channelId,
     teamId,
@@ -125,7 +127,7 @@ export async function resolveToolDestination(
     channelId,
   };
   // Automation access reads visibility from the Destination directory.
-  await getConversationStore().recordDestinationVisibility({
+  await app.stores.conversations.recordDestinationVisibility({
     destination,
     ...(name ? { channelName: name } : undefined),
     visibility: "public",
@@ -144,9 +146,11 @@ export async function automationDeliveryTarget(
   value: z.output<typeof automationDestinationParam>,
 ): Promise<NonNullable<Action["target"]>> {
   if (value !== "current_conversation") {
-    const channelId = await namedChannelId(context, value).catch(
-      () => undefined,
-    );
+    const channelId = await namedChannelId(
+      getAppContext(),
+      context,
+      value,
+    ).catch(() => undefined);
     return channelId
       ? await slackChannelTarget(channelId)
       : { ref: `Slack channel ${value}`, audience: "world" };
@@ -180,6 +184,7 @@ export async function storedAutomationDeliveryTarget(
 }
 
 async function namedChannelId(
+  app: Pick<AppContext, "plugins" | "stores">,
   context: AutomationToolContext,
   value: string,
 ): Promise<SlackChannelId | undefined> {
@@ -187,7 +192,7 @@ async function namedChannelId(
     parseSlackTeamId(context.destination?.teamId) ??
     parseSlackTeamId(await resolveBotSlackTeamId());
   if (!teamId) return undefined;
-  const { channelId } = await resolveSlackChannelRef({
+  const { channelId } = await resolveSlackChannelRef(app, {
     field: "destination",
     value,
     teamId,

@@ -11,7 +11,7 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { appendInboundMessage } from "@/chat/task-execution/store";
@@ -113,7 +113,7 @@ describe("conversation pending messages API", () => {
       }),
     });
     const conversationId = "slack:C123:1712345.0001";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
         platform: "slack",
@@ -132,7 +132,7 @@ describe("conversation pending messages API", () => {
       visibility: "public",
     });
 
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       message: {
         conversationId,
         createdAtMs: 3_000,

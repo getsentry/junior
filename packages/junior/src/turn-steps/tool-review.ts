@@ -75,7 +75,7 @@ export async function createTurnToolReview(
       })),
       actor,
     ).join("\n\n") || EMPTY_USER_INTENT;
-  const reviewer = createGuardianActionReviewer({
+  const reviewer = createGuardianActionReviewer(app, {
     completeObject,
     destinationFacts: guardianPluginFacts(
       app.catalog.getProviders().map(({ manifest }) => manifest),
@@ -107,7 +107,7 @@ export async function createTurnToolReview(
         : undefined),
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
-      recordGuardianActionReviewed({
+      recordGuardianActionReviewed(app, {
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         toolCallId,

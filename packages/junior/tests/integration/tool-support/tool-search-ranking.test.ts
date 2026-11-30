@@ -209,6 +209,7 @@ function catalogToolDefinitions() {
 
 function catalogTools(): AgentTools {
   return createPiAgentTools(
+    getAppContext(),
     catalogToolDefinitions(),
     new SkillSandbox([], []),
     {

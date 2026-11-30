@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { conversationFeedSchema } from "@/api/schema";
-import { getConversationEventStore } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -54,7 +53,7 @@ describe("conversation list API links", () => {
         index,
         [conversationId, role, text, mention],
       ] of messages.entries()) {
-        await getConversationEventStore().append(conversationId, [
+        await getAppContext().stores.events.append(conversationId, [
           {
             createdAtMs: 1_000 + index,
             data: {

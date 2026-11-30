@@ -156,7 +156,7 @@ export async function forkConversation(
       }
 
       // Use the history version at the fork point, also after a later compaction.
-      const projection = await loadTurnProjection({
+      const projection = await loadTurnProjection(app, {
         conversationId: input.sourceConversationId,
         committedSeq: boundary.seq,
         includeTail: false,
@@ -173,7 +173,7 @@ export async function forkConversation(
       }
 
       const nowMs = Date.now();
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(app, {
         actor: webActorFromUser(input.viewer),
         conversationId,
         conversationStore: store,

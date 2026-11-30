@@ -19,7 +19,6 @@ import type { PiMessage } from "@/chat/pi/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
-import { getConversationStore } from "@/chat/db";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
@@ -97,7 +96,7 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
   const work = createConversationWork({
     app: getAppContext(),
     agentRunner,
-    conversationStore: getConversationStore(),
+    conversationStore: getAppContext().stores.conversations,
     getSlackAdapter: () => adapter,
     queue: wakes,
     sendPluginTask: createVercelPluginTaskSender(getAppContext()),
@@ -277,7 +276,7 @@ describe("durable queue contract", () => {
           { type: "text", text: "Never sent.", waitFor: "abort" },
         ]),
       });
-      const store = getConversationStore();
+      const store = getAppContext().stores.conversations;
       await store.recordActivity({
         conversationId: watchConversationId,
         destination: SLACK_DESTINATION,
@@ -342,7 +341,7 @@ describe("durable queue contract", () => {
       const conversation = coerceThreadConversationState(
         await getPersistedThreadState(getAppContext(), watchConversationId),
       );
-      await hydrateConversationMessages({
+      await hydrateConversationMessages(getAppContext(), {
         conversation,
         conversationId: watchConversationId,
       });
@@ -788,19 +787,19 @@ describe("durable queue contract", () => {
         },
       });
       const q = await slack();
-      await requestConversationWork({
+      await requestConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         state: q.state,
       });
-      await startConversationWork({
+      await startConversationWork(getAppContext(), {
         conversationId: CONVERSATION_ID,
         nowMs: 1_000,
         state: q.state,
       });
       await recoverConversationWork(
-        { state: q.state },
+        { state: q.state, stores: getAppContext().stores },
         {
           nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
           queue: q.wakes,
@@ -853,7 +852,7 @@ describe("durable queue contract", () => {
       });
       await expectNextTurn(q, "1712345.0006");
       // The next turn was told that this one failed.
-      const next = await loadConversationProjection({
+      const next = await loadConversationProjection(getAppContext(), {
         conversationId: CONVERSATION_ID,
       });
       expect(JSON.stringify(next.messages)).toContain(

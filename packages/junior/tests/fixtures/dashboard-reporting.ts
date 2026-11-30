@@ -65,8 +65,7 @@ export async function recordRoot(
     teamId: string;
   },
 ): Promise<void> {
-  const { getConversationStore } = await import("@/chat/db");
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: {
       platform: "slack",
@@ -88,7 +87,6 @@ export async function appendVisibleHistory(
   conversationId: string,
   text = "Visible answer",
 ): Promise<void> {
-  const { getConversationEventStore } = await import("@/chat/db");
   const modelMessage = {
     role: "assistant",
     content: [{ type: "text", text: "private model-only duplicate" }],
@@ -106,7 +104,7 @@ export async function appendVisibleHistory(
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
   } as PiMessage;
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       data: {
         type: "message",
@@ -228,7 +226,7 @@ export async function appendVisibleHistory(
       source: "configured",
     },
   });
-  await getConversationEventStore().replaceHistory(conversationId, {
+  await getAppContext().stores.events.replaceHistory(conversationId, {
     createdAtMs: 15,
     data: {
       type: "compaction",
@@ -277,7 +275,6 @@ export async function createChild(args: {
   kind?: "task" | "thread";
   parentConversationId: string;
 }): Promise<void> {
-  const { getConversationEventStore } = await import("@/chat/db");
   const at = new Date(3);
   const [parent] = await getAppContext()
     .sql.db()
@@ -303,7 +300,7 @@ export async function createChild(args: {
       updatedAt: at,
       executionStatus: "idle",
     });
-  await getConversationEventStore().append(args.parentConversationId, [
+  await getAppContext().stores.events.append(args.parentConversationId, [
     {
       data: {
         type: "subagent_started",

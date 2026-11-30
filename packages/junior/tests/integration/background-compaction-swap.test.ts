@@ -5,7 +5,6 @@ import {
   commitMessages,
   loadConversationProjection,
 } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { renderCompactionSummary } from "@/chat/services/context-compaction";
@@ -96,7 +95,7 @@ async function prepareSummary(
     conversationId,
     messages,
   });
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -122,7 +121,7 @@ async function requestSummary(
     conversationId,
     messages,
   });
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: requestedAtMs,
       data: {
@@ -232,7 +231,9 @@ describe("background compaction swap", () => {
         .map((message) => (message as { toolCallId: string }).toolCallId),
     ).toEqual(["call-2", "call-3", "call-4"]);
 
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     expect(projection.messages).toEqual(messages);
     expect(projection.seqs[4]).toBe(oldResultSeq);
 
@@ -243,7 +244,8 @@ describe("background compaction swap", () => {
       messages: [...messages, reply],
     });
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual([...messages, reply]);
   });
 
@@ -390,12 +392,13 @@ describe("background compaction swap", () => {
     // A swap here would only rewrite the provider's prompt cache.
     expect(result.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
       committed.historyVersion,
     );
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual([...earlier, ...afterMark]);
   });
 
@@ -436,7 +439,7 @@ describe("background compaction swap", () => {
     expect(between).toEqual({ compacted: false, reason: "deferred" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      await getConversationEventStore().loadCurrentHistoryVersion(
+      await getAppContext().stores.events.loadCurrentHistoryVersion(
         conversationId,
       ),
     ).toBe(committed.historyVersion);
@@ -446,7 +449,7 @@ describe("background compaction swap", () => {
     const conversationId = "local:web:swap-wait";
     const committed = await requestSummary(conversationId, firstTurn);
     const ready = sleep(200).then(() =>
-      getConversationEventStore().append(conversationId, [
+      getAppContext().stores.events.append(conversationId, [
         {
           createdAtMs: Date.now(),
           data: {
@@ -485,7 +488,7 @@ describe("background compaction swap", () => {
   it("writes nothing when another replacement commits during the wait", async () => {
     const conversationId = "local:web:swap-wait-replaced";
     const committed = await requestSummary(conversationId, firstTurn);
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const replaced = sleep(200).then(() =>
       events.replaceHistory(conversationId, {
         createdAtMs: Date.now(),
@@ -669,7 +672,8 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_target" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual(turn);
   });
 
@@ -711,7 +715,8 @@ describe("background compaction swap", () => {
     expect(result).toEqual({ compacted: false, reason: "over_input_limit" });
     expect(summarize).not.toHaveBeenCalled();
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual(context);
   });
 
@@ -796,7 +801,7 @@ describe("background compaction swap", () => {
   it("discards a summary when another replacement commits first", async () => {
     const conversationId = "local:web:swap-conflict";
     const committed = await prepareSummary(conversationId, firstTurn);
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const replaceHistory = events.replaceHistory.bind(events);
     // Another Turn replaces the history between the check and the write.
     const spy = vi
@@ -860,20 +865,20 @@ describe("compaction on idle", () => {
     };
     // The person returns: their work waits, then a Run takes the lease
     // before it reads history.
-    await requestConversationWork({
+    await requestConversationWork(getAppContext(), {
       state: getAppContext().state,
       conversationId,
       destination: { platform: "local", conversationId },
     });
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const lease = await startConversationWork({
+    const lease = await startConversationWork(getAppContext(), {
       state: getAppContext().state,
       conversationId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
 
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     expect(await events.loadCurrentHistoryVersion(conversationId)).toBe(
       committed.historyVersion,
     );

@@ -132,9 +132,8 @@ async function recordCompletedTurn(args: {
   const previousPiMessages = args.previousPiMessages ?? [];
   const turnPiMessages = piMessages(args.instruction, args.turnId);
   const allPiMessages = [...previousPiMessages, ...turnPiMessages];
-  const { getConversationEventStore } = await import("@/chat/db");
   const messageId = `${args.turnId}:message`;
-  await getConversationEventStore().append(args.conversationId, [
+  await getAppContext().stores.events.append(args.conversationId, [
     {
       data: {
         type: "message",
@@ -177,7 +176,7 @@ async function recordCompletedTurn(args: {
     surface: "internal",
   });
 
-  const appended = await getConversationEventStore().append(
+  const appended = await getAppContext().stores.events.append(
     args.conversationId,
     [
       {
@@ -235,8 +234,7 @@ describe("Conversation metadata task", () => {
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const conversationId = `local:metadata:${idSuffix}`;
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1,
@@ -372,7 +370,7 @@ describe("Conversation metadata task", () => {
     });
 
     const purgedConversationId = `local:metadata-purged:${idSuffix}`;
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: purgedConversationId,
       destination: {
         platform: "local",
@@ -406,7 +404,7 @@ describe("Conversation metadata task", () => {
     ).rejects.toThrow("purged non-public Conversation");
 
     const childConversationId = `local:metadata-child:${idSuffix}`;
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       kind: "task",
       childConversationId,
       parentConversationId: conversationId,
@@ -428,7 +426,7 @@ describe("Conversation metadata task", () => {
 
     // A Thread's Turns come from its parent agent, and it gets a summary.
     const threadConversationId = `agent:metadata-thread:${idSuffix}`;
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       kind: "thread",
       childConversationId: threadConversationId,
       parentConversationId: conversationId,
@@ -452,14 +450,12 @@ describe("Conversation metadata task", () => {
 
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";
-    const { getConversationEventStore, getConversationStore } =
-      await import("@/chat/db");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     // Summarize one Conversation whose transcript starts with `texts`, then
     // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
       const conversationId = `local:metadata-budget:${randomUUID()}`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "local", conversationId },
         nowMs: 1,
@@ -468,7 +464,7 @@ describe("Conversation metadata task", () => {
         visibility: "public",
       });
       for (let start = 0; start < texts.length; start += 500) {
-        await getConversationEventStore().append(
+        await getAppContext().stores.events.append(
           conversationId,
           texts.slice(start, start + 500).map((text, offset) => ({
             data: {

@@ -5,7 +5,6 @@ import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { getConversationEventStore } from "@/chat/db";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
@@ -254,7 +253,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   async function authorizationEvents(
     type: "authorization_requested" | "authorization_completed",
   ) {
-    const events = await getConversationEventStore().loadEventsOfType(
+    const events = await getAppContext().stores.events.loadEventsOfType(
       current().conversationId,
       type,
     );

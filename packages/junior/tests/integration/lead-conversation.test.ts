@@ -12,7 +12,6 @@ import {
 } from "@/chat/conversations/web-input";
 import { stopConversation } from "@/chat/conversations/stop";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
@@ -153,7 +152,7 @@ describe("Lead", () => {
     // A Space's name is its root's title.
     await updateSpace(getAppContext(), space.id, { name: "Billing cutover" });
     expect(
-      await getConversationStore().get({
+      await getAppContext().stores.conversations.get({
         conversationId: first.conversationId,
       }),
     ).toMatchObject({ title: "Billing cutover" });
@@ -180,7 +179,9 @@ describe("Lead", () => {
     });
 
     expect(
-      await getConversationStore().get({ conversationId: started }),
+      await getAppContext().stores.conversations.get({
+        conversationId: started,
+      }),
     ).toMatchObject({
       kind: "thread",
       parentConversationId: lead.conversationId,
@@ -250,7 +251,9 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
 
-    expect(await getConversationStore().get({ conversationId })).toMatchObject({
+    expect(
+      await getAppContext().stores.conversations.get({ conversationId }),
+    ).toMatchObject({
       actor: expect.objectContaining({ email: bo.email }),
       parentConversationId: lead.conversationId,
       spaceId: space.id,
@@ -330,7 +333,7 @@ describe("Lead", () => {
       },
     });
     expect(
-      await getConversationStore().get({ conversationId: child }),
+      await getAppContext().stores.conversations.get({ conversationId: child }),
     ).toMatchObject({ spaceId: first.space.id });
 
     // A move checks the Space that the caller read.
@@ -382,7 +385,7 @@ describe("Lead", () => {
       ]!.destinationId,
     );
     expect(
-      await getConversationStore().get({ conversationId }),
+      await getAppContext().stores.conversations.get({ conversationId }),
     ).not.toHaveProperty("spaceId");
 
     // A move never makes private work public.
@@ -419,10 +422,10 @@ describe("Lead", () => {
     const ana = await signedInViewer("lead-slack@example.com");
     const { lead, space } = await spaceLead(ana);
     const slack = await recordSlackRoot(
-      getConversationStore(),
+      getAppContext().stores.conversations,
       "1700000000.000710",
     );
-    const slackDestination = (await getConversationStore().get({
+    const slackDestination = (await getAppContext().stores.conversations.get({
       conversationId: slack,
     }))!.destination!;
 
@@ -443,14 +446,16 @@ describe("Lead", () => {
     });
     // Later Slack input in the thread, and a Run that read the Slack
     // Destination before the move, keep the Lead's.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
       source: "slack",
     });
-    const moved = await getConversationStore().get({ conversationId: slack });
-    await getConversationStore().recordExecution({
+    const moved = await getAppContext().stores.conversations.get({
+      conversationId: slack,
+    });
+    await getAppContext().stores.conversations.recordExecution({
       conversationId: slack,
       createdAtMs: moved!.createdAtMs,
       destination: slackDestination,
@@ -471,7 +476,7 @@ describe("Lead", () => {
     ).resolves.toBe(undefined);
     const own = (await treeRows([slack]))[slack]!.destinationId;
     expect(own).not.toBe(rows[lead.conversationId]!.destinationId);
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
@@ -501,7 +506,7 @@ describe("Lead", () => {
       { title: "Deploy check" },
     );
     const lifecycle = new ConversationTurnLifecycleService(
-      getConversationEventStore(),
+      getAppContext().stores.events,
       { app: getAppContext(), watchQueue: () => harness.queue },
     );
     const leadMailbox = async () =>
@@ -561,7 +566,9 @@ describe("Lead", () => {
       "call-private",
     );
     expect(
-      await getConversationStore().get({ conversationId: started }),
+      await getAppContext().stores.conversations.get({
+        conversationId: started,
+      }),
     ).toMatchObject({ spaceId: space.id, visibility: "private" });
 
     const { conversationId: outside } = await createAndEnqueueConversation(
@@ -683,7 +690,7 @@ describe("Lead", () => {
     });
     for (const conversationId of [first, second, grandchild]) {
       expect(
-        await getConversationStore().get({ conversationId }),
+        await getAppContext().stores.conversations.get({ conversationId }),
       ).toMatchObject({ stoppedAtMs: expect.any(Number) });
     }
   });

@@ -8,7 +8,7 @@ import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -31,7 +31,6 @@ const teamId = parseSlackTeamId("T123");
 if (!teamId) {
   throw new Error("test Slack team id did not parse");
 }
-const channels = createSlackConversationSearchChannelPort(teamId);
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -48,7 +47,7 @@ describe("listAgents query", () => {
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -65,7 +64,7 @@ describe("listAgents query", () => {
       summary,
       throughSeq: 1,
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:CPRIVATE:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -169,7 +168,7 @@ describe("listAgents query", () => {
     // GitHub makes the label of the link. Search reads no state.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const conversationId = "slack:CARCHIVE:1700000000.100000";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       channelName: "archive",
       destination: {
@@ -203,7 +202,10 @@ describe("listAgents query", () => {
     });
 
     const tool = createListAgentsTool(getAppContext(), {
-      channels,
+      channels: createSlackConversationSearchChannelPort(
+        getAppContext(),
+        teamId,
+      ),
       conversationId: "slack:CREQUEST:1700000000.900000",
     });
     expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
@@ -266,7 +268,7 @@ describe("listAgents query", () => {
 
     // A child agent gives the Slack channel and thread of its root.
     const childId = "agent:launch-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: childId,
       kind: "thread",
       parentConversationId: conversationId,
@@ -324,7 +326,7 @@ describe("listAgents query", () => {
     const db = getAppContext().sql.db();
     const record = async (channelId: string, summary: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -421,7 +423,7 @@ describe("listAgents query", () => {
       visibility?: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -504,7 +506,7 @@ describe("listAgents query", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const db = getAppContext().sql.db();
     const conversationId = "slack:CRENAME:1700000000.100000";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -594,7 +596,7 @@ describe("listAgents query", () => {
       visibility: "private" | "public";
     }) => {
       const conversationId = `slack:${args.channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: {
           platform: "slack",
@@ -630,7 +632,7 @@ describe("listAgents query", () => {
     });
     // The requester's own child agent touched the pull request too.
     const ownChild = "agent:own-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: ownChild,
       kind: "task",
       parentConversationId: requester,
@@ -662,7 +664,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const otherChild = "agent:other-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: otherChild,
       kind: "task",
       parentConversationId: parent,
@@ -738,7 +740,7 @@ describe("listAgents query", () => {
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.now(),

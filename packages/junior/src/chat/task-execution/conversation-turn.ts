@@ -260,7 +260,7 @@ export function createConversationTurnWorker(
       context.conversationId,
     );
     const conversation = coerceThreadConversationState(persisted);
-    await hydrateConversationMessages({
+    await hydrateConversationMessages(app, {
       conversation,
       conversationId: context.conversationId,
     });
@@ -503,7 +503,7 @@ export function createConversationTurnWorker(
               },
             });
           }
-          await persistConversationMessages({
+          await persistConversationMessages(app, {
             conversation,
             conversationId: context.conversationId,
           });
@@ -618,7 +618,7 @@ export function createConversationTurnWorker(
             fromChildAgent,
             fromParent,
           });
-          const history = await loadConversationProjection({
+          const history = await loadConversationProjection(app, {
             conversationId: context.conversationId,
           });
           failureCode = "agent_run_failed";
@@ -640,6 +640,7 @@ export function createConversationTurnWorker(
               runId: currentRunId,
               instruction: {
                 ...(await withHeldInput(
+                  app,
                   {
                     conversation,
                     conversationId: context.conversationId,
@@ -654,7 +655,7 @@ export function createConversationTurnWorker(
                 // Only a Slack thread holds Messages that are not Turn input.
                 context:
                   conversationLocation?.provider === "slack"
-                    ? await buildTurnThreadContext({
+                    ? await buildTurnThreadContext(app, {
                         assistantName: app.config.bot.userName,
                         conversation,
                         conversationId: context.conversationId,

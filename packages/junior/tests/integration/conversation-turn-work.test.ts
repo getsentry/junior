@@ -16,7 +16,6 @@ import {
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import type { AgentRun } from "@/chat/agent/types";
 import { eq } from "drizzle-orm";
-import { getConversationEventStore } from "@/chat/db";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { createEventInboundMessage } from "@/chat/events/notification";
@@ -182,7 +181,7 @@ describe("Conversation mailbox Turn work", () => {
       conversationStore.get({ conversationId: accepted.conversationId }),
     ).resolves.toMatchObject({ title: expect.stringMatching(/\S/) });
 
-    const history = await getConversationEventStore().loadHistory(
+    const history = await getAppContext().stores.events.loadHistory(
       accepted.conversationId,
     );
     const messages = history.filter((event) => event.data.type === "message");
@@ -220,7 +219,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const turnEvents = (
-      await getConversationEventStore().loadHistory(accepted.conversationId)
+      await getAppContext().stores.events.loadHistory(accepted.conversationId)
     ).filter(
       (event) =>
         event.data.type === "turn_started" ||
@@ -415,7 +414,7 @@ describe("Conversation mailbox Turn work", () => {
     const summary = "<summary>## Goal\n- Check the current state.</summary>";
     const compactions = async () =>
       (
-        await getConversationEventStore().loadHistory(accepted.conversationId)
+        await getAppContext().stores.events.loadHistory(accepted.conversationId)
       ).filter((event) => event.data.type === "compaction").length;
     let dashboardStarted = false;
     const worker = createConversationTurnWorker(
@@ -496,7 +495,7 @@ describe("Conversation mailbox Turn work", () => {
       actorEmail: actor.email,
       idempotencyKey: "event-root-1",
     });
-    const destination = await recordWebConversationActivity({
+    const destination = await recordWebConversationActivity(getAppContext(), {
       actor,
       conversationId,
       conversationStore,
@@ -636,7 +635,7 @@ describe("Conversation mailbox Turn work", () => {
     // The event Turn keeps the web root Actor.
     expect(root?.actor).toMatchObject({ email: actor.email });
     const transcript = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await getAppContext().stores.events.loadHistory(conversationId)
     ).flatMap((event) =>
       event.data.type === "message"
         ? [
@@ -904,7 +903,7 @@ describe("Conversation mailbox Turn work", () => {
     expect(deliverMessage).not.toHaveBeenCalled();
 
     const messages = (
-      await getConversationEventStore().loadMessageHistory(conversationId)
+      await getAppContext().stores.events.loadMessageHistory(conversationId)
     ).events.filter((event) => event.data.type === "message");
     expect(messages.map((event) => event.data)).toEqual([
       expect.objectContaining({

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getConversationEventStore } from "@/chat/db";
 import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
@@ -56,7 +55,7 @@ async function recordRootMessage(
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
   };
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       idempotencyKey: `message:${messageId}`,
       data: {
@@ -198,7 +197,7 @@ describe("user approval for child agents", () => {
         });
       }
       // The user edits the old approval after the revocation.
-      await getConversationEventStore().append(slackParentConversationId, [
+      await getAppContext().stores.events.append(slackParentConversationId, [
         {
           idempotencyKey: "message:old-approval:update:1",
           data: {

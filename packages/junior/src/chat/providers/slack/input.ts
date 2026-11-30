@@ -69,7 +69,7 @@ export function collectAttachments(
  * so the mailbox delivery stays pending.
  */
 export async function saveSteeringMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     messages: Array<{
@@ -88,7 +88,7 @@ export async function saveSteeringMessages(
     return false;
   }
   try {
-    const projection = await loadConversationProjection({
+    const projection = await loadConversationProjection(app, {
       conversationId: args.conversationId,
     });
     const missing = withoutSavedSteeringMessages(

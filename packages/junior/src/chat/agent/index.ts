@@ -11,6 +11,7 @@
  */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
+import { recordAgentsInstructionsUpdated } from "@/chat/conversations/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
@@ -36,7 +37,6 @@ import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   loadConnectedMcpProviders,
   loadConversationSkillNames,
-  recordAgentsInstructionsUpdated,
   recordToolExecutionStarted,
   recordMcpProviderConnected,
 } from "@/chat/conversations/projection";
@@ -133,7 +133,6 @@ import {
   toGenAiMessagesTraceAttributes,
   type ConversationPrivacy,
 } from "@/chat/conversation-privacy";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationKind } from "@/chat/conversations/store";
 import {
   isPersonInput,
@@ -255,7 +254,7 @@ export async function executeAgentRun(
     throw new TypeError("Assistant reply generation requires a destination");
   }
   // A child reads the visibility of its root.
-  const conversation = await getConversationStore().get({
+  const conversation = await app.stores.conversations.get({
     conversationId: run.conversationId,
   });
   // Spawning a child writes its row first. Only a root can run before its
@@ -478,7 +477,7 @@ async function executeAgentRunInPrivacyContext(
     // Only durable when we know who owns the connection. Restore filters by
     // this credential subject on later turns.
     if (credentialUserId) {
-      await recordMcpProviderConnected({
+      await recordMcpProviderConnected(app, {
         conversationId,
         provider,
         credentialSubjectId: credentialUserId,
@@ -619,7 +618,7 @@ async function executeAgentRunInPrivacyContext(
       toolName: string;
     }) => {
       try {
-        await recordToolExecutionStarted({
+        await recordToolExecutionStarted(app, {
           conversationId,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
@@ -650,7 +649,7 @@ async function executeAgentRunInPrivacyContext(
     // history is not authority and must not warm another person's MCP servers.
     connectedMcpProviders = new Set(
       credentialUserId
-        ? await loadConnectedMcpProviders({
+        ? await loadConnectedMcpProviders(app, {
             conversationId,
             credentialSubjectId: credentialUserId,
           })
@@ -659,8 +658,10 @@ async function executeAgentRunInPrivacyContext(
 
     // A manual-only skill that `loadSkill` loaded earlier in this
     // Conversation stays loadable, and so do the skills that it references.
-    const conversationSkillNames =
-      await loadConversationSkillNames(conversationId);
+    const conversationSkillNames = await loadConversationSkillNames(
+      app,
+      conversationId,
+    );
 
     // A new turn starts with no active skill. A resumed turn recovers the
     // skill loaded last in this Turn, never skill state from older turns.
@@ -803,7 +804,7 @@ async function executeAgentRunInPrivacyContext(
       instructions: typeof initialRepositoryInstructions,
     ) => {
       try {
-        await recordAgentsInstructionsUpdated({
+        await recordAgentsInstructionsUpdated(app, {
           conversationId,
           instructions,
           turnId,

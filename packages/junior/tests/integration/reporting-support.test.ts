@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -32,11 +31,11 @@ describe("reporting support", () => {
   });
 
   it("lists recent conversations through the conversation reporting API", async () => {
-    const { getConversationStore } = await import("@/chat/db");
+    const { getAppContext } = await import("@/app/context");
     const { readConversationFeed } = await import("@/api/conversations/list");
     const conversationId = "slack:C-reporting-support:plugin-feed";
 
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       channelName: "reporting-support-incidents",
       destination: {
@@ -65,7 +64,7 @@ describe("reporting support", () => {
   it("mirrors local turn sessions into the SQL conversation store", async () => {
     const { recordTurnSummary } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getConversationStore } = await import("@/chat/db");
+    const { getAppContext } = await import("@/app/context");
     const conversationId = "local:reporting-support:run";
 
     await recordTurnSummary(getAppContext(), {
@@ -79,7 +78,7 @@ describe("reporting support", () => {
     });
 
     await expect(
-      getConversationStore().get({ conversationId }),
+      getAppContext().stores.conversations.get({ conversationId }),
     ).resolves.toMatchObject({ conversationId, source: "local" });
   });
 
@@ -109,10 +108,10 @@ describe("reporting support", () => {
       visibility: undefined,
     },
   ])("redacts $name", async (testCase) => {
-    const { getConversationStore } = await import("@/chat/db");
+    const { getAppContext } = await import("@/app/context");
     const { readConversationFeed } = await import("@/api/conversations/list");
 
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: testCase.conversationId,
       channelName: testCase.channelName,
       destination: {

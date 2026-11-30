@@ -5,7 +5,6 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import type { AgentRun } from "@/chat/agent/types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getConversationStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
@@ -45,7 +44,7 @@ async function topLevelConversation(args: {
   const teamId = args.teamId ?? "T123";
   const threadTs = args.threadTs ?? "1712345.0001";
   const conversationId = `slack:${args.channelId}:${threadTs}`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { channelId: args.channelId, platform: "slack", teamId },
     nowMs: 1_000,
@@ -552,7 +551,7 @@ describe("messageAgent", () => {
         privateMember,
         privateNeighbor,
       ]) {
-        await getConversationStore().recordActivity({
+        await getAppContext().stores.conversations.recordActivity({
           conversationId,
           nowMs: 1_000,
           source: "slack",

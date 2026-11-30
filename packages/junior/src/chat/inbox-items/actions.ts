@@ -452,7 +452,10 @@ function messageAnswer(
  * that closes first wins. Only other linked Conversations get a keyed message.
  */
 export async function closeInboxItemsAnsweredByReply(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     /**
      * Return false when the replier may not answer, such as a Slack author
@@ -475,7 +478,7 @@ export async function closeInboxItemsAnsweredByReply(
   const answered = items.filter((candidate) => replyAnswers(candidate, user));
   let matched: Set<string>;
   try {
-    matched = await matchReplyToInboxItems({
+    matched = await matchReplyToInboxItems(app, {
       conversationId: args.conversationId,
       items: answered.filter((candidate) => candidate.status === "open"),
       text: args.text,

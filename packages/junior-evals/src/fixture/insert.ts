@@ -12,7 +12,6 @@ import { onTestFinished } from "vitest";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getConversationStore } from "@/chat/db";
 import { createSlackDestination } from "@/chat/destination";
 import { createEventAutomation } from "@/chat/event-automations/store";
 import { createWatch } from "@/chat/events/store";
@@ -147,7 +146,7 @@ async function insertCreationThread(
   destination: SlackChannel,
 ): Promise<string> {
   const conversationId = `slack:${destination.channelId}:${FIXTURE_MESSAGE_TS}`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination,
     sessionSource: createSlackSource({

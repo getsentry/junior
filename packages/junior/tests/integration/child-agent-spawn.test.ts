@@ -30,7 +30,6 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -191,7 +190,7 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(spawnAgent!, {
+        const tool = createStartAgentTool(getAppContext(), spawnAgent!, {
           cost: { owner: "none" },
           modelId: getAppContext().config.bot.fastModelId,
         });
@@ -239,7 +238,7 @@ describe("child agent spawn and result delivery", () => {
 
   it("delivers the cards of the child Turn that replied with the parent's reply and shows them on the root", async () => {
     const { fixture, queue, spawn, state } = await prepareSlackParent();
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const lifecycle = new ConversationTurnLifecycleService(events, {
       app: getAppContext(),
       watchQueue: createConversationWorkQueueTestAdapter,
@@ -406,7 +405,9 @@ describe("child agent spawn and result delivery", () => {
           // The Turn's prompt follows the child's committed history, such
           // as its parent's task.
           const history = (
-            await openConversationProjection({ conversationId: repliedId })
+            await openConversationProjection(getAppContext(), {
+              conversationId: repliedId,
+            })
           ).messages;
           await saveTurnCheckpoint(getAppContext(), {
             actor: EVENT_SYSTEM_ACTOR,
@@ -434,7 +435,7 @@ describe("child agent spawn and result delivery", () => {
         } else {
           // An earlier input waits in another batch, so the Turn's input is
           // not the first pending one.
-          await appendInboundMessage({
+          await appendInboundMessage(getAppContext(), {
             message: {
               conversationId: repliedId,
               createdAtMs: Date.now() - 100,

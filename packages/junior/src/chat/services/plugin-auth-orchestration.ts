@@ -262,7 +262,7 @@ export function createPluginAuthOrchestration(
       });
     }
     if (input.conversationId && input.sessionId) {
-      await recordAuthorizationRequested({
+      await recordAuthorizationRequested(app, {
         conversationId: input.conversationId,
         kind: "plugin",
         provider,

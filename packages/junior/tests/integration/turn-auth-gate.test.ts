@@ -7,7 +7,6 @@ import { ThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/conversation-work";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
-import { getConversationStore } from "@/chat/db";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
@@ -91,7 +90,7 @@ async function sendFromSlackBot() {
   };
   await harness.withAppQueue(() =>
     appendCoreInboundMessage(getAppContext(), inbound, {
-      conversationStore: getConversationStore(),
+      conversationStore: getAppContext().stores.conversations,
       state: getStateAdapter(),
     }),
   );

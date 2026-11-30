@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The thread context of a core Turn in a Slack thread: main's
 // `<thread-context>` block of the thread's Messages that did not mention
 // Junior, one user message after the Turn context of the step that reads the
@@ -26,11 +27,11 @@ async function loadThreadContext(
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(getAppContext(), {
     conversation,
     conversationId: turn.conversationId,
   });
-  return await buildTurnThreadContext({
+  return await buildTurnThreadContext(getAppContext(), {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,

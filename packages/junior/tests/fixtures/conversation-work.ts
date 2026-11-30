@@ -17,7 +17,6 @@ import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
 import { executeAgentRun } from "@/chat/agent";
-import { getConversationStore } from "@/chat/db";
 import type { AgentRun } from "@/chat/agent/types";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import {
@@ -485,7 +484,7 @@ export async function createConversationWorkHarness(
   await state.connect();
   const queue = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
-  const conversationStore = getConversationStore();
+  const conversationStore = getAppContext().stores.conversations;
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createConversationWork({
     app: getAppContext(),

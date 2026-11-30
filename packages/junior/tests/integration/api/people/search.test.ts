@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -95,7 +95,7 @@ describe("people search API", () => {
   it("in a Slack conversation, finds only people of its workspace", async () => {
     await slackPerson({ fullName: "Burak Kaya", userId: "UBURAK" });
     await slackPerson({ fullName: "Burak Kaya", teamId: "T2", userId: "UB2" });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -315,7 +315,7 @@ describe("user search API", () => {
       fullName: "Cam Lee",
       userId: "UCAM",
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -323,7 +323,7 @@ describe("user search API", () => {
       title: "Second workspace",
       visibility: "public",
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C3:1.0",
       destination: { channelId: "C3", platform: "slack", teamId: "T1" },
       nowMs: 1_000,

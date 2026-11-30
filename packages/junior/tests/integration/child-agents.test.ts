@@ -23,7 +23,6 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
@@ -296,7 +295,7 @@ describe("child agents", () => {
       await harness.drain(childId);
       const before = await parentMessageTexts();
       // Readers take the sender from its fields, not from the message id.
-      await appendInboundMessage({
+      await appendInboundMessage(getAppContext(), {
         message: {
           conversationId: slackParentConversationId,
           createdAtMs: Date.now(),
@@ -555,7 +554,7 @@ describe("child agents", () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness();
     try {
-      await getConversationEventStore().append(slackParentConversationId, [
+      await getAppContext().stores.events.append(slackParentConversationId, [
         {
           data: historyItemFromPiMessage(
             {

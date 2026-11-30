@@ -46,7 +46,7 @@ export async function findSlackMentionedUserId(
  * workspace. Other runs use the default bot token.
  */
 export function createSlackInboxItemToolServices(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   queue: () => ConversationWorkQueue,
 ): InboxItemToolServices {
   return {

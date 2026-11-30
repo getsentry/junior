@@ -122,7 +122,7 @@ export interface PausedTurnRunOptions {
 
 /** Persist a delivered paused-turn reply as the terminal thread state. */
 async function persistCompletedReplyState(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     turn: TurnRecord;
     reply: AgentRunResult;
@@ -133,7 +133,7 @@ async function persistCompletedReplyState(
     args.turn.conversationId,
   );
   const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: args.turn.conversationId,
   });
@@ -185,7 +185,7 @@ async function persistFailedReplyState(
 ): Promise<void> {
   const currentState = await getPersistedThreadState(app, turn.conversationId);
   const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: turn.conversationId,
   });
@@ -220,7 +220,7 @@ async function persistStoppedTurnState(
   });
   const currentState = await getPersistedThreadState(app, turn.conversationId);
   const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: turn.conversationId,
   });
@@ -320,7 +320,7 @@ async function runPausedTurnInContext(
     payload.destination,
     "Paused turn",
   );
-  const routing = await resolveConversationRouting({
+  const routing = await resolveConversationRouting(options.app, {
     conversationId: payload.conversationId,
   });
   const pausedTurn = await getTurnRecord(
@@ -378,7 +378,7 @@ async function runPausedTurnInContext(
           payload.conversationId,
         );
         const conversation = coerceThreadConversationState(currentState);
-        await hydrateConversationMessages({
+        await hydrateConversationMessages(options.app, {
           conversation,
           conversationId: payload.conversationId,
         });
@@ -404,7 +404,7 @@ async function runPausedTurnInContext(
         }
         const authorization =
           turn.resumeReason === "auth"
-            ? await getTurnAuthorization(turn)
+            ? await getTurnAuthorization(options.app, turn)
             : undefined;
         if (turn.resumeReason === "auth") {
           if (!authorization) return false;
@@ -469,7 +469,7 @@ async function runPausedTurnInContext(
           throw new Error("Authorization actor does not match the paused Turn");
         }
         if (authorization) {
-          await recordAuthorizationCompleted({
+          await recordAuthorizationCompleted(options.app, {
             conversationId: payload.conversationId,
             ...authorization,
           });
@@ -534,6 +534,7 @@ async function runPausedTurnInContext(
               // A pause before the first prompt checkpoint saves no prompt,
               // so held input is added again here.
               ...(await withHeldInput(
+                options.app,
                 {
                   conversation,
                   conversationId: payload.conversationId,
@@ -557,7 +558,7 @@ async function runPausedTurnInContext(
                   messages: activeTurn.piMessages,
                   seqs: activeTurn.piMessageSeqs,
                 }
-              : await loadConversationProjection({
+              : await loadConversationProjection(options.app, {
                   conversationId: payload.conversationId,
                 }),
             actor,
@@ -686,7 +687,7 @@ async function failStrandedTurnWithFallback(
   if (!failed) return false;
   const currentState = await getPersistedThreadState(app, args.conversationId);
   const conversation = coerceThreadConversationState(currentState);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: args.conversationId,
   });
@@ -791,7 +792,10 @@ async function runNextPausedTurnInContext(
   let summaries = await listTurnSummaries(options.app, conversationId);
   const persisted = await getPersistedThreadState(options.app, conversationId);
   const conversation = coerceThreadConversationState(persisted);
-  await hydrateConversationMessages({ conversation, conversationId });
+  await hydrateConversationMessages(options.app, {
+    conversation,
+    conversationId,
+  });
   const newest = summaries[0];
 
   // SQL can already report completion while Redis still contains a running

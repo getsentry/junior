@@ -168,9 +168,12 @@ describe("slack channel tools", () => {
       ),
       { files: [{ path: "/tmp/shared.txt" }] },
     );
-    await executeTool(createSlackChannelListMessagesTool(context), {
-      limit: 10,
-    });
+    await executeTool(
+      createSlackChannelListMessagesTool(getAppContext(), context),
+      {
+        limit: 10,
+      },
+    );
 
     expect(
       getCapturedSlackApiCalls("files.completeUploadExternal")[0]?.params,
@@ -192,6 +195,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -231,6 +235,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -259,6 +264,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -282,6 +288,7 @@ describe("slack channel tools", () => {
 
   it("rejects invalid channel history timestamps before calling Slack", async () => {
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -293,6 +300,7 @@ describe("slack channel tools", () => {
 
   it("rejects blank channel history timestamps before calling Slack", async () => {
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -304,6 +312,7 @@ describe("slack channel tools", () => {
 
   it("rejects channel history timestamp references for other channels", async () => {
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -328,6 +337,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -361,6 +371,7 @@ describe("slack channel tools", () => {
       error: "invalid_cursor",
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list channel messages"),
     );
 
@@ -389,6 +400,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list other channel", {
         locationChannelId: "C123",
       }),
@@ -419,6 +431,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list private channel"),
     );
 
@@ -540,6 +553,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list by mention in channel_id"),
     );
     const result = await executeTool(tool, {
@@ -555,8 +569,7 @@ describe("slack channel tools", () => {
   });
 
   it("lists history when channel_id is a known destination name", async () => {
-    const { getConversationStore } = await import("@/chat/db");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C0KNOWN:1700000000.100",
       channelName: "proj-foo",
       destination: {
@@ -583,6 +596,7 @@ describe("slack channel tools", () => {
     });
 
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("list by known destination name"),
     );
     const result = await executeTool(tool, {
@@ -599,6 +613,7 @@ describe("slack channel tools", () => {
 
   it("rejects unknown plain channel names without scanning Slack", async () => {
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("reject unknown plain channel name"),
     );
     const call = executeTool(tool, {
@@ -624,7 +639,10 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("conversations.join", {
       body: conversationsJoinOk({ channelId: "C0JOIN", name: "announce" }),
     });
-    const tool = createSlackChannelJoinTool(createContext("join channel"));
+    const tool = createSlackChannelJoinTool(
+      getAppContext(),
+      createContext("join channel"),
+    );
     const result = await executeTool(tool, { channel_id: "C0JOIN" });
     expect(result).toMatchObject({
       channel_id: "C0JOIN",
@@ -647,7 +665,10 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("conversations.join", {
       body: conversationsJoinOk({ channelId: "C0JOINNAME", name: "join-me" }),
     });
-    const tool = createSlackChannelJoinTool(createContext("join by mention"));
+    const tool = createSlackChannelJoinTool(
+      getAppContext(),
+      createContext("join by mention"),
+    );
     const result = await executeTool(tool, {
       channel_id: "<#C0JOINNAME|join-me>",
     });
@@ -678,6 +699,7 @@ describe("slack channel tools", () => {
       }),
     });
     const tool = createSlackChannelListMessagesTool(
+      getAppContext(),
       createContext("history after join"),
     );
     const result = await executeTool(tool, {

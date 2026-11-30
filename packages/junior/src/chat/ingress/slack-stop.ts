@@ -82,7 +82,7 @@ export async function handleSlackStop(
   },
 ): Promise<void> {
   if (args.stopMessage) {
-    await saveSkippedSlackMessage({
+    await saveSkippedSlackMessage(app, {
       conversationId: args.conversationId,
       message: args.stopMessage.message,
       skippedReason: `${SubscribedReplyReason.ThreadOptOut}:${args.stopMessage.stopReason}`,

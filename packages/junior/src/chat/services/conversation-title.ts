@@ -4,7 +4,6 @@ import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
-import { getConversationStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { completeText } from "@/chat/core-model";
 import { getPluginConversationTitleContext } from "@/chat/plugins/conversation-title-context";
@@ -23,7 +22,13 @@ import type {
 // context.
 function titleContext(): Pick<
   AppContext,
-  "catalog" | "config" | "conversationTitles" | "plugins" | "sql" | "state"
+  | "catalog"
+  | "config"
+  | "conversationTitles"
+  | "plugins"
+  | "sql"
+  | "state"
+  | "stores"
 > {
   return getAppContext();
 }
@@ -104,7 +109,7 @@ async function resolveTitleConfiguration(
 }
 
 async function ensureConversationTitleOnce(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state" | "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -122,7 +127,7 @@ async function ensureConversationTitleOnce(
     return undefined;
   }
 
-  const store = args.conversationStore ?? getConversationStore();
+  const store = args.conversationStore ?? app.stores.conversations;
   try {
     const stored = await store.get({ conversationId: args.conversationId });
     // Already titled: generation is done.
@@ -155,7 +160,7 @@ async function ensureConversationTitleOnce(
               text: sourceText,
             })
           : undefined;
-      title = await generateShortTitle({
+      title = await generateShortTitle(app, {
         completeText,
         context,
         cost: { conversationId: args.conversationId },
@@ -235,10 +240,13 @@ export async function settleConversationTitleWork(
  * Join in-flight generation when present, otherwise read the stored title.
  * Does not start generation; providers use this only to project a title.
  */
-export async function resolveConversationTitle(args: {
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get">;
-}): Promise<string | undefined> {
+export async function resolveConversationTitle(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get">;
+  },
+): Promise<string | undefined> {
   const pending = titleContext().conversationTitles.get(args.conversationId);
   if (pending) {
     const generated = await pending;
@@ -247,7 +255,7 @@ export async function resolveConversationTitle(args: {
     }
   }
 
-  const store = args.conversationStore ?? getConversationStore();
+  const store = args.conversationStore ?? app.stores.conversations;
   const stored = await store.get({ conversationId: args.conversationId });
   return stored?.title?.trim() || undefined;
 }

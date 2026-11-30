@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import { getChatConfig } from "@/chat/config";
-import { getConversationStore } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -78,8 +77,11 @@ export type EnsureConversationWakeResult =
       status: "already_enqueued" | "lease_active" | "no_work";
     };
 
-function metadataStore(options: MetadataOptions): ConversationStore {
-  return options.conversationStore ?? getConversationStore();
+function metadataStore(
+  app: Pick<AppContext, "stores">,
+  options: MetadataOptions,
+): ConversationStore {
+  return options.conversationStore ?? app.stores.conversations;
 }
 
 function duplicateInboundNudgeIdempotencyKey(
@@ -104,11 +106,14 @@ function now(): number {
   return Date.now();
 }
 
-async function recordExecutionMetadata(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  state: StateAdapter;
-}): Promise<void> {
+async function recordExecutionMetadata(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    state: StateAdapter;
+  },
+): Promise<void> {
   const conversation = await workState.getConversation({
     conversationId: args.conversationId,
     state: args.state,
@@ -116,7 +121,7 @@ async function recordExecutionMetadata(args: {
   if (!conversation) {
     return;
   }
-  await metadataStore(args).recordExecution({
+  await metadataStore(app, args).recordExecution({
     channelName: conversation.channelName,
     conversationId: conversation.conversationId,
     createdAtMs: conversation.createdAtMs,
@@ -162,16 +167,19 @@ export async function getConversationWorkStates(
 }
 
 /** Count one failed conversation execution and persist its terminal retry state. */
-export async function recordConversationRetry(args: {
-  beforeWorkStops?: workState.BeforeWorkStops | undefined;
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  leaseToken: string;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function recordConversationRetry(
+  app: Pick<AppContext, "stores">,
+  args: {
+    beforeWorkStops?: workState.BeforeWorkStops | undefined;
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    leaseToken: string;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.recordConversationRetry(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
@@ -182,17 +190,20 @@ export async function recordConversationRetry(args: {
  * marker without replacing an active lease. Replacement is only for consumed
  * or known-stale deliveries where another queue nudge must exist.
  */
-export async function ensureConversationWake(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  delayMs?: number | undefined;
-  idempotencyKey: string;
-  ignoreEnqueueMarker?: true | undefined;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  replaceExistingWake?: true | undefined;
-  state: StateAdapter;
-}): Promise<EnsureConversationWakeResult> {
+export async function ensureConversationWake(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    delayMs?: number | undefined;
+    idempotencyKey: string;
+    ignoreEnqueueMarker?: true | undefined;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    replaceExistingWake?: true | undefined;
+    state: StateAdapter;
+  },
+): Promise<EnsureConversationWakeResult> {
   const nowMs = args.nowMs ?? now();
   const conversation = await workState.getConversation({
     conversationId: args.conversationId,
@@ -226,7 +237,7 @@ export async function ensureConversationWake(args: {
       idempotencyKey: args.idempotencyKey,
     },
   );
-  await markConversationWorkEnqueued({
+  await markConversationWorkEnqueued(app, {
     conversationId: args.conversationId,
     conversationStore: args.conversationStore,
     nowMs,
@@ -236,14 +247,17 @@ export async function ensureConversationWake(args: {
 }
 
 /** Persist one inbound message idempotently in its conversation mailbox. */
-export async function appendInboundMessage(args: {
-  message: InboundMessage;
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function appendInboundMessage(
+  app: Pick<AppContext, "stores">,
+  args: {
+    message: InboundMessage;
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.appendInboundMessage(args);
-  await recordExecutionMetadata({
+  await recordExecutionMetadata(app, {
     conversationId: args.message.conversationId,
     conversationStore: args.conversationStore,
     state: args.state,
@@ -256,16 +270,19 @@ export async function appendInboundMessage(args: {
  * saved but its metadata write fails, this releases the claim, so a
  * redelivery can claim it again.
  */
-export async function claimInboundMessage(args: {
-  message: workState.InboundMessageClaim;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function claimInboundMessage(
+  app: Pick<AppContext, "stores">,
+  args: {
+    message: workState.InboundMessageClaim;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.claimInboundMessage(args);
   if (result.status === "claimed") {
     try {
-      await recordExecutionMetadata({
+      await recordExecutionMetadata(app, {
         conversationId: args.message.conversationId,
         conversationStore: args.conversationStore,
         state: args.state,
@@ -281,16 +298,19 @@ export async function claimInboundMessage(args: {
   return result;
 }
 
-async function enqueueAfterAppend(args: {
-  appendResult: AppendExclusiveInboundMessageResult;
-  message: InboundMessage;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  queueDelayMs?: number;
-  replaceExistingWake?: true;
-  state: StateAdapter;
-}): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
+async function enqueueAfterAppend(
+  app: Pick<AppContext, "stores">,
+  args: {
+    appendResult: AppendExclusiveInboundMessageResult;
+    message: InboundMessage;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    queueDelayMs?: number;
+    replaceExistingWake?: true;
+    state: StateAdapter;
+  },
+): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   const appendResult = args.appendResult;
   if (appendResult.status === "active") return appendResult;
@@ -304,7 +324,7 @@ async function enqueueAfterAppend(args: {
       return appendResult;
     }
     if (hasRecentEnqueueMarker(conversation, nowMs)) {
-      await recordExecutionMetadata({
+      await recordExecutionMetadata(app, {
         conversationId: args.message.conversationId,
         conversationStore: args.conversationStore,
         state: args.state,
@@ -315,7 +335,7 @@ async function enqueueAfterAppend(args: {
       (message) => message.inboundMessageId === args.message.inboundMessageId,
     );
     if (!duplicateStillPending) {
-      await recordExecutionMetadata({
+      await recordExecutionMetadata(app, {
         conversationId: args.message.conversationId,
         conversationStore: args.conversationStore,
         state: args.state,
@@ -324,7 +344,7 @@ async function enqueueAfterAppend(args: {
     }
     idempotencyKey = duplicateInboundNudgeIdempotencyKey(args.message, nowMs);
   }
-  const wake = await ensureConversationWake({
+  const wake = await ensureConversationWake(app, {
     conversationId: args.message.conversationId,
     conversationStore: args.conversationStore,
     delayMs: args.queueDelayMs,
@@ -338,7 +358,7 @@ async function enqueueAfterAppend(args: {
     state: args.state,
   });
   if (wake.status !== "enqueued") {
-    await recordExecutionMetadata({
+    await recordExecutionMetadata(app, {
       conversationId: args.message.conversationId,
       conversationStore: args.conversationStore,
       state: args.state,
@@ -357,7 +377,10 @@ async function enqueueAfterAppend(args: {
  * append it as a core input instead.
  */
 export async function appendAndEnqueueInboundMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore | undefined;
@@ -375,13 +398,13 @@ export async function appendAndEnqueueInboundMessage(
 ): Promise<AppendAndEnqueueInboundMessageResult> {
   if (getChatConfig().turnEngine === "core") {
     return await appendCoreInboundMessage(app, args.message, {
-      conversationStore: metadataStore(args),
+      conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
       state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();
-  const result = await enqueueAfterAppend({
+  const result = await enqueueAfterAppend(app, {
     ...args,
     appendResult: await workState.appendInboundMessage({
       message: args.message,
@@ -402,7 +425,10 @@ export async function appendAndEnqueueInboundMessage(
  * core Turn engine, append it as a core input instead.
  */
 export async function appendAndEnqueueExclusiveInboundMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore;
@@ -415,12 +441,12 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   // Core has no exclusive input: the message joins or waits like any other.
   if (getChatConfig().turnEngine === "core") {
     return await appendCoreInboundMessage(app, args.message, {
-      conversationStore: metadataStore(args),
+      conversationStore: metadataStore(app, args),
       state: args.state,
     });
   }
   const nowMs = args.nowMs ?? now();
-  return await enqueueAfterAppend({
+  return await enqueueAfterAppend(app, {
     ...args,
     appendResult: await workState.appendExclusiveInboundMessage({
       message: args.message,
@@ -432,64 +458,76 @@ export async function appendAndEnqueueExclusiveInboundMessage(
 }
 
 /** Persist a stop request for the current Conversation run. */
-export async function stopConversationWork(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  /** Runs once the stop request is saved, before its metadata write. */
-  onStopSaved?: () => void;
-  /** Stop only person input sent at or before this time. */
-  sentAtOrBeforeMs?: number | undefined;
-  state: StateAdapter;
-}) {
+export async function stopConversationWork(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    /** Runs once the stop request is saved, before its metadata write. */
+    onStopSaved?: () => void;
+    /** Stop only person input sent at or before this time. */
+    sentAtOrBeforeMs?: number | undefined;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.stopConversationWork(args);
   if (result.status === "requested") {
     args.onStopSaved?.();
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Finish an observed stop request under the current worker lease. */
-export async function completeConversationStop(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  leaseToken: string;
-  nowMs?: number;
-  runId: string;
-  state: StateAdapter;
-}) {
+export async function completeConversationStop(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    leaseToken: string;
+    nowMs?: number;
+    runId: string;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.completeConversationStop(args);
   if (result.status === "cleared") {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Clear an accepted wake marker after its delivery finds no runnable work. */
-export async function clearConsumedConversationWake(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function clearConsumedConversationWake(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.clearConsumedConversationWake(args);
   if (result) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Mark a conversation runnable when there is no new mailbox message. */
-export async function requestConversationWork(args: {
-  conversationId: string;
-  destination: InboundMessage["destination"];
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function requestConversationWork(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    destination: InboundMessage["destination"];
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.requestConversationWork(args);
-  await recordExecutionMetadata({
+  await recordExecutionMetadata(app, {
     conversationId: args.conversationId,
     conversationStore: args.conversationStore,
     state: args.state,
@@ -499,13 +537,14 @@ export async function requestConversationWork(args: {
 
 /** Record visible conversation activity without making the conversation runnable. */
 export async function recordConversationActivity(
+  app: Pick<AppContext, "stores">,
   args: Parameters<ConversationStore["recordActivity"]>[0] & {
     conversationStore?: ConversationStore;
     state: StateAdapter;
   },
 ) {
   await workState.recordConversationActivity(args);
-  await recordExecutionMetadata({
+  await recordExecutionMetadata(app, {
     conversationId: args.conversationId,
     conversationStore: args.conversationStore,
     state: args.state,
@@ -513,25 +552,31 @@ export async function recordConversationActivity(
 }
 
 /** Record that a wake-up nudge was accepted for the conversation. */
-async function markConversationWorkEnqueued(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+async function markConversationWorkEnqueued(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   await workState.markConversationWorkEnqueued(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
 }
 
 /** Try to acquire the durable execution lease for one conversation. */
-export async function startConversationWork(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function startConversationWork(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.startConversationWork(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
@@ -550,6 +595,7 @@ export async function checkInConversationWork(args: {
 
 /** Drain pending mailbox entries after the caller accepts responsibility. */
 export async function drainConversationMailbox(
+  app: Pick<AppContext, "stores">,
   args: Parameters<typeof workState.drainConversationMailbox>[0] & {
     conversationStore?: ConversationStore | undefined;
     state: StateAdapter;
@@ -557,7 +603,7 @@ export async function drainConversationMailbox(
 ) {
   const result = await workState.drainConversationMailbox(args);
   if (result.changed) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result.messages;
 }
@@ -574,60 +620,72 @@ export async function claimConversationAttempt(args: {
 }
 
 /** Acknowledge leased mailbox entries after the handler accepts responsibility. */
-export async function ackMessages(args: {
-  conversationId: string;
-  inboundMessageIds: string[];
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function ackMessages(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    inboundMessageIds: string[];
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.ackMessages(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
 /** Cancel human-facing pending mailbox rows without requiring a worker lease. */
-export async function cancelHumanFacingPendingMessages(args: {
-  conversationId: string;
-  inboundMessageIds?: readonly string[];
-  receivedBeforeMs?: number;
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function cancelHumanFacingPendingMessages(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    inboundMessageIds?: readonly string[];
+    receivedBeforeMs?: number;
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.cancelHumanFacingPendingMessages(args);
   if (result.cancelledInboundMessageIds.length > 0) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Drop pending mailbox rows by id without requiring a worker lease. */
-export async function dropPendingMessages(args: {
-  conversationId: string;
-  inboundMessageIds: readonly string[];
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function dropPendingMessages(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    inboundMessageIds: readonly string[];
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const dropped = await workState.dropPendingMessages(args);
   if (dropped.length > 0) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return dropped;
 }
 
 /** Remove and return the pending Event input of a Conversation. */
-export async function takePendingEventMessages(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}): Promise<InboundMessage[]> {
+export async function takePendingEventMessages(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+): Promise<InboundMessage[]> {
   const taken = await workState.takePendingEventMessages(args);
   if (taken.length > 0) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return taken;
 }
@@ -645,50 +703,59 @@ export async function steerWebPendingMessages(args: {
 }
 
 /** Mark the leased conversation as needing another queue-delivered slice. */
-export async function requestAnotherSlice(args: {
-  conversationId: string;
-  destination: InboundMessage["destination"];
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function requestAnotherSlice(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    destination: InboundMessage["destination"];
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.requestAnotherSlice(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
 /** Begin a requested turn resume without releasing the current lease. */
-export async function beginConversationResume(args: {
-  conversationId: string;
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function beginConversationResume(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.beginConversationResume(args);
   if (result) {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Release the durable execution lease without changing completion state. */
-export async function releaseConversationWork(args: {
-  conversationId: string;
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function releaseConversationWork(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.releaseConversationWork(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
 /** Finish a leased conversation and report whether runnable work remains. */
 export async function completeConversationWork(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -703,7 +770,7 @@ export async function completeConversationWork(
   },
 ) {
   const result = await workState.completeConversationWork(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   if (result !== "lost_lease") await runDeferredMove(app, args);
   return result;
 }
@@ -713,7 +780,7 @@ export async function completeConversationWork(
  * failure is logged here, so it never fails the Run that already finished.
  */
 async function runDeferredMove(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     getSlackAdapter?: (() => SlackAdapter) | undefined;
@@ -735,44 +802,53 @@ async function runDeferredMove(
 }
 
 /** Record one failed delivery attempt and dead-letter messages at their limit. */
-export async function recordAttemptFailure(args: {
-  conversationId: string;
-  inboundMessageIds: string[];
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function recordAttemptFailure(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    inboundMessageIds: string[];
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.recordAttemptFailure(args);
   if (result.status === "recorded") {
-    await recordExecutionMetadata(args);
+    await recordExecutionMetadata(app, args);
   }
   return result;
 }
 
 /** Record a terminal failure completion for a leased conversation. */
-export async function deadLetterAttempt(args: {
-  conversationId: string;
-  leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function deadLetterAttempt(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    leaseToken: string;
+    conversationStore?: ConversationStore | undefined;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.deadLetterAttempt(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
 /** Recover an expired lease and persist the resulting retry state. */
-export async function clearExpiredConversationLease(args: {
-  beforeWorkStops?: workState.BeforeWorkStops | undefined;
-  conversationId: string;
-  conversationStore?: ConversationStore;
-  nowMs?: number;
-  state: StateAdapter;
-}) {
+export async function clearExpiredConversationLease(
+  app: Pick<AppContext, "stores">,
+  args: {
+    beforeWorkStops?: workState.BeforeWorkStops | undefined;
+    conversationId: string;
+    conversationStore?: ConversationStore;
+    nowMs?: number;
+    state: StateAdapter;
+  },
+) {
   const result = await workState.clearExpiredConversationLease(args);
-  await recordExecutionMetadata(args);
+  await recordExecutionMetadata(app, args);
   return result;
 }
 
@@ -781,15 +857,18 @@ export async function clearExpiredConversationLease(args: {
  * invalid can never run, so it fails first. A failed write keeps the entry
  * for the next heartbeat.
  */
-export async function pruneActiveConversation(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  state: StateAdapter;
-}): Promise<void> {
+export async function pruneActiveConversation(
+  app: Pick<AppContext, "plugins" | "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    state: StateAdapter;
+  },
+): Promise<void> {
   await workState.pruneActiveConversation({
     ...args,
     beforeLostPrune: async () =>
-      await metadataStore(args).failLostExecution({
+      await metadataStore(app, args).failLostExecution({
         conversationId: args.conversationId,
       }),
   });

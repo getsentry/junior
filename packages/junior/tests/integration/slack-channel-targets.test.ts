@@ -139,7 +139,9 @@ describe("Slack channel targets", () => {
   });
 
   it("gives a join the channel's audience", async () => {
-    const tool = createSlackChannelJoinTool({ teamId: "TDELIVERY" } as never);
+    const tool = createSlackChannelJoinTool(getAppContext(), {
+      teamId: "TDELIVERY",
+    } as never);
     queueSlackApiResponse("conversations.info", {
       body: conversationsInfoOk({ channelId: "CENG", name: "eng" }),
     });

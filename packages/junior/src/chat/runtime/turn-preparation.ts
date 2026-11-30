@@ -180,7 +180,7 @@ async function seedConversationBackfill(
 
 /** Build the turn-state preparer from injected conversation services. */
 export function createPrepareTurnState(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   deps: PrepareTurnStateDeps,
 ) {
   return async function prepareTurnState(
@@ -196,7 +196,7 @@ export function createPrepareTurnState(
         conversationId,
       );
     }
-    await hydrateConversationMessages({ conversation, conversationId });
+    await hydrateConversationMessages(app, { conversation, conversationId });
     const locationConfiguration =
       args.locationConfiguration ??
       getLocationConfigurationService(app, args.destination);
@@ -267,18 +267,18 @@ export function createPrepareTurnState(
     // Record the visible transcript after vision hydration (so the current
     // turn's messages capture their image-context meta) but before trimming
     // drops older Messages, so every live message reaches SQL at least once.
-    await persistConversationMessages({ conversation, conversationId });
+    await persistConversationMessages(app, { conversation, conversationId });
     // Reload so every Message has its seq. The Turn saves the highest seq
     // as its thread context cursor.
-    await hydrateConversationMessages({ conversation, conversationId });
+    await hydrateConversationMessages(app, { conversation, conversationId });
 
     if (
       (await trimConversationMessages(conversation, deps.bot, () =>
-        loadThreadContextTrimFloor(conversationId),
+        loadThreadContextTrimFloor(app, conversationId),
       )) &&
       conversation.historyFromSeq !== undefined
     ) {
-      await persistConversationMessageWindow({
+      await persistConversationMessageWindow(app, {
         conversationId,
         historyFromSeq: conversation.historyFromSeq,
       });

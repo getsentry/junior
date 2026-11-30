@@ -101,7 +101,10 @@ async function activeWorkspace(
  * checks and keeps the tool result.
  */
 export async function runAfterToolExecuteHooks(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   args: {
     models: PluginModelIds;
     plugins: PluginRegistration[];
@@ -134,7 +137,7 @@ export async function runAfterToolExecuteHooks(
     // remaining checks, so a resumed agent does not retry finished work.
     if (signal?.aborted) break;
     const pluginName = plugin.manifest.name;
-    const onCost = createPluginModelCostRecorder({
+    const onCost = createPluginModelCostRecorder(app, {
       ...args.turn,
       pluginName,
       source: "afterToolExecute",

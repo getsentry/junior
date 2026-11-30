@@ -37,7 +37,6 @@ import {
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildWebInboundMessage } from "@/chat/conversations/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
@@ -123,7 +122,7 @@ async function savedMessageSeq(
   conversationId: string,
 ): Promise<number | undefined> {
   const history =
-    await getConversationEventStore().loadMessageHistory(conversationId);
+    await getAppContext().stores.events.loadMessageHistory(conversationId);
   return latestConversationMessageSeq({
     messages: projectConversationMessages(history),
   });
@@ -186,7 +185,7 @@ async function recordRoot(
   firstInput?: MessageInput,
 ) {
   if (conversation.surface === "web") {
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor: await webViewerActor(WEB_VIEWER_EMAIL),
       conversationId: conversation.conversationId,
       nowMs,
@@ -200,7 +199,7 @@ async function recordRoot(
   const visibility = firstInput
     ? slackInputVisibility(conversation, firstInput)
     : undefined;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: conversation.conversationId,
     destination,
     nowMs,
@@ -497,7 +496,7 @@ export async function loadHistory(args: {
   if (turns.length === 0) return BEFORE_FIRST_EVENT;
   // Agent history commits take the full history, not only new messages.
   const current = args.started
-    ? await loadConversationProjection({ conversationId })
+    ? await loadConversationProjection(getAppContext(), { conversationId })
     : undefined;
   // Earlier turns happened before the call, one millisecond apart, and after
   // the turns that the Conversation already has.
@@ -530,7 +529,7 @@ export async function loadHistory(args: {
         ? slackInputVisibility(conversation, turn.input)
         : undefined;
     if (visibility) {
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId,
         nowMs: message.conversationMessage.createdAtMs,
         visibility,
@@ -540,7 +539,7 @@ export async function loadHistory(args: {
     // records the cursor after it reloads its input, and a web turn before.
     const webCursor = await savedMessageSeq(conversationId);
     state.messages.push(message.conversationMessage);
-    await appendConversationMessages(getConversationEventStore(), {
+    await appendConversationMessages(getAppContext().stores.events, {
       conversation: state,
       conversationId,
     });
@@ -633,7 +632,7 @@ export async function loadHistory(args: {
           tick(),
         );
         // A real Turn records the tool start before it saves the call.
-        await recordToolExecutionStarted({
+        await recordToolExecutionStarted(getAppContext(), {
           conversationId,
           createdAtMs: request.timestamp,
           toolCallId: output.toolCallId,
@@ -647,7 +646,7 @@ export async function loadHistory(args: {
           provenance: agentProvenance,
         });
       }
-      await appendConversationMessages(getConversationEventStore(), {
+      await appendConversationMessages(getAppContext().stores.events, {
         conversation: state,
         conversationId,
       });

@@ -7,7 +7,6 @@
 import type { AppContext } from "@/app/context-types";
 import { isPersonInput } from "@/chat/conversations/kind-behavior";
 import { stopConversationAndChildAgents } from "@/chat/conversations/stop";
-import { getConversationStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import {
   buildAutomatedTurnLimitResponse,
@@ -22,7 +21,7 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * agent posts none: its parent sees it as stopped in `listAgents`.
  */
 async function postAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     maxTurns: number;
@@ -31,7 +30,7 @@ async function postAutomatedTurnLimitNotice(
   },
 ): Promise<void> {
   try {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     // A child posts nothing to Slack. Its Location is only a copy of its

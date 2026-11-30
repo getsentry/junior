@@ -1,4 +1,6 @@
+import { getAppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
+import type { AppContext } from "@/app/context-types";
 import { getChatConfig } from "@/chat/config";
 import { logException, logInfo, logWarn, withLogContext } from "@/chat/logging";
 import type { ConversationWorkQueue } from "./queue";
@@ -32,7 +34,7 @@ function heartbeatIdempotencyKey(
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
 export async function recoverConversationWork(
-  app: { state: StateAdapter },
+  app: Pick<AppContext, "stores"> & { state: StateAdapter },
   args: {
     /** Ends what a conversation owns when its last attempt loses its worker. */
     beforeWorkStops?: BeforeWorkStops;
@@ -75,7 +77,7 @@ export async function recoverConversationWork(
       }
       try {
         if (!work || !hasRunnableConversationWork(work)) {
-          await pruneActiveConversation({
+          await pruneActiveConversation(getAppContext(), {
             conversationId,
             state: app.state,
           });
@@ -86,7 +88,7 @@ export async function recoverConversationWork(
           work.execution.lease &&
           work.execution.lease.expiresAtMs <= args.nowMs
         ) {
-          const recovery = await clearExpiredConversationLease({
+          const recovery = await clearExpiredConversationLease(app, {
             beforeWorkStops: args.beforeWorkStops,
             conversationId,
             nowMs: args.nowMs,
@@ -110,7 +112,7 @@ export async function recoverConversationWork(
             );
             return;
           }
-          const wake = await ensureConversationWake({
+          const wake = await ensureConversationWake(app, {
             conversationId,
             idempotencyKey: heartbeatIdempotencyKey(
               "lease",
@@ -133,7 +135,7 @@ export async function recoverConversationWork(
           return;
         }
 
-        const wake = await ensureConversationWake({
+        const wake = await ensureConversationWake(app, {
           conversationId,
           idempotencyKey: heartbeatIdempotencyKey(
             "pending",

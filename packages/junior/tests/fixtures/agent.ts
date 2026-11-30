@@ -1,9 +1,9 @@
+import { getAppContext } from "@/app/context";
 import type { Context, Message } from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
 import type { ConversationEvent } from "@/chat/conversations/history";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createConversationWebHarness } from "./conversation";
 import { useConfig } from "./config";
@@ -62,7 +62,9 @@ export async function createAgent(
   const agent: AgentFixture = {
     async agentHistory() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return (await loadConversationProjection({ conversationId })).messages;
+      return (
+        await loadConversationProjection(getAppContext(), { conversationId })
+      ).messages;
     },
     conversationId() {
       if (!conversationId) throw new Error("No conversation to inspect");
@@ -70,7 +72,7 @@ export async function createAgent(
     },
     async historyEvents() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return await getConversationEventStore().loadHistory(conversationId);
+      return await getAppContext().stores.events.loadHistory(conversationId);
     },
     async run(prompt) {
       turn += 1;

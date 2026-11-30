@@ -23,7 +23,6 @@ import type {
   LocationConfigurationService,
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
-import { getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
@@ -667,7 +666,7 @@ describe("Spaces API", () => {
     patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
     const ana = apiFor("spaces-slack-ana@example.com");
     const conversationId = "slack:CSPACES:1700000000.000100";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "CSPACES" },
       nowMs: 1_000,

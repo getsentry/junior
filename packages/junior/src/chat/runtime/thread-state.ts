@@ -120,7 +120,7 @@ export async function getPersistedThreadState(
 
 /** Persist a thread-state patch by thread id without constructing a Chat thread. */
 export async function persistThreadStateById(
-  app: { state: StateAdapter },
+  app: Pick<AppContext, "stores"> & { state: StateAdapter },
   threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
@@ -128,7 +128,7 @@ export async function persistThreadStateById(
   // (which is the thread id here); keep it in sync at this id-based persist
   // boundary so scratch and transcript never diverge.
   if (patch.conversation) {
-    await persistConversationMessages({
+    await persistConversationMessages(app, {
       conversation: patch.conversation,
       conversationId: threadId,
     });

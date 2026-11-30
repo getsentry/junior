@@ -26,7 +26,7 @@ const context: Context = {
 async function warm(cacheReadTokens: number) {
   mockTitleModel("", { cacheReadTokens });
   const state = await connectedState(getAppContext());
-  return sendWarmup(state, {
+  return sendWarmup(getAppContext(), state, {
     conversationId: "local:test:cache-warming-breaker",
     modelId,
     context,

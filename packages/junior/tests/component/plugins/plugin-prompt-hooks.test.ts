@@ -143,7 +143,6 @@ import * as z from "zod";
 import { executeAgentRun } from "@/chat/agent";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
-import { getConversationEventStore } from "@/chat/db";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -281,7 +280,7 @@ describe("plugin prompt hook composition", () => {
     expect(JSON.stringify(captured.promptContextMessages[0])).toContain(
       "Run the tests.",
     );
-    const eventStore = getConversationEventStore();
+    const eventStore = getAppContext().stores.events;
     const stored = await eventStore.loadByIdempotencyKey(
       LOCAL_DESTINATION.conversationId,
       `turn:${turnId}:context:notes:0`,
@@ -376,7 +375,7 @@ describe("plugin prompt hook composition", () => {
     expect(JSON.stringify(captured.promptContextMessages[0])).not.toContain(
       "Use pnpm snapshot 2.",
     );
-    const stored = await getConversationEventStore().loadByIdempotencyKey(
+    const stored = await getAppContext().stores.events.loadByIdempotencyKey(
       LOCAL_DESTINATION.conversationId,
       `turn:${turnId}:context:notes:0`,
     );

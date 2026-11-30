@@ -13,11 +13,7 @@ import {
   storeAttachment,
   storeDeferredAttachment,
 } from "@/chat/attachments/store";
-import {
-  closeDb,
-  getConversationStore,
-  getConversationEventStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { juniorAttachments } from "@/db/schema";
 import { signedInViewer } from "../../../fixtures/user";
 import { filesInfoOk } from "../../../fixtures/slack/factories/api";
@@ -58,7 +54,7 @@ async function recordPendingSlackFile(
   visibility: "private" | "public" = "public",
 ) {
   const conversationId = `slack:C-${visibility}:pending-${slackFileId}`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: {
       channelId: "CPENDING",
@@ -93,7 +89,7 @@ describe("conversation attachment API", () => {
 
   it("returns attachment bytes for public conversations", async () => {
     const conversationId = "slack:C-public:attachment";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",
@@ -131,7 +127,7 @@ describe("conversation attachment API", () => {
 
   it("serves one byte range so media players can play and seek", async () => {
     const conversationId = "slack:C-public:video-attachment";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",
@@ -221,7 +217,7 @@ describe("conversation attachment API", () => {
 
   it("returns attachment bytes only to private-conversation participants", async () => {
     const conversationId = "slack:C-private:attachment";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "participant@example.com",
         platform: "slack",
@@ -251,7 +247,7 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: 2,
         data: {
@@ -378,7 +374,7 @@ describe("conversation attachment API", () => {
   it("shows a large Slack file as pending in the transcript until it is stored", async () => {
     const { conversationId, storage, stored } =
       await recordPendingSlackFile("FDEFERRED");
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: 2,
         data: {
@@ -572,7 +568,7 @@ describe("conversation attachment API", () => {
 
   it("hides purge-marked attachments", async () => {
     const conversationId = "slack:C-public:purged-attachment";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",

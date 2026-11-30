@@ -18,7 +18,6 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -291,7 +290,7 @@ function messageExistedAtRunCompletion(
  * local Conversations add nothing here.
  */
 async function loadConversationContextTranscriptEntries(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   record: TurnRecord,
   location: Location | undefined,
   visibility: ConversationPrivacy | undefined,
@@ -302,7 +301,7 @@ async function loadConversationContextTranscriptEntries(
   }
   const state = await getPersistedThreadState(app, record.conversationId);
   const conversation = coerceThreadConversationState(state);
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: record.conversationId,
   });
@@ -371,8 +370,8 @@ async function loadPluginRun(
   if (record.state !== "completed") {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const conversationStore = getConversationStore();
-  const routing = await resolveConversationRouting({
+  const conversationStore = app.stores.conversations;
+  const routing = await resolveConversationRouting(app, {
     conversationId: params.conversationId,
     conversationStore,
   });
@@ -447,7 +446,7 @@ function taskPluginContext(
 ): PluginTaskContext {
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
-  const onCost = createPluginModelCostRecorder({
+  const onCost = createPluginModelCostRecorder(options.app, {
     conversationId: sessionParams.conversationId,
     pluginName,
     source: "task",
@@ -459,7 +458,7 @@ function taskPluginContext(
       onCost,
       signal: options.signal,
     }),
-    events: createPluginConversationEvents({
+    events: createPluginConversationEvents(options.app, {
       conversationId: sessionParams.conversationId,
       operationId: pluginTaskId(message),
       plugin,

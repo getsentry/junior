@@ -10,7 +10,6 @@ import { afterEach, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { getInboxItem } from "@/chat/inbox-items/store";
@@ -149,7 +148,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     ]),
   });
   const fixture = await createConversationFixture();
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -287,7 +286,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   });
   expect(conversation?.execution.pendingMessages ?? []).toEqual([]);
   const messages = projectConversationMessages(
-    await getConversationEventStore().loadMessageHistory(CONVERSATION_ID),
+    await getAppContext().stores.events.loadMessageHistory(CONVERSATION_ID),
   );
   expect(
     messages.filter((message) =>

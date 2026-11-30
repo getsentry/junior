@@ -14,11 +14,7 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { webActorFromUser } from "@/chat/conversations/web-input";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -62,7 +58,7 @@ describe("conversation archive API", () => {
   it("archives a conversation for everyone and exposes archivedAt on detail", async () => {
     const conversationId = "local:test:archive-route";
     const lastSeenAt = "1970-01-01T00:00:01.000Z";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: Date.parse(lastSeenAt),
@@ -107,7 +103,7 @@ describe("conversation archive API", () => {
       ).toEqual(expect.any(String));
     }
 
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: Date.parse(lastSeenAt) + 1_000,
@@ -152,7 +148,7 @@ describe("conversation archive API", () => {
     );
     const deepTaskId = taskChain.at(-1)!;
     const lastSeenAt = "1970-01-01T00:00:01.000Z";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId: rootId },
       conversationId: rootId,
       nowMs: Date.parse(lastSeenAt),
@@ -170,7 +166,7 @@ describe("conversation archive API", () => {
       [taskThreadId, deepTaskId, "thread", 4_000],
       [taskThreadTaskId, taskThreadId, "task", 4_000],
     ] as const) {
-      await getConversationStore().createChild({
+      await getAppContext().stores.conversations.createChild({
         childConversationId,
         kind,
         nowMs,
@@ -454,7 +450,7 @@ describe("conversation archive API", () => {
       },
       createdAtMs: number,
     ) =>
-      getConversationEventStore().append(conversationId, [
+      getAppContext().stores.events.append(conversationId, [
         {
           createdAtMs,
           data: { ...message, messageId, role: "user", type: "message" },
@@ -514,7 +510,7 @@ describe("conversation archive API", () => {
     // A Thread created under an archived Task has no archive of its own, but
     // its archived ancestor still hides it.
     const lateTaskId = "agent:thread-archive-late-task";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: lateTaskId,
       kind: "task",
       nowMs: 7_000,
@@ -523,7 +519,7 @@ describe("conversation archive API", () => {
     expect(
       (await archive(lateTaskId, true, await lastSeen(lateTaskId))).status,
     ).toBe(200);
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: "agent:thread-archive-late-thread",
       kind: "thread",
       nowMs: 8_000,
@@ -544,7 +540,7 @@ describe("conversation archive API", () => {
       teamId: "T1",
     };
     // Slack sent no email, so the Identity that starts the root has no User.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       actor: slackActor,
       conversationId,
@@ -553,7 +549,7 @@ describe("conversation archive API", () => {
       title: "Root actor archive",
     });
     // A later Turn from the same Slack account links it to a User.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: {
         platform: "local" as const,
         conversationId: "local:test:archive-root-actor-later",
@@ -587,7 +583,7 @@ describe("conversation archive API", () => {
 
   it("requires a viewer and rejects stale activity", async () => {
     const conversationId = "local:test:archive-conflict";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1_000,

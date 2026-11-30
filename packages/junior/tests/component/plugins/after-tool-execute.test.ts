@@ -56,6 +56,7 @@ function editTool(
 ) {
   const execute = vi.fn(async () => ({ ok: true }));
   const [tool] = createPiAgentTools(
+    getAppContext(),
     {
       editFile: {
         description: "Edit a file.",
@@ -250,6 +251,7 @@ describe("afterToolExecute plugin hooks", () => {
       ]),
     });
     const tools = createPiAgentTools(
+      getAppContext(),
       {
         editFile: {
           description: "Edit a file.",

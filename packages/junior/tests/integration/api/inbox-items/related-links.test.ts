@@ -7,7 +7,6 @@ import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { getConversationStore } from "@/chat/db";
 import { insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
@@ -53,7 +52,7 @@ async function slackConversation(
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

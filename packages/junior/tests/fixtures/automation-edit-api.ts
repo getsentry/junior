@@ -4,7 +4,6 @@ import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { automationEditSchema } from "@/api/schema/automation";
-import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createEventAutomation } from "@/chat/event-automations/store";
@@ -50,7 +49,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
     ["U456", "reader@example.com", "T123"],
     ["U123", "foreign@example.com", "TFOREIGN"],
   ] as const) {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: `slack:${teamId}:${slackUserId}:edit`,
       actor: { platform: "slack", slackUserId, email, teamId },
       destination: { ...destination, teamId },

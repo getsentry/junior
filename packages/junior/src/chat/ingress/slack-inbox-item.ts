@@ -107,7 +107,7 @@ function resolveActingUser(
 
 /** Show the current state of an item, such as after a click on a stale card. */
 async function refreshCards(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
@@ -150,7 +150,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardConversationId({
+  const conversationId = await resolveSlackInboxItemCardConversationId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
@@ -232,7 +232,7 @@ function cardTarget(payload: SlackInteractivePayload): CardTarget {
 }
 
 async function openAnswerForm(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     itemId: string;
     payload: SlackInteractivePayload;

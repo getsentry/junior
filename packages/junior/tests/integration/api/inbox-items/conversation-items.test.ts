@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationQuestionsReportSchema } from "@/api/schema";
-import { getConversationStore } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -70,7 +69,7 @@ describe("inbox items of a Conversation", () => {
     const ben = await user("ben@example.com");
     // A public dashboard Conversation that Ben started. Ana joined and then
     // unsubscribed, so she is an inactive Participant.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:shared",
       destination: { platform: "local", conversationId: "local:web:shared" },
@@ -256,7 +255,7 @@ describe("inbox items of a Conversation", () => {
     const fixture = await createConversationFixture();
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
       conversationId: "local:web:private",
       destination: { platform: "local", conversationId: "local:web:private" },

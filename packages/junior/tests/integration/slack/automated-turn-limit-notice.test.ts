@@ -4,7 +4,7 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -19,7 +19,7 @@ describe("automated-turn limit notice", () => {
   });
 
   it("stops the Conversation and posts no notice in a detached thread", async () => {
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",

@@ -88,6 +88,7 @@ describe("codemode tool", () => {
     });
     const started: string[] = [];
     const agentTools = createPiAgentTools(
+      getAppContext(),
       { ...registry, post },
       new SkillSandbox([], []),
       {
@@ -130,6 +131,7 @@ describe("codemode tool", () => {
     // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
+        getAppContext(),
         registry as Record<string, AnyToolDefinition>,
         new SkillSandbox([], []),
         {

@@ -157,14 +157,14 @@ export async function embedConversationEvents(
 // `MAX_EVENTS_PER_RUN`, while a run fills its limit and the budget lasts.
 // `capped` is set when the last run filled its limit, so events may remain.
 async function embedMissingConversationEvents(
-  db: JuniorDatabase,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     conversationId: string;
     modelId: string;
     turnId: string;
   },
 ): Promise<{ capped: boolean; vectors: number }> {
-  const embedder = createConversationEmbedder({
+  const embedder = createConversationEmbedder(app, {
     cost: { conversationId: args.conversationId, turnId: args.turnId },
     modelId: args.modelId,
     operation: "conversation_embedding",
@@ -174,7 +174,11 @@ async function embedMissingConversationEvents(
   let stored: number;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
-    stored = await embedConversationEvents(db, embedder, args.conversationId);
+    stored = await embedConversationEvents(
+      app.sql.db(),
+      embedder,
+      args.conversationId,
+    );
     vectors += stored;
   } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
   return { capped: stored >= MAX_EVENTS_PER_RUN, vectors };
@@ -187,7 +191,7 @@ async function embedMissingConversationEvents(
  * lock stays busy, the heartbeat backfill indexes the events later.
  */
 export async function indexConversationEvents(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     /** The model that embeds the events. Unset stores only lexemes. */
@@ -216,7 +220,7 @@ export async function indexConversationEvents(
             conversationId,
           );
           const embedded = args.embeddingModelId
-            ? await embedMissingConversationEvents(app.sql.db(), {
+            ? await embedMissingConversationEvents(app, {
                 conversationId,
                 modelId: args.embeddingModelId,
                 turnId,
@@ -257,7 +261,7 @@ export async function indexConversationEvents(
  * tasks. A failure is logged, so indexing never changes the Turn's outcome.
  */
 export async function indexEndedTurnEvents(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     turnId: string;
@@ -286,7 +290,7 @@ export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
  * lexemes, and vectors when `embeddingModelId` is set.
  */
 export function eventSearchTaskRegistration(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   options: {
     embeddingModelId: string | undefined;
   },

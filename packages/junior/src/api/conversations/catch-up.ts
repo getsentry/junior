@@ -78,7 +78,7 @@ export async function catchUpOnConversation(
     throwApiError(404, "No unread messages to summarize.");
   }
 
-  return await generateCatchUp({
+  return await generateCatchUp(app, {
     completeText,
     conversationId,
     // The Conversation pays for its catch-up.

@@ -1022,13 +1022,18 @@ describe("sandbox egress proxy integration", () => {
       },
     );
 
-    const agentTools = createPiAgentTools(tools, new SkillSandbox([], []), {
-      spanContext: {},
-      searchToolsRerank: {
-        cost: { owner: "none" },
-        modelId: "test-fast-model",
+    const agentTools = createPiAgentTools(
+      modules.context.getAppContext(),
+      tools,
+      new SkillSandbox([], []),
+      {
+        spanContext: {},
+        searchToolsRerank: {
+          cost: { owner: "none" },
+          modelId: "test-fast-model",
+        },
       },
-    });
+    );
     const executeTool = agentTools.find(
       (candidate) => candidate.name === "executeTool",
     );

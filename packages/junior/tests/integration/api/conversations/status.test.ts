@@ -1,6 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getConversationEventStore } from "@/chat/db";
 import {
   recordAuthorizationCompleted,
   recordAuthorizationRequested,
@@ -60,13 +59,13 @@ describe("conversation status", () => {
     const conversationId = await fixture.start("stored-lost-worker");
     for (let retry = 1; retry <= CONVERSATION_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = Date.now() + retry * 100_000;
-      await startConversationWork({
+      await startConversationWork(getAppContext(), {
         conversationId,
         nowMs: acquiredAtMs,
         state: fixture.state,
       });
       await recoverConversationWork(
-        { state: fixture.state },
+        { state: fixture.state, stores: getAppContext().stores },
         {
           nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
           queue: fixture.queue,
@@ -83,7 +82,7 @@ describe("conversation status", () => {
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
     const recover = async () =>
       await recoverConversationWork(
-        { state: fixture.state },
+        { state: fixture.state, stores: getAppContext().stores },
         {
           // The first heartbeat that sees the entry as stale.
           nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
@@ -104,7 +103,7 @@ describe("conversation status", () => {
   it("stays done when its worker checks in after its Turn ends", async () => {
     const fixture = await createStatusFixture();
     const conversationId = await fixture.start("stored-check-in");
-    const work = await startConversationWork({
+    const work = await startConversationWork(getAppContext(), {
       conversationId,
       state: fixture.state,
     });
@@ -199,7 +198,7 @@ describe("conversation status", () => {
     });
     await expect(fixture.status(conversationId)).resolves.toBe("working");
 
-    await recordAuthorizationRequested({
+    await recordAuthorizationRequested(getAppContext(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
       conversationId,
@@ -208,7 +207,7 @@ describe("conversation status", () => {
       provider: "notion",
     });
     await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
-    await recordAuthorizationCompleted({
+    await recordAuthorizationCompleted(getAppContext(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
       conversationId,
@@ -235,7 +234,7 @@ describe("conversation status", () => {
     });
     await expect(fixture.status(conversationId)).resolves.toBe("needs_input");
     // A Slack thread message that does not mention Junior is only stored.
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {

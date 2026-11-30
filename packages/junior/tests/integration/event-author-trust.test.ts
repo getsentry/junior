@@ -22,7 +22,6 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { getConversationEventStore } from "@/chat/db";
 import {
   EVENT_AUTHOR_ID,
   EVENT_SYSTEM_ACTOR,
@@ -378,7 +377,7 @@ describe("Event author Message", () => {
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor,
       conversationId,
       conversationStore,
@@ -394,7 +393,7 @@ describe("Event author Message", () => {
       userId: "UAUTHOR",
     });
     // The Turn saves the Event Message with its author, then starts.
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: 2,
         data: {

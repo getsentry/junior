@@ -7,7 +7,7 @@ import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -35,7 +35,7 @@ function object(objectType: "calendar_event" | "document", url: URL) {
 }
 
 async function recordConversation(participants: string[]) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { channelId: "CPRIVATE", platform: "slack", teamId: "T123" },
     nowMs: Date.parse("2026-01-02T03:04:05.000Z"),
@@ -89,7 +89,7 @@ async function nextTurnNotes(turnId: string, conversationId = CONVERSATION_ID) {
     surface: "internal",
     turnId,
   });
-  return await loadTurnConversationNotes({
+  return await loadTurnConversationNotes(getAppContext(), {
     conversationId,
     turnId,
   });
@@ -227,7 +227,7 @@ describe("attach a linked object", () => {
 
   it("attaches nothing to a Task, which takes no input from people", async () => {
     const taskId = "agent:object-attach-task";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: taskId,
       kind: "task",
       nowMs: Date.parse("2026-01-02T03:05:00.000Z"),

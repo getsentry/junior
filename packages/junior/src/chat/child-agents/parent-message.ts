@@ -103,7 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -134,7 +134,7 @@ export async function appendParentMessage(
     }
     await endStopForParentMessage(app, message);
   }
-  const { status } = await appendInboundMessage({
+  const { status } = await appendInboundMessage(app, {
     message,
     ...(options.conversationStore
       ? { conversationStore: options.conversationStore }
@@ -176,6 +176,7 @@ async function endStopForParentMessage(
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
   state: StateAdapter,
 ): Promise<void> {
@@ -187,7 +188,7 @@ export async function dropWaitingParentMessages(
   if (waiting.length === 0) {
     return;
   }
-  await dropPendingMessages({
+  await dropPendingMessages(app, {
     conversationId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
     state,

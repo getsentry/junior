@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
@@ -51,7 +52,7 @@ describe("createPiAgentTools telemetry", () => {
         }),
       },
     };
-    const [tool] = createPiAgentTools(tools, {} as never, {
+    const [tool] = createPiAgentTools(getAppContext(), tools, {} as never, {
       spanContext: {},
       searchToolsRerank: {
         cost: { owner: "none" },
