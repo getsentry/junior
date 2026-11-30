@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import type { ConversationMessageRole } from "@/chat/conversations/messages";
@@ -19,8 +20,11 @@ describe("conversation message search", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const conversations = createSqlStore(fixture.sql);
-      const events = createSqlConversationEventStore(fixture.sql);
+      const conversations = createSqlStore(fixture.sql, getAppContext().state);
+      const events = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       const search = createSqlConversationMessageSearchStore(fixture.sql, []);
 
       const seed = async (args: {

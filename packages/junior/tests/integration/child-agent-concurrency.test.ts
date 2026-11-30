@@ -85,7 +85,7 @@ async function createHarness(
 ) {
   const fixture = createConfiguredJuniorSqlFixture();
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql);
+  const conversationStore = createSqlStore(fixture.sql, getAppContext().state);
   await conversationStore.recordActivity({
     conversationId: parentConversationId,
     destination,

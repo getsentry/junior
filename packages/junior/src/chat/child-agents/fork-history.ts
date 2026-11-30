@@ -91,7 +91,7 @@ async function hasTurnStarted(
  * a child.
  */
 export async function commitForkHistory(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     childConversationId: string;
     parentConversationId: string;

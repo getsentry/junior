@@ -26,6 +26,7 @@ export async function resumeSignInTurn(
 ): Promise<boolean> {
   const events = await createSqlConversationEventStore(
     ctx.executor,
+    ctx.state,
   ).loadEventsOfType(conversationId, "authorization_requested");
   const requests = events.flatMap(({ data }) =>
     data.type === "authorization_requested" &&

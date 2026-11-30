@@ -104,6 +104,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     engineCtx = {
       executor: fixture.sql,
       queue: getAppContext().queue,
+      state: getAppContext().state,
       owner: "worker-a",
       leaseMs: LEASE_MS,
     };

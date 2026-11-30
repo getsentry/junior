@@ -33,7 +33,7 @@ import { installTestAppContext } from "../../../fixtures/app-context";
 describe("conversation list sidebar annotations", () => {
   test("shows resource links as chips on viewable feed conversations", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     const publicId = "slack:C123:annotated-public";
     const privateId = "slack:D123:annotated-private";
 
@@ -166,7 +166,7 @@ describe("conversation list sidebar annotations", () => {
 
   test("search matches Annotations in the tree that the reader can see", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     const publicId = "slack:C123:roach-public";
     const childId = "agent:roach-child";
     const grandchildId = "agent:roach-grandchild";

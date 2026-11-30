@@ -34,7 +34,7 @@ export type DeliverMessage = (input: {
 
 /** Store one assistant Message and its Agent history. */
 export async function commitAssistantMessage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     /** The bot name, as the author of the Message. */
     assistantName: string;

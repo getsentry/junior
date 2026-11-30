@@ -705,7 +705,7 @@ describe("turn checkpoint", () => {
     const conversationId = "slack:C123:cursor-unknown-fields";
     const turnId = "turn-unknown-fields";
     // The Identity id a newer worker saved. It is not this Actor's own id.
-    const savedIdentityId = await resolveActorIdentityId(app.sql, {
+    const savedIdentityId = await resolveActorIdentityId(app, app.sql, {
       ...SLACK_ACTOR,
       userId: "U-saved",
     });

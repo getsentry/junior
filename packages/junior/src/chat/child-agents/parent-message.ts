@@ -288,7 +288,7 @@ export function isParentMessageAuthor(
  * Turn starts. `inputs` passed the sender check.
  */
 export async function commitParentMessageFork(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     inputs: readonly InboundMessage[];

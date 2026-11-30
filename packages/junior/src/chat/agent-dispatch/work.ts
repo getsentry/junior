@@ -219,7 +219,7 @@ export async function enqueueAgentDispatch(
     message: buildAgentDispatchInboundMessage(
       claimedDispatch,
       nowMs,
-      await resolveActorIdentityId(app.sql, claimedDispatch.actor),
+      await resolveActorIdentityId(app, app.sql, claimedDispatch.actor),
     ),
     conversationStore: options.conversationStore,
     nowMs,

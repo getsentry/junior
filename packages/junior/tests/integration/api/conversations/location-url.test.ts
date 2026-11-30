@@ -11,7 +11,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 describe("conversation Location URL", () => {
   test("returns a link for a viewable Slack Location", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     const conversationId = "slack:C123:location-url";
     const locationUrl =
       "https://example.slack.com/archives/C123/p1700000000000100?thread_ts=1700000000.000100&cid=C123";

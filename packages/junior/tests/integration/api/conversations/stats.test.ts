@@ -25,7 +25,7 @@ describe("conversation stats API", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:37:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
@@ -183,7 +183,10 @@ describe("conversation stats API", () => {
         source: "internal",
         updatedAtMs: childAt.getTime(),
       });
-      const eventStore = createSqlConversationEventStore(fixture.sql);
+      const eventStore = createSqlConversationEventStore(
+        fixture.sql,
+        getAppContext().state,
+      );
       await eventStore.append("slack:C1:recent", [
         {
           createdAtMs: Date.parse("2026-06-15T11:52:00.000Z"),

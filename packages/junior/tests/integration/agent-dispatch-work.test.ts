@@ -254,7 +254,7 @@ describe("agent dispatch conversation work", () => {
 
   it("replies in the run's thread on later Watch, child result, and person Turns", async () => {
     const creatorIdentityId = (
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: destination.teamId,

@@ -70,7 +70,7 @@ export const slackSpawnInput = {
 export async function prepareParentConversation() {
   const fixture = createConfiguredJuniorSqlFixture();
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql);
+  const conversationStore = createSqlStore(fixture.sql, getAppContext().state);
   await conversationStore.recordActivity({
     conversationId: parentConversationId,
     destination,
@@ -83,7 +83,7 @@ export async function prepareParentConversation() {
 export async function prepareSlackParentConversation() {
   const fixture = createConfiguredJuniorSqlFixture();
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql);
+  const conversationStore = createSqlStore(fixture.sql, getAppContext().state);
   await conversationStore.recordActivity({
     conversationId: slackParentConversationId,
     destination: slackDestination,

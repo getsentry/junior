@@ -94,6 +94,7 @@ async function outboxStates(conversationId: string) {
 async function replyMessages(conversationId: string) {
   const history = await createSqlConversationEventStore(
     getAppContext().sql,
+    getAppContext().state,
   ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],

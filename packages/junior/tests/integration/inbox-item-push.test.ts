@@ -391,6 +391,7 @@ describe("inbox item push", () => {
     });
     const ana = await anaWithPhone();
     const identityId = await resolveActorIdentityId(
+      getAppContext(),
       getAppContext().sql,
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );
@@ -469,6 +470,7 @@ describe("inbox item push", () => {
         userId: ben.id,
       });
     const benIdentityId = await resolveActorIdentityId(
+      getAppContext(),
       getAppContext().sql,
       createSlackActor("T123", "U0BEN", { email: "ben@example.com" }),
     );
@@ -568,6 +570,7 @@ describe("inbox item push", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const ana = await anaWithPhone();
     await resolveActorIdentityId(
+      getAppContext(),
       getAppContext().sql,
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );

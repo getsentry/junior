@@ -102,7 +102,7 @@ function resolveAuthor(author: SlackAuthor | undefined) {
 
 /** Store the Slack person as Junior's identity for them. */
 async function insertSlackIdentity(author: Required<SlackAuthor>) {
-  return await upsertIdentity(getAppContext().sql, {
+  return await upsertIdentity(getAppContext(), getAppContext().sql, {
     displayName: author.fullName,
     email: slackAuthorEmail(author),
     emailVerified: true,

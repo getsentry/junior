@@ -38,7 +38,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         conversationId: "agent-dispatch:dispatch-1",
@@ -95,7 +95,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       for (const conversationId of [
         "agent-dispatch:dispatch-1",
@@ -133,7 +133,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const at = new Date(1);
       await fixture.sql.db().insert(juniorConversations).values({
@@ -174,7 +174,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         conversationId: "kind-root",
@@ -288,7 +288,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await expect(
@@ -308,7 +308,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("activity").destination;
 
@@ -504,10 +504,11 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       const identity = await upsertIdentity(
+        getAppContext(),
         fixture.sql,
         {
           kind: "user",
@@ -523,6 +524,7 @@ describe("conversation SQL store", () => {
       );
 
       const secondIdentity = await upsertIdentity(
+        getAppContext(),
         fixture.sql,
         {
           kind: "user",
@@ -614,7 +616,7 @@ describe("conversation SQL store", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const first = await upsertIdentity(fixture.sql, {
+      const first = await upsertIdentity(getAppContext(), fixture.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",
@@ -622,7 +624,7 @@ describe("conversation SQL store", () => {
         email: "first@example.com",
         emailVerified: true,
       });
-      const second = await upsertIdentity(fixture.sql, {
+      const second = await upsertIdentity(getAppContext(), fixture.sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T123",
@@ -657,7 +659,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -719,6 +721,7 @@ describe("conversation SQL store", () => {
         });
 
       const identity = await upsertIdentity(
+        getAppContext(),
         fixture.sql,
         {
           kind: "user",
@@ -767,7 +770,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -826,7 +829,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("session-source").destination;
 
@@ -889,7 +892,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("visibility").destination;
 
@@ -977,7 +980,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       // A write without a live source signal remains unknown even though the
@@ -1030,7 +1033,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1075,7 +1078,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1116,7 +1119,7 @@ describe("conversation SQL store", () => {
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await fixture.sql.execute(
         `
@@ -1176,7 +1179,7 @@ INSERT INTO junior_conversations (
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
@@ -1230,7 +1233,7 @@ INSERT INTO junior_conversations (
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1373,7 +1376,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
@@ -1424,7 +1427,7 @@ ORDER BY metric
     const fixture = await createJuniorSqlFixture();
 
     try {
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
@@ -1462,7 +1465,7 @@ ORDER BY metric
     try {
       vi.useFakeTimers({ now: 302_000 });
       await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1497,7 +1500,7 @@ ORDER BY metric
     try {
       vi.useFakeTimers({ now: 2_000 });
       await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1535,7 +1538,7 @@ ORDER BY metric
     try {
       vi.useFakeTimers({ now: 600_000 });
       await disconnectStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
         conversationId: CONVERSATION_ID,
@@ -1588,7 +1591,7 @@ ORDER BY metric
     try {
       await disconnectStateAdapter();
       const state = getStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       const message = inboundMessage("slice");
       await appendInboundMessage(getAppContext(), {
@@ -1633,7 +1636,7 @@ ORDER BY metric
     try {
       await disconnectStateAdapter();
       const state = getStateAdapter();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       await migrateSchema(fixture.sql);
       await appendInboundMessage(getAppContext(), {
         message: inboundMessage("drain-sql"),

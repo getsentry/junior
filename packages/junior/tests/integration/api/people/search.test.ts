@@ -40,7 +40,7 @@ async function slackPerson(args: {
   teamId?: string;
   userId: string;
 }) {
-  await resolveActorIdentityId(getAppContext().sql, {
+  await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
     ...(args.email ? { email: args.email } : undefined),
     fullName: args.fullName,
     platform: "slack",
@@ -119,7 +119,7 @@ async function slackUser(args: {
   userId: string;
   userName?: string;
 }) {
-  await resolveActorIdentityId(getAppContext().sql, {
+  await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
     email: args.email,
     fullName: args.fullName,
     platform: "slack",

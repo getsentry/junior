@@ -55,7 +55,7 @@ describe("Automations API", () => {
   test("lists owned and public automations and denies private deletes", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
     const app = getAppContext();
-    const conversationStore = createSqlStore(fixture.sql);
+    const conversationStore = createSqlStore(fixture.sql, app.state);
     try {
       await migrateSchema(fixture.sql);
       await conversationStore.recordActivity({

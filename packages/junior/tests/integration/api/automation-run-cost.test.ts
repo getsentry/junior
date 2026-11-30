@@ -37,7 +37,10 @@ function authenticatedApi(email: string) {
 describe("Automation run cost", () => {
   test("follows usage that a run's Conversation gains after the run", async () => {
     const fixture = createConfiguredJuniorSqlFixture();
-    const conversationStore = createSqlStore(fixture.sql);
+    const conversationStore = createSqlStore(
+      fixture.sql,
+      getAppContext().state,
+    );
     try {
       await migrateSchema(fixture.sql);
       const actor = {

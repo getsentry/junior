@@ -178,7 +178,7 @@ describe("userLookup", () => {
     });
 
     it("uses a stored identity before asking Slack", async () => {
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -202,7 +202,7 @@ describe("userLookup", () => {
     });
 
     it("throws when several stored identities share an email", async () => {
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -212,7 +212,7 @@ describe("userLookup", () => {
         displayName: "One",
         handle: "one",
       });
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -601,15 +601,19 @@ describe("userLookup", () => {
     });
 
     it("uses the latest trusted provider handle", async () => {
-      const slackIdentity = await upsertIdentity(getAppContext().sql, {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: "T0TEST",
-        providerSubjectId: "U039RR91S",
-        email: "dcramer@sentry.io",
-        emailVerified: true,
-        handle: "dcramer",
-      });
+      const slackIdentity = await upsertIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        {
+          kind: "user",
+          provider: "slack",
+          providerTenantId: "T0TEST",
+          providerSubjectId: "U039RR91S",
+          email: "dcramer@sentry.io",
+          emailVerified: true,
+          handle: "dcramer",
+        },
+      );
       if (!slackIdentity.userId) throw new Error("missing linked user");
       await upsertLinkedIdentity(
         getAppContext(),
@@ -727,7 +731,7 @@ describe("userLookup", () => {
     });
 
     it("does not return provider identities without a linked Slack identity", async () => {
-      await upsertIdentity(getAppContext().sql, {
+      await upsertIdentity(getAppContext(), getAppContext().sql, {
         kind: "user",
         provider: "github",
         providerSubjectId: "orphan",

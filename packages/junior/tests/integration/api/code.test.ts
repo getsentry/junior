@@ -158,7 +158,7 @@ describe("code API", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      await createSqlStore(fixture.sql).recordActivity({
+      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
         actor: {
           email: "alice@example.com",
           fullName: "Alice Example",
@@ -321,7 +321,7 @@ describe("code API", () => {
     try {
       await migrateSchema(fixture.sql);
       const db = fixture.sql.db();
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const destination = {
         platform: "slack" as const,
         teamId: "T123",

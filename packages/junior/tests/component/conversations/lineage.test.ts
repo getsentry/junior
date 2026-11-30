@@ -29,7 +29,7 @@ describe("Conversation lineage", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture();
     await migrateSchema(fixture.sql);
-    store = createSqlStore(fixture.sql);
+    store = createSqlStore(fixture.sql, getAppContext().state);
     await store.recordActivity({
       conversationId: ROOT_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },

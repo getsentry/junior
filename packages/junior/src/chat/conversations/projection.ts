@@ -1,3 +1,4 @@
+import type { StateAdapter } from "chat";
 /**
  * Conversation projection orchestration.
  *
@@ -328,7 +329,7 @@ function messageTimestamp(message: PiMessage): number {
  * (usage/stopReason) do not block the suffix.
  */
 export async function commitMessages(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     conversationId: string;
     messages: PiMessage[];
@@ -368,7 +369,7 @@ export async function commitMessages(
     args.conversationId,
     async () =>
       executor.transaction(
-        async () => await commitMessagesLocked(args, executor),
+        async () => await commitMessagesLocked(args, executor, app.state),
       ),
   );
 }
@@ -381,7 +382,7 @@ export async function commitMessages(
  * produced it.
  */
 export async function commitAcceptedReply(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     agentMessage?: AssistantMessage;
     conversation: ThreadConversationState;
@@ -396,7 +397,7 @@ export async function commitAcceptedReply(
     executor.transaction(async () => {
       if (args.agentMessage) {
         const agentMessage = normalizeDurableMessage(args.agentMessage);
-        await createSqlConversationEventStore(executor).append(
+        await createSqlConversationEventStore(executor, app.state).append(
           args.conversationId,
           [
             {
@@ -408,7 +409,7 @@ export async function commitAcceptedReply(
         );
       }
       await appendConversationMessages(
-        createSqlConversationEventStore(executor),
+        createSqlConversationEventStore(executor, app.state),
         {
           conversation: args.conversation,
           conversationId: args.conversationId,
@@ -467,8 +468,9 @@ async function loadCurrentProjection(
 async function commitMessagesLocked(
   args: Parameters<typeof commitMessages>[1],
   executor: JuniorSqlDatabase,
+  state: StateAdapter,
 ): ReturnType<typeof commitMessages> {
-  const eventStore = createSqlConversationEventStore(executor);
+  const eventStore = createSqlConversationEventStore(executor, state);
   const current = await loadCurrentProjection(
     eventStore,
     args.conversationId,

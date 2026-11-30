@@ -42,7 +42,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     env: input.env,
     paths: input.paths,
     sql,
-    stores: createAppStores(sql, sortedPlugins),
+    stores: createAppStores(sql, state, sortedPlugins),
     state,
     queue: createQueueProvider(input.config),
     plugins: sortedPlugins,

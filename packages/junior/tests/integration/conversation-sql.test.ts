@@ -198,6 +198,7 @@ ORDER BY conversation_id
 
       const history = await createSqlConversationEventStore(
         fixture.sql,
+        getAppContext().state,
       ).loadCurrentHistory(conversationId);
       expect(history.map(({ data }) => data)).toEqual([
         {
@@ -841,7 +842,7 @@ CREATE TABLE junior_conversations (
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
 
       await recordTurnSummary(getAppContext(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",

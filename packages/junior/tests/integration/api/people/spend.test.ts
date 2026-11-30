@@ -69,7 +69,7 @@ describe("personal spend API", () => {
   test("reads seven and thirty day spend as it changes", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00.000Z") });
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
       await seedPeople(fixture);
@@ -209,7 +209,7 @@ describe("personal spend API", () => {
   test("counts dashboard conversations and skips system identities", async () => {
     const nowMs = Date.parse("2026-06-15T12:00:00.000Z");
     const fixture = createConfiguredJuniorSqlFixture();
-    const store = createSqlStore(fixture.sql);
+    const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
       await seedPeople(fixture);
@@ -230,7 +230,11 @@ describe("personal spend API", () => {
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
       await recordTurnCost(store, {
-        actorIdentityId: await resolveActorIdentityId(fixture.sql, webAlice),
+        actorIdentityId: await resolveActorIdentityId(
+          getAppContext(),
+          fixture.sql,
+          webAlice,
+        ),
         conversationId: webConversationId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),

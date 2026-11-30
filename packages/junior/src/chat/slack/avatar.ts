@@ -26,6 +26,6 @@ export async function saveSlackActorAvatar(
   // A failed lookup says nothing about the photo, so keep the saved one and
   // try again on the next Turn.
   if (!profile) return;
-  await saveActorAvatar(app.sql, actor, profile.avatarUrl ?? null);
+  await saveActorAvatar(app, app.sql, actor, profile.avatarUrl ?? null);
   await state.set(savedKey, true, AVATAR_SAVE_INTERVAL_MS);
 }

@@ -44,7 +44,10 @@ const UNRELATED_VECTOR = [0, 1, ...Array<number>(1_534).fill(0)];
 
 /** Store a person with a Slack account in `T123`, and return their User. */
 async function person(args: { email: string; slackUserId: string }) {
-  await createSqlStore(getAppContext().sql).recordActivity({
+  await createSqlStore(
+    getAppContext().sql,
+    getAppContext().state,
+  ).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",

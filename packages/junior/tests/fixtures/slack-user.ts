@@ -55,7 +55,7 @@ export async function seedLinkedPerson(args: {
   slackTeamId?: string;
   slackUserId: string;
 }): Promise<string> {
-  const slack = await upsertIdentity(getAppContext().sql, {
+  const slack = await upsertIdentity(getAppContext(), getAppContext().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: args.slackTeamId ?? "T123",

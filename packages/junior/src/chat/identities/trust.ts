@@ -375,7 +375,7 @@ export async function resolveEventAuthor(
     return {
       status: "trusted",
       actor: decision.actor,
-      identityId: await resolveActorIdentityId(app.sql, decision.actor),
+      identityId: await resolveActorIdentityId(app, app.sql, decision.actor),
       ...facts,
     };
   } catch (error) {

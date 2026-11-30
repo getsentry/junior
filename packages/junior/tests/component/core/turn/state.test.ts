@@ -50,6 +50,7 @@ describe("Turn state", () => {
     engineCtx = {
       executor: fixture.sql,
       queue: getAppContext().queue,
+      state: getAppContext().state,
       owner: "worker-a",
       leaseMs: LEASE_MS,
     };
@@ -95,6 +96,7 @@ describe("Turn state", () => {
   async function loadHistory() {
     const events = await createSqlConversationEventStore(
       fixture.sql,
+      getAppContext().state,
     ).loadCurrentHistory(CONVERSATION_ID);
     return {
       types: events.map((event) => event.data.type),
@@ -418,6 +420,7 @@ describe("Turn state", () => {
 
     const events = await createSqlConversationEventStore(
       fixture.sql,
+      getAppContext().state,
     ).loadCurrentHistory(CONVERSATION_ID);
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `inbox:${inputId}`,

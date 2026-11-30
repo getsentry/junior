@@ -78,7 +78,7 @@ describe("people list API", () => {
 
     try {
       await seedPeople(fixture);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const aliceActor = {
         email: "alice@example.com",
         fullName: "Alice Example",
@@ -242,7 +242,7 @@ describe("people list API", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql);
+      const store = createSqlStore(fixture.sql, getAppContext().state);
       const ana = {
         email: "ana@example.com",
         fullName: "Ana Example",

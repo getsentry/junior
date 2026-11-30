@@ -5,11 +5,12 @@ import { turnEndTelemetry } from "./turn-end-telemetry";
 
 /** Builds the context that core's Turn engine runs with. */
 export function createEngineContext(
-  app: Pick<AppContext, "config" | "queue" | "sql">,
+  app: Pick<AppContext, "config" | "queue" | "sql" | "state">,
 ): EngineContext {
   return {
     executor: app.sql,
     queue: app.queue,
+    state: app.state,
     // The id that the process's spans carry as `service.instance.id`. The
     // lease epoch, not the owner, fences the writes.
     owner: SERVICE_INSTANCE_ID,

@@ -185,6 +185,7 @@ async function slackActor(
   const actor = createSlackActor(teamId, userId, profile);
   if (profile) {
     await resolveActorIdentityId(
+      getAppContext(),
       engine.executor,
       createSlackActor(teamId, userId, {
         fullName: profile.fullName,

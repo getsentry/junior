@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -102,16 +103,16 @@ describe("a compacted core step", () => {
       sections: { skills: "<skills>a</skills>" },
       timestamp: 0,
     };
-    await createSqlConversationEventStore(engine.fixture.sql).append(
-      CONVERSATION_ID,
-      [
-        {
-          data: historyItemFromPiMessage(skills, contextProvenance),
-          idempotencyKey: "skills",
-          createdAtMs: Date.now(),
-        },
-      ],
-    );
+    await createSqlConversationEventStore(
+      engine.fixture.sql,
+      getAppContext().state,
+    ).append(CONVERSATION_ID, [
+      {
+        data: historyItemFromPiMessage(skills, contextProvenance),
+        idempotencyKey: "skills",
+        createdAtMs: Date.now(),
+      },
+    ]);
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
     const seen: CompactionRequest[] = [];
@@ -191,6 +192,7 @@ describe("a compacted core step", () => {
         calls += 1;
         await createSqlConversationEventStore(
           engine.fixture.sql,
+          getAppContext().state,
         ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
         return summary("Earlier work.");
       },
@@ -225,7 +227,10 @@ describe("a compacted core step", () => {
   it("ends the Turn as failed when every replacement of the step conflicts", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
-    const events = createSqlConversationEventStore(engine.fixture.sql);
+    const events = createSqlConversationEventStore(
+      engine.fixture.sql,
+      getAppContext().state,
+    );
     let calls = 0;
 
     await engine.wake({

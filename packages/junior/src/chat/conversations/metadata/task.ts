@@ -270,7 +270,9 @@ export async function updateConversationMetadata(
     return;
   }
   const executor = app.sql;
-  const conversation = await createSqlStore(executor).get({ conversationId });
+  const conversation = await createSqlStore(executor, app.state).get({
+    conversationId,
+  });
   if (conversation && !hasConversationMetadata(conversation.kind)) {
     logSkip(conversationId, "task_conversation");
     return;

@@ -1045,7 +1045,9 @@ async function upsertTurnRecordLocked(
   // the system Actor, so it gets the system Identity, not the event author.
   const actorIdentityId =
     existingRecord?.actorIdentityId ??
-    (turnActor ? await resolveActorIdentityId(app.sql, turnActor) : undefined);
+    (turnActor
+      ? await resolveActorIdentityId(app, app.sql, turnActor)
+      : undefined);
 
   return await setStoredRecord(app, {
     actor: turnActor,
@@ -1215,7 +1217,7 @@ async function recordTurnSummaryOwned(
   const actorIdentityId =
     stored?.actorIdentityId ??
     (args.actor
-      ? await resolveActorIdentityId(app.sql, args.actor)
+      ? await resolveActorIdentityId(app, app.sql, args.actor)
       : undefined);
   await fence();
   await recordConversationActivityMetadata(app, {

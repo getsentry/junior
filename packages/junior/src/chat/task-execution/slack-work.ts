@@ -203,7 +203,7 @@ function restoreMessage(args: {
 }
 
 async function bindSlackActorIdentities(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     messages: Message[];
     teamId: string;
@@ -230,6 +230,7 @@ async function bindSlackActorIdentities(
         // Ingress resolved the Identity without a profile lookup. Save the
         // profile names on it. Message writes never saved the email.
         await resolveActorIdentityId(
+          app,
           app.sql,
           createSlackActor(args.teamId, authorId, {
             fullName: profile.fullName,

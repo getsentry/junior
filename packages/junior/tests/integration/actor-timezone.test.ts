@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/chat/actor";
 import { readUserTimezone, upsertIdentity } from "@/chat/identities/sql";
@@ -25,7 +26,7 @@ function queueSlackTimezone(userId: string, tz: string) {
 
 /** Store a Slack identity and the User that its verified email links. */
 async function linkedSlackPerson(slackUserId: string): Promise<string> {
-  const identity = await upsertIdentity(fixture.sql, {
+  const identity = await upsertIdentity(getAppContext(), fixture.sql, {
     email: `${slackUserId.toLowerCase()}@example.com`,
     emailVerified: true,
     kind: "user",

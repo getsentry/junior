@@ -143,7 +143,7 @@ async function recordPrivateConversation(
     userId: string;
   },
 ) {
-  const conversations = createSqlStore(fixture.sql);
+  const conversations = createSqlStore(fixture.sql, getAppContext().state);
   await conversations.recordActivity({
     actor: {
       email: args.email,
@@ -483,7 +483,7 @@ describe("memory host wiring", () => {
       await recordWebConversationActivity(getAppContext(), {
         actor: webActor,
         conversationId: webConversationId,
-        conversationStore: createSqlStore(fixture.sql),
+        conversationStore: createSqlStore(fixture.sql, getAppContext().state),
         nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
         rootVisibility: "private",
       });
