@@ -127,6 +127,7 @@ export async function stopConversationTree(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationIds: readonly string[],
   options: {

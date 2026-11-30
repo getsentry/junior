@@ -3,6 +3,7 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext, AppPaths } from "@/app/context-types";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
+import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
@@ -56,6 +57,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),
+    gatewayProviderCopies: createGatewayProviderCopies(),
     conversationTitles,
     stepToolPlans: new WeakMap(),
     close: async () => {

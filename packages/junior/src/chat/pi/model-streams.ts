@@ -1,4 +1,4 @@
-import type { StateAdapter } from "chat";
+import type { AppContext } from "@/app/context-types";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
@@ -32,12 +32,14 @@ function isMessagesModel(
 
 /**
  * Build the model stream of one app. Messages calls carry the `only` list of
- * the providers that `state` enables, and call pi-ai's Messages stream
+ * the providers that the app enables, and call pi-ai's Messages stream
  * directly: pi-ai's own provider registration uses dynamic `import()`, which
  * rolldown breaks. Other APIs use pi-ai's `streamSimple`.
  */
-export function modelStreamFor(state: StateAdapter): ModelStream {
-  const messages = withEnabledGatewayProviders(state, streamSimpleAnthropic);
+export function modelStreamFor(
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+): ModelStream {
+  const messages = withEnabledGatewayProviders(app, streamSimpleAnthropic);
   return (model, context, options) =>
     isMessagesModel(model)
       ? messages(

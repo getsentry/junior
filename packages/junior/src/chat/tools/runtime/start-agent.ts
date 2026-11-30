@@ -119,7 +119,10 @@ export const startAgentToolDefinition = zodToolDefinition({
 
 /** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
-  app: Pick<AppContext, "config" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "state" | "stores" | "gatewayProviderCopies"
+  >,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ConversationModelCost; modelId: string },
 ) {

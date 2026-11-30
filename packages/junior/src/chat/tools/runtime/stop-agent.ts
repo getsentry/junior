@@ -52,6 +52,7 @@ export function createStopAgentTool(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
 ) {

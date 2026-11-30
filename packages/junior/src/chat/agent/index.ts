@@ -354,7 +354,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
-  const modelStream = streamFn ?? modelStreamFor(app.state);
+  const modelStream = streamFn ?? modelStreamFor(app);
   const conversationId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);

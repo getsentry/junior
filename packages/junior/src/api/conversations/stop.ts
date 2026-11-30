@@ -30,6 +30,7 @@ export async function stopConversationTurnForViewer(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   viewer: User,
   conversationId: string,

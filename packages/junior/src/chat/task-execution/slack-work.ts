@@ -302,6 +302,7 @@ export function createSlackConversationWorker(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   options: CreateSlackConversationWorkerOptions,
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {

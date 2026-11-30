@@ -126,6 +126,7 @@ export async function supersedeTurnForInput(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;

@@ -39,6 +39,7 @@ export async function completeCancelledConversationTurn(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     acknowledge(): Promise<void>;
@@ -115,6 +116,7 @@ export async function cancelSignInWait(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
   state?: StateAdapter,
@@ -147,6 +149,7 @@ export async function cancelSignInPausedTurn(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversationId: string;

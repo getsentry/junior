@@ -161,6 +161,7 @@ export function createAcpConversations(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   options: ConversationOptions,
 ): AcpConversations {

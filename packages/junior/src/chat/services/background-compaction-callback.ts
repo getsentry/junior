@@ -23,7 +23,10 @@ function logRejected(reason: string, metadata: QueueMessageMetadata): void {
 }
 
 function backgroundCompactionCallback(
-  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "state" | "stores" | "gatewayProviderCopies"
+  >,
 ) {
   return queueCallback<BackgroundCompactionMessage>(app, {
     maxDeliveries: BACKGROUND_COMPACTION_MAX_DELIVERIES,
@@ -38,7 +41,10 @@ function backgroundCompactionCallback(
 
 /** Create the HTTP route for background compaction jobs. */
 export function createVercelBackgroundCompactionCallback(
-  app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "queue" | "state" | "stores" | "gatewayProviderCopies"
+  >,
 ): (request: Request) => Promise<Response> {
   return backgroundCompactionCallback(app).create();
 }

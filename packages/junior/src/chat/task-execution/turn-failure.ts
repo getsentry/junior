@@ -49,6 +49,7 @@ export async function failConversationTurn(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversation: ThreadConversationState;

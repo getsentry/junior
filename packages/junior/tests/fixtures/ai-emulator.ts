@@ -61,7 +61,7 @@ async function control(path: string, init: RequestInit = {}) {
 
 /** The model client of `app`, with its requests sent to the emulator. */
 export function emulatedModelClient(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
 ): ModelClient {
   return modelClient({
     apiKey: () => Promise.resolve("test-gateway-key"),
@@ -76,7 +76,7 @@ export function emulatedModelClient(
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: modelStreamFor(app.state),
+    send: modelStreamFor(app),
   });
 }
 

@@ -36,6 +36,7 @@ async function ensureConversationTitle(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversation: ThreadConversationState;
@@ -106,7 +107,13 @@ async function resolveTitleConfiguration(
 async function ensureConversationTitleOnce(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversation: ThreadConversationState;
@@ -219,6 +226,7 @@ export function scheduleConversationTitle(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     conversation: ThreadConversationState;

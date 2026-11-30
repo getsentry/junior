@@ -104,7 +104,14 @@ function logCacheWarmupRejected(
 function cacheWarmupCallback(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
   >,
 ) {
   return queueCallback<CacheWarmupMessage>(app, {
@@ -130,7 +137,14 @@ function cacheWarmupCallback(
 export function createVercelCacheWarmupCallback(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "gatewayProviderCopies"
   >,
 ): (request: Request) => Promise<Response> {
   return cacheWarmupCallback(app).create();

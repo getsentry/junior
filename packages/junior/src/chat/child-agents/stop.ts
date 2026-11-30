@@ -42,6 +42,7 @@ export async function stopChildAgent(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   args: {
     childConversationId: string;
@@ -103,6 +104,7 @@ export async function stopChildAgentsOf(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
   state?: StateAdapter,
@@ -153,6 +155,7 @@ export async function stopChildAgentsBelow(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationId: string,
   options: {
@@ -261,6 +264,7 @@ async function finishStoppedTree(
     | "sql"
     | "state"
     | "stores"
+    | "gatewayProviderCopies"
   >,
   conversationIdsToStop: string[],
   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
