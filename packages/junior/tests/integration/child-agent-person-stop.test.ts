@@ -86,8 +86,12 @@ describe("a person's stop of a child agent", () => {
       try {
         const taskId = await spawn(harness, `call-${kind}`, { kind });
         const [parentMessage] = (
-          (await getConversationWorkState({ conversationId: taskId }))
-            ?.messages ?? []
+          (
+            await getConversationWorkState({
+              state: getAppContext().state,
+              conversationId: taskId,
+            })
+          )?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
         await changeTodos(getAppContext(), getSqlExecutor(), {
           change: {
@@ -130,6 +134,7 @@ describe("a person's stop of a child agent", () => {
         expect(
           (
             await getConversationWorkState({
+              state: getAppContext().state,
               conversationId: slackParentConversationId,
             })
           )?.messages
@@ -190,6 +195,7 @@ describe("a person's stop of a child agent", () => {
       expect(
         (
           await getConversationWorkState({
+            state: getAppContext().state,
             conversationId: slackParentConversationId,
           })
         )?.messages

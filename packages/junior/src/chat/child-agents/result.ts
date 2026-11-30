@@ -134,7 +134,7 @@ function renderResultUnderLock(
  */
 async function readParentChildMessages(
   parentConversationId: string,
-  state: StateAdapter | undefined,
+  state: StateAdapter,
 ): Promise<ChildMessage[]> {
   const work = await getConversationWorkState({
     conversationId: parentConversationId,
@@ -226,7 +226,7 @@ export async function enqueueAgentMessageToParent(
     },
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }
 
@@ -332,7 +332,7 @@ export async function enqueueStarterUpdate(
             )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }
 
@@ -366,7 +366,10 @@ export function createEndStoppedChildWork(
     // Turn id comes from its record or, before the first save, from its
     // input, which is still pending.
     // `inboundMessageIds` also holds the input of earlier Turns.
-    const work = await getConversationWorkState({ conversationId });
+    const work = await getConversationWorkState({
+      state: app.state,
+      conversationId,
+    });
     const pending = work?.execution.pendingMessages ?? [];
     const turnIds = new Set([
       ...turns.map((turn) => turn.turnId),
@@ -376,7 +379,7 @@ export function createEndStoppedChildWork(
     ]);
     if (
       (
-        await readParentChildMessages(sender.parentConversationId, undefined)
+        await readParentChildMessages(sender.parentConversationId, app.state)
       ).some(
         (message) =>
           message.sender.conversationId === conversationId &&

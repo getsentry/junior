@@ -85,6 +85,7 @@ export async function enqueueAutomatedInput(
  * too.
  */
 export async function holdPendingInput(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   options: {
     conversationStore?: ConversationStore | undefined;
@@ -96,7 +97,7 @@ export async function holdPendingInput(
     conversationId,
     conversationStore: options.conversationStore,
     nowMs: options.nowMs,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   if (pending.length > 0) {
     await saveHeldInput(conversationId, pending);
@@ -193,7 +194,7 @@ export async function stopConversationTree(
     ),
   );
   return await mapBounded(conversationIds, async (conversationId) => {
-    await holdPendingInput(conversationId, options);
+    await holdPendingInput(app, conversationId, options);
     await cancelSignInWait(app, conversationId, options.state);
     if (getChatConfig().turnEngine === "core") {
       return await stopCoreTurns(conversationId, options);
@@ -204,7 +205,7 @@ export async function stopConversationTree(
       nowMs: options.nowMs,
       onStopSaved: options.onStopSaved,
       sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-      state: options.state,
+      state: options.state ?? app.state,
     });
   });
 }

@@ -140,7 +140,7 @@ type ChildAgentWorkOptions = {
  * a lost wake is recovered like any other stranded mailbox input.
  */
 async function giveChildAgentWork<T>(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
     Pick<SubagentStart, "agentName" | "reasoningLevel" | "title">,
   options: ChildAgentWorkOptions,
@@ -170,7 +170,7 @@ async function giveChildAgentWork<T>(
         reasoningLevel: work.reasoningLevel,
         title: work.title,
       });
-      await appendParentMessage(message, prepared.delivery, options);
+      await appendParentMessage(app, message, prepared.delivery, options);
       return prepared;
     },
   );
@@ -189,7 +189,7 @@ async function giveChildAgentWork<T>(
         }
       : { idempotencyKey: message.inboundMessageId }),
     queue: options.queue,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   return prepared.value;
 }
@@ -217,7 +217,7 @@ async function isStoppedInTurn(
   app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   turnId: string,
-  state: StateAdapter | undefined,
+  state: StateAdapter,
 ): Promise<boolean> {
   // A stop request on the current run stops it even after a person resumed
   // the Conversation.
@@ -306,7 +306,7 @@ export async function spawnChildAgent(
           app,
           input.parentConversationId,
           parentTurnId,
-          options.state,
+          options.state ?? app.state,
         )
       ) {
         throw new AgentStoppedError();
@@ -374,7 +374,7 @@ export async function messageChildAgent(
           app,
           input.parentConversationId,
           parentTurnId,
-          options.state,
+          options.state ?? app.state,
         )
       ) {
         await addConversationNote({

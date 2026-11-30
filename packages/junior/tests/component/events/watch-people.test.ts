@@ -141,6 +141,7 @@ describe("Watch Event people", () => {
     }
 
     const work = await getConversationWorkState({
+      state: getAppContext().state,
       conversationId: CONVERSATION_ID,
     });
     const [succeeded, failed] = (work?.messages ?? []).map(

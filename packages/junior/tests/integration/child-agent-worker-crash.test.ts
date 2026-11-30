@@ -96,6 +96,7 @@ async function parentMessageTexts() {
   return (
     (
       await getConversationWorkState({
+        state: getAppContext().state,
         conversationId: parentConversationId,
       })
     )?.messages.map((message) => message.input.text) ?? []

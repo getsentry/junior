@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   createSlackActor,
   createSlackResumeActor,
@@ -20,13 +21,17 @@ import { getConversationWorkState } from "@/chat/task-execution/store";
  * prefers work-state profile data and falls back to the bare author id and
  * destination team when enrichment is missing or unusable.
  */
-async function resolveSlackResumeUserActor(args: {
-  conversationId: string;
-  teamId: string;
-  userId: string;
-}): Promise<SlackActor | undefined> {
+async function resolveSlackResumeUserActor(
+  app: Pick<AppContext, "state">,
+  args: {
+    conversationId: string;
+    teamId: string;
+    userId: string;
+  },
+): Promise<SlackActor | undefined> {
   try {
     const work = await getConversationWorkState({
+      state: app.state,
       conversationId: args.conversationId,
     });
     const workActor = work?.actor;
@@ -64,20 +69,21 @@ async function resolveSlackResumeUserActor(args: {
  * TODO(dcramer): Remove the routing and Message Actor fallbacks after no
  * deployed Turn cursor can omit Actor.
  */
-export async function resolveResumeExecutionIdentity(args: {
-  actor?: Actor | undefined;
-  conversationId: string;
-  routingContext?:
-    | Pick<AgentRun, "actor" | "credentialContext" | "dispatch" | "surface">
-    | undefined;
-  teamId: string;
-  userMessage: {
-    author?: { userId?: string };
-    meta?: { eventType?: string };
-  };
-}): Promise<
-  { actor: Actor; credentialContext: CredentialContext } | undefined
-> {
+export async function resolveResumeExecutionIdentity(
+  app: Pick<AppContext, "state">,
+  args: {
+    actor?: Actor | undefined;
+    conversationId: string;
+    routingContext?:
+      | Pick<AgentRun, "actor" | "credentialContext" | "dispatch" | "surface">
+      | undefined;
+    teamId: string;
+    userMessage: {
+      author?: { userId?: string };
+      meta?: { eventType?: string };
+    };
+  },
+): Promise<{ actor: Actor; credentialContext: CredentialContext } | undefined> {
   const routing = args.routingContext;
 
   // Dispatch supplies its Actor, credentials, and any credential subject.
@@ -99,7 +105,7 @@ export async function resolveResumeExecutionIdentity(args: {
     actor = EVENT_SYSTEM_ACTOR;
   }
   if (!actor && args.userMessage.author?.userId) {
-    actor = await resolveSlackResumeUserActor({
+    actor = await resolveSlackResumeUserActor(app, {
       conversationId: args.conversationId,
       teamId: args.teamId,
       userId: args.userMessage.author.userId,

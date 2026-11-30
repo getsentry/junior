@@ -103,6 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
+  app: Pick<AppContext, "state">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -111,9 +112,10 @@ export async function appendParentMessage(
   },
 ): Promise<void> {
   const conversationId = message.conversationId;
+  const state = options.state ?? app.state;
   const work = await getConversationWorkState({
     conversationId,
-    state: options.state,
+    state,
   });
   // A task that a rolled-back spawn left still waits, so this append
   // replaces it.
@@ -122,7 +124,7 @@ export async function appendParentMessage(
   );
   if (delivery === "new_child") {
     if (!waiting) {
-      await releaseInboundMessage({ message, state: options.state });
+      await releaseInboundMessage({ message, state });
     }
   } else {
     // A replay is not new work, even after a stop dropped it: a drop keeps
@@ -138,7 +140,7 @@ export async function appendParentMessage(
       ? { conversationStore: options.conversationStore }
       : undefined),
     nowMs: message.receivedAtMs,
-    ...(options.state ? { state: options.state } : undefined),
+    state,
   });
   if (delivery === "new_child") {
     if (status === "duplicate" && !waiting) {
@@ -165,7 +167,7 @@ async function endStopForParentMessage(message: InboundMessage): Promise<void> {
  */
 export async function dropWaitingParentMessages(
   conversationId: string,
-  state?: StateAdapter,
+  state: StateAdapter,
 ): Promise<void> {
   const work = await getConversationWorkState({ conversationId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
@@ -178,7 +180,7 @@ export async function dropWaitingParentMessages(
   await dropPendingMessages({
     conversationId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
-    ...(state ? { state } : undefined),
+    state,
   });
   for (const { message, parentMessage } of waiting) {
     logDroppedParentMessage(message, parentMessage);

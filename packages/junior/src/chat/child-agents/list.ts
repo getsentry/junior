@@ -89,7 +89,7 @@ export async function listChildAgents(
     .limit(CHILD_AGENT_LIST_LIMIT);
   const ids = rows.map((row) => row.conversationId);
   const [workStates, mailboxTurnSources] = await Promise.all([
-    getConversationWorkStates(ids),
+    getConversationWorkStates(app, ids),
     listActiveMailboxTurnSources(app, ids),
   ]);
   const pendingInput = (conversationId: string) =>
@@ -175,7 +175,7 @@ async function listOpenLoopTurnIds(
 ) {
   const [turns, work] = await Promise.all([
     listActiveMailboxTurns(app, conversationId),
-    getConversationWorkState({ conversationId }),
+    getConversationWorkState({ state: app.state, conversationId }),
   ]);
   return [
     ...turns.map((turn) => turn.turnId),

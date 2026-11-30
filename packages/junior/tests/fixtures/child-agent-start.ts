@@ -45,7 +45,7 @@ export async function sendParentMessage(args: {
   await appendAndEnqueueInboundMessage(getAppContext(), {
     message,
     queue: args.queue,
-    state: args.state,
+    state: args.state ?? getAppContext().state,
   });
   return message.inboundMessageId;
 }

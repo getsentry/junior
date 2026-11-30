@@ -43,7 +43,6 @@ vi.mock("@/chat/state/adapter", async (importOriginal) => ({
     state === redis.state
       ? { getClient: () => ({ sendCommand: redis.sendCommand }) }
       : undefined,
-  getStateAdapter: () => redis.state,
 }));
 
 describe("conversation index Redis storage", () => {
@@ -58,6 +57,7 @@ describe("conversation index Redis storage", () => {
     redis.state = createMemoryState();
 
     await requestConversationWork({
+      state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -96,6 +96,7 @@ describe("conversation index Redis storage", () => {
     redis.state = createMemoryState();
 
     await requestConversationWork({
+      state: redis.state,
       conversationId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,

@@ -90,7 +90,7 @@ export async function compactOnIdle(
     // compacted one, never history that changes under it.
     let chosen: IdleCompactionChoiceResult | undefined;
     const result = await withIdleConversation(
-      { conversationId: input.conversationId },
+      { state: input.app.state, conversationId: input.conversationId },
       (fence) =>
         swapPreparedCompactionOnIdle({
           app: input.app,

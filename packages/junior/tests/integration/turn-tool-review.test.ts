@@ -417,6 +417,7 @@ describe("core Turn tool review", () => {
       appendAndEnqueueInboundMessage(getAppContext(), {
         message: buildAgentDispatchInboundMessage(dispatch),
         queue: createConversationWorkQueueTestAdapter(),
+        state: getAppContext().state,
       }),
     );
     await harness.runUntilIdle();

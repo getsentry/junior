@@ -877,6 +877,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
     await taskExecutionStoreModule.recordConversationActivity({
+      state: app.state,
       conversationId,
       destination: SLACK_DESTINATION,
       actor: {

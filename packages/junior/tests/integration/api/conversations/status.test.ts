@@ -65,11 +65,13 @@ describe("conversation status", () => {
         nowMs: acquiredAtMs,
         state: fixture.state,
       });
-      await recoverConversationWork({
-        nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
-        queue: fixture.queue,
-        state: fixture.state,
-      });
+      await recoverConversationWork(
+        { state: fixture.state },
+        {
+          nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
+          queue: fixture.queue,
+        },
+      );
     }
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });
@@ -80,12 +82,14 @@ describe("conversation status", () => {
     // The record expired. Its active index entry outlives it.
     await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
     const recover = async () =>
-      await recoverConversationWork({
-        // The first heartbeat that sees the entry as stale.
-        nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
-        queue: fixture.queue,
-        state: fixture.state,
-      });
+      await recoverConversationWork(
+        { state: fixture.state },
+        {
+          // The first heartbeat that sees the entry as stale.
+          nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
+          queue: fixture.queue,
+        },
+      );
     // A failed write keeps the entry, so the next heartbeat tries again.
     vi.spyOn(
       fixture.conversationStore,

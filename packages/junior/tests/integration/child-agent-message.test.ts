@@ -100,7 +100,10 @@ async function spawnChild(
 async function eventMessages(
   conversationId: string,
 ): Promise<InboundMessage[]> {
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: getAppContext().state,
+    conversationId,
+  });
   return work?.messages.filter((message) => message.source === "event") ?? [];
 }
 
@@ -115,7 +118,12 @@ describe("messageAgent", () => {
     const harness = await createHarness();
     const { queue, state } = harness;
     const mailbox = async (conversationId: string) =>
-      (await getConversationWorkState({ conversationId }))?.messages ?? [];
+      (
+        await getConversationWorkState({
+          state: getAppContext().state,
+          conversationId,
+        })
+      )?.messages ?? [];
     try {
       // The child's task still waits, so it is busy.
       const childId = await spawnChild(harness, "message-child", {

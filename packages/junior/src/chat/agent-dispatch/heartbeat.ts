@@ -181,7 +181,7 @@ export async function runHeartbeat(args: {
 }): Promise<void> {
   const queue = args.conversationWorkQueue ?? getVercelConversationWorkQueue();
   const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
-  await recoverConversationWork({
+  await recoverConversationWork(args.app, {
     beforeWorkStops: async (conversationId, inboundMessageIds) => {
       await endStoppedChildWork(conversationId, inboundMessageIds);
       await failStoppedDispatch(args.app, conversationId);

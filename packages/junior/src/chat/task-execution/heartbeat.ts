@@ -31,14 +31,16 @@ function heartbeatIdempotencyKey(
 }
 
 /** Requeue expired leases and stranded mailbox work without running the agent. */
-export async function recoverConversationWork(args: {
-  /** Ends what a conversation owns when its last attempt loses its worker. */
-  beforeWorkStops?: BeforeWorkStops;
-  limit?: number;
-  nowMs: number;
-  queue: ConversationWorkQueue;
-  state?: StateAdapter;
-}): Promise<ConversationWorkRecoveryResult> {
+export async function recoverConversationWork(
+  app: { state: StateAdapter },
+  args: {
+    /** Ends what a conversation owns when its last attempt loses its worker. */
+    beforeWorkStops?: BeforeWorkStops;
+    limit?: number;
+    nowMs: number;
+    queue: ConversationWorkQueue;
+  },
+): Promise<ConversationWorkRecoveryResult> {
   if (!getChatConfig().conversationWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
@@ -51,7 +53,7 @@ export async function recoverConversationWork(args: {
   const ids = await listActiveConversationIds({
     limit: args.limit ?? DEFAULT_RECOVERY_LIMIT,
     staleBeforeMs,
-    state: args.state,
+    state: app.state,
   });
 
   for (const conversationId of ids) {
@@ -61,7 +63,7 @@ export async function recoverConversationWork(args: {
       try {
         work = await getConversationWorkState({
           conversationId,
-          state: args.state,
+          state: app.state,
         });
       } catch (error) {
         logException(error, "conversation.work.recovery.failed");
@@ -75,7 +77,7 @@ export async function recoverConversationWork(args: {
         if (!work || !hasRunnableConversationWork(work)) {
           await pruneActiveConversation({
             conversationId,
-            state: args.state,
+            state: app.state,
           });
           return;
         }
@@ -88,7 +90,7 @@ export async function recoverConversationWork(args: {
             beforeWorkStops: args.beforeWorkStops,
             conversationId,
             nowMs: args.nowMs,
-            state: args.state,
+            state: app.state,
           });
           if (recovery === "not_expired") {
             return;
@@ -118,7 +120,7 @@ export async function recoverConversationWork(args: {
             nowMs: args.nowMs,
             queue: args.queue,
             replaceExistingWake: true,
-            state: args.state,
+            state: app.state,
           });
           if (wake.status === "enqueued") {
             result.expiredLeaseCount += 1;
@@ -140,7 +142,7 @@ export async function recoverConversationWork(args: {
           ),
           nowMs: args.nowMs,
           queue: args.queue,
-          state: args.state,
+          state: app.state,
         });
         if (wake.status === "enqueued") {
           result.pendingCount += 1;

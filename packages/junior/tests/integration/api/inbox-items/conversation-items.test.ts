@@ -50,7 +50,10 @@ function api(fixture: ConversationFixture, viewer: User) {
 }
 
 async function pendingMessages(conversationId: string) {
-  const conversation = await getConversation({ conversationId });
+  const conversation = await getConversation({
+    state: getAppContext().state,
+    conversationId,
+  });
   return conversation?.execution.pendingMessages ?? [];
 }
 

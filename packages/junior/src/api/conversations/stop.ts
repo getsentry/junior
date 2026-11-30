@@ -56,6 +56,7 @@ export async function stopConversationTurnForViewer(
       };
     }
     await clearSlackPendingReactions(app, {
+      state: app.state,
       getSlackAdapter: getProductionSlackAdapter,
       messages: result.pendingMessages,
     });

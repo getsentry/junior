@@ -405,6 +405,7 @@ export async function GET(
           }),
         });
         await wakePausedTurn(
+          app,
           {
             conversationId: authSession.conversationId,
             destination: authSession.destination!,

@@ -64,6 +64,7 @@ async function parentMessageTexts() {
   return (
     (
       await getConversationWorkState({
+        state: getAppContext().state,
         conversationId: slackParentConversationId,
       })
     )?.messages.map((message) => message.input.text) ?? []
@@ -101,7 +102,10 @@ async function expectOnlyTheTaskRuns(
   expect(harness.runs[0]!.instruction.text).not.toContain("Delete the deploy.");
   expect(
     (
-      await getConversationWorkState({ conversationId: childConversationId })
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId: childConversationId,
+      })
     )?.messages.map((message) => message.input.text),
   ).not.toContain("Delete the deploy.");
 }
@@ -228,6 +232,7 @@ describe("child agents", () => {
       const [reply] =
         (
           await getConversationWorkState({
+            state: getAppContext().state,
             conversationId: slackParentConversationId,
           })
         )?.messages ?? [];

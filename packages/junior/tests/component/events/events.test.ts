@@ -140,6 +140,7 @@ describe("event delivery", () => {
       },
     ]);
     const work = await getConversationWorkState({
+      state: getAppContext().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toHaveLength(1);
@@ -476,7 +477,10 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toHaveLength(1);
     await expect(
-      getConversationWorkState({ conversationId: CONVERSATION_ID }),
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId: CONVERSATION_ID,
+      }),
     ).resolves.toMatchObject({ messages: [{}, {}] });
     await expect(
       listWatches(getAppContext(), {
@@ -523,6 +527,7 @@ describe("event delivery", () => {
       },
     ]);
     const work = await getConversationWorkState({
+      state: getAppContext().state,
       conversationId: CONVERSATION_ID,
     });
     expect(work?.messages).toHaveLength(1);

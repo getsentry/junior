@@ -445,7 +445,7 @@ async function runPausedTurnInContext(
           return false;
         }
 
-        const identity = await resolveResumeExecutionIdentity({
+        const identity = await resolveResumeExecutionIdentity(options.app, {
           actor: activeTurn.actor,
           conversationId: payload.conversationId,
           routingContext: options.routingContext,

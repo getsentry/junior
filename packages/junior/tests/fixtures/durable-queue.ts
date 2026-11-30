@@ -35,7 +35,7 @@ import {
 /** The parts of the durable-queue Slack harness that these checks read. */
 export interface DurableQueueHarness {
   state: StateAdapter;
-  wakes: Parameters<typeof recoverConversationWork>[0]["queue"] & {
+  wakes: Parameters<typeof recoverConversationWork>[1]["queue"] & {
     hasQueuedMessages(): boolean;
   };
   replies(): string[];
@@ -228,10 +228,9 @@ export async function expireDeadWorkerLease(
     state: q.state,
   });
   await expect(
-    recoverConversationWork({
+    recoverConversationWork(q, {
       nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
       queue: q.wakes,
-      state: q.state,
     }),
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }
@@ -242,10 +241,9 @@ export async function expireLiveWorkerLease(
   afterMs: number,
 ) {
   await expect(
-    recoverConversationWork({
+    recoverConversationWork(q, {
       nowMs: Date.now() + afterMs,
       queue: q.wakes,
-      state: q.state,
     }),
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }

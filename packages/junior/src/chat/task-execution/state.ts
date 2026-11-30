@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Expiring conversation mailbox and execution index store.
  *
@@ -19,7 +20,6 @@ import { parseStoredSlackActor, type StoredSlackActor } from "@/chat/actor";
 import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
 import {
   getDefaultRedisStateAdapterFor,
-  getStateAdapter,
   getStateValues,
 } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
@@ -736,10 +736,7 @@ function withExecutionUpdate(
   };
 }
 
-async function getConnectedState(
-  stateAdapter?: StateAdapter,
-): Promise<StateAdapter> {
-  const state = stateAdapter ?? getStateAdapter();
+async function getConnectedState(state: StateAdapter): Promise<StateAdapter> {
   await state.connect();
   return state;
 }
@@ -1055,7 +1052,7 @@ async function acquireMutationLock(
 async function withConversationMutation<T>(
   args: {
     conversationId: string;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
   callback: (state: StateAdapter, lock: Lock) => Promise<T>,
 ): Promise<T> {
@@ -1221,7 +1218,7 @@ function conversationWorkState(
 /** Return a persisted conversation record, if one exists. */
 export async function getConversation(args: {
   conversationId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<ConversationExecutionState | undefined> {
   const state = await getConnectedState(args.state);
   return await readConversation(state, args.conversationId);
@@ -1230,7 +1227,7 @@ export async function getConversation(args: {
 /** Return a persisted conversation work record, if one exists. */
 export async function getConversationWorkState(args: {
   conversationId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<ConversationWorkState | undefined> {
   const conversation = await getConversation(args);
   return conversation ? conversationWorkState(conversation) : undefined;
@@ -1241,9 +1238,10 @@ export async function getConversationWorkState(args: {
  * read. A Conversation with no record has no entry.
  */
 export async function getConversationWorkStates(
+  app: Pick<AppContext, "state">,
   conversationIds: readonly string[],
 ): Promise<Map<string, ConversationWorkState>> {
-  const state = await getConnectedState();
+  const state = await getConnectedState(app.state);
   const values = await getStateValues(
     state,
     conversationIds.map(conversationKey),
@@ -1306,7 +1304,7 @@ async function appendInboundMessageWithAdmission(args: {
   message: InboundMessage;
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<AppendExclusiveInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(
@@ -1454,7 +1452,7 @@ export async function appendInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
   renderText?: RenderInboundText | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<AppendInboundMessageResult> {
   const result = await appendInboundMessageWithAdmission({
     ...args,
@@ -1477,7 +1475,7 @@ export async function appendInboundMessage(args: {
 export async function claimInboundMessage(args: {
   message: InboundMessageClaim;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<ClaimInboundMessageResult> {
   const nowMs = args.nowMs ?? now();
   // Set once the duplicate check passes. From then on a throw may come after
@@ -1541,7 +1539,7 @@ export async function claimInboundMessage(args: {
 export async function releaseInboundMessage(args: {
   message: InboundMessageClaim;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<void> {
   const nowMs = args.nowMs ?? now();
   const id = args.message.inboundMessageId;
@@ -1587,7 +1585,7 @@ export async function releaseInboundMessage(args: {
 export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<AppendExclusiveInboundMessageResult> {
   return await appendInboundMessageWithAdmission({
     ...args,
@@ -1600,7 +1598,7 @@ export async function requestConversationWork(args: {
   conversationId: string;
   destination?: Destination | undefined;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<RequestConversationWorkResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -1648,7 +1646,7 @@ export async function recordConversationActivity(args: {
   nowMs?: number;
   actor?: StoredSlackActor | undefined;
   source?: Source | undefined;
-  state?: StateAdapter;
+  state: StateAdapter;
   title?: string;
 }): Promise<void> {
   const nowMs = args.nowMs ?? now();
@@ -1710,7 +1708,7 @@ export async function moveIdleConversationDestination(args: {
   conversationId: string;
   destination: Destination;
   move: () => Promise<boolean>;
-  state?: StateAdapter;
+  state: StateAdapter;
 }): Promise<"busy" | "moved" | "not_moved"> {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
@@ -1743,7 +1741,7 @@ export async function moveIdleConversationDestination(args: {
  * `fence` right before its durable write; it throws when the lock expired.
  */
 export async function withIdleConversation<T>(
-  args: { conversationId: string; state?: StateAdapter },
+  args: { conversationId: string; state: StateAdapter },
   work: (fence: () => Promise<void>) => Promise<T>,
 ): Promise<T | "busy"> {
   return await withConversationMutation(args, async (state, lock) => {
@@ -1774,7 +1772,7 @@ function isHeldByRun(conversation: ConversationExecutionState): boolean {
 export async function deferConversationMove(args: {
   conversationId: string;
   move: unknown;
-  state?: StateAdapter;
+  state: StateAdapter;
 }): Promise<{ status: "idle" } | { move: unknown; status: "deferred" }> {
   return await withConversationMutation(args, async (state, lock) => {
     const existing = await readConversation(state, args.conversationId);
@@ -1794,7 +1792,7 @@ export async function deferConversationMove(args: {
  */
 export async function takeDeferredConversationMove(args: {
   conversationId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<unknown> {
   const key = deferredMoveKey(args.conversationId);
   // Almost every Run ends with no deferred move. Skip the lock for those.
@@ -1816,7 +1814,7 @@ export async function takeDeferredConversationMove(args: {
 export async function markConversationWorkEnqueued(args: {
   conversationId: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<void> {
   const nowMs = args.nowMs ?? now();
   await withConversationMutation(args, async (state, lock) => {
@@ -1843,7 +1841,7 @@ export async function markConversationWorkEnqueued(args: {
 export async function clearConsumedConversationWake(args: {
   conversationId: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -1875,7 +1873,7 @@ export async function clearConsumedConversationWake(args: {
 export async function startConversationWork(args: {
   conversationId: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<StartConversationWorkResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -1929,7 +1927,7 @@ export async function checkInConversationWork(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -1968,7 +1966,7 @@ export async function drainConversationMailbox(args: {
   handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<{ changed: boolean; messages: InboundMessage[] }> {
   const nowMs = args.nowMs ?? now();
   const pending = await withConversationMutation(args, async (state) => {
@@ -2046,7 +2044,7 @@ export async function ackMessages(args: {
   inboundMessageIds: string[];
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   const inboundMessageIds = new Set(args.inboundMessageIds);
@@ -2105,7 +2103,7 @@ async function fenceConversationMutation(
 export async function hasConversationStop(args: {
   conversationId: string;
   runId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const state = await getConnectedState(args.state);
   return (
@@ -2120,7 +2118,7 @@ export async function stopConversationWork(args: {
   nowMs?: number;
   /** Stop only person input sent at or before this time. */
   sentAtOrBeforeMs?: number | undefined;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<StopConversationWorkResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2173,7 +2171,7 @@ export async function completeConversationStop(args: {
   leaseToken: string;
   nowMs?: number;
   runId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<CompleteConversationStopResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2227,7 +2225,7 @@ export async function cancelHumanFacingPendingMessages(args: {
   inboundMessageIds?: readonly string[];
   receivedBeforeMs?: number;
   nowMs?: number;
-  state?: StateAdapter;
+  state: StateAdapter;
 }): Promise<{
   cancelledInboundMessageIds: string[];
   cancelledMessages: InboundMessage[];
@@ -2261,7 +2259,7 @@ export async function dropPendingMessages(args: {
   conversationId: string;
   inboundMessageIds: readonly string[];
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<string[]> {
   const ids = new Set(args.inboundMessageIds);
   const dropped = await removePendingMessages(args, (message) =>
@@ -2287,7 +2285,7 @@ export async function claimConversationAttempt(args: {
   inboundMessageIds: readonly string[];
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<ClaimConversationAttemptResult> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2359,7 +2357,7 @@ export async function claimConversationAttempt(args: {
 export async function takePendingEventMessages(args: {
   conversationId: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<InboundMessage[]> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2419,7 +2417,7 @@ async function removePendingMessages(
   args: {
     conversationId: string;
     nowMs?: number;
-    state?: StateAdapter | undefined;
+    state: StateAdapter;
   },
   shouldRemove: (message: InboundMessage) => boolean,
 ): Promise<InboundMessage[]> {
@@ -2474,7 +2472,7 @@ export async function steerWebPendingMessages(args: {
   conversationId: string;
   inboundMessageIds: readonly string[];
   nowMs?: number;
-  state?: StateAdapter;
+  state: StateAdapter;
 }): Promise<{ steeredInboundMessageIds: string[] }> {
   const nowMs = args.nowMs ?? now();
   const requestedIds = new Set(args.inboundMessageIds);
@@ -2521,7 +2519,7 @@ export async function requestAnotherSlice(args: {
   destination?: Destination | undefined;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2555,7 +2553,7 @@ export async function beginConversationResume(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2588,7 +2586,7 @@ export async function releaseConversationWork(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<boolean> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2622,7 +2620,7 @@ export async function recordConversationRetry(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<"lost_lease" | "recorded" | "stopped"> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2670,7 +2668,7 @@ export async function completeConversationWork(args: {
   nowMs?: number;
   /** Keep a raced stop runnable after a stop-aware adapter returns. */
   resumeIfStopped?: boolean;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<"completed" | "lost_lease" | "pending"> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2734,7 +2732,7 @@ export async function recordAttemptFailure(args: {
   inboundMessageIds: string[];
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<AttemptFailure> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2818,7 +2816,7 @@ export async function deadLetterAttempt(args: {
   conversationId: string;
   leaseToken: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<"failed" | "lost_lease" | "pending"> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2850,7 +2848,7 @@ export async function clearExpiredConversationLease(args: {
   beforeWorkStops?: BeforeWorkStops | undefined;
   conversationId: string;
   nowMs?: number;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<"not_expired" | "requeued" | "stopped"> {
   const nowMs = args.nowMs ?? now();
   return await withConversationMutation(args, async (state, lock) => {
@@ -2897,7 +2895,7 @@ export async function clearExpiredConversationLease(args: {
 /** Delete one conversation mailbox and all of its index entries. */
 export async function deleteConversationState(args: {
   conversationId: string;
-  state?: StateAdapter;
+  state: StateAdapter;
 }): Promise<void> {
   await withConversationMutation(args, async (state) => {
     await state.delete(conversationKey(args.conversationId));
@@ -2924,7 +2922,7 @@ export async function deleteConversationState(args: {
 export async function pruneActiveConversation(args: {
   beforeLostPrune: () => Promise<void>;
   conversationId: string;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }): Promise<void> {
   await withConversationMutation(args, async (state, lock) => {
     let current: ConversationExecutionState | undefined;
@@ -2952,13 +2950,11 @@ export async function pruneActiveConversation(args: {
 }
 
 /** List active conversation ids by oldest execution update first. */
-export async function listActiveConversationIds(
-  args: {
-    limit?: number;
-    staleBeforeMs?: number;
-    state?: StateAdapter | undefined;
-  } = {},
-): Promise<string[]> {
+export async function listActiveConversationIds(args: {
+  limit?: number;
+  staleBeforeMs?: number;
+  state: StateAdapter;
+}): Promise<string[]> {
   const state = await getConnectedState(args.state);
   const index = await getConversationIndexStore(state);
   const entries = await index.list({
@@ -2971,13 +2967,11 @@ export async function listActiveConversationIds(
 }
 
 /** List retained conversations by newest visible activity first. */
-export async function listConversationsByActivity(
-  args: {
-    limit?: number;
-    offset?: number;
-    state?: StateAdapter;
-  } = {},
-): Promise<ConversationExecutionState[]> {
+export async function listConversationsByActivity(args: {
+  limit?: number;
+  offset?: number;
+  state: StateAdapter;
+}): Promise<ConversationExecutionState[]> {
   const state = await getConnectedState(args.state);
   const index = await getConversationIndexStore(state);
   const entries = await index.list({
