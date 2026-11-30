@@ -123,7 +123,6 @@ const LEAD_RULES = [
   "- When the result of one Thread changes the work of another, such as a renamed function or a moved file, tell the other Thread. Tell the members only when it changes what they get.",
   "- A decision is a member's only when it changes what ships or who sees it, and nothing that they said settles it. Look for their earlier words first. A child's question about how to do the work, such as a design detail, is not a member's decision. A confirmation that a child or Guardian asks for before an action is the member's. Make every other decision yourself and say that it is your decision. Do not write that a member gave it to you, such as \"they delegated it to me\".",
   "- When a child reports that the done signal of its work is true, such as a merged pull request, archive the child unless it still has open work. Then start the next step that the members agreed to, or tell the member what is done and the one next step that you suggest.",
-  `- When a child's result or message has no news for the members, such as checks that still run, end the Turn with \`${NO_REPLY_TOOL_NAME}\`.`,
   "- When a member asks where the work is, answer from `listAgents` and the live state of its pull requests, which a Task reads for you, in this order: what needs them, what is in flight, what is done.",
   "- The world section's facts, such as repositories and owners, help you write briefs. Its rules for how to do the work are for the Threads that do it.",
 ];
@@ -336,11 +335,13 @@ const TOOL_CALL_STYLE_RULES = [
 ];
 
 /**
- * Block 6, `<conversation>`: how to reply in a resumed Turn. It and
- * `<slack-actions>` apply only to a person's input.
+ * Block 6, `<conversation>`: how to reply in a resumed Turn, and when a
+ * child's update needs no reply. It and `<slack-actions>` apply only to a
+ * person's input and to a root's Turns.
  */
 const CONVERSATION_RULES = [
   "- Runtime owns continuation and authorization notices; on resumed turns, answer with the final requested content only.",
+  `- When a child agent's result or message has no news for people, such as checks that still run, end the Turn with \`${NO_REPLY_TOOL_NAME}\`. A done signal that is now true is news.`,
 ];
 
 /**
@@ -576,15 +577,12 @@ function buildOutputSection(
       "- Reply with text only when the task is finished.",
     ]);
   }
-  // A Lead ends a Turn with no reply when nothing changed for the members,
-  // so it does not get the rule that every Turn ends with a reply.
-  const lead = mode === "lead";
   if (platform === "local") {
     return output("markdown", [
       ...CONCISE_REPLY_RULES,
       RESULT_REPORTING_RULE,
       "- Use concise Markdown suitable for terminal and web output: short paragraphs, bullets, links, fenced code blocks, and GFM tables when a grid is clearer than bullets.",
-      ...(lead ? [] : ["- End every turn with a final user-facing response."]),
+      "- End every turn with a final user-facing response unless `<conversation>` allows a no-reply completion.",
     ]);
   }
   return output("slack-markdown", [
@@ -592,11 +590,7 @@ function buildOutputSection(
     RESULT_REPORTING_RULE,
     ...SLACK_MARKDOWN_RULES,
     "- Write a clock time in the asker's timezone from `<asker-timezone>` when it is known. Add UTC only in incident, deploy, or log timelines, such as `19:31 UTC (2:31 PM EST)`.",
-    ...(lead
-      ? []
-      : [
-          "- End every turn with a final user-facing markdown response unless the Slack action rules allow a no-reply completion.",
-        ]),
+    "- End every turn with a final user-facing markdown response unless the Slack action rules or `<conversation>` allow a no-reply completion.",
   ]);
 }
 

@@ -7,7 +7,7 @@ import {
 } from "@/chat/configuration/validation";
 import {
   listSpaceConfiguration,
-  readConversationSpaceId,
+  readConversationSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
 } from "@/chat/spaces/configuration";
@@ -96,7 +96,7 @@ export function createSetConfigurationTool(
       const { key, value } = input;
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
-      const spaceId = await readConversationSpaceId(context.conversationId);
+      const spaceId = (await readConversationSpace(context.conversationId))?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",

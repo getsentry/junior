@@ -1,6 +1,6 @@
 import { readConversationDetail } from "@/api/conversations/detail";
 import { signedInViewer, testViewer } from "../fixtures/user";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
 import {
@@ -676,11 +676,11 @@ it("reads each delivered card once with the access of the person who started the
       name: "Uploads",
       visibility: "public",
     });
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     await expect(
       setConversationSpace(
         conversationId,
-        { leadConversationId: lead.conversationId, spaceId: space.id },
+        { rootConversationId: lead.conversationId, spaceId: space.id },
         null,
       ),
     ).resolves.toBeUndefined();

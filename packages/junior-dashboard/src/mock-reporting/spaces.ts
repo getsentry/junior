@@ -259,11 +259,33 @@ export function withMockSpace<T extends ConversationDetailReport>(
   const leadSpaceId = mockLeadSpaceId(detail.conversationId);
   const leadSpace = leadSpaceId ? readMockSpace(leadSpaceId) : undefined;
   const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
+  const movedSpace = mockSpaces.get(
+    mockConversationSpaces.get(detail.conversationId) ?? "",
+  );
   return {
     ...detail,
-    // A Lead has its Space's name, and a Space archive archives it.
+    // A Space root has its Space's name, and a Space archive archives it.
     ...(leadSpace
       ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      : undefined),
+    // A Conversation moved into a Space is a child of its root, as in the API.
+    ...(movedSpace
+      ? {
+          agentTree: [
+            {
+              conversationId: mockLeadId(movedSpace.id),
+              kind: "thread" as const,
+              label: movedSpace.name,
+            },
+            {
+              conversationId: detail.conversationId,
+              kind: detail.kind,
+              label: detail.displayTitle,
+            },
+          ],
+          canFork: false,
+          parentConversationId: mockLeadId(movedSpace.id),
+        }
       : undefined),
     space: spaceRef(
       mockConversationSpaces.get(rootId) ?? mockLeadSpaceId(rootId),
@@ -415,7 +437,8 @@ export function addMockConversationSpaceRoutes(
       return errorResponse("Conversation not found.", 404);
     if (
       (conversation.kind !== "thread" && conversation.kind !== "automation") ||
-      conversation.parentConversationId
+      conversation.parentConversationId ||
+      mockLeadSpaceId(conversationId)
     )
       return errorResponse(
         "Only a top-level conversation moves. A child is in the Space of its root.",
@@ -566,7 +589,7 @@ function view(space: MockSpace): SpaceReport {
     updatedAt: space.archivedAt ?? space.createdAt,
     viewerIsMember: space.viewerMember,
     visibility: space.visibility,
-    leadConversationId: mockLeadId(space.id),
+    rootConversationId: mockLeadId(space.id),
   };
 }
 

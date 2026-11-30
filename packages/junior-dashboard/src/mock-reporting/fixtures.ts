@@ -46,7 +46,11 @@ import {
 import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionConversations } from "./question-conversations";
-import { isUnlistedMockConversation, withMockSends } from "./sends";
+import {
+  isUnlistedMockConversation,
+  mockLeadSpaceId,
+  withMockSends,
+} from "./sends";
 
 /** The body of the mock release pull request, as GitHub returns it. */
 export const PIN_PULL_REQUEST_DESCRIPTION = [
@@ -2696,10 +2700,13 @@ function mockConversationFeed(nowMs: number): ConversationFeed {
   };
 }
 
-/** The mock Leads as feed rows. Only a search finds them, as in the API. */
+/**
+ * The mock Space roots as feed rows. Only a search finds them, as in the
+ * API.
+ */
 export function readMockLeadFeedRows(): ConversationFeedItem[] {
   return mockConversations(NOW_MS)
-    .filter((conversation) => conversation.kind === "lead")
+    .filter((conversation) => mockLeadSpaceId(conversation.conversationId))
     .map(feedItemFromConversation);
 }
 

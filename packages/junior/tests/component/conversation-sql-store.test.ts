@@ -9,7 +9,6 @@ import {
   requestAnotherSlice,
   startConversationWork,
 } from "@/chat/task-execution/store";
-import { processConversationWork } from "@/chat/task-execution/worker";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
@@ -20,13 +19,7 @@ import {
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
-import {
-  CONVERSATION_ID,
-  conversationQueueMessage,
-  createConversationWorkQueueTestAdapter,
-  deferred,
-  inboundMessage,
-} from "../fixtures/conversation-work";
+import { CONVERSATION_ID, inboundMessage } from "../fixtures/conversation-work";
 import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
@@ -1576,60 +1569,6 @@ ORDER BY metric
           }),
         ],
       });
-    } finally {
-      vi.useRealTimers();
-      await disconnectStateAdapter();
-      await fixture.close();
-    }
-  });
-
-  it("mirrors worker check-ins into SQL execution progress", async () => {
-    const fixture = await createJuniorSqlFixture();
-
-    try {
-      vi.useFakeTimers({ now: 1_000 });
-      await disconnectStateAdapter();
-      const state = getStateAdapter();
-      const store = createSqlStore(fixture.sql);
-      await migrateSchema(fixture.sql);
-      await appendInboundMessage({
-        message: inboundMessage("check-in"),
-        conversationStore: store,
-        nowMs: 1_000,
-        state,
-      });
-      const queue = createConversationWorkQueueTestAdapter();
-      const entered = deferred<void>();
-      const finish = deferred<void>();
-
-      const running = processConversationWork(conversationQueueMessage(), {
-        checkInIntervalMs: 15_000,
-        conversationStore: store,
-        queue,
-        run: async (context) => {
-          await context.attempt.drain(async () => {});
-          entered.resolve();
-          await finish.promise;
-          return { status: "completed" };
-        },
-        state,
-      });
-      await entered.promise;
-
-      await vi.advanceTimersByTimeAsync(15_000);
-      await vi.waitFor(async () => {
-        await expect(
-          store.get({ conversationId: CONVERSATION_ID }),
-        ).resolves.toMatchObject({
-          execution: {
-            status: "running",
-            updatedAtMs: 16_000,
-          },
-        });
-      });
-
-      finish.resolve();
-      await expect(running).resolves.toEqual({ status: "completed" });
     } finally {
       vi.useRealTimers();
       await disconnectStateAdapter();

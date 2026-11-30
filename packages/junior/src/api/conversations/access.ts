@@ -128,7 +128,7 @@ export function conversationAccessFromRows(
         validRootConversationId === undefined ? null : row.visibility;
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
-      // A Space's members are the Participants of its Lead, the root of
+      // A Space's members are the Participants of its root, the root of
       // every Conversation in it, so this covers Spaces too.
       const isParticipant =
         (row.parentConversationId === null &&
@@ -273,7 +273,7 @@ export type ConversationReach = Pick<
  * person of the Turn does not change the result. A public Conversation is
  * reachable from any Conversation, on any surface and in any provider tenant.
  * A private Conversation is reachable only from its own tree and from
- * Conversations with the same audience: the same Destination. A Space's Lead
+ * Conversations with the same audience: the same Destination. A Space's root
  * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessConversation(args: {

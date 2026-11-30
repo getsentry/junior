@@ -23,6 +23,7 @@ import type { Conversation } from "../types";
 import type { PinnedRowMove } from "./PinnedConversationOrder";
 import { SlackMark } from "./SlackMark";
 import { useShareConversationLink } from "./useShareConversationLink";
+import { isSpaceRoot } from "../spaces/spaceRoot";
 
 /** One conversation menu row. Each menu renders it with its own primitive. */
 export type ConversationMenuItem = ActionSheetItem & {
@@ -57,6 +58,7 @@ export type ConversationMenu = {
         | "deliveryPaused"
         | "isParticipant"
         | "leaveEndsAccess"
+        | "agentTree"
         | "sentryConversationUrl"
         | "subscribed"
         | "turnActive"
@@ -77,12 +79,14 @@ export type ConversationMenu = {
 
 /**
  * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
- * always in the pane, so its Lead has neither.
+ * always in the pane, so its root has neither.
  */
 export function canPinConversation(
-  conversation: Pick<Conversation, "kind"> | undefined,
+  conversation:
+    | Pick<Conversation, "parentConversationId" | "space">
+    | undefined,
 ): boolean {
-  return conversation?.kind !== "lead";
+  return !isSpaceRoot(conversation);
 }
 
 /** The API takes pins, renames, and other changes only from participants. */
@@ -170,13 +174,15 @@ export function useConversationMenuItems(
     label: "Rename",
     onClick: actions.rename,
   });
-  // A child is in the Space of its root, and a Lead never moves. Only a
-  // public Conversation can join a Space. A Conversation in a private Space
-  // is private, so it never moves out.
+  // A root with no Space or a Space root's child moves, as in the API. A
+  // deeper child is in the Space of its root, and a Space's root never moves.
+  // Only a public Conversation can join a Space, so private work never moves.
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&
-    !conversation.parentConversationId &&
+    (conversation.parentConversationId
+      ? Boolean(conversation.space) && detail?.agentTree?.length === 2
+      : !conversation.space) &&
     conversation.visibility === "public"
   ) {
     actItems.push({
