@@ -118,7 +118,7 @@ async function platformPromptLayout(
       resumeNote,
       turnContextFragment(deps),
       // Main shows thread context only in a Slack thread.
-      ...(platform === "slack" ? [threadContextFragment(botName)] : []),
+      ...(platform === "slack" ? [threadContextFragment(deps, botName)] : []),
       inputs({ format: formatInput }),
     ],
   });

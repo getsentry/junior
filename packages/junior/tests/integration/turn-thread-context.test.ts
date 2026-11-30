@@ -1,5 +1,7 @@
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
+import { juniorTurns } from "@/db/schema";
 import {
   modelCalls,
   setModelReplies,
@@ -92,6 +94,30 @@ describe("the thread context of a core Turn", () => {
     const blocks = threadContextBlocks((await modelCalls()).at(-1));
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).not.toContain("Rolled back.");
+  });
+
+  it("is added when the Turn's first step closes an earlier Turn's tool calls", async () => {
+    harness = await createTurnHarness({
+      tools: [sendTool([])],
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    await setModelReplies([sendCallReply(), reply("Checked.")]);
+    const first = await harness.send({ text: "Send it." });
+    await harness.runWake();
+    // The Turn fails with its tool call pending, so the next Turn's step 0
+    // closes it, and its step 1 reads the input.
+    await harness.engineCtx.executor
+      .db()
+      .update(juniorTurns)
+      .set({ state: "failed", endedAt: sql`now()` })
+      .where(eq(juniorTurns.id, first.turnId));
+    await threadReply("The deploy is red again.", "1700000001.000100");
+    await harness.send({ text: "Did it send?" });
+
+    await harness.runUntilIdle();
+
+    const blocks = threadContextBlocks((await modelCalls()).at(-1));
+    expect(blocks.at(-1)).toContain("The deploy is red again.");
   });
 
   it("adds no thread context when the thread has no other reply", async () => {

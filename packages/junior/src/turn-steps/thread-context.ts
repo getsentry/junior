@@ -1,6 +1,7 @@
 // The thread context of a core Turn in a Slack thread: main's
 // `<thread-context>` block of the thread's Messages that did not mention
-// Junior, one user message after the Turn context of the Turn's first step.
+// Junior, one user message after the Turn context of the step that reads the
+// Turn's first inputs.
 // Slack intake saves those Messages; the agent history does not hold them.
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
@@ -11,15 +12,19 @@ import {
   skip,
   type PromptBuildContext,
 } from "@/core/prompt/layout";
+import type { EngineContext } from "@/core/engine-context";
 import { compat__isPersonMessageId } from "./compat__message-id";
+import { readsFirstTurnInputs } from "./requester";
 
 // Bounds a stuck read of the Conversation's Messages.
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
+  deps: Pick<EngineContext, "executor">,
   botName: string,
-  { turn, history }: PromptBuildContext,
+  { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
+  if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const conversation = coerceThreadConversationState(undefined);
   await hydrateConversationMessages({
     conversation,
@@ -41,15 +46,23 @@ async function loadThreadContext(
 
 /**
  * The fragment of a Slack thread's context, which goes after the Turn
- * context. As main, only a Turn's first step gets it: a later step's input
- * arrives in the running Turn, and its history holds the block.
+ * context. As main, only the step that reads the Turn's first inputs gets
+ * it: a later step's input arrives in the running Turn, and its history
+ * holds the block.
  */
-export function threadContextFragment(botName: string) {
+export function threadContextFragment(
+  deps: Pick<EngineContext, "executor">,
+  botName: string,
+) {
   return fragment("thread-context", {
-    loader: loader("thread-context", (ctx) => loadThreadContext(botName, ctx), {
-      timeoutMs: THREAD_CONTEXT_TIMEOUT_MS,
-    }),
-    enabled: ({ turn, inputs }) => turn.stepSeq === 0 && inputs.length > 0,
+    loader: loader(
+      "thread-context",
+      (ctx) => loadThreadContext(deps, botName, ctx),
+      {
+        timeoutMs: THREAD_CONTEXT_TIMEOUT_MS,
+      },
+    ),
+    enabled: (ctx) => ctx.inputs.length > 0,
     format: (text) =>
       text
         ? { role: "user" as const, content: [{ type: "text" as const, text }] }

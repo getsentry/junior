@@ -12,11 +12,12 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversationEvents } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
+import { readsFirstTurnInputs } from "./requester";
 
 /**
  * Compat: writes the person's visible `message` event for each input that a
- * step reads, and at the Turn's first step its `turn_started` event with
- * those inputs. Idempotency keys make a second run write nothing.
+ * step reads, and at the step that reads the Turn's first inputs its
+ * `turn_started` event with them. Idempotency keys make a second run write nothing.
  */
 export async function compat__writeInputsRead(
   { executor }: Pick<EngineContext, "executor">,
@@ -43,25 +44,21 @@ export async function compat__writeInputsRead(
       },
     };
   });
-  // Each commit moves step_seq, so a claim at 0 has no committed step.
-  const started =
-    turn.stepSeq === 0
-      ? [
-          {
-            idempotencyKey: turnStartedKey(turn.turnId),
-            createdAtMs: Date.now(),
-            data: {
-              type: "turn_started" as const,
-              turnId: turn.turnId,
-              inputMessageIds: messages.map(
-                (message) => message.data.messageId,
-              ),
-              surface: await turnSurface({ executor }, turn.turnId),
-              ...(await threadContextCursor({ executor }, turn.conversationId)),
-            },
+  const started = (await readsFirstTurnInputs({ executor }, turn, inputs))
+    ? [
+        {
+          idempotencyKey: turnStartedKey(turn.turnId),
+          createdAtMs: Date.now(),
+          data: {
+            type: "turn_started" as const,
+            turnId: turn.turnId,
+            inputMessageIds: messages.map((message) => message.data.messageId),
+            surface: await turnSurface({ executor }, turn.turnId),
+            ...(await threadContextCursor({ executor }, turn.conversationId)),
           },
-        ]
-      : [];
+        },
+      ]
+    : [];
   await executor.transaction(() =>
     createSqlConversationEventStore(executor).append(turn.conversationId, [
       ...messages,
