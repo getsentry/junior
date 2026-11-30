@@ -1,12 +1,11 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationDeliveryResponseSchema } from "@/api/schema";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -46,10 +45,6 @@ function setDelivery(
 }
 
 describe("conversation delivery API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
     const conversationId = "slack:C123:1700000000.000100";
     const webConversationId = "local:test:delivery";

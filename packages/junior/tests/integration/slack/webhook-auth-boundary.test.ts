@@ -3,8 +3,6 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { createApp } from "@/app";
-import { closeDb } from "@/chat/db";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -34,8 +32,6 @@ describe("Slack webhook auth boundary", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it.each([
@@ -284,7 +280,7 @@ describe("Slack webhook auth boundary", () => {
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
     });
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
     // Membership and the domain check can both look up the author.
     const emails: Record<string, string> = {
       U123: "testuser@example.com",
@@ -348,7 +344,7 @@ describe("Slack webhook auth boundary", () => {
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
     });
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
     let sequence = 1;
     const mention = async (user: string, botId?: string) => {
       const envelope = slackEventsApiEnvelope({

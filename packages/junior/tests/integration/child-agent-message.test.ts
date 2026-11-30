@@ -12,7 +12,6 @@ import {
   juniorConversations,
   juniorIdentities,
 } from "@/db/schema";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
   type InboundMessage,
@@ -109,7 +108,6 @@ async function eventMessages(
 describe("messageAgent", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("gives a busy child more work and lets a child message its parent", async () => {

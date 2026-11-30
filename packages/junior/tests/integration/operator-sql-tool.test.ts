@@ -1,8 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
-import { closeDb } from "@/chat/db";
 import { createTools } from "@/chat/tool-support/create-tools";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -46,10 +45,6 @@ async function runSql(input: Record<string, unknown>): Promise<any> {
 }
 
 describe("operator SQL tool", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("exists only when the app opts in, and never in public Conversations", () => {
     const toolNames = (
       privacy: ToolRuntimeContext["conversationPrivacy"],

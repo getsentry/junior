@@ -8,7 +8,6 @@ import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner"
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace, getWorkspace } from "@/chat/workspaces/store";
 import type { Workspace } from "@/chat/workspaces/types";
 
@@ -53,17 +52,13 @@ describe.skipIf(!sandboxCredentialsReady())(
     const builderNames: string[] = [];
 
     beforeEach(async () => {
-      await getStateAdapter().connect();
+      await getAppContext().state.connect();
     });
 
     afterEach(async () => {
-      try {
-        await getSandboxProvider(
-          getAppContext(),
-        ).deleteWorkspaceSnapshotBuilders(builderNames.splice(0));
-      } finally {
-        await disconnectStateAdapter();
-      }
+      await getSandboxProvider(getAppContext()).deleteWorkspaceSnapshotBuilders(
+        builderNames.splice(0),
+      );
     });
 
     it(

@@ -1,6 +1,5 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import {
   createGitHubApp,
   GITHUB_API,
@@ -28,7 +27,6 @@ describe("GitHub webhooks and card reads during a slow card read", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("keeps a webhook that could not wait for a slow card read", async () => {

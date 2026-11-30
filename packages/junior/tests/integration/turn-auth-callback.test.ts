@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { stopTurns } from "@/core/turn/schedule";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -164,8 +163,8 @@ describe("the sign-in callback of a core Turn", () => {
     });
     await harness.runUntilIdle();
     const key = `oauth-state:${state}`;
-    const stored = (await getStateAdapter().get(key)) as object;
-    await getStateAdapter().set(key, { ...stored, userId: "U456" });
+    const stored = (await getAppContext().state.get(key)) as object;
+    await getAppContext().state.set(key, { ...stored, userId: "U456" });
 
     await completeSignIn(state);
     await harness.runUntilIdle();

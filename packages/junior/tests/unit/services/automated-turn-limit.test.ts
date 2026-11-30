@@ -53,8 +53,8 @@ describe("automated turn limit", () => {
 
   it("keeps the count of a stored pause from before the stop rule", async () => {
     const conversationId = "slack:C1:old-pause";
-    const { getStateAdapter } = await import("@/chat/state/adapter");
-    const state = getStateAdapter();
+    const { getAppContext } = await import("@/app/context");
+    const state = getAppContext().state;
     await state.connect();
     await state.set(
       `junior:automated_turn_limit:v1:conversation:${conversationId}`,

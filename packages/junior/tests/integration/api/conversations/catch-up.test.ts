@@ -1,13 +1,12 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
   conversationCatchUpSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   mockTitleModel,
@@ -69,10 +68,6 @@ function postCatchUp(
 }
 
 describe("conversation catch-up API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("summarizes rows after the read position", async () => {
     const conversationId = "local:test:catch-up";
     await seedConversation(conversationId, "public");

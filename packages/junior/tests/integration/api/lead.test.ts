@@ -18,7 +18,6 @@ import {
   webActorFromUser,
 } from "@/chat/conversations/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorCodeRepositories } from "@/db/schema";
 import { closeConversationFixture } from "../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
@@ -128,7 +127,7 @@ describe("Lead API", () => {
     );
 
     // ACP acts only in the person's own Conversations.
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await expect(
       createAcpConversations(getAppContext(), {

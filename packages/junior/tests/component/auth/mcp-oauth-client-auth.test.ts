@@ -136,8 +136,8 @@ describe("pre-registered MCP OAuth client", () => {
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
+    const { getAppContext } = await import("@/app/context");
+    await getAppContext().state.close();
     await pluginApp?.cleanup();
     pluginApp = undefined;
     process.env = { ...ORIGINAL_ENV };

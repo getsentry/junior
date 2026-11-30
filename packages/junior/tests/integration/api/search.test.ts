@@ -3,13 +3,12 @@ import { randomUUID } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { closeDb } from "@/chat/db";
 import { recordCodeChange } from "@/chat/code/store";
 import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { reembedMemories } from "@/chat/memory/reembed";
@@ -241,10 +240,6 @@ async function rootConversation(args: {
 }
 
 describe("search API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("finds the viewer's Inbox items by word prefixes of their title and body, and by a title typo", async () => {
     const viewer = await person(VIEWER);
     const other = await person(OTHER);

@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   hydrateConversationMessages,
   persistConversationMessages,
@@ -7,7 +7,6 @@ import {
 import { loadThreadContextTrimFloor } from "@/chat/conversations/thread-context";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb } from "@/chat/db";
 import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
 import {
   coerceThreadConversationState,
@@ -72,10 +71,6 @@ async function startTurn(
 }
 
 describe("Turn thread context", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
     await getAppContext().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,

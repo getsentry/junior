@@ -10,7 +10,6 @@ import { stopConversation } from "@/chat/conversations/stop";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getConversationWorkState,
   hasConversationStop,
@@ -121,7 +120,6 @@ function eventType(message: { input: { metadata?: unknown } }) {
 
 describe("stopping child agents", () => {
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { changeTodos, listTodos } from "@/chat/todos/store";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -20,7 +19,6 @@ import {
 describe("To-dos of child agents", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   async function spawnChild(

@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorConversations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 
@@ -116,9 +115,13 @@ describe("conversation Location URL", () => {
 
       // Instances share found domains, so a new instance skips team.info.
       await expect(
-        getStateAdapter().get("slack-team-domain:T123"),
+        getAppContext().state.get("slack-team-domain:T123"),
       ).resolves.toBe("example");
-      await getStateAdapter().set("slack-team-domain:T456", "shared", 60_000);
+      await getAppContext().state.set(
+        "slack-team-domain:T456",
+        "shared",
+        60_000,
+      );
       await store.recordActivity({
         conversationId: "slack:C456:1700000000.000300",
         destination: {

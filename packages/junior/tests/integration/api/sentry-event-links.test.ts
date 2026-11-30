@@ -9,7 +9,6 @@ import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { defineJuniorPlugins } from "@/plugins";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
@@ -107,7 +106,6 @@ describe("Sentry event link cards", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("draws an event card from the viewer's own read", async () => {

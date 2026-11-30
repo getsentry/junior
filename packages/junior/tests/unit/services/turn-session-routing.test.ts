@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type {
   Conversation,
@@ -12,7 +12,6 @@ import {
   resolveTurnSessionRouting,
 } from "@/chat/services/turn-session-routing";
 import type { SessionSource } from "@/chat/source";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { useAppContext } from "../../fixtures/app-context";
 
 useAppContext();
@@ -119,10 +118,6 @@ describe("resolveTurnSessionRouting", () => {
 });
 
 describe("resolveTurnResumeRouting", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("rejects a dispatch that belongs to another conversation", async () => {
     const { record: dispatch } = await createOrGetDispatch(getAppContext(), {
       nowMs: Date.now(),

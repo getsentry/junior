@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { createSlackConversationMessageSearchTool } from "@/chat/slack/tools/conversation-message-search";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -21,10 +20,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("searchConversationMessages", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
     const conversations = getAppContext().stores.conversations;
     const events = getAppContext().stores.events;

@@ -13,7 +13,6 @@ import {
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import {
   buildJuniorSqlConversation,
@@ -983,7 +982,7 @@ ORDER BY m.run_id
         { runId: "dispatch:scheduler-run-2", subject: "U123" },
       ]);
     } finally {
-      await disconnectStateAdapter();
+      await getAppContext().state.close();
       await fixture.close();
     }
   });

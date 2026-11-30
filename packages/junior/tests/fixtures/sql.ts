@@ -19,7 +19,6 @@ import {
   type JuniorPostgresDatabaseFixture,
   hasJuniorPostgresTestDatabase as hasJuniorPostgresTestDatabaseFixture,
 } from "./postgres/fixture";
-import { closeDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { applyMigrations } from "@/db/migrate";
 export type JuniorSqlConversationInsert =
@@ -140,7 +139,7 @@ export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgres
 export function createConfiguredJuniorSqlFixture(): LocalJuniorSqlFixture {
   return {
     sql: getAppContext().sql,
-    close: closeDb,
+    close: () => getAppContext().sql.close(),
   };
 }
 

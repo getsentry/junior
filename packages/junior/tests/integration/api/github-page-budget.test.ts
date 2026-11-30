@@ -1,6 +1,5 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import {
   createGitHubApp,
   GITHUB_API,
@@ -28,7 +27,6 @@ describe("GitHub card reads after a page runs out of time", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("skips GitHub for every link to a pull request on a page that ran out of time", async () => {

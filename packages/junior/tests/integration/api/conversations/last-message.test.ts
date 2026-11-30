@@ -1,8 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readConversationFeed } from "@/api/conversations/list";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -66,10 +65,6 @@ async function feedSummary(
 }
 
 describe("conversation feed last Message", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("does not move the last Message for a progress ack", async () => {
     const conversationId = "local:test:last-message-progress";
     await recordActivity(conversationId, 1_000);

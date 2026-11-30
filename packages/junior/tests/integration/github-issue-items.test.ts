@@ -16,7 +16,6 @@ import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { InboxItemPayload } from "@/api/schema";
 import {
   juniorConversationAnnotations,
@@ -216,7 +215,6 @@ async function makeConversationPrivate(): Promise<void> {
 
 describe("the Inbox item of an issue that Junior created", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     vi.stubEnv("GITHUB_APP_ID", "123");
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv(
@@ -234,7 +232,6 @@ describe("the Inbox item of an issue that Junior created", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("follows the GitHub assignees, and a dismiss unassigns only the person who dismissed it", async () => {

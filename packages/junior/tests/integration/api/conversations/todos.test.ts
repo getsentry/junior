@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { CONVERSATION_VERSION_HEADER } from "@/api/schema";
 import type { JuniorApiEnv } from "@/api/route";
@@ -8,7 +8,6 @@ import {
   conversationTodoSchema,
   conversationTodosReportSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -56,10 +55,6 @@ function setStatus(
 }
 
 describe("conversation To-dos API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("shows To-dos to participants and lets them start, close, and reopen them", async () => {
     const conversationId = "local:test:todos";
     await getAppContext().stores.conversations.recordActivity({

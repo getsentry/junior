@@ -1,5 +1,4 @@
 import type { StateAdapter } from "chat";
-import { getAppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -61,14 +60,4 @@ export function createAppStores(
     events: createSqlConversationEventStore(sql, state),
     search: createSqlConversationMessageSearchStore(sql, plugins),
   };
-}
-
-/**
- * Close the app SQL pool when it has been opened. Title work writes with
- * this pool, so it settles first, as in `AppContext.close`.
- */
-export async function closeDb(): Promise<void> {
-  const context = getAppContext();
-  await Promise.allSettled(context.conversationTitles.values());
-  await context.sql.close();
 }

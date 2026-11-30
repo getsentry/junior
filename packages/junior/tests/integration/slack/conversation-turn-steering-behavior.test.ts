@@ -32,7 +32,6 @@ import {
 } from "@/chat/conversations/delivery-pause";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { hasConversationStop } from "@/chat/task-execution/state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { StateAdapter } from "chat";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
@@ -133,7 +132,7 @@ function failNextExecutionWrite(store: ConversationStore) {
 }
 
 function ingress(
-  state: StateAdapter = getStateAdapter(),
+  state: StateAdapter = getAppContext().state,
   conversationStore?: ConversationStore,
 ) {
   const adapter = createSlackAdapterFixture();
@@ -331,7 +330,7 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("stops the active Turn and its child agents from the `stop` keyword the same way, once per message", async () => {
-    const harness = ingress(failFirstStopRequest(getStateAdapter()));
+    const harness = ingress(failFirstStopRequest(getAppContext().state));
     const child = await startThreadWork(harness);
     const stop = {
       text: `<@${SLACK_BOT_USER_ID}> stop`,
@@ -363,7 +362,7 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("keeps a mention sent after a `stop` that Slack retries", async () => {
-    const harness = ingress(failFirstStopRequest(getStateAdapter()));
+    const harness = ingress(failFirstStopRequest(getAppContext().state));
     await startThreadWork(harness);
     // Each message is sent at least 1 ms apart, the precision of a send time.
     const stop = {
@@ -396,7 +395,7 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("lets Slack retry a `stop` keyword whose claim fails to save", async () => {
-    const record = failNextConversationRecord(getStateAdapter());
+    const record = failNextConversationRecord(getAppContext().state);
     const metadata = failNextExecutionWrite(
       getAppContext().stores.conversations,
     );
@@ -423,7 +422,7 @@ describe("Slack ingress: thread messages", () => {
   });
 
   it("keeps a `stop` keyword's claim when the stop fails after it landed", async () => {
-    const record = failNextConversationRecord(getStateAdapter());
+    const record = failNextConversationRecord(getAppContext().state);
     const harness = ingress(record.state);
     const child = await startThreadWork(harness);
     const stop = {

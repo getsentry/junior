@@ -13,7 +13,6 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/chat/pi/messages";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -193,7 +192,7 @@ function scheduledWarmup() {
 
 async function recordGaps(gapMs: number) {
   for (let i = 0; i < 20; i++) {
-    await getStateAdapter().appendToList(GAPS_KEY, gapMs);
+    await getAppContext().state.appendToList(GAPS_KEY, gapMs);
   }
 }
 
@@ -233,7 +232,7 @@ const historyText = async (conversationId: string) =>
 describe("cache warming compaction on idle", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.delete(GAPS_KEY);
     await state.delete("junior:cache_warming:breaker:anthropic:outcomes");
   });

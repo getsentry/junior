@@ -10,7 +10,6 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import {
   appendInboundMessage,
   getConversation,
@@ -33,7 +32,6 @@ import { cancelConversationPendingMessagesForViewer } from "@/api/conversations/
 describe("conversation cancel pending messages API", () => {
   afterEach(async () => {
     await closeConversationFixture();
-    await closeDb();
   });
 
   it("clears a queued Slack receipt when a participant cancels it", async () => {

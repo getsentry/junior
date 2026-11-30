@@ -3,12 +3,11 @@ import { asc, eq } from "drizzle-orm";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runConversationEmbeddingBackfill } from "@/chat/conversations/embedding-backfill";
 import { createPluginConversations } from "@/chat/conversations/plugin-search";
-import { closeDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackConversationSearchChannelPort } from "@/chat/slack/tool-support/conversation-search";
@@ -40,10 +39,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("listAgents query", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const conversationId = `slack:${channelId}:1700000000.100000`;

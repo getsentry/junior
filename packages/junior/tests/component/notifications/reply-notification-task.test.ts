@@ -23,7 +23,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { webActorFromUser } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -31,7 +30,6 @@ import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
 } from "@/chat/plugins/task-runner";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { juniorInboxItems } from "@/db/schema";
@@ -335,7 +333,7 @@ describe("reply notification task", () => {
         subject: "mailto:junior@example.com",
       },
     });
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
     pushes = [];
     mswServer.use(
       http.post(`${PUSH_ORIGIN}/phone`, ({ request }) => {
@@ -351,8 +349,6 @@ describe("reply notification task", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it("pushes a dashboard reply inside working hours and removes a gone device", async () => {

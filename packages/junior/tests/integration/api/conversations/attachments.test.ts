@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
@@ -13,7 +13,6 @@ import {
   storeAttachment,
   storeDeferredAttachment,
 } from "@/chat/attachments/store";
-import { closeDb } from "@/chat/db";
 import { juniorAttachments } from "@/db/schema";
 import { signedInViewer } from "../../../fixtures/user";
 import { filesInfoOk } from "../../../fixtures/slack/factories/api";
@@ -83,10 +82,6 @@ async function recordPendingSlackFile(
 }
 
 describe("conversation attachment API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("returns attachment bytes for public conversations", async () => {
     const conversationId = "slack:C-public:attachment";
     await getAppContext().stores.conversations.recordActivity({

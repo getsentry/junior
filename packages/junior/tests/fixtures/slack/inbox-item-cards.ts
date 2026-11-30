@@ -7,10 +7,8 @@ import { expect, vi } from "vitest";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { closeDb } from "@/chat/db";
 import { patchConfig } from "../config";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
@@ -180,8 +178,8 @@ export function setUpInboxItemCards(): void {
 export async function tearDownInboxItemCards(): Promise<void> {
   vi.unstubAllEnvs();
   resetSlackApiMockState();
-  await disconnectStateAdapter();
-  await closeDb();
+  await getAppContext().state.close();
+  await getAppContext().sql.close();
 }
 
 /**
@@ -198,7 +196,7 @@ export function inboxItemCardHarness(
       allowedDomains: options.allowedDomains ?? [],
     },
   });
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   const queue = createConversationWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({

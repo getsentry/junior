@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
@@ -11,7 +11,6 @@ import {
   conversationEventPageSchema,
   conversationReadPositionSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationEvents,
@@ -91,10 +90,6 @@ function putReadPosition(
 }
 
 describe("conversation read position API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("keeps one forward-only read position per viewer and shows it on detail", async () => {
     const conversationId = "local:test:read-position";
     await seedConversation(conversationId, 5);

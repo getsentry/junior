@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "@/chat/slack/limits";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -30,7 +29,6 @@ describe("sendSlackReply", () => {
 
   afterEach(async () => {
     resetSlackApiMockState();
-    await closeDb();
   });
 
   it("posts text with compact attribution in the conversation footer", async () => {

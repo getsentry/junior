@@ -2,8 +2,7 @@ import { getAppContext } from "@/app/context";
 import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
@@ -125,10 +124,6 @@ async function legacyCopy(id: string) {
 }
 
 describe("inbox item tools", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("changes a question of an earlier run by its id", async () => {
     await conversation("slack:CPUB:1.000001", "CPUB", "public");
     await conversation("slack:CPUB:1.000002", "CPUB", "public");

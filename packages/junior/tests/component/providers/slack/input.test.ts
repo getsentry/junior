@@ -8,7 +8,6 @@ import {
   saveSteeringMessages,
 } from "@/chat/providers/slack/input";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { createTestMessage } from "../../../fixtures/slack-harness";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -144,7 +143,7 @@ describe("saveSteeringMessages", () => {
 
   it("saves nothing while a resumed Run holds the Conversation lock", async () => {
     const conversationId = "slack:C0STEERLOCK:1700000000.000";
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const lock = await acquireActiveLock(state, conversationId);
     if (!lock) throw new Error("Expected the Conversation lock");

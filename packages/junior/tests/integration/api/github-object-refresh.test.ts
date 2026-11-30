@@ -1,6 +1,5 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import {
   cardNode,
   checkRuns,
@@ -35,7 +34,6 @@ describe("GitHub pull request cache refresh", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows merge state and checks as pending after a push, then one patch task fills them", async () => {

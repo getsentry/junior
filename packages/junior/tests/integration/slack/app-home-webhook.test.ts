@@ -6,7 +6,6 @@ import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -78,7 +77,6 @@ describe("Slack webhook: App Home events", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("acknowledges app_home_opened when publishing the view fails", async () => {

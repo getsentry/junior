@@ -4,10 +4,8 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { closeDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
@@ -18,8 +16,8 @@ useDatabase();
 
 describe("GitHub tool text", () => {
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
+    await getAppContext().sql.close();
+    await getAppContext().state.close();
   });
 
   it("sends no Slack mention syntax to GitHub", async () => {

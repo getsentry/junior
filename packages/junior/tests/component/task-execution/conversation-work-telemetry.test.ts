@@ -19,7 +19,6 @@ import { withLogContext } from "@/chat/logging";
 import { withTurnSpan } from "@/chat/task-execution/turn-telemetry";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { createConversationTurnWorker } from "@/chat/task-execution/conversation-turn";
 import { resolveMailboxTurnWork } from "@/chat/task-execution/mailbox-turn";
@@ -179,7 +178,7 @@ describe("conversation work telemetry", () => {
   });
 
   it("puts a Slack turn in the ingress trace of its oldest input", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const queue = createConversationWorkQueueTestAdapter();
     const adapter = createSlackAdapterFixture();

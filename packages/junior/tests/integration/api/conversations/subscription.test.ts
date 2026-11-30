@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -10,7 +10,6 @@ import {
   conversationDetailReportSchema,
   conversationFeedSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createSetConversationSubscriptionTool } from "@/chat/tools/conversation-subscription";
@@ -219,10 +218,6 @@ async function sharedThread(
 }
 
 describe("conversation subscription", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("unsubscribing removes it from only your feed, and you keep access", async () => {
     const { ana, ben } = await sharedThread();
 
@@ -443,10 +438,6 @@ async function privateDashboardConversation() {
 }
 
 describe("private conversation membership", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("any Participant can Invite a person, which shares it", async () => {
     const { ana, as } = await privateDashboardConversation();
     const ben = await person("ben");

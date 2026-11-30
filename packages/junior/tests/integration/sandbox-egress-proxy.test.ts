@@ -59,7 +59,6 @@ type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
 type AppContextModule = typeof import("@/app/context");
 type EgressSessionModule = typeof import("@/chat/sandbox/egress/session");
 type LoggingModule = typeof import("@/chat/logging");
-type StateAdapterModule = typeof import("@/chat/state/adapter");
 
 interface LoadedModules {
   context: AppContextModule;
@@ -67,22 +66,20 @@ interface LoadedModules {
   policy: EgressPolicyModule;
   vercel: EgressVercelModule;
   session: EgressSessionModule;
-  state: StateAdapterModule;
 }
 
 async function loadModules(): Promise<LoadedModules> {
   vi.resetModules();
-  await installFreshAppContext();
-  const [context, logging, policy, vercel, session, state] = await Promise.all([
+  const app = await installFreshAppContext();
+  const [context, logging, policy, vercel, session] = await Promise.all([
     import("@/app/context"),
     import("@/chat/logging"),
     import("@/chat/sandbox/egress/policy"),
     import("@/chat/sandbox/egress/vercel"),
     import("@/chat/sandbox/egress/session"),
-    import("@/chat/state/adapter"),
   ]);
-  await state.getStateAdapter().connect();
-  return { context, logging, policy, vercel, session, state };
+  await app.state.connect();
+  return { context, logging, policy, vercel, session };
 }
 
 function forwardUrlFor(policy: unknown, host: string): string {
@@ -1323,7 +1320,7 @@ describe("sandbox egress proxy integration", () => {
     await registerGitHubPlugin({ additionalUserScopes: ["repo"] });
     const tokenStore = new StateAdapterTokenStore(
       modules.context.getAppContext(),
-      modules.state.getStateAdapter(),
+      modules.context.getAppContext().state,
     );
     await tokenStore.set(ACTOR_ID, "github", {
       account: {

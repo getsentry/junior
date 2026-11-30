@@ -1,9 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import {
   ackMessages,
   completeConversationWork,
@@ -49,7 +47,7 @@ function unfurlsOf(call: { params: Record<string, unknown> } | undefined) {
 }
 
 function harness() {
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   const queue = createConversationWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
@@ -182,8 +180,6 @@ describe("Slack webhook: dashboard conversation links", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetSlackApiMockState();
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it("moves a public dashboard conversation into the thread of the shared link", async () => {
