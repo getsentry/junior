@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  coreGap,
   createEngineFixture,
   ENGINES,
   slackConversationId,
@@ -33,10 +32,7 @@ describe.each(ENGINES)(
   { timeout: 30_000 },
   (engine) => {
     describe("turn-lifecycle:slack-stop-ends-running-turn", () => {
-      // Known core gap: a bare `stop` in the thread of a running first Turn
-      // stops nothing on core. Main subscribes the thread when its Slack
-      // Turn starts; a core Turn does not run that code.
-      it("ends the Turn with no reply on `stop`", coreGap(engine), async () => {
+      it("ends the Turn with no reply on `stop`", async () => {
         const fixture = await startRunningTurn(engine);
 
         await fixture.threadMessage({
