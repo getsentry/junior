@@ -30,4 +30,17 @@ describe("createApp app context", () => {
     await first.context.close();
     expect(getAppContext()).toBe(testContext);
   });
+
+  it("fails every use of a closed app's SQL pool and state", async () => {
+    const { context } = await createApp();
+    await context.close();
+
+    expect(() => context.sql.db()).toThrow("sql pool is closed");
+    expect(() => context.sql.transaction(async () => undefined)).toThrow(
+      "sql pool is closed",
+    );
+    await expect(
+      Promise.resolve().then(() => context.state.get("key")),
+    ).rejects.toThrow("state adapter is closed");
+  });
 });

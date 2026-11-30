@@ -382,7 +382,6 @@ describe("conversation list sidebar annotations", () => {
       outbound.stop();
     } finally {
       vi.unstubAllEnvs();
-      await getAppContext().sql.close();
     }
   });
 });
