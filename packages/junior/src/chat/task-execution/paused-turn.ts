@@ -667,7 +667,10 @@ async function runPausedTurnInContext(
 
 /** Terminally fail a stranded turn and post the standard visible fallback. */
 async function failStrandedTurnWithFallback(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     errorMessage: string;

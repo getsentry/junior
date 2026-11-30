@@ -114,7 +114,10 @@ export interface WebInputServices {
 
 /** Create a dashboard root conversation and enqueue its first message. */
 export async function createConversationForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   body: CreateConversationBody,
   services: WebInputServices,
@@ -173,7 +176,10 @@ export async function createConversationForViewer(
 
 /** Append one viewer message to an existing conversation. */
 export async function appendConversationMessageForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   body: CreateConversationMessageBody,

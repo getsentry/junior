@@ -55,7 +55,7 @@ async function isHeld(conversationId: string): Promise<boolean> {
  * stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
@@ -95,7 +95,10 @@ export async function enqueueAutomatedInput(
  * keeps that stop, so a retried or cascaded stop does not move it back.
  */
 export async function stopConversationTree(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   conversationIds: readonly string[],
   options: {
     conversationStore?: ConversationStore | undefined;
@@ -193,7 +196,7 @@ export async function stopConversationTree(
       return { status: "no_work" };
     }
     if (getChatConfig().turnEngine === "core") {
-      return await stopCoreTurns(conversationId, options);
+      return await stopCoreTurns(app, conversationId, options);
     }
     return await stopConversationWork({
       conversationId,
@@ -213,6 +216,7 @@ export async function stopConversationTree(
  * stopped Turn, else a new id as on main, stands in for main's run.
  */
 async function stopCoreTurns(
+  app: Pick<AppContext, "config" | "queue" | "sql">,
   conversationId: string,
   options: {
     onStopSaved?: (() => void) | undefined;
@@ -221,7 +225,7 @@ async function stopCoreTurns(
   },
 ): Promise<StopConversationWorkResult> {
   const { turnIds, dropped, returned } = await stopTurns(
-    createEngineContext(getChatConfig()),
+    createEngineContext(app),
     conversationId,
     {
       // The stop is saved before this runs, so person input sent after it

@@ -528,10 +528,13 @@ describe("Workspace tools", () => {
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({ status: "building" });
-    expect(sendNextWorkspaceSnapshotJob).toHaveBeenCalledWith({
-      workspaceId: workspace.id,
-      profileHash: value.hash,
-    });
+    expect(sendNextWorkspaceSnapshotJob).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        workspaceId: workspace.id,
+        profileHash: value.hash,
+      },
+    );
   });
 
   it("returns building status and enqueues a snapshot job when cold", async () => {
@@ -605,7 +608,7 @@ describe("Workspace tools", () => {
     });
     expect(switchWorkspace).not.toHaveBeenCalled();
     expect(subscribedBeforeSend).toBe(true);
-    expect(sendWorkspaceSnapshotJob).toHaveBeenCalledWith({
+    expect(sendWorkspaceSnapshotJob).toHaveBeenCalledWith(expect.anything(), {
       workspaceId: workspace.id,
       profileHash: expect.any(String),
     });

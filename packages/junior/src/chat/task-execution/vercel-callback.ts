@@ -148,7 +148,7 @@ export async function processConversationQueueMessage(
  * and permanent rejection rules apply; signature checks do not.
  */
 export async function consumeConversationQueueMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "queue" | "state">,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
@@ -182,10 +182,10 @@ function logConversationQueueMessageRejected(
 }
 
 function conversationWorkCallback(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "queue" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ) {
-  return queueCallback<ConversationQueueMessage>({
+  return queueCallback<ConversationQueueMessage>(app, {
     // Conversation work stores and limits failed attempts in durable state.
     maxDeliveries: null,
     onRejected: logConversationQueueMessageRejected,
@@ -216,7 +216,7 @@ function conversationWorkCallback(
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelConversationWorkCallback(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "queue" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
   return conversationWorkCallback(app, options).create();

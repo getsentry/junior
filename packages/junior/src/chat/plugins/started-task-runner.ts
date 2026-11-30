@@ -43,7 +43,10 @@ interface StartedTaskOptions {
 }
 
 function startedTaskContext(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   plugin: PluginRegistration,
   name: string,
   payload: unknown,
@@ -88,7 +91,10 @@ function startedTaskContext(
 
 /** Run one delivery of a started task. */
 export async function processStartedPluginTask(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,
 ): Promise<void> {

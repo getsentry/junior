@@ -82,7 +82,10 @@ async function handleAppHomeDisconnect(
  * link previews: block actions and submitted forms.
  */
 export async function handleSlackInteractivePayload(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     adapter: SlackAdapter;
     /** The bot's `userName`, for notes to the person who clicked. */

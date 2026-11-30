@@ -31,7 +31,9 @@ useDatabase();
 useAppContext();
 
 const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
+  sendCacheWarmup: vi.fn(
+    async (_app: unknown, _message: unknown, _delayMs: number) => {},
+  ),
 }));
 
 vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
@@ -222,8 +224,8 @@ describe("cache warming of idle periods that wait on other work", () => {
       // wait's horizon. Each step arrives within the signature age.
       const horizon = scheduledHorizon();
       expect(horizon).toMatchObject({ step: 2 });
-      const [, delayMs] = mocks.sendCacheWarmup.mock.calls.find(
-        ([sent]) => sent === horizon,
+      const [, , delayMs] = mocks.sendCacheWarmup.mock.calls.find(
+        ([, sent]) => sent === horizon,
       )!;
       expect(delayMs).toBeLessThanOrEqual(IDLE_HORIZON_MS);
 

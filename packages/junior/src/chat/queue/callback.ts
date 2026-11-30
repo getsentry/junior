@@ -1,6 +1,6 @@
 /** Shared queue callback wiring for signed messages. */
+import type { AppContext } from "@/app/context-types";
 import {
-  getQueueProvider,
   type QueueConsumer,
   type QueueMessageMetadata,
   type QueueRetryDirective,
@@ -33,7 +33,10 @@ export interface QueueCallbackOptions<Message> {
 }
 
 /** Build the HTTP callback and the in-process consume path for one signed queue. */
-export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
+export function queueCallback<Message>(
+  app: Pick<AppContext, "queue">,
+  options: QueueCallbackOptions<Message>,
+) {
   const consume = async (
     message: Message,
     metadata: QueueMessageMetadata,
@@ -108,6 +111,6 @@ export function queueCallback<Message>(options: QueueCallbackOptions<Message>) {
     consume,
     /** The consumer that a host mounts on its own queue provider. */
     consumer,
-    create: () => getQueueProvider().createCallback(consumer),
+    create: () => app.queue.createCallback(consumer),
   };
 }

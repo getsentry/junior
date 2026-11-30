@@ -127,7 +127,7 @@ export async function runCoreEnginePrompt(
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
-  const engineCtx = createEngineContext(config);
+  const engineCtx = createEngineContext(app);
   const { apiUrl } = config.queue;
   const port = apiUrl ? Number(new URL(apiUrl).port) : 0;
   if (!port) {

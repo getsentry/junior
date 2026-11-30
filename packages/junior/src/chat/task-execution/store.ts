@@ -357,7 +357,7 @@ async function enqueueAfterAppend(args: {
  * append it as a core input instead.
  */
 export async function appendAndEnqueueInboundMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore | undefined;
@@ -402,7 +402,7 @@ export async function appendAndEnqueueInboundMessage(
  * core Turn engine, append it as a core input instead.
  */
 export async function appendAndEnqueueExclusiveInboundMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore;

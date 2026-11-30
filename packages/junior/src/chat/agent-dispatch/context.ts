@@ -74,7 +74,7 @@ function bindDispatchCredentialSubject(
 
 /** Verify, persist, and enqueue one idempotent agent dispatch. */
 async function dispatch(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;
@@ -198,7 +198,7 @@ export function eventAutomationDispatchId(idempotencyKey: string): string {
 
 /** Create and enqueue one core-owned event automation dispatch. */
 export async function dispatchEventAutomation(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     automationId: string;
     conversationWorkQueue: ConversationWorkQueue;
@@ -248,7 +248,7 @@ export async function dispatchEventAutomation(
 
 /** Create and enqueue one core-owned scheduled automation dispatch. */
 export async function dispatchScheduledAutomation(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     automationId: string;
     conversationWorkQueue: ConversationWorkQueue;

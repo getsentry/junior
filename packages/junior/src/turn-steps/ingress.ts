@@ -13,7 +13,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { Message, type StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
-import { getChatConfig } from "@/chat/config";
+
 import {
   getDispatchIdForConversation,
   getDispatchRecord,
@@ -296,12 +296,12 @@ async function answerInput(message: InboundMessage) {
  * window. Call it outside a transaction, as `appendInput` requires.
  */
 export async function appendCoreInboundMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
-  const config = getChatConfig();
-  const engine = createEngineContext(config);
+  const { config } = app;
+  const engine = createEngineContext(app);
   const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: config.bot.userName,

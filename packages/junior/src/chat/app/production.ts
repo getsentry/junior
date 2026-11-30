@@ -20,7 +20,7 @@ import {
   type ConversationWorkCallbackOptions,
 } from "@/chat/app/conversation-work";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 
 let productionSlackAdapter: SlackAdapter | undefined;
@@ -63,7 +63,7 @@ export function createProductionSlackWebhookServices(options: {
     pausedTurns: createPausedTurns(options.app),
     // Webhook ingress only starts and refreshes assistant threads. Turns run
     // in conversation work, so this runtime never sends a plugin task.
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(options.app),
     services: options.services,
   });
   return {

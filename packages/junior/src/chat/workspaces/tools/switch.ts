@@ -108,7 +108,7 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 
 /** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
 export function createSwitchWorkspaceTool(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "queue" | "state">,
   context: {
     conversationId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;

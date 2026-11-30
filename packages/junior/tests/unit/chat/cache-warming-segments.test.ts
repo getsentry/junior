@@ -50,7 +50,9 @@ useDatabase();
 useAppContext();
 
 const mocks = vi.hoisted(() => ({
-  sendCacheWarmup: vi.fn(async (_message: unknown, _delayMs: number) => {}),
+  sendCacheWarmup: vi.fn(
+    async (_app: unknown, _message: unknown, _delayMs: number) => {},
+  ),
 }));
 
 vi.mock("@/chat/cache-warming/queue", async (importOriginal) => ({
@@ -366,7 +368,7 @@ describe("cache warming gap segments", () => {
     mocks.sendCacheWarmup.mockClear();
     await endTurn(true);
     const warmup = mocks.sendCacheWarmup.mock.calls
-      .map(([sent]) => sent as CacheWarmupMessage)
+      .map(([, sent]) => sent as CacheWarmupMessage)
       .find((sent) => sent.kind === "warmup");
     if (!warmup) throw new Error("No warmup was scheduled.");
 
@@ -659,7 +661,7 @@ describe("cache warming gap segments", () => {
       );
       await recorder.record({ ...finalReply, model: modelId });
       const warmup = mocks.sendCacheWarmup.mock.calls
-        .map(([sent]) => sent as CacheWarmupMessage)
+        .map(([, sent]) => sent as CacheWarmupMessage)
         .find((sent) => sent.kind === "warmup");
       return {
         sentRetention: base.mock.calls[0]?.[2]?.cacheRetention,

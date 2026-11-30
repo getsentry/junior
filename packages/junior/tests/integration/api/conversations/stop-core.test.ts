@@ -154,7 +154,7 @@ describe("conversation stop API on the core Turn engine", () => {
     });
     const requests: string[] = [];
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
-    const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
+    const wake = await turnWakeConsumer(createEngineContext(getAppContext()), {
       app: getAppContext(),
       client: {
         complete: (request, signal) => {
@@ -444,7 +444,7 @@ describe("conversation stop API on the core Turn engine", () => {
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
-    const wake = await turnWakeConsumer(createEngineContext(getChatConfig()), {
+    const wake = await turnWakeConsumer(createEngineContext(getAppContext()), {
       app: getAppContext(),
       client: {
         // The step has claimed its input and shown it when the model runs.

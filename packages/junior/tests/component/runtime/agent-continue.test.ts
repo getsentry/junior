@@ -1,6 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPausedTurns,
@@ -208,7 +208,7 @@ describe("paused turn scheduling", () => {
           app: getAppContext(),
           agentRunner: agentRunnerShouldNotRun,
           pausedTurns: createPausedTurns(getAppContext()),
-          sendPluginTask: sendVercelPluginTask,
+          sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         });
         return { status: "completed" as const };
       },
@@ -257,7 +257,7 @@ describe("paused turn scheduling", () => {
         app: getAppContext(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(getAppContext()),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       }),
     ).resolves.toBe(false);
     await expect(
@@ -318,7 +318,7 @@ describe("paused turn scheduling", () => {
         app: getAppContext(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(getAppContext()),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       }),
     ).resolves.toBe(false);
     await expect(

@@ -20,7 +20,10 @@ import { readConversationAccessFromSql } from "./access";
  * composer instead of losing it.
  */
 export async function stopConversationTurnForViewer(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   services: { queue: ConversationWorkQueue },

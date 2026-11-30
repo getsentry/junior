@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createLocalSource,
@@ -1198,7 +1198,7 @@ describe("agent plugin hooks", () => {
     const publish = vi.fn(async (_event: Event) => {});
     const routes = getPluginRoutes({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1257,7 +1257,7 @@ describe("agent plugin hooks", () => {
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1326,7 +1326,7 @@ describe("agent plugin hooks", () => {
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1363,7 +1363,7 @@ describe("agent plugin hooks", () => {
     expect(() =>
       getPluginRoutes({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),
@@ -1398,7 +1398,7 @@ describe("agent plugin hooks", () => {
     expect(() =>
       getPluginRoutes({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),
@@ -1438,7 +1438,7 @@ describe("agent plugin hooks", () => {
     expect(() =>
       getPluginRoutes({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),

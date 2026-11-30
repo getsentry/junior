@@ -229,7 +229,10 @@ type ResumeFailure = {
 };
 
 async function handleResumeFailure(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: ResumeFailure,
 ): Promise<void> {
   try {
@@ -244,7 +247,10 @@ async function handleResumeFailure(
 }
 
 async function failResumedTurn(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: ResumeFailure,
 ): Promise<void> {
   const turnLifecycle = getTurnLifecycle(app);

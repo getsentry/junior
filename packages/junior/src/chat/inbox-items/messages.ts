@@ -231,7 +231,7 @@ async function recordInboxItemChange(
 }
 
 async function sendOne(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     change: InboxItemChange;
     conversationId: string;
@@ -317,7 +317,7 @@ async function sendOne(
  * recorded. Repeat calls for the same change are safe.
  */
 export async function sendInboxItemMessages(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     change: InboxItemChange;
     exceptConversationId?: string | undefined;
