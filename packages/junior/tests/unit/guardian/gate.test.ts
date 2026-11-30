@@ -401,7 +401,7 @@ describe("tool action review", () => {
     expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
   });
 
-  it("reviews a Watch or an agent message only for the agent Guardian", async () => {
+  it("reviews the agent-reviewed tools only for the agent Guardian", async () => {
     const reviewed = async (
       agentReviews: boolean,
       toolName: string,
@@ -450,6 +450,12 @@ describe("tool action review", () => {
     expect(await reviewed(false, "watchEvents", watch)).toBe(0);
     expect(await reviewed(true, "messageAgent", message)).toBe(1);
     expect(await reviewed(false, "messageAgent", message)).toBe(0);
+    const config = { key: "github.repo", value: "getsentry/sentry" };
+    expect(await reviewed(true, "setConfiguration", config)).toBe(1);
+    expect(await reviewed(false, "setConfiguration", config)).toBe(0);
+    const feedback = { message: "The Sandbox did not start." };
+    expect(await reviewed(true, "submitFeedback", feedback)).toBe(1);
+    expect(await reviewed(false, "submitFeedback", feedback)).toBe(0);
   });
 
   it("fails only the action that cannot be reviewed in a batch", async () => {

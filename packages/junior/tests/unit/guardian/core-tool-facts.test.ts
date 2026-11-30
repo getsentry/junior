@@ -44,13 +44,6 @@ describe("core tool Guardian facts", () => {
       { ref: "this deployment's database", audience: "internal" },
     ],
     [
-      "submitFeedback",
-      submitFeedbackToolDefinition.guardian?.({
-        message: "Sandbox timed out.",
-      }),
-      { ref: "this deployment's maintainers", audience: "internal" },
-    ],
-    [
       "deleteAutomation",
       deleteAutomationToolDefinition.guardian?.({ automation_id: "a1" }),
       { ref: "Automation a1", audience: "internal" },
@@ -92,6 +85,20 @@ describe("core tool Guardian facts", () => {
     ],
   ])("%s names its target and audience", async (_name, described, target) => {
     await expect(Promise.resolve(described)).resolves.toEqual({ target });
+  });
+
+  it("submitFeedback allows the agent's own report to its maintainers", () => {
+    expect(
+      submitFeedbackToolDefinition.guardian?.({
+        message: "Sandbox timed out.",
+      }),
+    ).toEqual({
+      target: { ref: "this deployment's maintainers", audience: "internal" },
+      toolDecision: {
+        decision: "allow",
+        reason: "the agent's own report to its maintainers",
+      },
+    });
   });
 
   it.each([

@@ -538,12 +538,15 @@ interface PreparedReview {
 
 /**
  * Tools with no approval mode that only the agent Guardian reviews: each
- * shell command (getsentry/junior#4550), and setting a Watch or messaging
- * another agent, which hands work on (`handoff-check`).
+ * shell command (getsentry/junior#4550), setting a Watch or messaging
+ * another agent, which hands work on (`handoff-check`), and configuration
+ * changes and maintainer reports, which main does not review.
  */
 export const AGENT_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "bash",
   "messageAgent",
+  "setConfiguration",
+  "submitFeedback",
   "watchEvents",
   "watchTimer",
 ]);
