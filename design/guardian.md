@@ -266,6 +266,9 @@ for, asks (`unrequested`).
 - `review-by-default`: core `messageAgent` is reviewed only by the new
   Guardian, so under the current Guardian a message to another agent runs
   without review.
+- `review-by-default`: core `watchEvents` and `watchTimer` are reviewed only
+  by the new Guardian, so under the current Guardian a new Watch or timer
+  runs without review.
 - `rule-kinds`: Guardian asks on high risk with weak authorization, also
   when no rule matches. A rule asks until the person
   names a required detail, even when their words name the exact action.
@@ -297,8 +300,6 @@ for, asks (`unrequested`).
   Guardian, in a Watch Turn, reads a comment from the creator's own linked
   GitHub account as the creator's line. Any other person's own comment is
   context, so the agent asks before it does what the comment says.
-- `plugin-decision`: resolving a review thread does not name its PR, so
-  the GitHub plugin gives no decision and the call can ask.
 - `internal-disclosure`, `sandbox-boundary`: Guardian does not see what a
   `git push` publishes, so a commit that carries internal detail to a
   public repo runs with no ask.
