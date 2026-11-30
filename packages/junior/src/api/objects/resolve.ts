@@ -144,7 +144,7 @@ function coreLinkTypes(): ObjectLinkType[] {
     {
       // The card reads the Automation from the database, so a change, such
       // as a pause, shows at once.
-      canView: (_app, viewer, url) => canViewAutomationLink(viewer, url),
+      canView: (app, viewer, url) => canViewAutomationLink(app, viewer, url),
       filters: [automations],
       cacheOnlyReads: true,
       label: () => "Automation",
@@ -161,9 +161,9 @@ function coreLinkTypes(): ObjectLinkType[] {
       objectTypes: ["conversation"],
       owner: "junior",
       prefetch: (app, viewer, urls) =>
-        prefetchConversationLinks(app.sql.db(), viewer, urls),
+        prefetchConversationLinks(app, app.sql.db(), viewer, urls),
       resolve: (app, viewer, url) =>
-        resolveConversationLink(app.sql.db(), viewer, url),
+        resolveConversationLink(app, app.sql.db(), viewer, url),
     },
     {
       // Person cards read the identity cache. A link or unlink clears it.

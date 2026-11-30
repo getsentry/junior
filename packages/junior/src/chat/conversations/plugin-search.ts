@@ -4,7 +4,6 @@ import {
   searchConversations,
   type ConversationSearch,
 } from "@/chat/conversations/search";
-import { getDb } from "@/chat/db";
 import { pluginSubjectKind } from "@/chat/inbox-items/subjects";
 
 const DEFAULT_LIMIT = 10;
@@ -16,7 +15,7 @@ const MAX_LIMIT = 25;
  * of `searchConversations` apply and its own tree is never a result.
  */
 export function createPluginConversations(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   conversationId: string,
   plugin: string,
 ): PluginConversationToolContext {
@@ -43,7 +42,7 @@ export function createPluginConversations(
         rootsOnly: false,
       };
       const find = async (filters: Partial<ConversationSearch>) =>
-        await searchConversations(app, getDb(), {
+        await searchConversations(app, app.sql.db(), {
           requesterConversationId: conversationId,
           search: { ...search, ...filters },
         });

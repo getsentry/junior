@@ -204,7 +204,7 @@ export function compactAutomation(
 
 /** Return the result of a tool that changed one Automation, with its card. */
 export function automationToolResult(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   conversationId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,

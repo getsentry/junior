@@ -12,7 +12,6 @@ import {
 import * as z from "zod";
 import { automationSkillNameSchema } from "@/chat/automations/task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
@@ -434,7 +433,7 @@ export async function markDispatchAwaitingResume(
 }
 
 async function recordEventAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
   status: "blocked" | "completed" | "failed",
@@ -459,7 +458,7 @@ async function recordEventAutomationExecution(
  * and tells its creator.
  */
 export async function markDispatchBlocked(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
@@ -470,9 +469,14 @@ export async function markDispatchBlocked(
     previous?.plugin === "junior" &&
     eventAutomationId &&
     !isTerminalDispatchStatus(previous.status) &&
-    (await blockEventAutomation(app, getDb(), eventAutomationId, errorMessage))
+    (await blockEventAutomation(
+      app,
+      app.sql.db(),
+      eventAutomationId,
+      errorMessage,
+    ))
   ) {
-    await notifyAutomationBlocked({
+    await notifyAutomationBlocked(app, {
       automationId: eventAutomationId,
       dispatchId: id,
       kind: "event",
@@ -495,7 +499,7 @@ export async function markDispatchBlocked(
 
 /** Project a completed turn and its accepted Slack message to the plugin API. */
 export async function markDispatchCompleted(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
@@ -516,7 +520,7 @@ export async function markDispatchCompleted(
 
 /** Project a terminal conversation turn failure to the plugin API. */
 export async function markDispatchFailed(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,

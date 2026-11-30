@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import {
   MAX_CONVERSATION_CHANGES,
   type ConversationChangeBatch,
   type PluginConversationChanges,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { mapBounded } from "@/chat/fan-out";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
 import { closePluginInboxItems } from "@/chat/inbox-items/plugin";
@@ -14,10 +14,13 @@ import { closePluginInboxItems } from "@/chat/inbox-items/plugin";
  * has the checks of its `forConversation` call. The Slack cards and pushes
  * run after the commit, so they show the closed items.
  */
-export function createPluginConversationChanges(args: {
-  plugin: string;
-  show: ShowInboxItem;
-}): PluginConversationChanges {
+export function createPluginConversationChanges(
+  app: Pick<AppContext, "plugins" | "sql">,
+  args: {
+    plugin: string;
+    show: ShowInboxItem;
+  },
+): PluginConversationChanges {
   return {
     async apply(batch: ConversationChangeBatch) {
       const inboxItems = batch.inboxItems ?? [];
@@ -28,7 +31,7 @@ export function createPluginConversationChanges(args: {
         );
       }
       if (count === 0) return;
-      const closedItemIds = await getDb().transaction(
+      const closedItemIds = await app.sql.db().transaction(
         async (tx) =>
           await closePluginInboxItems(
             tx,

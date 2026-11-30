@@ -7,7 +7,7 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
@@ -315,7 +315,10 @@ describe("Slack webhook: Inbox item cards", () => {
       "junior_review_item:action:resume",
     ]);
 
-    const [item] = await getDb().select().from(juniorInboxItems);
+    const [item] = await getAppContext()
+      .sql.db()
+      .select()
+      .from(juniorInboxItems);
     const resume = (actionTs: string) =>
       click({
         actionId: "junior_review_item:action:resume",
@@ -330,7 +333,9 @@ describe("Slack webhook: Inbox item cards", () => {
     fails = false;
     await resume("1712345.0004");
     expect(answers).toEqual(["api: resume", "api: resume"]);
-    expect(await getInboxItem(getDb(), item!.id)).toMatchObject({
+    expect(
+      await getInboxItem(getAppContext().sql.db(), item!.id),
+    ).toMatchObject({
       closeAction: "resume",
       status: "done",
     });
@@ -504,7 +509,7 @@ describe("Slack webhook: Inbox item cards", () => {
       },
     ];
     for (const [index, item] of stored.entries()) {
-      const added = await insertInboxItem(getDb(), {
+      const added = await insertInboxItem(getAppContext().sql.db(), {
         ...item,
         assignedToEveryone: true,
         assigneeUserIds: [],
@@ -664,7 +669,9 @@ describe("Slack webhook: Inbox item cards", () => {
 
     // Ben is not assigned, so his reply does not answer for Ana.
     await reply("U456", "1712345.0003");
-    expect((await getInboxItem(getDb(), item.id))?.status).toBe("open");
+    expect(
+      (await getInboxItem(getAppContext().sql.db(), item.id))?.status,
+    ).toBe("open");
 
     // A Slack Actor without a Junior User asks a question with no
     // assignees. It is for Everyone, so a reply never answers it.
@@ -708,9 +715,10 @@ describe("Slack webhook: Inbox item cards", () => {
       }),
     );
     await reply("U456", "1712345.0007", { mention: false });
-    expect((await getInboxItem(getDb(), unassigned.item.id))?.status).toBe(
-      "open",
-    );
+    expect(
+      (await getInboxItem(getAppContext().sql.db(), unassigned.item.id))
+        ?.status,
+    ).toBe("open");
 
     // Every reply still reaches the agent.
     const work = await getConversationWorkState({
@@ -735,7 +743,7 @@ describe("Slack webhook: Inbox item cards", () => {
       conversation_ids: [OTHER_THREAD],
     });
     // Ana's first reply closed the item, but its delivery did not finish.
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       answer: {
         other: "Hold, the tests are red.",
         requestId: item.id,

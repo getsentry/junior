@@ -11,7 +11,7 @@ import { createApp } from "@/app";
 import { resolveObjectLinks } from "@/api/objects/resolve";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { putMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationAnnotations } from "@/db/schema";
@@ -174,7 +174,7 @@ async function seedIdentifierTicket(
   });
   await createPluginAnnotations({
     conversationId,
-    db: getDb(),
+    db: getAppContext().sql.db(),
     plugin: "linear",
   }).upsert({
     kind: "object",
@@ -188,7 +188,8 @@ async function seedIdentifierTicket(
 }
 
 async function savedTicket(conversationId: string) {
-  return await getDb()
+  return await getAppContext()
+    .sql.db()
     .select({
       annotation: juniorConversationAnnotations.annotation,
       subjectId: juniorConversationAnnotations.subjectId,

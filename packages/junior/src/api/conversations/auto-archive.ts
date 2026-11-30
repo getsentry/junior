@@ -269,7 +269,7 @@ async function selectCandidateRoots(
  * history read covers only roots with finished work.
  */
 async function selectDoneRoots(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
@@ -340,7 +340,7 @@ async function archiveRoots(
 
 /** Archive every done conversation of one user and count the rows. */
 async function archiveUserDoneConversations(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: number; scanned: number }> {

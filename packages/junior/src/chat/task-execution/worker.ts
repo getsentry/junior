@@ -587,7 +587,7 @@ async function processConversationWorkInContext(
           state: options.state,
         });
         if (claim.status === "held") {
-          await saveHeldInput(conversationId, claim.messages);
+          await saveHeldInput(app, conversationId, claim.messages);
           if (claim.pendingCount === 0 && !resumePending) {
             break;
           }

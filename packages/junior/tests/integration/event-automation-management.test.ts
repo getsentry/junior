@@ -11,11 +11,7 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -461,7 +457,7 @@ describe("event automation management", () => {
       loadPendingMessageCards(getAppContext(), conversationId),
     ).resolves.toEqual([]);
     await expect(
-      listConversationAnnotations(getDb(), conversationId),
+      listConversationAnnotations(getAppContext().sql.db(), conversationId),
     ).resolves.toMatchObject([
       { key: created.automation.id, objectType: "automation" },
     ]);

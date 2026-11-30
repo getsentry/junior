@@ -3,7 +3,6 @@ import type {
   AfterToolExecuteHookContext,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import {
   basePluginContext,
@@ -80,11 +79,11 @@ export function withToolResultNudges<
 }
 
 async function activeWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
-  const workspace = id ? await getWorkspace(app, getDb(), id) : undefined;
+  const workspace = id ? await getWorkspace(app, app.sql.db(), id) : undefined;
   if (!workspace) return undefined;
   return {
     name: workspace.name,
@@ -102,7 +101,7 @@ async function activeWorkspace(
  * checks and keeps the tool result.
  */
 export async function runAfterToolExecuteHooks(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   args: {
     models: PluginModelIds;
     plugins: PluginRegistration[];

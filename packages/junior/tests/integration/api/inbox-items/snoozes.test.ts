@@ -7,7 +7,6 @@ import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getDb } from "@/chat/db";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
@@ -46,7 +45,8 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** Every stored snooze state, oldest first. */
 async function storedStates() {
-  const rows = await getDb()
+  const rows = await getAppContext()
+    .sql.db()
     .select({ state: juniorInboxSnoozes.state })
     .from(juniorInboxSnoozes)
     .orderBy(juniorInboxSnoozes.createdAt, juniorInboxSnoozes.id);
@@ -55,7 +55,10 @@ async function storedStates() {
 
 /** The roots that the Conversations feed's Needs you section pins. */
 async function feedWaitingIds(userId: string) {
-  const rows = await waitingConversationIdsQuery(getDb(), userId);
+  const rows = await waitingConversationIdsQuery(
+    getAppContext().sql.db(),
+    userId,
+  );
   return [...new Set(rows.map((row) => row.conversationId))];
 }
 
@@ -312,11 +315,15 @@ describe("snoozes", () => {
     });
     // A timer id made before ids carried the wake time still says that the
     // snooze has one.
-    const [timer] = await getDb()
+    const [timer] = await getAppContext()
+      .sql.db()
       .select({ identifier: juniorInboxSnoozeTriggers.identifier })
       .from(juniorInboxSnoozeTriggers);
     const setTimer = (identifier: string) =>
-      getDb().update(juniorInboxSnoozeTriggers).set({ identifier });
+      getAppContext()
+        .sql.db()
+        .update(juniorInboxSnoozeTriggers)
+        .set({ identifier });
     await setTimer(timer!.identifier.replace(/:\d+$/, ""));
     expect(await asAna.snoozes()).toEqual({
       "Review acme entry": {
@@ -611,7 +618,9 @@ describe("snoozes", () => {
     const first = await addPullRequestItem(ROOT, [ana], "Review acme entry");
     expect((await resolveOnMerge(NOW_MS + 60_000)).status).toBe(201);
     await publisher().publish(merged);
-    expect((await getInboxItem(getDb(), first))?.status).toBe("dismissed");
+    expect((await getInboxItem(getAppContext().sql.db(), first))?.status).toBe(
+      "dismissed",
+    );
     vi.setSystemTime(NOW_MS + 60_000);
     await heartbeat();
     expect(await storedStates()).toEqual(["cancelled"]);
@@ -623,7 +632,9 @@ describe("snoozes", () => {
     vi.setSystemTime(NOW_MS + 120_000);
     await heartbeat();
     await publisher().publish(merged);
-    expect((await getInboxItem(getDb(), second))?.status).toBe("open");
+    expect((await getInboxItem(getAppContext().sql.db(), second))?.status).toBe(
+      "open",
+    );
     expect(await storedStates()).toEqual(["cancelled", "woken"]);
     expect((await asAna.inbox()).inbox).toEqual(["Review globex entry"]);
   });
@@ -736,7 +747,8 @@ describe("snoozes", () => {
     });
 
     // A private item is for its assignees only.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorInboxItemAssignees)
       .where(eq(juniorInboxItemAssignees.itemId, itemId));
     expect(await asAna.snoozed()).toEqual(NOTHING_SNOOZED);

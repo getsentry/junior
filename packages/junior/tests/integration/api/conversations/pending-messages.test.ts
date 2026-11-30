@@ -11,7 +11,7 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { appendInboundMessage } from "@/chat/task-execution/store";
@@ -43,7 +43,8 @@ describe("conversation pending messages API", () => {
     );
     // The row names its author, so the client can read the author photo from
     // the Conversation authors before the Message reaches history.
-    const [author] = await getDb()
+    const [author] = await getAppContext()
+      .sql.db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(

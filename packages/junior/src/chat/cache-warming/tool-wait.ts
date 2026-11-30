@@ -104,7 +104,7 @@ interface Waiting {
 
 /** Create the tool wait warmer of one agent run. */
 export function createToolWaitWarmer(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -229,7 +229,7 @@ export function createToolWaitWarmer(
           }
           // A missed warmup costs as much as one that refreshed the cache.
           // Schedule first, so the write does not delay the next warmup.
-          await recordWarmupCost(request.model.id, warmup.costUsd);
+          await recordWarmupCost(app, request.model.id, warmup.costUsd);
         } catch (error) {
           // Nothing awaits this timer, so the failure ends here.
           logWarn("cache_warming.warmup.failed", {
@@ -293,7 +293,7 @@ export function createToolWaitWarmer(
       cacheWritePrice: request.model.cost.cacheWrite,
     });
     if (!savings) return;
-    await recordIdlePeriodSavings(previous.modelId, savings, {
+    await recordIdlePeriodSavings(app, previous.modelId, savings, {
       warmed: previous.warmed,
       outcome: idlePeriodOutcome(gap, savings, previous.warmups ?? 0),
     });

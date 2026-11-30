@@ -6,7 +6,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -15,7 +14,7 @@ import {
 } from "@/db/schema";
 
 async function resolveViewer(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   return viewer;
 }
@@ -79,7 +78,8 @@ describe("conversation feed last Message", () => {
     const conversationId = "local:test:last-message-progress";
     await recordActivity(conversationId, 1_000);
     const viewer = await resolveViewer("progress-reader@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),
@@ -99,7 +99,8 @@ describe("conversation feed last Message", () => {
     const conversationId = "local:test:last-message-unstored";
     await recordActivity(conversationId, 1_000);
     const viewer = await resolveViewer("unstored-reader@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),
@@ -108,14 +109,16 @@ describe("conversation feed last Message", () => {
       });
     const replyAt = await appendMessage(conversationId, {});
     // The append stores the time, so the feed reads no events for it.
-    const [stored] = await getDb()
+    const [stored] = await getAppContext()
+      .sql.db()
       .select({ lastMessageAt: juniorConversations.lastMessageAt })
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, conversationId));
     expect(stored?.lastMessageAt?.toISOString()).toBe(replyAt);
 
     // Rows written before the stored time have none.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ lastMessageAt: null })
       .where(eq(juniorConversations.conversationId, conversationId));

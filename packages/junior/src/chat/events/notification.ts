@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { AppContext } from "@/app/context-types";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import {
@@ -406,8 +407,8 @@ async function authorIsCreator(
 ): Promise<boolean> {
   if (!creator || author?.status !== "trusted" || !author.actor) return false;
   const [mine, theirs] = await Promise.all([
-    readActorIdentity(creator),
-    readActorIdentity(author.actor),
+    readActorIdentity(getAppContext(), creator),
+    readActorIdentity(getAppContext(), author.actor),
   ]);
   return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
 }

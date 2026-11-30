@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   clearWorkspaceSnapshots,
   invalidateReadySnapshot,
@@ -25,7 +25,7 @@ async function insertReadySnapshot(
   snapshot: WorkspaceSnapshot,
 ): Promise<void> {
   const now = new Date();
-  await getDb().insert(juniorSnapshots).values({
+  await getAppContext().sql.db().insert(juniorSnapshots).values({
     id: randomUUID(),
     workspaceId,
     profileHash: snapshot.profileHash,
@@ -94,7 +94,11 @@ describe("Workspace snapshot store", () => {
       ),
     ).resolves.toBe(true);
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, build.profileHash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        build.profileHash,
+      ),
     ).resolves.toMatchObject({ build: { id: build.id, status: "building" } });
     await insertReadySnapshot(workspace.id, {
       id: "snapshot-independent",
@@ -104,7 +108,11 @@ describe("Workspace snapshot store", () => {
       profileHash: build.profileHash,
     });
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, build.profileHash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        build.profileHash,
+      ),
     ).resolves.toMatchObject({
       build: { id: build.id, status: "building" },
       ready: { id: "snapshot-independent" },
@@ -156,7 +164,7 @@ describe("Workspace snapshot store", () => {
     });
 
     const state = await loadSnapshotsForProfile(
-      getDb(),
+      getAppContext().sql.db(),
       workspace.id,
       build.profileHash,
     );
@@ -225,10 +233,14 @@ describe("Workspace snapshot store", () => {
       ),
     ).resolves.toEqual({ written: true, replacedBuilderNames: [] });
     await expect(
-      clearWorkspaceSnapshots(getDb(), workspace.id),
+      clearWorkspaceSnapshots(getAppContext().sql.db(), workspace.id),
     ).resolves.toEqual(["builder-three"]);
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, build.profileHash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        build.profileHash,
+      ),
     ).resolves.toEqual({ build: null, ready: null });
 
     const previousRecipe = {

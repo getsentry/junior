@@ -1,5 +1,6 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
@@ -35,7 +36,7 @@ async function recordOpenConversation(input: {
     title: input.title,
     visibility: "public",
   });
-  await storeConversationMetadataFixture(getDb(), {
+  await storeConversationMetadataFixture(getAppContext().sql.db(), {
     conversationId: input.conversationId,
     summary: input.summary,
     throughSeq: 1,
@@ -107,9 +108,12 @@ describe("related conversations", () => {
     });
     // The person who asks and one other person take part in the root. The
     // other person's name is only on their Slack Identity.
-    const requester = await resolveViewerUser(webTestActor.email);
-    const other = await resolveViewerUser("bob@example.com");
-    await getDb().insert(juniorIdentities).values({
+    const requester = await resolveViewerUser(
+      getAppContext(),
+      webTestActor.email,
+    );
+    const other = await resolveViewerUser(getAppContext(), "bob@example.com");
+    await getAppContext().sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
       displayName: "Bob Example",
       id: "identity-bob-slack",
@@ -119,7 +123,8 @@ describe("related conversations", () => {
       updatedAt: new Date(),
       userId: other!.id,
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values(
         [requester!, other!].map((user, index) => ({

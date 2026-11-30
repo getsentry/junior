@@ -171,7 +171,7 @@ async function seedConversationBackfill(
 
 /** Build the turn-state preparer from injected conversation services. */
 export function createPrepareTurnState(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   deps: PrepareTurnStateDeps,
 ) {
   return async function prepareTurnState(

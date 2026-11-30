@@ -9,11 +9,7 @@ import {
   conversationDetailReportSchema,
   versionsSchema,
 } from "@/api/schema";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openConversationProjection } from "@/chat/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -28,7 +24,7 @@ import {
 import { and, eq } from "drizzle-orm";
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error("Missing test viewer");
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -191,7 +187,8 @@ describe("conversation forks", () => {
         ],
       },
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ title: "Blue option plan" })
       .where(eq(juniorConversations.conversationId, source));
@@ -212,7 +209,8 @@ describe("conversation forks", () => {
     // The fork gets its own url Attachments for the links of the messages
     // it copies, at the same seqs, for the feed.
     const links = (conversationId: string) =>
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({
           position: juniorMessageAttachments.position,
           seq: juniorMessageAttachments.seq,
@@ -241,7 +239,8 @@ describe("conversation forks", () => {
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
-    const [row] = await getDb()
+    const [row] = await getAppContext()
+      .sql.db()
       .select()
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, forkId));
@@ -363,7 +362,8 @@ describe("conversation forks", () => {
       ).status,
     ).toBe(401);
     expect(
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .select()
         .from(juniorConversations)
         .where(eq(juniorConversations.forkedFromConversationId, source)),

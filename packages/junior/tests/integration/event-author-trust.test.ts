@@ -128,7 +128,8 @@ describe("Event author trust", () => {
     const dashboardAuthor = {
       platform: "web" as const,
       email: "author@example.com",
-      userId: (await resolveViewerUser("author@example.com"))!.id,
+      userId: (await resolveViewerUser(getAppContext(), "author@example.com"))!
+        .id,
     };
     await resolveActorIdentityId(getAppContext().sql, dashboardAuthor);
     getPluginTools({

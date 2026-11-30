@@ -69,7 +69,10 @@ describe("conversation list API", () => {
         .update(juniorConversations)
         .set({ stoppedAt: new Date() })
         .where(eq(juniorConversations.conversationId, privateId));
-      const viewer = await resolveViewerUser("viewer@example.com");
+      const viewer = await resolveViewerUser(
+        getAppContext(),
+        "viewer@example.com",
+      );
       expect(viewer).toBeDefined();
       await fixture.sql
         .db()

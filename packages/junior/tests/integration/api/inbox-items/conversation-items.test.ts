@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { conversationQuestionsReportSchema } from "@/api/schema";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "../../../fixtures/questions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -78,7 +78,8 @@ describe("inbox items of a Conversation", () => {
       source: "web",
       visibility: "public",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1),
@@ -186,7 +187,8 @@ describe("inbox items of a Conversation", () => {
     });
     // The transcript reads the asked questions and their answers from the
     // Conversation alone, newest first. It sends no SQL to the Inbox.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorQuestions)
       .set({ createdAt: new Date("2026-10-01T12:01:00.000Z") })
       .where(eq(juniorQuestions.id, item.subject.id));

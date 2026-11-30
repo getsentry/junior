@@ -91,11 +91,12 @@ async function tellPerson(
 }
 
 function resolveActingUser(
+  app: Pick<AppContext, "sql">,
   services: SlackInboxItemServices,
   payload: SlackInteractivePayload,
   target: CardTarget,
 ) {
-  return resolveSlackActingUser({
+  return resolveSlackActingUser(app, {
     botName: services.botName,
     isAuthorAllowed: services.isAuthorAllowed,
     payload,
@@ -147,7 +148,7 @@ async function act(
   },
 ): Promise<void> {
   const { services, target } = args;
-  const actor = await resolveActingUser(services, args.payload, target);
+  const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
   const conversationId = await resolveSlackInboxItemCardConversationId({
     channelId: target.channelId,
@@ -244,7 +245,12 @@ async function openAnswerForm(
   if (!triggerId) {
     throw new Error("Slack inbox item form payload is missing a trigger id");
   }
-  const actor = await resolveActingUser(args.services, args.payload, target);
+  const actor = await resolveActingUser(
+    app,
+    args.services,
+    args.payload,
+    target,
+  );
   if (!actor) return;
   let item: InboxItem;
   try {

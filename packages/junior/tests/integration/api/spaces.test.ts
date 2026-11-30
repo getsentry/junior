@@ -23,7 +23,7 @@ import type {
   LocationConfigurationService,
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
@@ -490,7 +490,7 @@ describe("Spaces API", () => {
       move({ conversation_id: conversationId, space: others.id }),
     ).rejects.toThrow("Join the Space to add work to it.");
     // A Lead moves it into its own Space with no Space named.
-    const lead = await getSpaceRoot(first.id);
+    const lead = await getSpaceRoot(getAppContext(), first.id);
     expect(
       await move(
         { conversation_id: conversationId },
@@ -638,9 +638,15 @@ describe("Spaces API", () => {
     const sibling = await startConversation(ana, "payroll-sibling", {
       spaceId: space.id,
     });
-    expect(await canReadConversation(getDb(), sibling, inSpace)).toBe(true);
-    expect(await canReadConversation(getDb(), oneOff, inSpace)).toBe(false);
-    expect(await canReadConversation(getDb(), inSpace, oneOff)).toBe(true);
+    expect(
+      await canReadConversation(getAppContext().sql.db(), sibling, inSpace),
+    ).toBe(true);
+    expect(
+      await canReadConversation(getAppContext().sql.db(), oneOff, inSpace),
+    ).toBe(false);
+    expect(
+      await canReadConversation(getAppContext().sql.db(), inSpace, oneOff),
+    ).toBe(true);
     expect((await moveTo(ana, inSpace, null)).status).toBe(409);
 
     // A Space keeps the visibility it was created with.
@@ -675,7 +681,8 @@ describe("Spaces API", () => {
       source: "slack",
       visibility: "public",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(1_000),

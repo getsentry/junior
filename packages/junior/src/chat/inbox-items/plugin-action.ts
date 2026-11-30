@@ -41,7 +41,7 @@ export async function runPluginInboxItemAction(
   await hook({
     ...basePluginContext(app, plugin),
     action: args.action,
-    codeChanges: createPluginCodeChanges(pluginName),
+    codeChanges: createPluginCodeChanges(app, pluginName),
     conversationId,
     subject: {
       id: item.subject.id,

@@ -118,7 +118,7 @@ export async function setCachedSnapshot(
 }
 
 async function build(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
@@ -295,7 +295,7 @@ function getRebuildReason(params: {
 
 /** Resolve or build the reusable snapshot for the current dependency profile. */
 export async function resolve(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   params: {
     runtime: string;
     timeoutMs: number;

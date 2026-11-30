@@ -84,7 +84,11 @@ describe("money totals in micro-USD", () => {
           source: "slack",
           updatedAtMs: atMs,
         });
-        await recordWarmupCost("anthropic/claude-opus-5.5", costUsd);
+        await recordWarmupCost(
+          getAppContext(),
+          "anthropic/claude-opus-5.5",
+          costUsd,
+        );
       }
 
       const expected = microUsdTotal(costs);
@@ -111,7 +115,7 @@ describe("money totals in micro-USD", () => {
         microUsdTotal(costs.filter((_, index) => index % 6 === 0)),
       );
 
-      const savings = await readCacheWarmingSavings(7, NOW_MS);
+      const savings = await readCacheWarmingSavings(getAppContext(), 7, NOW_MS);
       expect(savings.totals.warmupCostUsd).toBe(expected);
     } finally {
       await fixture.close();

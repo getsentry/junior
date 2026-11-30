@@ -6,7 +6,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { conversationWatchesReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import {
   createTimerWatch,
   createWatch,
@@ -33,7 +33,7 @@ async function requestWatches(conversationId: string) {
 }
 
 async function viewerApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -193,7 +193,8 @@ describe("conversation watches API", () => {
     }
     const owner = await viewerApi("watcher@example.com");
     const outsider = await viewerApi("outsider@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),

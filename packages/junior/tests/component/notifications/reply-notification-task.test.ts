@@ -27,7 +27,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -84,7 +83,7 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 
 /** The Junior API as the signed-in dashboard user. */
 async function viewerApp() {
-  const viewer = await resolveViewerUser(EMAIL);
+  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -96,7 +95,7 @@ async function viewerApp() {
 
 /** The Conversation routes as the viewer, with a test work queue. */
 async function viewerMessagesApp() {
-  const viewer = await resolveViewerUser(EMAIL);
+  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer!);
@@ -145,7 +144,8 @@ async function readConversation(conversationId: string, lastReadSeq: number) {
 
 /** The reply notices of one Conversation, oldest first. */
 async function replyNotices(conversationId: string) {
-  const rows = await getDb()
+  const rows = await getAppContext()
+    .sql.db()
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)
     .where(
@@ -155,12 +155,14 @@ async function replyNotices(conversationId: string) {
       ),
     )
     .orderBy(juniorInboxItems.createdAt);
-  return await Promise.all(rows.map((row) => getInboxItem(getDb(), row.id)));
+  return await Promise.all(
+    rows.map((row) => getInboxItem(getAppContext().sql.db(), row.id)),
+  );
 }
 
 /** Add an open question for the starter, as the agent's card does. */
 async function addQuestion(conversationId: string, userId: string) {
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     subject: { id: randomUUID(), kind: "question" },
     assignedToEveryone: false,
     assigneeUserIds: [userId],
@@ -187,7 +189,7 @@ async function addQuestion(conversationId: string, userId: string) {
 
 /** Act on one Inbox item as the viewer, as the Inbox does. */
 async function actOnItem(id: string, action: "dismiss") {
-  const viewer = await resolveViewerUser(EMAIL);
+  const viewer = await resolveViewerUser(getAppContext(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -265,7 +267,7 @@ async function completeDashboardTurn(
     title: "Deploy status",
     visibility: "private",
   });
-  const user = await resolveViewerUser(EMAIL);
+  const user = await resolveViewerUser(getAppContext(), EMAIL);
   if (!user) throw new Error("Test user was not created");
   await upsertTurnRecord(getAppContext(), {
     actor: webActorFromUser({ ...user, displayName: "Alice Example" }),
@@ -438,7 +440,7 @@ describe("reply notification task", () => {
       start: "09:00",
       end: "18:00",
     });
-    const user = await resolveViewerUser(EMAIL);
+    const user = await resolveViewerUser(getAppContext(), EMAIL);
     const conversationId = `local:web:${randomUUID()}`;
 
     await completeDashboardTurn("The deploy started.", undefined, {
@@ -571,7 +573,7 @@ describe("reply notification task", () => {
       start: "09:00",
       end: "18:00",
     });
-    const user = await resolveViewerUser(EMAIL);
+    const user = await resolveViewerUser(getAppContext(), EMAIL);
     const conversationId = `local:web:${randomUUID()}`;
     const replies: string[] = [];
     const turn = async (reply: string, turnSource?: Source): Promise<void> => {

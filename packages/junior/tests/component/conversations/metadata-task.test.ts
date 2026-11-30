@@ -235,7 +235,7 @@ describe("Conversation metadata task", () => {
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const conversationId = `local:metadata:${idSuffix}`;
-    const { getConversationStore, getDb } = await import("@/chat/db");
+    const { getConversationStore } = await import("@/chat/db");
     await getConversationStore().recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
@@ -249,7 +249,8 @@ describe("Conversation metadata task", () => {
       params: { conversationId: id, sessionId: turnId },
     });
     const readMetadata = async (id = conversationId) => {
-      const [row] = await getDb()
+      const [row] = await getAppContext()
+        .sql.db()
         .select({
           metadataThroughSeq: juniorConversations.metadataThroughSeq,
           summary: juniorConversations.summary,
@@ -259,7 +260,8 @@ describe("Conversation metadata task", () => {
       return row;
     };
     const readEmbeddings = () =>
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({
           conversationId: juniorConversationEmbeddings.conversationId,
           model: juniorConversationEmbeddings.model,
@@ -300,7 +302,8 @@ describe("Conversation metadata task", () => {
       },
     ]);
     // The model cost goes to the Conversation as a `junior` cost event.
-    const costEvents = await getDb()
+    const costEvents = await getAppContext()
+      .sql.db()
       .select({ payload: juniorConversationEvents.payload })
       .from(juniorConversationEvents)
       .where(eq(juniorConversationEvents.type, "structured_event"));
@@ -385,7 +388,8 @@ describe("Conversation metadata task", () => {
       instruction: "Do not summarize after private transcript purge.",
       turnId: "purged-turn",
     });
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ transcriptPurgedAt: new Date(30) })
       .where(eq(juniorConversations.conversationId, purgedConversationId));
@@ -394,7 +398,7 @@ describe("Conversation metadata task", () => {
     });
     expect(TEST.calls).toHaveLength(3);
     await expect(
-      writeConversationMetadata(getDb(), {
+      writeConversationMetadata(getAppContext().sql.db(), {
         conversationId: purgedConversationId,
         summary: "Late summary.",
         throughSeq: 1,

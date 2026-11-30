@@ -15,11 +15,7 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getDb,
-} from "@/chat/db";
+import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -73,7 +69,8 @@ export const failingAgentRunner: AgentRunner = {
 
 /** The newest Event seq of the Conversation. */
 export async function lastSeq(conversationId: string): Promise<number> {
-  const [row] = await getDb()
+  const [row] = await getAppContext()
+    .sql.db()
     .select({ seq: max(juniorConversationEvents.seq) })
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
@@ -84,12 +81,14 @@ export async function lastSeq(conversationId: string): Promise<number> {
 export async function recordStarterMessage(
   conversationId: string,
 ): Promise<void> {
-  const [root] = await getDb()
+  const [root] = await getAppContext()
+    .sql.db()
     .select({ actorIdentityId: juniorConversations.actorIdentityId })
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, conversationId));
   const seq = (await lastSeq(conversationId)) + 1;
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationEvents)
     .values({
       actorIdentityId: root!.actorIdentityId,
@@ -115,7 +114,7 @@ export function detailPath(conversationId: string): string {
 /** Wire Conversation work and the dashboard API as the web test viewer. */
 export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
   const work = await createConversationWorkHarness(agentRunner);
-  const viewer = await resolveViewerUser(webTestActor.email);
+  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
   if (!viewer) throw new Error("Expected the web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
   const app = new Hono<JuniorApiEnv>();

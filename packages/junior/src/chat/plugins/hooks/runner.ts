@@ -5,7 +5,6 @@ import type {
   OwnedObjectAnnotation,
   PluginMcpContent,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
   assertToolChangesObjects,
@@ -163,12 +162,12 @@ export function createPluginHookRunner(
               ? { conversationLink: { url: conversationUrl } }
               : undefined),
             resolveWorkOwner: async () =>
-              await resolveWorkOwner({
+              await resolveWorkOwner(app, {
                 actor: input.actor,
                 conversationId: tool.conversationId,
                 resolveActor: async () =>
                   input.actor
-                    ? await readActorIdentity(input.actor)
+                    ? await readActorIdentity(app, input.actor)
                     : undefined,
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
@@ -186,12 +185,13 @@ export function createPluginHookRunner(
         if (!hook) {
           continue;
         }
+
         // A read changes no object, so its hook gets no annotation store.
         const annotations =
           tool.conversationId && !tool.readOnly
             ? createPluginAnnotations({
                 conversationId: tool.conversationId,
-                db: getDb(),
+                db: app.sql.db(),
                 plugin: plugin.manifest.name,
               })
             : undefined;
@@ -348,7 +348,7 @@ export function createPluginHookRunner(
               users: {
                 resolveActor: async () =>
                   input.actor
-                    ? await readActorIdentity(input.actor)
+                    ? await readActorIdentity(app, input.actor)
                     : undefined,
               },
               juniorRoot: SANDBOX_JUNIOR_ROOT,

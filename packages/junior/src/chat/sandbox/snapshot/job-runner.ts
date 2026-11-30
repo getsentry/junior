@@ -1,7 +1,6 @@
 /** Build Workspace snapshots in a background job. */
 import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { ingestEvent } from "@/chat/events/ingest";
@@ -182,7 +181,10 @@ export async function processWorkspaceSnapshotJob(
 
 /** Start a snapshot build when no ready snapshot exists. */
 export async function ensureWorkspaceSnapshotBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "queue" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+  >,
   input: {
     workspace: Workspace;
     sendAgain?: boolean;
@@ -195,7 +197,7 @@ export async function ensureWorkspaceSnapshotBuild(
     );
   }
   const current = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     input.workspace.id,
     value.hash,
   );

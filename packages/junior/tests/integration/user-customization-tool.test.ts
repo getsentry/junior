@@ -91,7 +91,7 @@ describe("user customization tool", () => {
         "user-customization": true,
       },
     });
-    const user = await resolveViewerUser("person@example.com");
+    const user = await resolveViewerUser(getAppContext(), "person@example.com");
     if (!user) throw new Error("missing user");
     const runtime = context({
       resolveActorIdentity: async () => ({ identity: IDENTITY, user }),

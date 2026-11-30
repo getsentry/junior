@@ -78,7 +78,7 @@ export async function syncLocalOAuthCredential(
 
 /** Verify and store one credential sent by the local CLI over loopback. */
 export async function receiveLocalOAuthCredential(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   request: Request,
 ): Promise<Response> {
   const hostname = new URL(request.url).hostname;

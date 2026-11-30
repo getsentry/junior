@@ -9,7 +9,6 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { getDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
@@ -235,7 +234,10 @@ describe("Thread input", () => {
       const threadId = await startFinishedThread(harness);
       // A writer of an older deploy leaves the tree null. Missing visibility
       // is private.
-      await getDb().update(juniorConversations).set({ visibility: null });
+      await getAppContext()
+        .sql.db()
+        .update(juniorConversations)
+        .set({ visibility: null });
 
       await expect(
         sendPersonMessage(harness, threadId, "person-1"),
@@ -249,7 +251,8 @@ describe("Thread input", () => {
 
       // A Thread with no visibility under a public root runs public.
       await sendPersonMessage(harness, threadId, "person-2");
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ visibility: "public" })
         .where(
@@ -268,7 +271,10 @@ describe("Thread input", () => {
   it("runs a person's Turn in a Thread under a private web root", async () => {
     const harness = await createHarness();
     try {
-      const viewer = await resolveViewerUser(webTestActor.email);
+      const viewer = await resolveViewerUser(
+        getAppContext(),
+        webTestActor.email,
+      );
       if (!viewer) throw new Error("Expected a web test viewer");
       const root = await createAndEnqueueConversation(
         getAppContext(),

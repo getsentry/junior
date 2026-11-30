@@ -25,7 +25,7 @@ function requirePluginWithMcp(provider: string): PluginDefinition {
 
 /** Create one immutable provider authorization attempt for the active turn. */
 export async function createMcpOAuthClientProvider(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   input: {
     provider: string;
     conversationId: string;
@@ -82,7 +82,7 @@ export async function createMcpOAuthClientProvider(
 
 /** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,

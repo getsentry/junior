@@ -4,7 +4,7 @@ import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { logException, logWarn } from "@/chat/logging";
 import { completeText } from "@/chat/core-model";
 import { getPluginConversationTitleContext } from "@/chat/plugins/conversation-title-context";
@@ -23,7 +23,7 @@ import type {
 // context.
 function titleContext(): Pick<
   AppContext,
-  "catalog" | "config" | "conversationTitles" | "plugins" | "state"
+  "catalog" | "config" | "conversationTitles" | "plugins" | "sql" | "state"
 > {
   return getAppContext();
 }
@@ -81,6 +81,7 @@ function getRunInputMessage(
  * failed Location read keeps the install defaults, so the title still works.
  */
 async function resolveTitleConfiguration(
+  app: Pick<AppContext, "sql">,
   destination: Destination | undefined,
 ): Promise<Record<string, unknown>> {
   const defaults = getConfigDefaults();
@@ -88,7 +89,10 @@ async function resolveTitleConfiguration(
   try {
     return {
       ...defaults,
-      ...(await readLocationConfigurationValues({ db: getDb(), destination })),
+      ...(await readLocationConfigurationValues({
+        db: app.sql.db(),
+        destination,
+      })),
     };
   } catch (error) {
     logWarn("conversation.title.configuration.failed", {
@@ -100,7 +104,7 @@ async function resolveTitleConfiguration(
 }
 
 async function ensureConversationTitleOnce(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;
@@ -145,6 +149,7 @@ async function ensureConversationTitleOnce(
         kind === "conversation"
           ? await getPluginConversationTitleContext(app, {
               configuration: await resolveTitleConfiguration(
+                app,
                 stored?.destination,
               ),
               text: sourceText,

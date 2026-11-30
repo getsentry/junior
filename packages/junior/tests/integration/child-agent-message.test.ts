@@ -5,7 +5,7 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import type { AgentRun } from "@/chat/agent/types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
@@ -352,8 +352,12 @@ describe("messageAgent", () => {
       });
       // The person behind the Slack Actor is a participant of one private
       // target. That does not let any other Conversation reach it.
-      const ana = await resolveViewerUserFromSql(getDb(), "ana@example.com");
-      await getDb()
+      const ana = await resolveViewerUserFromSql(
+        getAppContext().sql.db(),
+        "ana@example.com",
+      );
+      await getAppContext()
+        .sql.db()
         .insert(juniorIdentities)
         .values({
           createdAt: new Date(1),
@@ -369,7 +373,8 @@ describe("messageAgent", () => {
           target: juniorIdentities.id,
           set: { userId: ana!.id },
         });
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationParticipants)
         .values({
           lastMessageAt: new Date(1),
@@ -503,8 +508,12 @@ describe("messageAgent", () => {
         threadTs: "1712345.0002",
         visibility: "private",
       });
-      const ana = await resolveViewerUserFromSql(getDb(), "ana@example.com");
-      await getDb()
+      const ana = await resolveViewerUserFromSql(
+        getAppContext().sql.db(),
+        "ana@example.com",
+      );
+      await getAppContext()
+        .sql.db()
         .insert(juniorIdentities)
         .values({
           createdAt: new Date(1),
@@ -520,15 +529,17 @@ describe("messageAgent", () => {
           target: juniorIdentities.id,
           set: { userId: ana!.id },
         });
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ actorIdentityId: "identity:T123:U123" })
         .where(eq(juniorConversations.conversationId, privateMember));
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ title: "Classifier queue backlog" })
         .where(eq(juniorConversations.conversationId, publicTarget));
-      await storeConversationMetadataFixture(getDb(), {
+      await storeConversationMetadataFixture(getAppContext().sql.db(), {
         conversationId: publicTarget,
         summary: "Opened the deploy check pull request.",
         throughSeq: 1,
@@ -590,7 +601,8 @@ describe("messageAgent", () => {
         ],
       });
       // An archived conversation is hidden.
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({ archivedAt: new Date(2) })
         .where(eq(juniorConversations.conversationId, publicTarget));

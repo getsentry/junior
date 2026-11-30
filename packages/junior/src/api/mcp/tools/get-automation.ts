@@ -52,7 +52,7 @@ export function registerGetAutomationTool(
       try {
         const [automation, list] = await Promise.all([
           readViewerAutomationSummary(app, user, id),
-          readViewerAutomationExecutions(user, id),
+          readViewerAutomationExecutions(app, user, id),
         ]);
         if (!automation) return mcpToolError("Automation not found.");
         return mcpToolResult({

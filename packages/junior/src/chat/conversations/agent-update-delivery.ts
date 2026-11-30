@@ -20,7 +20,7 @@ import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
 import {
   addQuietEventNote,
@@ -109,7 +109,7 @@ export async function deliverAgentUpdate(
           if (
             !isAgentResourceType(current.resourceType) ||
             !(await canReadConversation(
-              getDb(),
+              app.sql.db(),
               current.conversationId,
               args.conversationId,
             ))

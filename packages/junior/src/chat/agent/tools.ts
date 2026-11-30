@@ -136,7 +136,6 @@ export interface RunSandbox {
 
 /** Create the run's sandbox handle without acquiring a sandbox. */
 export async function createRunSandbox(
-  app: Pick<AppContext, "sql">,
   args: RunSandboxArgs,
 ): Promise<RunSandbox> {
   const pluginHooks = createPluginHookRunner(args.app, {
@@ -176,7 +175,7 @@ export async function createRunSandbox(
     artifacts: attachmentStorage
       ? createArtifactSync({
           conversationId: args.run.conversationId,
-          db: app.sql,
+          db: args.app.sql,
           storage: attachmentStorage,
         })
       : undefined,
@@ -187,7 +186,7 @@ export async function createRunSandbox(
         await renewPreviewOrigins(
           args.app,
           sandbox,
-          async () => (await readActorIdentity(actor))?.user,
+          async () => (await readActorIdentity(args.app, actor))?.user,
         );
       }
       await pluginHooks.prepareSandbox(sandbox);
@@ -213,7 +212,10 @@ export function createPromptHookContext(args: {
     ...(args.run.location ? { locationId: args.run.location.id } : undefined),
     ...resolveToolRuntimeRoute({ actor, run: args.run }),
     ...(actor
-      ? { resolveActorIdentity: async () => await readActorIdentity(actor) }
+      ? {
+          resolveActorIdentity: async () =>
+            await readActorIdentity(args.app, actor),
+        }
       : undefined),
     userText: turnRequestText(args.run),
   };
@@ -553,7 +555,7 @@ export async function wireAgentTools(
     ...(args.currentActor
       ? {
           resolveActorIdentity: async () =>
-            await readActorIdentity(args.currentActor!),
+            await readActorIdentity(args.app, args.currentActor!),
         }
       : undefined),
     ...bindTurnTools(

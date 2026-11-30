@@ -16,7 +16,7 @@ vi.mock("@vercel/sandbox", () => ({
   },
 }));
 
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
@@ -118,7 +118,11 @@ describe("Workspace snapshot completion", () => {
     }
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        value.hash,
+      ),
     ).resolves.toMatchObject({
       build: null,
       ready: { id: "snapshot-ready", sizeBytes: 4_194_304 },
@@ -127,7 +131,8 @@ describe("Workspace snapshot completion", () => {
       getCachedSnapshot(getAppContext(), value.hash),
     ).resolves.toBeNull();
     await expect(
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({ sandboxName: juniorSnapshots.buildSandboxName })
         .from(juniorSnapshots)
         .where(eq(juniorSnapshots.id, buildId)),
@@ -186,7 +191,11 @@ describe("Workspace snapshot completion", () => {
     );
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        value.hash,
+      ),
     ).resolves.toMatchObject({
       build: {
         status: "failed",
@@ -234,7 +243,11 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toSatisfy(isWorkspaceSnapshotNotReadyError);
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        value.hash,
+      ),
     ).resolves.toMatchObject({
       build: { status: "building" },
       ready: null,
@@ -287,7 +300,11 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toThrow("status code 404");
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        value.hash,
+      ),
     ).resolves.toMatchObject({
       build: { status: "failed", error: "status code 404" },
       ready: null,
@@ -336,7 +353,11 @@ describe("Workspace snapshot completion", () => {
     ).rejects.toMatchObject({ name: "AbortError", message: "Turn cancelled" });
 
     await expect(
-      loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+      loadSnapshotsForProfile(
+        getAppContext().sql.db(),
+        workspace.id,
+        value.hash,
+      ),
     ).resolves.toMatchObject({
       build: { status: "building", error: null },
       ready: null,
@@ -418,7 +439,11 @@ describe("Workspace snapshot completion", () => {
         "Workspace snapshot build phase timed out after 10 minutes",
       );
       await expect(
-        loadSnapshotsForProfile(getDb(), workspace.id, value.hash),
+        loadSnapshotsForProfile(
+          getAppContext().sql.db(),
+          workspace.id,
+          value.hash,
+        ),
       ).resolves.toMatchObject({
         build: {
           status: "failed",

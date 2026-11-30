@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
 import { rootConversationIsArchived } from "@/chat/conversations/sql/participants";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import {
   isConversationWorkDone,
   listConversationWork,
@@ -34,7 +34,7 @@ export async function readSegmentState(
     return { workState: "open", archived };
   }
   const lastUserMessageAt = (
-    await readLastUserMessageAtByConversation(getDb(), [conversationId])
+    await readLastUserMessageAtByConversation(app.sql.db(), [conversationId])
   ).get(conversationId);
   // No grace period: the work is done when it finished before now.
   const done = isConversationWorkDone(

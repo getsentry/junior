@@ -30,7 +30,7 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { saveObjectAnnotations } from "@/chat/conversations/annotation-results";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import {
@@ -220,7 +220,8 @@ describe("child agent spawn and result delivery", () => {
 
       // Bad data: no writer can link a root to its own descendant. The chain
       // then has no root, so no Conversation in it can spawn.
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversations)
         .set({
           kind: "task",
@@ -318,7 +319,12 @@ describe("child agent spawn and result delivery", () => {
       // The root shows the annotations of every child below it.
       const keys = ["getsentry/junior#1", "getsentry/junior#2"];
       expect(
-        (await listConversationAnnotations(getDb(), slackParentConversationId))
+        (
+          await listConversationAnnotations(
+            getAppContext().sql.db(),
+            slackParentConversationId,
+          )
+        )
           .map((annotation) => annotation.key)
           .sort(),
       ).toEqual(keys);

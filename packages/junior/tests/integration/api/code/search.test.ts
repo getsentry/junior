@@ -9,7 +9,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -19,7 +19,7 @@ import { expectSqlBudget } from "../../../fixtures/sql-budget";
 
 /** A dashboard API signed in as one person. */
 async function signedIn(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -66,7 +66,7 @@ async function codeChange(args: {
 }) {
   const repository = args.repository ?? "getsentry/junior";
   const at = new Date(Date.UTC(2026, 7, args.day, 12));
-  await recordCodeChange(getDb(), "github", {
+  await recordCodeChange(getAppContext().sql.db(), "github", {
     conversationIds: args.conversationIds,
     number: args.number,
     openedAt: at,
@@ -118,7 +118,8 @@ describe("code change search API", () => {
       title: "Document the menu",
     });
     const { search, viewer } = await signedIn("ana@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -166,11 +167,13 @@ describe("code change search API", () => {
     }
     // Other Conversations, so a visibility check that reads every root for
     // each matching change costs that read once per change.
-    const [root] = await getDb()
+    const [root] = await getAppContext()
+      .sql.db()
       .select()
       .from(juniorConversations)
       .where(eq(juniorConversations.conversationId, "slack:C1:public"));
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversations)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({

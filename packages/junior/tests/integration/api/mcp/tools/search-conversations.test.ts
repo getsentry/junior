@@ -90,12 +90,12 @@ describe("searchConversations MCP tool", () => {
       title: "Billing notes",
     });
     const space = await createSpace(getAppContext(), {
-      creator: (await resolveViewerUser(MCP_TEST_VIEWER))!,
+      creator: (await resolveViewerUser(getAppContext(), MCP_TEST_VIEWER))!,
       instructions: null,
       name: "Billing migration",
       visibility: "private",
     });
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(getAppContext(), space.id);
     const call = await connectMcpTools();
 
     const result = await call("searchConversations", { q: "billing" });

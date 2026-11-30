@@ -1485,7 +1485,10 @@ describe("agent plugin hooks", () => {
     expect(routes).toHaveLength(1);
     expect(routes[0]?.pluginName).toBe("agent-demo");
     await expect(resolveUser?.("person@example.com")).resolves.toEqual(viewer);
-    expect(resolveViewerUserMock).toHaveBeenCalledWith("person@example.com");
+    expect(resolveViewerUserMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "person@example.com",
+    );
     const response = await routes[0]!.app.fetch(
       new Request("http://localhost/demo"),
       {

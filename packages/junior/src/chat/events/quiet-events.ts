@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readConversationLineage } from "@/chat/conversations/lineage";
 
 /**
@@ -8,8 +9,9 @@ import { readConversationLineage } from "@/chat/conversations/lineage";
  * reported, not when the Watch is created.
  */
 export async function receivesQuietEvents(
+  app: Pick<AppContext, "sql">,
   conversationId: string,
 ): Promise<boolean> {
-  const lineage = await readConversationLineage(conversationId);
+  const lineage = await readConversationLineage(app, conversationId);
   return !lineage.at(-1)?.parentConversationId;
 }

@@ -81,7 +81,7 @@ export async function turnWakeConsumer(
     executor: engineCtx.executor,
     bot,
   });
-  const telemetry = stepTelemetry(engineCtx, bot);
+  const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
   const vision = createVisionContextService(getAppContext(), {
     bot,
     completeText,

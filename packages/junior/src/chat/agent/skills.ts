@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /** Run-scoped skill discovery and explicit invocation. */
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
@@ -61,7 +62,7 @@ export async function recordLoadedSkill(
     await recordSkillLoaded({ conversationId, skillName: skill.name });
   }
   try {
-    await incrementStat({
+    await incrementStat(getAppContext(), {
       namespace: skill.pluginProvider ?? "junior",
       metric: "skill_load",
       name: skill.name,

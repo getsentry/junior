@@ -22,7 +22,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 function viewerApi(email: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     context.set("viewer", viewer);
     await next();
@@ -148,7 +148,7 @@ describe("people code API", () => {
       await recordCodeChange(fixture.sql.db(), "github", aliceFreshChange);
       await recordCodeChange(fixture.sql.db(), "github", bobChange);
       await recordCodeChange(fixture.sql.db(), "github", aliceRequestedChange);
-      const codeChanges = createPluginCodeChanges("github");
+      const codeChanges = createPluginCodeChanges(getAppContext(), "github");
       await codeChanges.associateRequesters({
         identityIds: [alice!.identities[0]!.id],
         providerId: aliceRequestedChange.providerId,

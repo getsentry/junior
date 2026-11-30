@@ -59,8 +59,8 @@ function startedTaskContext(
       plugin: pluginName,
     }),
     cache: createPluginCache(app, pluginName),
-    codeChanges: createPluginCodeChanges(pluginName),
-    conversationChanges: createPluginConversationChanges({
+    codeChanges: createPluginCodeChanges(app, pluginName),
+    conversationChanges: createPluginConversationChanges(app, {
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),
@@ -85,7 +85,7 @@ function startedTaskContext(
       send: options.sendPluginTask,
       tasks: plugin.tasks,
     }),
-    users: createPluginUsers(pluginName),
+    users: createPluginUsers(app, pluginName),
   };
 }
 

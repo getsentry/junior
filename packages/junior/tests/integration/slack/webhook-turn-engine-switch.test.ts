@@ -13,7 +13,7 @@ import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { getChatConfig } from "@/chat/config";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -48,7 +48,8 @@ import { patchConfig } from "../../fixtures/config";
 
 /** Read the Identity id that Slack ingress saved for one author. */
 async function slackIdentityId(userId: string): Promise<string> {
-  const rows = await getDb()
+  const rows = await getAppContext()
+    .sql.db()
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
     .where(
@@ -65,11 +66,13 @@ async function slackIdentityId(userId: string): Promise<string> {
 /** Read the core Turns and inputs of a Conversation. */
 async function coreRows(conversationId: string) {
   const [turns, inputs] = await Promise.all([
-    getDb()
+    getAppContext()
+      .sql.db()
       .select({ id: juniorTurns.id, state: juniorTurns.state })
       .from(juniorTurns)
       .where(eq(juniorTurns.conversationId, conversationId)),
-    getDb()
+    getAppContext()
+      .sql.db()
       .select()
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.conversationId, conversationId)),
@@ -219,7 +222,8 @@ describe("Slack webhook Turn engine switch", () => {
       }),
     ]);
     // The Identity has the author's profile names.
-    const [identity] = await getDb()
+    const [identity] = await getAppContext()
+      .sql.db()
       .select({
         displayName: juniorIdentities.displayName,
         handle: juniorIdentities.handle,
@@ -276,7 +280,8 @@ describe("Slack webhook Turn engine switch", () => {
 
     // Main stores the bot's mention with no author Identity.
     await expect(
-      getDb()
+      getAppContext()
+        .sql.db()
         .select({ actorIdentityId: juniorConversationEvents.actorIdentityId })
         .from(juniorConversationEvents)
         .where(

@@ -14,7 +14,6 @@ import {
   closeDb,
   getConversationEventStore,
   getConversationStore,
-  getDb,
 } from "@/chat/db";
 import { embedConversationEvents } from "@/chat/conversations/event-embedding";
 import {
@@ -29,6 +28,9 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
+
+/** The database of the installed app. */
+const appDb = () => getAppContext().sql.db();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -431,19 +433,19 @@ describe("searchConversationEvents", () => {
     ).resolves.toMatchObject({ events: [] });
     // An event gets a vector after its lexemes are stored.
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
     // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
@@ -451,7 +453,7 @@ describe("searchConversationEvents", () => {
     });
     expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
-    await getDb()
+    await appDb()
       .update(juniorConversationEventEmbeddings)
       .set({ dimensions: 2, embedding: [1, 0], model: "other-embedding" })
       .where(eq(juniorConversationEventEmbeddings.seq, 1));
@@ -460,7 +462,7 @@ describe("searchConversationEvents", () => {
     });
     expect(mixedSizes.events[0]).toMatchObject({ seq: 3 });
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(1);
 
     // Stored lexemes give the same matches. Newer events without stored
@@ -518,14 +520,14 @@ describe("searchConversationEvents", () => {
       events: [{ seq: 6 }],
     });
     await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+      storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(executeTool({ query: "4822" })).resolves.toMatchObject({
       events: [{ seq: 6 }],
     });
     // Text that trims to nothing is not embedded and does not stop the rest.
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(1);
 
     // The input of the running Turn is in the model context already, so a
@@ -581,9 +583,9 @@ describe("searchConversationEvents", () => {
         },
       })),
     );
-    await storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID);
+    await storeConversationEventLexemes(appDb(), CURRENT_CONVERSATION_ID);
     await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+      embedConversationEvents(appDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(2);
   });
 
@@ -653,13 +655,13 @@ describe("searchConversationEvents", () => {
     }
     const storedRows = async (conversationId: string) => {
       const [lexemes, vectors] = await Promise.all([
-        getDb()
+        appDb()
           .select({ seq: juniorConversationEventLexemes.seq })
           .from(juniorConversationEventLexemes)
           .where(
             eq(juniorConversationEventLexemes.conversationId, conversationId),
           ),
-        getDb()
+        appDb()
           .select({ seq: juniorConversationEventEmbeddings.seq })
           .from(juniorConversationEventEmbeddings)
           .where(
@@ -716,7 +718,7 @@ describe("searchConversationEvents", () => {
     // completes.
     await expect(
       backfillEventSearchIndex(getAppContext(), {
-        db: getDb(),
+        db: appDb(),
         deadlineMs: Date.now() + 10_000,
         embedder: {
           ...embedder,
@@ -739,7 +741,7 @@ describe("searchConversationEvents", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       visibility: "public",
     });
-    await getDb()
+    await appDb()
       .insert(juniorConversationEvents)
       .values({
         conversationId: CURRENT_CONVERSATION_ID,

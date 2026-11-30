@@ -204,17 +204,18 @@ const NOT_FOUND =
 
 /** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
+  app: Pick<AppContext, "sql">,
   caller: AutomationToolCaller,
   id: string,
 ): Promise<TaskCandidate> {
-  const candidate = await resolveViewerTaskCandidate(caller.viewer, id);
+  const candidate = await resolveViewerTaskCandidate(app, caller.viewer, id);
   if (!candidate) throw new ToolInputError(NOT_FOUND);
   return candidate;
 }
 
 /** Delete an Automation for a tool. */
 export async function deleteToolAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   const deleted = await deleteAutomation(app, current);
@@ -273,7 +274,7 @@ export const automationSearchInputSchema = z
  * caller sees them. Returns them in search order.
  */
 export async function searchToolAutomations(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   input: z.output<typeof automationSearchInputSchema>,
@@ -302,6 +303,7 @@ export async function searchToolAutomations(
   );
   return {
     automations: await readTaskCandidates(
+      app,
       caller.viewer,
       rows.map((row) => row.id),
     ),

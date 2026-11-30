@@ -8,7 +8,7 @@ import {
   workspaceListSchema,
   workspaceSchema,
 } from "@/api/schema";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   create as createSnapshotProfile,
@@ -31,7 +31,7 @@ async function insertReadySnapshot(
   snapshot: WorkspaceSnapshot,
 ): Promise<void> {
   const now = new Date();
-  await getDb().insert(juniorSnapshots).values({
+  await getAppContext().sql.db().insert(juniorSnapshots).values({
     id: snapshot.id,
     workspaceId,
     profileHash: snapshot.profileHash,
@@ -48,7 +48,7 @@ async function insertReadySnapshot(
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) {
       throw new Error(`missing viewer for ${email}`);
     }
@@ -244,7 +244,11 @@ describe("workspace admin API", () => {
     const created = workspaceSchema.parse(await createResponse.json());
     expect(created.snapshot).toBeNull();
 
-    const workspace = await getWorkspace(getAppContext(), getDb(), created.id);
+    const workspace = await getWorkspace(
+      getAppContext(),
+      getAppContext().sql.db(),
+      created.id,
+    );
     expect(workspace).toBeDefined();
     const profileHash = workspaceProfileHash(
       getAppContext(),
@@ -291,7 +295,11 @@ describe("workspace admin API", () => {
     );
     expect(createResponse.status).toBe(201);
     const created = workspaceSchema.parse(await createResponse.json());
-    const workspace = await getWorkspace(getAppContext(), getDb(), created.id);
+    const workspace = await getWorkspace(
+      getAppContext(),
+      getAppContext().sql.db(),
+      created.id,
+    );
     expect(workspace).toBeDefined();
     const profileHash = workspaceProfileHash(
       getAppContext(),
@@ -355,7 +363,7 @@ describe("workspace admin API", () => {
 
     const changedWorkspace = await getWorkspace(
       getAppContext(),
-      getDb(),
+      getAppContext().sql.db(),
       created.id,
     );
     expect(changedWorkspace).toBeDefined();
@@ -453,7 +461,11 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
       expect(
-        await getWorkspaceByName(getAppContext(), getDb(), "partial-create"),
+        await getWorkspaceByName(
+          getAppContext(),
+          getAppContext().sql.db(),
+          "partial-create",
+        ),
       ).toBeUndefined();
 
       await expect(
@@ -468,9 +480,13 @@ FOR EACH ROW EXECUTE FUNCTION junior_test_reject_workspace_repo()
           ],
         }),
       ).rejects.toThrow(/junior_workspace_repos/);
-      expect(await getWorkspace(getAppContext(), getDb(), original.id)).toEqual(
-        original,
-      );
+      expect(
+        await getWorkspace(
+          getAppContext(),
+          getAppContext().sql.db(),
+          original.id,
+        ),
+      ).toEqual(original);
     } finally {
       await executor.execute(
         "DROP TRIGGER IF EXISTS junior_test_reject_workspace_repo ON junior_workspace_repos",

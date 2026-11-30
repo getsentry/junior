@@ -14,6 +14,8 @@ import {
   instructionProvenanceFor,
 } from "@/chat/conversations/provenance";
 import { getConversationEventStore, getConversationStore } from "@/chat/db";
+import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { createAgent } from "../fixtures/agent";
@@ -503,7 +505,7 @@ describe("cache warming history replay", () => {
     ]);
 
     const nowMs = DAY_2 + 26 * 60 * MINUTE;
-    const { periods, toolWaits } = await scanIdlePeriods({
+    const { periods, toolWaits } = await scanIdlePeriods(getAppContext(), {
       windowStartMs: DAY_1 - MINUTE,
       nowMs,
       budgetMs: 60_000,

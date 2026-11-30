@@ -17,17 +17,18 @@ describe("stats API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      await incrementStat({
+      await incrementStat(getAppContext(), {
         namespace: "junior",
         metric: "skill_load",
         name: "junior-qa",
       });
-      await incrementStat({
+      await incrementStat(getAppContext(), {
         namespace: "junior",
         metric: "skill_load",
         name: "junior-qa",
       });
       await incrementStat(
+        getAppContext(),
         {
           namespace: "github",
           metric: "skill_load",

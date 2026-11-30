@@ -33,6 +33,7 @@ export function createLocationRoutes(options: {
       const { locationId } = context.req.valid("param");
       const viewer = context.get("viewer");
       const report = await readLocationDetailFromSql(
+        options.app,
         options.app.sql.db(),
         locationId,
         viewer ? { viewer } : {},

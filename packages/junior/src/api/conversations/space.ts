@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { getProductionSlackAdapter } from "@/chat/app/production";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
@@ -77,7 +78,9 @@ export async function setConversationSpaceForViewer(
       throwApiError(403, "Join the Space that it is in to move it.");
     }
   }
-  const root = target ? await getSpaceRoot(target.id) : undefined;
+  const root = target
+    ? await getSpaceRoot(getAppContext(), target.id)
+    : undefined;
   const refusal = await setConversationSpace(
     app,
     conversationId,

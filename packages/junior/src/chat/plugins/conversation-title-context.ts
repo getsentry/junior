@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getDb } from "@/chat/db";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { logWarn } from "@/chat/logging";
 import { pluginConfigValues } from "@/chat/plugins/hook-context";
@@ -25,7 +24,7 @@ const CONVERSATION_TITLE_SYSTEM_ACTOR = {
  * Fails open: a failed plugin adds no facts.
  */
 export async function getPluginConversationTitleContext(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   args: {
     configuration: Record<string, unknown>;
     text: string;
@@ -59,7 +58,7 @@ export async function getPluginConversationTitleContext(
               plugin.manifest.name,
               args.configuration,
             ),
-            db: getDb(),
+            db: app.sql.db(),
             egress,
             log: createPluginLogger(plugin.manifest.name),
             plugin: { name: plugin.manifest.name },

@@ -5,14 +5,13 @@ import {
   type ConversationSidebarAnnotation,
   type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { mapBounded } from "@/chat/fan-out";
 
 /** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listConversationSidebarAnnotations(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationIds: string[],
   annotationsByConversation: Map<string, LiveAnnotation[]>,
 ): Promise<Record<string, ConversationSidebarAnnotation[]>> {
@@ -64,7 +63,7 @@ export async function listConversationSidebarAnnotations(
       const result = await hook({
         annotationsByConversationId,
         conversationIds,
-        db: getDb(),
+        db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),

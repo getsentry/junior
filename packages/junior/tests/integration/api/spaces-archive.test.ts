@@ -96,7 +96,7 @@ describe("Space archive API", () => {
 
     // A raced second archive keeps the first time, so restore still
     // brings back what the archive archived.
-    const lead = await getSpaceRoot(space.id);
+    const lead = await getSpaceRoot(getAppContext(), space.id);
     await setConversationArchive(getAppContext(), {
       applyToChildren: true,
       archived: true,

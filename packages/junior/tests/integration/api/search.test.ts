@@ -9,7 +9,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { recordCodeChange } from "@/chat/code/store";
 import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { reembedMemories } from "@/chat/memory/reembed";
@@ -55,7 +55,7 @@ async function person(args: { email: string; slackUserId: string }) {
     destination: { channelId: "C123", platform: "slack", teamId: TEAM_ID },
     visibility: "public",
   });
-  const user = await resolveViewerUser(args.email);
+  const user = await resolveViewerUser(getAppContext(), args.email);
   if (!user) throw new Error(`missing viewer for ${args.email}`);
   return user;
 }
@@ -98,7 +98,7 @@ async function inboxItem(args: {
     source: "slack",
     visibility,
   });
-  const item = await insertInboxItem(getDb(), {
+  const item = await insertInboxItem(getAppContext().sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: args.assigneeUserIds ?? [],
     body: args.body ?? "",
@@ -127,7 +127,7 @@ async function automation(args: {
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.id}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getAppContext(), getDb(), {
+  await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,
@@ -167,7 +167,7 @@ async function memory(
   content: string,
   changes: Partial<MemoryRow> = {},
 ) {
-  const db = memoryDb(getDb());
+  const db = memoryDb(getAppContext().sql.db());
   const nowMs = Date.now();
   await db.insert(juniorMemoryMemories).values({
     content,
@@ -226,11 +226,14 @@ async function rootConversation(args: {
     visibility: args.visibility,
   });
   if (args.participantId) {
-    await getDb().insert(juniorConversationParticipants).values({
-      lastMessageAt: new Date(),
-      rootConversationId: args.conversationId,
-      userId: args.participantId,
-    });
+    await getAppContext()
+      .sql.db()
+      .insert(juniorConversationParticipants)
+      .values({
+        lastMessageAt: new Date(),
+        rootConversationId: args.conversationId,
+        userId: args.participantId,
+      });
   }
 }
 
@@ -257,7 +260,7 @@ describe("search API", () => {
       nowMs: 3_000,
       title: "Deploy the docs",
     });
-    await closeInboxItem(getDb(), {
+    await closeInboxItem(getAppContext().sql.db(), {
       id: closed.id,
       nowMs: 4_000,
       status: "done",
@@ -540,7 +543,7 @@ describe("search API", () => {
     expect(calls).toEqual([["release"]]);
     const today = new Date().toISOString().slice(0, 10);
     expect(
-      (await readStats(today, today)).filter(
+      (await readStats(getAppContext(), today, today)).filter(
         ({ namespace }) => namespace === "search",
       ),
     ).toEqual([
@@ -622,7 +625,7 @@ describe("search API", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const viewer = await person(VIEWER);
     const change = (providerId: string, number: number, title: string) =>
-      recordCodeChange(getDb(), "github", {
+      recordCodeChange(getAppContext().sql.db(), "github", {
         conversationIds: [],
         number,
         openedAt: new Date(1_000),
@@ -636,10 +639,12 @@ describe("search API", () => {
     await change("1002", 947, "Rotate the signing key");
     const pullRequestItem = async (id: string, number: number) => {
       // The opener's row names the Conversation that owns the item.
-      await getDb().execute(
-        sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${number}, 'identity:opener', 'slack:C123:owner', ${id}, now(), now())`,
-      );
-      return insertInboxItem(getDb(), {
+      await getAppContext()
+        .sql.db()
+        .execute(
+          sql`insert into junior_github_pull_request_requesters (repository_full_name, number, identity_id, conversation_id, pull_request_id, created_at, updated_at) values ('getsentry/junior', ${number}, 'identity:opener', 'slack:C123:owner', ${id}, now(), now())`,
+        );
+      return insertInboxItem(getAppContext().sql.db(), {
         assignedToEveryone: false,
         assigneeUserIds: [viewer.id],
         body: `GitHub asks you to review #${number}.`,

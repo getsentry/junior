@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -130,7 +130,7 @@ describe("To-dos for a person in the Inbox", () => {
       }),
     );
     expect(
-      (await waitingConversationIdsQuery(getDb(), ana.id)).map(
+      (await waitingConversationIdsQuery(getAppContext().sql.db(), ana.id)).map(
         (row) => row.conversationId,
       ),
     ).toContain(ROOT);
@@ -257,7 +257,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await todoState(alone!.id)).toEqual(
       expect.objectContaining({ changedBy: "ana@example.com", status: "done" }),
     );
-    expect(await getInboxItem(getDb(), item!.id)).toEqual(
+    expect(await getInboxItem(getAppContext().sql.db(), item!.id)).toEqual(
       expect.objectContaining({ status: "done" }),
     );
     expect(await asAna.items()).toEqual([]);
@@ -277,7 +277,9 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await todoState(stacked!.id)).toEqual(
       expect.objectContaining({ changedBy: "ana@example.com", status: "done" }),
     );
-    expect((await getInboxItem(getDb(), review))?.status).toBe("dismissed");
+    expect((await getInboxItem(getAppContext().sql.db(), review))?.status).toBe(
+      "dismissed",
+    );
     expect(await asAna.items()).toEqual([]);
     expect(await asAna.count()).toEqual(
       expect.objectContaining({ needsViewer: 0, snoozed: 0 }),
@@ -386,7 +388,8 @@ describe("To-dos for a person in the Inbox", () => {
     await conversation(PRIVATE_ROOT, "private");
     const ana = await user("ana@example.com");
     const bob = await user("bob@example.com");
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
@@ -404,7 +407,8 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await inbox(bob).items()).toEqual([]);
 
     // A root with no stored root id is its own root, so Ana still sees it.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .update(juniorConversations)
       .set({ rootConversationId: null })
       .where(eq(juniorConversations.conversationId, PRIVATE_ROOT));
@@ -416,7 +420,8 @@ describe("To-dos for a person in the Inbox", () => {
     );
 
     // When Ana leaves the Conversation, the item leaves her Inbox too.
-    await getDb()
+    await getAppContext()
+      .sql.db()
       .delete(juniorConversationParticipants)
       .where(eq(juniorConversationParticipants.userId, ana.id));
     expect(await inbox(ana).items()).toEqual([]);
@@ -438,7 +443,8 @@ describe("To-dos for a person in the Inbox", () => {
       name: "Payroll audit",
       visibility: "private",
     });
-    const [root] = await getDb()
+    const [root] = await getAppContext()
+      .sql.db()
       .select({ id: juniorConversations.conversationId })
       .from(juniorConversations)
       .where(eq(juniorConversations.spaceId, space.id));

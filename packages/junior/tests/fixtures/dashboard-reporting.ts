@@ -27,8 +27,8 @@ export async function insertLegacyEvent(
     replacesHistory?: boolean;
   },
 ): Promise<void> {
-  const { getDb } = await import("@/chat/db");
-  const [cursor] = await getDb()
+  const [cursor] = await getAppContext()
+    .sql.db()
     .select({
       seq: sql<number | null>`max(${juniorConversationEvents.seq})`,
       historyVersion: sql<
@@ -39,7 +39,8 @@ export async function insertLegacyEvent(
     .where(eq(juniorConversationEvents.conversationId, conversationId));
   const historyVersion = cursor?.historyVersion ?? 0;
   const encoded = encodeEventPayload(args.data);
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversationEvents)
     .values({
       conversationId,
@@ -276,9 +277,10 @@ export async function createChild(args: {
   kind?: "task" | "thread";
   parentConversationId: string;
 }): Promise<void> {
-  const { getConversationEventStore, getDb } = await import("@/chat/db");
+  const { getConversationEventStore } = await import("@/chat/db");
   const at = new Date(3);
-  const [parent] = await getDb()
+  const [parent] = await getAppContext()
+    .sql.db()
     .select({
       rootConversationId: juniorConversations.rootConversationId,
       visibility: juniorConversations.visibility,
@@ -286,7 +288,8 @@ export async function createChild(args: {
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, args.parentConversationId));
   if (!parent?.rootConversationId) throw new Error("Missing conversation root");
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .insert(juniorConversations)
     .values({
       conversationId: args.childConversationId,

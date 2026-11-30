@@ -194,7 +194,7 @@ export async function enqueueAgentDispatch(
       source.kind === "event_automation") &&
     source.automationRunId
   ) {
-    await linkAutomationRunConversation({
+    await linkAutomationRunConversation(app, {
       conversationId,
       runId: source.automationRunId,
     });
@@ -367,7 +367,7 @@ async function readDispatchTurnResult(
 }
 
 async function projectDispatchTurnResult(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   dispatchId: string,
   result: Exclude<
     DispatchTurnResult,
@@ -619,7 +619,7 @@ export function createAgentDispatchConversationWorker(
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
 ): Promise<void> {
   const dispatchId = getDispatchIdForConversation(conversationId);

@@ -7,7 +7,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { personCardReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { closeDb, getConversationStore, getDb } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
@@ -65,7 +65,7 @@ async function anaChange(args: {
   number: number;
   openedAtMs: number;
 }) {
-  await recordCodeChange(getDb(), "github", {
+  await recordCodeChange(getAppContext().sql.db(), "github", {
     conversationIds: ["slack:CPUB:1.000001"],
     ...(args.mergedAtMs ? { mergedAt: new Date(args.mergedAtMs) } : undefined),
     number: args.number,

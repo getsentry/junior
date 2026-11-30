@@ -23,7 +23,7 @@ const { readUserSettings, readViewerAvatarUrl, resolveViewerUser } = vi.hoisted(
     readViewerAvatarUrl: vi.fn(
       async (): Promise<string | undefined> => undefined,
     ),
-    resolveViewerUser: vi.fn(async (email: string) => ({
+    resolveViewerUser: vi.fn(async (_app: unknown, email: string) => ({
       email,
       id: `user:${email}`,
       identities: [] as [],

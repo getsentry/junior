@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
 import type { StateAdapter } from "chat";
@@ -115,7 +116,7 @@ async function authorizeFromElicitation(args: {
   if (!transactionId) {
     throw new Error("ACP authorization URL has no transaction id");
   }
-  const user = await resolveViewerUser(args.email);
+  const user = await resolveViewerUser(getAppContext(), args.email);
   if (!user) throw new Error("ACP test user could not be resolved");
   const completed = await completeAcpAuthorization({
     state: args.state,

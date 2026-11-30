@@ -24,7 +24,6 @@ import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getDb } from "@/chat/db";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -470,12 +469,13 @@ export async function loadUserCustomization(
  * a lookup that fails on one slice does not duplicate the instruction.
  */
 export async function loadAskerTimezone(
+  app: Pick<AppContext, "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   return await findActorTimezone({
     actor,
-    db: getDb(),
+    db: app.sql.db(),
     nowMs: Date.now(),
     resolveUserId: async () =>
       (await context.resolveActorIdentity?.())?.user?.id,
@@ -601,7 +601,7 @@ export async function loadPromptTurnContext(
       ? loadUserCustomization(app, args.context)
       : undefined,
     listWorkspaces(app.sql.db()),
-    loadAskerTimezone(args.currentActor, args.context),
+    loadAskerTimezone(app, args.currentActor, args.context),
   ]);
   return {
     askerTimezone,

@@ -23,7 +23,7 @@ import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
@@ -386,14 +386,16 @@ describe("child agents", () => {
     const harness = await createHarness();
     try {
       // The finished children were written before the open one.
-      const [parent] = await getDb()
+      const [parent] = await getAppContext()
+        .sql.db()
         .select()
         .from(juniorConversations)
         .where(
           eq(juniorConversations.conversationId, slackParentConversationId),
         );
       const finishedAt = new Date(1_700_000_000_000);
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversations)
         .values(
           Array.from({ length: 200 }, (_, index) => ({

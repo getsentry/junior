@@ -25,7 +25,7 @@ import { expectSqlBudget } from "../../fixtures/sql-budget";
 function authenticatedApi(email: string) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     context.set("viewer", viewer);
     await next();

@@ -21,7 +21,7 @@ export function guardianContext(args: {
   /** The Conversations of the work that makes the call. */
   conversationIds(): Promise<string[]>;
 }): GuardianContext {
-  const codeChanges = createPluginCodeChanges(args.plugin);
+  const codeChanges = createPluginCodeChanges(getAppContext(), args.plugin);
   return {
     cache: createPluginCache(getAppContext(), args.plugin),
     egress: createPluginEgress(getAppContext(), {

@@ -24,7 +24,7 @@ async function unused(): Promise<never> {
 }
 
 async function viewer(email: string) {
-  const user = await resolveViewerUser(email);
+  const user = await resolveViewerUser(getAppContext(), email);
   if (!user) throw new Error(`missing viewer for ${email}`);
   return user;
 }

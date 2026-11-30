@@ -3,7 +3,6 @@ import { mapBounded } from "@/chat/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { getDb } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
 import { getInboxItem, type InboxItem } from "@/chat/inbox-items/store";
@@ -95,7 +94,7 @@ async function resolveCardThread(
 }
 
 async function postCard(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   item: InboxItem,
   subjectUrl: string | undefined,
   thread: CardThread,
@@ -109,7 +108,7 @@ async function postCard(
       threadTs: thread.threadTs,
     });
     try {
-      await getDb().insert(juniorInboxItemSlackCards).values({
+      await app.sql.db().insert(juniorInboxItemSlackCards).values({
         channelId: thread.channelId,
         conversationId: thread.conversationId,
         itemId: item.id,
@@ -171,7 +170,7 @@ export async function syncInboxItemSlackCards(
         app.state,
         `inbox-item-slack-cards:${itemId}`,
         async () => {
-          const db = getDb();
+          const db = app.sql.db();
           const item = await getInboxItem(db, itemId);
           if (!item) return;
           const rows = await db

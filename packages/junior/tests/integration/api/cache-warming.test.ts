@@ -14,7 +14,7 @@ import {
   recordIdlePeriodSavings,
   recordWarmupCost,
 } from "@/chat/cache-warming/savings";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { mswServer } from "../../msw/server";
 
@@ -150,7 +150,7 @@ async function readHealth(app: Awaited<ReturnType<typeof authenticatedApi>>) {
 
 // The viewer resolves once here, so a SQL budget counts only the route.
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(email);
+  const viewer = await resolveViewerUser(getAppContext(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
@@ -169,9 +169,9 @@ async function listBreakers(app: Awaited<ReturnType<typeof authenticatedApi>>) {
 
 describe("cache warming API", () => {
   beforeEach(async () => {
-    await resolveViewerUser(ADMIN);
-    await resolveViewerUser(PERSON);
-    await setUserAdminFromSql(getDb(), ADMIN, true);
+    await resolveViewerUser(getAppContext(), ADMIN);
+    await resolveViewerUser(getAppContext(), PERSON);
+    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
   });
 
   afterEach(async () => {
@@ -246,18 +246,20 @@ describe("cache warming API", () => {
     await recordWarmupCost("anthropic/claude-opus-5.5", 0.5);
     vi.setSystemTime(new Date("2031-05-09T08:00:00.000Z"));
     await recordIdlePeriodSavings(
+      getAppContext(),
       "anthropic/claude-opus-5.5",
       { hit: true, oracleUsd: 0.8, savedUsd: 1 },
       { warmed: true, outcome: "saved" },
     );
-    await recordWarmupCost("anthropic/claude-opus-5.5", 0.3);
+    await recordWarmupCost(getAppContext(), "anthropic/claude-opus-5.5", 0.3);
     vi.setSystemTime(new Date("2031-05-10T20:00:00.000Z"));
     await recordIdlePeriodSavings(
+      getAppContext(),
       "anthropic/claude-opus-5.5",
       { hit: false, oracleUsd: 0.2, savedUsd: 0 },
       { warmed: false, outcome: "not_warmed" },
     );
-    await recordWarmupCost("anthropic/claude-opus-5.5", 0.1);
+    await recordWarmupCost(getAppContext(), "anthropic/claude-opus-5.5", 0.1);
 
     // One read of the stats rows of the range, however many days it spans.
     const response = await expectSqlBudget(

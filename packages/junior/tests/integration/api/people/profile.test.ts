@@ -160,6 +160,7 @@ describe("people profile API", () => {
       }
 
       const rootReport = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "owner@example.com",
         {
@@ -216,6 +217,7 @@ describe("people profile API", () => {
       });
 
       const report = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "child@example.com",
         {
@@ -275,6 +277,7 @@ describe("people profile API", () => {
       });
 
       const malformed = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "malformed@example.com",
         { viewer: await signedInViewer("owner@example.com") },
@@ -300,6 +303,7 @@ describe("people profile API", () => {
       await seedPeople(fixture);
 
       const report = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "ALICE@example.com",
       );
@@ -361,6 +365,7 @@ describe("people profile API", () => {
       });
 
       const untrusted = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "untrusted@example.com",
       );
@@ -374,6 +379,7 @@ describe("people profile API", () => {
       });
 
       const blank = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "  ",
       );
@@ -388,6 +394,7 @@ describe("people profile API", () => {
 
       await seedDisplayNameBackfill(fixture);
       const backfilled = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "nameless@example.com",
       );
@@ -442,6 +449,7 @@ describe("people profile API", () => {
       });
 
       const report = await readPeopleProfileFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "web@example.com",
       );
@@ -561,6 +569,7 @@ describe("people profile API", () => {
       const report = await expectSqlBudget(
         () =>
           readPeopleProfileFromSql(
+            getAppContext(),
             getAppContext().sql.db(),
             "aggregate@example.com",
           ),

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /**
  * Keyword search alone for a `searchConversationEvents` call of the agent.
  *
@@ -17,7 +18,7 @@ import {
   KNOWN_CONVERSATION_EVENT_TYPES,
   type ConversationEvent,
 } from "@/chat/conversations/history";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 
 // The fields of the tool input that change what the search returns.
 const searchInputSchema = z.object({
@@ -44,7 +45,7 @@ export async function keywordSearchEvents(
     turnSeq === undefined
       ? (search.before_seq ?? undefined)
       : Math.min(turnSeq, search.before_seq ?? turnSeq);
-  const matches = await searchConversationEventText(getDb(), {
+  const matches = await searchConversationEventText(getAppContext().sql.db(), {
     conversationId,
     limit: search.limit ?? DEFAULT_EVENT_SEARCH_LIMIT,
     query: search.query,

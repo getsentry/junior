@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import {
@@ -68,7 +68,7 @@ async function createServiceAccountApp(): Promise<void> {
 function authenticatedApi(email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
-    const viewer = await resolveViewerUser(email);
+    const viewer = await resolveViewerUser(getAppContext(), email);
     if (!viewer) throw new Error(`missing viewer for ${email}`);
     c.set("viewer", viewer);
     await next();
@@ -119,10 +119,10 @@ describe("service accounts API", () => {
     resetTestEnv({ JUNIOR_BASE_URL: BASE_URL });
     await createServiceAccountApp();
     for (const email of [ADMIN, OTHER_ADMIN, PERSON]) {
-      await resolveViewerUser(email);
+      await resolveViewerUser(getAppContext(), email);
     }
-    await setUserAdminFromSql(getDb(), ADMIN, true);
-    await setUserAdminFromSql(getDb(), OTHER_ADMIN, true);
+    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
+    await setUserAdminFromSql(getAppContext().sql.db(), OTHER_ADMIN, true);
   });
 
   afterEach(async () => {

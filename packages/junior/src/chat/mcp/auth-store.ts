@@ -335,7 +335,7 @@ export async function getLatestMcpAuthSessionForUserProvider(
 }
 
 export async function getMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpStoredOAuthCredentials | undefined> {
@@ -349,7 +349,7 @@ export async function getMcpStoredOAuthCredentials(
   if (stored) return stored;
   // TODO(dcramer): Delete after no legacy `dashboard:` MCP credential keys
   // remain. Web Actors saved them before they used the User id, so move them.
-  const legacyUserId = await findLegacyWebActorUserId(userId);
+  const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (!legacyUserId) return undefined;
   const legacyKey = credentialsKey(legacyUserId, provider);
   const legacy = parseStoredCredentials(
@@ -377,7 +377,7 @@ export async function putMcpStoredOAuthCredentials(
 }
 
 export async function deleteMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
@@ -385,7 +385,7 @@ export async function deleteMcpStoredOAuthCredentials(
   await stateAdapter.delete(credentialsKey(userId, provider));
   // TODO(dcramer): Delete with the legacy read above. A read moves legacy
   // credentials only when the User id has none, so delete both keys.
-  const legacyUserId = await findLegacyWebActorUserId(userId);
+  const legacyUserId = await findLegacyWebActorUserId(app, userId);
   if (legacyUserId) {
     await stateAdapter.delete(credentialsKey(legacyUserId, provider));
   }

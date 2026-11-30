@@ -4,7 +4,6 @@ import type {
   PluginInboxItems,
   PluginInboxSubjectOwner,
 } from "@sentry/junior-plugin-api";
-import { getDb } from "@/chat/db";
 import { createPluginInboxItems } from "@/chat/inbox-items/plugin";
 
 /**
@@ -23,9 +22,11 @@ export async function ownTestPluginSubject(
   conversationId: string,
 ): Promise<void> {
   // The test template has the table (`postgres/global-setup.ts`).
-  await getDb().execute(
-    sql`insert into test_plugin_inbox_owners (subject_id, conversation_id) values (${subjectId}, ${conversationId}) on conflict (subject_id) do update set conversation_id = excluded.conversation_id`,
-  );
+  await getAppContext()
+    .sql.db()
+    .execute(
+      sql`insert into test_plugin_inbox_owners (subject_id, conversation_id) values (${subjectId}, ${conversationId}) on conflict (subject_id) do update set conversation_id = excluded.conversation_id`,
+    );
 }
 
 /**

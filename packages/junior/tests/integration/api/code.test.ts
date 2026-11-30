@@ -437,7 +437,7 @@ describe("code API", () => {
     const fixture = createConfiguredJuniorSqlFixture();
     try {
       await migrateSchema(fixture.sql);
-      const github = createPluginCodeChanges("github");
+      const github = createPluginCodeChanges(getAppContext(), "github");
       const change = (
         number: number,
         state: "closed" | "merged" | "open",
@@ -457,7 +457,7 @@ describe("code API", () => {
       await change(1, "open", "2026-08-03T12:00:00.000Z");
       await change(2, "open", "2026-08-02T12:00:00.000Z");
       await change(3, "merged", "2026-08-04T12:00:00.000Z");
-      await createPluginCodeChanges("gitlab").record({
+      await createPluginCodeChanges(getAppContext(), "gitlab").record({
         conversationIds: [],
         number: 1,
         openedAt: new Date("2026-08-01T12:00:00.000Z"),

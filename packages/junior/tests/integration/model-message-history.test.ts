@@ -19,7 +19,6 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
-import { getDb } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
 
@@ -256,11 +255,14 @@ describe("model message history", () => {
     // are in the database, so a fresh session reads the same ones.
     const self = { conversationId: agent.conversationId() };
     const person = await signedInViewer("person@example.com");
-    await getDb().insert(juniorConversationParticipants).values({
-      lastMessageAt: new Date(),
-      rootConversationId: agent.conversationId(),
-      userId: person.id,
-    });
+    await getAppContext()
+      .sql.db()
+      .insert(juniorConversationParticipants)
+      .values({
+        lastMessageAt: new Date(),
+        rootConversationId: agent.conversationId(),
+        userId: person.id,
+      });
     const {
       todos: [, send, approve],
     } = await changeTodos(getAppContext(), getAppContext().sql, {

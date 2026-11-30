@@ -153,6 +153,7 @@ export function createAutomationRoutes(options: {
         return jsonResponse(
           automationSchedulePreviewSchema,
           await previewAutomationSchedule(
+            options.app,
             context.get("viewer"),
             context.req.param("id"),
             context.req.valid("json"),
@@ -167,7 +168,7 @@ export function createAutomationRoutes(options: {
     const user = context.get("viewer");
     return jsonResponse(
       automationRunListSchema,
-      await readViewerAutomationRuns(user),
+      await readViewerAutomationRuns(options.app, user),
     );
   });
   app.get(
@@ -180,7 +181,7 @@ export function createAutomationRoutes(options: {
       try {
         return jsonResponse(
           automationExecutionListSchema,
-          await readViewerAutomationExecutions(user, params.id),
+          await readViewerAutomationExecutions(options.app, user, params.id),
         );
       } catch (error) {
         if (error instanceof ViewerTaskNotFoundError) {
@@ -263,7 +264,11 @@ export function createAutomationRoutes(options: {
       try {
         return jsonResponse(
           automationEditSchema,
-          await readViewerAutomationEdit(context.get("viewer"), id),
+          await readViewerAutomationEdit(
+            options.app,
+            context.get("viewer"),
+            id,
+          ),
         );
       } catch (error) {
         return editErrorResponse(error);

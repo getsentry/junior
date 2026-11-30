@@ -478,7 +478,7 @@ describe("Quiet Events on a child agent's Watch", () => {
         name: "Caches",
         visibility: "public",
       });
-      const lead = await getSpaceRoot(space.id);
+      const lead = await getSpaceRoot(getAppContext(), space.id);
       await expect(
         setConversationSpace(
           getAppContext(),

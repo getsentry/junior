@@ -30,7 +30,7 @@ import { requireAdmin } from "../viewer";
  * close one before it closes by itself.
  */
 export function createCacheWarmingRoutes(options: {
-  app: Pick<AppContext, "state">;
+  app: Pick<AppContext, "sql" | "state">;
   models: WarmedModels;
 }): Hono<JuniorApiEnv> {
   const { models } = options;
@@ -46,7 +46,10 @@ export function createCacheWarmingRoutes(options: {
     async (context) =>
       jsonResponse(
         cacheWarmingSavingsReportSchema,
-        await readCacheWarmingSavings(context.req.valid("query").days),
+        await readCacheWarmingSavings(
+          options.app,
+          context.req.valid("query").days,
+        ),
       ),
   );
 

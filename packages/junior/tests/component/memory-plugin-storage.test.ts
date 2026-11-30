@@ -10,7 +10,7 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { readConversationAuxiliaryCostsFromSql } from "@/api/conversations/auxiliary-costs";
-import { closeDb, getDb } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import {
@@ -162,7 +162,7 @@ async function recordPrivateConversation(
     visibility: "private",
   });
   const [user, conversation] = await Promise.all([
-    resolveViewerUser(args.email),
+    resolveViewerUser(getAppContext(), args.email),
     conversations.get({ conversationId: args.conversationId }),
   ]);
   if (!user || !conversation?.location) {
@@ -198,7 +198,7 @@ function memoryToolsFor(args: {
       },
     },
     locationId: args.locationId,
-    resolveActorIdentity: () => readActorIdentity(actor),
+    resolveActorIdentity: () => readActorIdentity(getAppContext(), actor),
     source: createSlackSource({
       channelId: args.channelId,
       messageTs: "1718800099.000000",
@@ -487,7 +487,9 @@ describe("memory host wiring", () => {
         nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
         rootVisibility: "private",
       });
-      await expect(readActorIdentity(webActor)).resolves.toMatchObject({
+      await expect(
+        readActorIdentity(getAppContext(), webActor),
+      ).resolves.toMatchObject({
         identity: {
           provider: "junior",
           providerSubjectId: "memory-viewer@example.com",
@@ -505,7 +507,8 @@ describe("memory host wiring", () => {
             return new Response("ok");
           },
         },
-        resolveActorIdentity: () => readActorIdentity(webActor),
+        resolveActorIdentity: () =>
+          readActorIdentity(getAppContext(), webActor),
         source: createWebSource(webConversationId, "private"),
         userText: "what do you remember about me?",
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
@@ -579,7 +582,7 @@ describe("memory host wiring", () => {
           },
         },
         actor,
-        resolveActorIdentity: () => readActorIdentity(actor),
+        resolveActorIdentity: () => readActorIdentity(getAppContext(), actor),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         userText: "remember memory plugin facts",
         turnTools: rootTurnTools,
@@ -617,9 +620,11 @@ describe("memory host wiring", () => {
       });
       // Junior records the query embedding cost. Memory does not report it.
       await expect(
-        readConversationAuxiliaryCostsFromSql(getAppContext(), getDb(), [
-          conversationId,
-        ]),
+        readConversationAuxiliaryCostsFromSql(
+          getAppContext(),
+          getAppContext().sql.db(),
+          [conversationId],
+        ),
       ).resolves.toEqual(
         new Map([
           [

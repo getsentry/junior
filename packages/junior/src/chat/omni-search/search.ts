@@ -55,6 +55,7 @@ export async function omniSearch(
   const [automations, inboxItems, memories, todos] = await Promise.all([
     query && wants("automations")
       ? searchAutomationsForViewer(
+          app,
           input.viewer,
           query,
           OMNI_SEARCH_SOURCE_LIMIT,

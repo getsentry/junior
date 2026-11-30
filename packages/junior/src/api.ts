@@ -116,7 +116,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     ),
   );
   app.get("/api/stats", async () =>
-    jsonResponse(statsReportSchema, await readStatsReport()),
+    jsonResponse(statsReportSchema, await readStatsReport(options.app)),
   );
   app.get(
     "/api/versions",

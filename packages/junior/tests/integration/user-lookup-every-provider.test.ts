@@ -238,12 +238,14 @@ describe("readIdentityById", () => {
       slackHandle: "david",
     });
     passIdentityWriteWindow();
-    const first = await readIdentityById(slack.id);
+    const first = await readIdentityById(getAppContext(), slack.id);
     expect(first?.user?.identities).toContainEqual(
       expect.objectContaining({ provider: "github", handle: "dcramer" }),
     );
 
-    const repeat = await measureSql(() => readIdentityById(slack.id));
+    const repeat = await measureSql(() =>
+      readIdentityById(getAppContext(), slack.id),
+    );
 
     expect(repeat.result).toEqual(first);
     expect(repeat.statements).toEqual([]);
@@ -331,9 +333,10 @@ describe("findLinkedHandle", () => {
       });
     }
     const githubHandle = async () =>
-      (await readIdentityById(slack.id))?.user?.identities.find(
-        (identity) => identity.provider === "github",
-      )?.handle;
+      (
+        await readIdentityById(getAppContext(), slack.id)
+      )?.user?.identities.find((identity) => identity.provider === "github")
+        ?.handle;
     const found = { status: "found", handle: "dcramer" };
     // Both lookups are cached before the unlink.
     await findGitHubHandle("<@U039RR91S>");

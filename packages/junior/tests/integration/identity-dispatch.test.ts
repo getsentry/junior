@@ -7,7 +7,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getConversationStore, getDb } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
@@ -124,7 +124,7 @@ describe("plugin Identity dispatch", () => {
     });
     // The dashboard lists it for the person and shows it to everyone else.
     const access = await readConversationAccessFromSql(
-      getDb(),
+      getAppContext().sql.db(),
       [result.conversationId],
       { id: userId, email: "requester@example.com", identities: [] },
     );

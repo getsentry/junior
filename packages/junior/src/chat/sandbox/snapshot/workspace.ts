@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import { getDb } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { isAbortError } from "@/chat/sandbox/errors";
@@ -86,7 +85,7 @@ const STOP_BUFFER_MS = 40_000;
 
 /** Keep the build open when a request stops or the provider has a short failure. */
 function isCancelOrTransient(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   error: unknown,
 ): boolean {
   return (
@@ -109,7 +108,7 @@ async function snapshotFromSql(
   staleSnapshotId?: string,
 ): Promise<Snapshot | null> {
   const { ready } = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspaceId,
     value.hash,
   );
@@ -152,7 +151,7 @@ function activeBuild(
 }
 
 async function deleteBuilder(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   sandboxName: string | null | undefined,
 ): Promise<void> {
   if (!sandboxName) return;
@@ -236,7 +235,7 @@ async function finishBuild(
   beforeWrite: () => Promise<void>,
 ): Promise<Snapshot | null> {
   const { build: loaded } = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     workspace.id,
     value.hash,
   );
@@ -446,7 +445,7 @@ async function continueBuild(
   },
 ): Promise<void> {
   const { build: loaded } = await loadSnapshotsForProfile(
-    getDb(),
+    app.sql.db(),
     params.workspace.id,
     params.value.hash,
   );
@@ -603,7 +602,11 @@ async function advanceWorkspaceSnapshot(
     state,
     buildLockKey(value.hash),
     async (lock) => {
-      const workspace = await getWorkspace(app, getDb(), params.workspace.id);
+      const workspace = await getWorkspace(
+        app,
+        app.sql.db(),
+        params.workspace.id,
+      );
       if (!workspace) throw workspaceDeletedError(params.workspace);
       const lockedValue =
         profile.create(app, params.runtime, workspace) ?? value;
@@ -630,7 +633,7 @@ async function advanceWorkspaceSnapshot(
       if (finished) return finished;
 
       const { build: loaded } = await loadSnapshotsForProfile(
-        getDb(),
+        app.sql.db(),
         workspace.id,
         lockedValue.hash,
       );
@@ -732,7 +735,11 @@ export async function resolveWorkspaceSnapshot(
   /* oxlint-disable no-await-in-loop -- Advance the snapshot one step at a time until it is ready. */
   for (;;) {
     params.signal?.throwIfAborted();
-    const workspace = await getWorkspace(app, getDb(), params.workspace.id);
+    const workspace = await getWorkspace(
+      app,
+      app.sql.db(),
+      params.workspace.id,
+    );
     if (!workspace) throw workspaceDeletedError(params.workspace);
     const current = { ...params, workspace };
     if (advanced && shouldStopForTimeLimit(current.shouldStop)) {

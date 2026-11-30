@@ -80,7 +80,7 @@ function connectedAccountText(
 }
 
 async function hasConnectedMcpAccount(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   userId: string,
   plugin: PluginDefinition,
 ): Promise<boolean> {

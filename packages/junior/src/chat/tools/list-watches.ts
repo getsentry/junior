@@ -77,7 +77,7 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
     async execute() {
       const [owned, ownQuiet] = await Promise.all([
         listOwnedWatches(context.app, context.conversationId),
-        receivesQuietEvents(context.conversationId),
+        receivesQuietEvents(context.app, context.conversationId),
       ]);
       const details = {
         subscriptions: owned.map(({ childAgent, watch: subscription }) => ({

@@ -6,15 +6,20 @@
  */
 import { eq } from "drizzle-orm";
 import type { Conversation } from "@/chat/conversations/store";
-import { getConversationStore, getDb } from "@/chat/db";
+import type { AppContext } from "@/app/context";
+import { getConversationStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 
 /**
  * Return the root of a Space that the caller read. A Space is readable only
  * with its root, so a missing root is a failure.
  */
-export async function getSpaceRoot(spaceId: string): Promise<Conversation> {
-  const [row] = await getDb()
+export async function getSpaceRoot(
+  app: Pick<AppContext, "sql">,
+  spaceId: string,
+): Promise<Conversation> {
+  const [row] = await app.sql
+    .db()
     .select({ id: juniorConversations.conversationId })
     .from(juniorConversations)
     .where(eq(juniorConversations.spaceId, spaceId))

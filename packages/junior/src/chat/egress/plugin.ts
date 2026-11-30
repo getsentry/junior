@@ -83,7 +83,7 @@ function credentialContextForPluginEgress(
 
 /** Create host-owned provider egress for plugin runtime tools. */
 export function createPluginEgress(
-  app: Pick<AppContext, "catalog" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
   deps: PluginEgressDeps,
 ): PluginEgress {
   const credentialContext = deps.credentialContext

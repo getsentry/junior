@@ -13,7 +13,6 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { patchConfig } from "../fixtures/config";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
-import { getDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -92,7 +91,8 @@ async function createIssue(): Promise<string> {
         );
       },
     },
-    resolveActorIdentity: async () => await readActorIdentity(person),
+    resolveActorIdentity: async () =>
+      await readActorIdentity(getAppContext(), person),
     source: { kind: "parent_message" },
     turnTools: turnBehavior({
       kind: "task",
@@ -135,7 +135,8 @@ function issueEvent(
 
 /** The issue's item and the emails of the people on it. */
 async function issueItem() {
-  const [item] = await getDb()
+  const [item] = await getAppContext()
+    .sql.db()
     .select({ id: juniorInboxItems.id, status: juniorInboxItems.status })
     .from(juniorInboxItems)
     .where(
@@ -147,7 +148,8 @@ async function issueItem() {
     .orderBy(desc(juniorInboxItems.createdAt))
     .limit(1);
   if (!item) return undefined;
-  const people = await getDb()
+  const people = await getAppContext()
+    .sql.db()
     .select({ email: juniorUsers.primaryEmail })
     .from(juniorInboxItemAssignees)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorInboxItemAssignees.userId))
@@ -202,8 +204,14 @@ async function inboxOf(email: string): Promise<InboxItemPayload[]> {
 
 /** Make the issue's Conversation and its Destination private. */
 async function makeConversationPrivate(): Promise<void> {
-  await getDb().update(juniorDestinations).set({ visibility: "private" });
-  await getDb().update(juniorConversations).set({ visibility: "private" });
+  await getAppContext()
+    .sql.db()
+    .update(juniorDestinations)
+    .set({ visibility: "private" });
+  await getAppContext()
+    .sql.db()
+    .update(juniorConversations)
+    .set({ visibility: "private" });
 }
 
 describe("the Inbox item of an issue that Junior created", () => {
@@ -245,7 +253,8 @@ describe("the Inbox item of an issue that Junior created", () => {
     });
     const { fixture } = await prepareSlackParentConversation();
     // Only the people in the issue's Conversation can be on its item.
-    const people = await getDb()
+    const people = await getAppContext()
+      .sql.db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(
@@ -306,7 +315,8 @@ describe("the Inbox item of an issue that Junior created", () => {
         conversationId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .insert(juniorConversationAnnotations)
         .values({
           annotation: { key: "getsentry/junior#4254", kind: "resource_link" },
@@ -483,7 +493,8 @@ describe("the Inbox item of an issue that Junior created", () => {
       // The other Conversation's earlier link becomes a card, so it owns
       // the issue, and the footer does not name it. A new ask skips the
       // issue with no item, and GitHub gets no failure to retry.
-      await getDb()
+      await getAppContext()
+        .sql.db()
         .update(juniorConversationAnnotations)
         .set({
           annotation: {
@@ -521,7 +532,8 @@ describe("the Inbox item of an issue that Junior created", () => {
       slackUserId: "U_OUT",
     });
     const { fixture } = await prepareSlackParentConversation();
-    const [creator] = await getDb()
+    const [creator] = await getAppContext()
+      .sql.db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
       .where(eq(juniorIdentities.providerSubjectId, person.userId));

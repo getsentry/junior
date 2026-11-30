@@ -28,7 +28,7 @@ describe("Space instructions", () => {
       name: "Billing",
       visibility: "public",
     });
-    const root = await getSpaceRoot(space.id);
+    const root = await getSpaceRoot(getAppContext(), space.id);
     const agent = await createAgent({ conversationId: root.conversationId });
 
     await agent.run("Fix the retry bug.");

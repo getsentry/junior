@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { conversationFeedSchema } from "@/api/schema";
@@ -6,7 +7,7 @@ import {
   CONVERSATION_FEED_WAITING_LIMIT,
 } from "@/api/schema/conversation-feed";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
-import { getConversationEventStore, getDb } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
 import { closeConversationFixture } from "../../../fixtures/conversation";
@@ -43,7 +44,8 @@ function url(length: number): string {
  * lengths.
  */
 async function makeHeavy(fixture: StatusFixture, conversationId: string) {
-  await getDb()
+  await getAppContext()
+    .sql.db()
     .update(juniorConversations)
     .set({ title: text(200, "t") })
     .where(eq(juniorConversations.conversationId, conversationId));
@@ -66,7 +68,7 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
       createdAtMs: Date.now(),
     },
   ]);
-  await storeConversationMetadataFixture(getDb(), {
+  await storeConversationMetadataFixture(getAppContext().sql.db(), {
     conversationId,
     summary: text(600, "s"),
     throughSeq: await lastSeq(conversationId),
@@ -74,7 +76,7 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
   await addItem(conversationId, ACTION_ITEM);
   const annotations = createPluginAnnotations({
     conversationId,
-    db: getDb(),
+    db: getAppContext().sql.db(),
     plugin: "github",
   });
   await annotations.upsert({
