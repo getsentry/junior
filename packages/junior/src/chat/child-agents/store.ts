@@ -40,7 +40,10 @@ export async function childAgentStillWorks(
   if ((await listOpenChildAgents(app, conversationId)).length > 0) {
     return true;
   }
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: app.state,
+    conversationId,
+  });
   return (work?.messages ?? []).some(
     (message) => readInboundMessageSender(message) !== undefined,
   );

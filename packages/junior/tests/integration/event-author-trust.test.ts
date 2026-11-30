@@ -228,6 +228,7 @@ describe("Event author trust", () => {
     });
 
     const work = await getConversationWorkState({
+      state: getAppContext().state,
       conversationId: CONVERSATION_ID,
     });
     const messages = work?.messages ?? [];

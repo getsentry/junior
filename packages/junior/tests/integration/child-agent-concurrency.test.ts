@@ -54,9 +54,12 @@ async function listAgents() {
 /** The child replies and results that reached a Conversation's mailbox. */
 async function mailboxTexts(conversationId: string) {
   return (
-    (await getConversationWorkState({ conversationId }))?.messages.map(
-      (message) => message.input.text,
-    ) ?? []
+    (
+      await getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      })
+    )?.messages.map((message) => message.input.text) ?? []
   );
 }
 

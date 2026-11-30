@@ -24,7 +24,6 @@ import {
   withNormalizedThreadId,
 } from "@/chat/ingress/message-router";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { removeReactionFromMessage } from "@/chat/slack/outbound";
 import { getMessageTs } from "@/chat/runtime/thread-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
@@ -108,7 +107,7 @@ export interface CreateSlackConversationWorkerOptions {
     },
   ) => Promise<boolean>;
   runtime: SlackInboxTurnRuntime;
-  state?: StateAdapter | undefined;
+  state: StateAdapter;
 }
 
 function requireSlackAuthorId(message: Message): string {
@@ -119,17 +118,13 @@ function requireSlackAuthorId(message: Message): string {
   return authorId;
 }
 
-function getConnectedState(stateAdapter?: StateAdapter): StateAdapter {
-  return stateAdapter ?? getStateAdapter();
-}
-
 /** Clear cancelled Slack receipts without failing the stop or cancellation. */
 export async function clearSlackPendingReactions(
   app: Pick<AppContext, "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
     messages: readonly InboundMessage[];
-    state?: StateAdapter;
+    state: StateAdapter;
   },
 ): Promise<void> {
   const clear = async (record: InboundMessage) => {
@@ -296,7 +291,7 @@ export function createSlackConversationWorker(
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
   return async (context) => {
     const adapter = options.getSlackAdapter();
-    const state = getConnectedState(options.state);
+    const state = options.state;
     await state.connect();
 
     const records = getPendingRecords({

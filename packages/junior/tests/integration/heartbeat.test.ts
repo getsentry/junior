@@ -212,6 +212,7 @@ describe("plugin heartbeat", () => {
     });
     await persistActiveTurn(conversationId, sessionId);
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -241,7 +242,10 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -272,6 +276,7 @@ describe("plugin heartbeat", () => {
     });
     await persistActiveTurn(conversationId, sessionId);
     await wakePausedTurn(
+      getAppContext(),
       {
         conversationId,
         destination: SLACK_DESTINATION,
@@ -301,7 +306,10 @@ describe("plugin heartbeat", () => {
       },
     ]);
     await expect(
-      getConversationWorkState({ conversationId }),
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
     ).resolves.toMatchObject({
       conversationId,
       needsRun: true,
@@ -345,9 +353,12 @@ describe("plugin heartbeat", () => {
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
-    await expect(getConversationWorkState({ conversationId })).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
+    ).resolves.toBe(undefined);
   });
 
   it("does not scan stale paused turn records outside active conversation work", async () => {
@@ -387,9 +398,12 @@ describe("plugin heartbeat", () => {
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([]);
-    await expect(getConversationWorkState({ conversationId })).resolves.toBe(
-      undefined,
-    );
+    await expect(
+      getConversationWorkState({
+        state: getAppContext().state,
+        conversationId,
+      }),
+    ).resolves.toBe(undefined);
   });
 
   it("scopes dispatch lookup to the plugin that created it", async () => {

@@ -867,11 +867,15 @@ describe("compaction on idle", () => {
     // The person returns: their work waits, then a Run takes the lease
     // before it reads history.
     await requestConversationWork({
+      state: getAppContext().state,
       conversationId,
       destination: { platform: "local", conversationId },
     });
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const lease = await startConversationWork({ conversationId });
+    const lease = await startConversationWork({
+      state: getAppContext().state,
+      conversationId,
+    });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
 
     expect((await compactOnIdle(idle))?.outcome).toBe("busy");
@@ -881,6 +885,7 @@ describe("compaction on idle", () => {
     );
 
     await completeConversationWork(getAppContext(), {
+      state: getAppContext().state,
       conversationId,
       leaseToken: lease.leaseToken,
     });

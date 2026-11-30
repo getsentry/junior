@@ -41,7 +41,12 @@ async function finishTask(harness: Harness, conversationId: string) {
 }
 
 async function lastMessage(conversationId: string) {
-  return (await getConversationWorkState({ conversationId }))?.messages.at(-1);
+  return (
+    await getConversationWorkState({
+      state: getAppContext().state,
+      conversationId,
+    })
+  )?.messages.at(-1);
 }
 
 describe("nested child agents", () => {
@@ -100,6 +105,7 @@ describe("nested child agents", () => {
       const parentMessages =
         (
           await getConversationWorkState({
+            state: getAppContext().state,
             conversationId: slackParentConversationId,
           })
         )?.messages ?? [];
@@ -186,9 +192,12 @@ describe("nested child agents", () => {
       harness.onRun(undefined);
     };
     const texts = async (conversationId: string) =>
-      (await getConversationWorkState({ conversationId }))?.messages.map(
-        (message) => message.input.text,
-      );
+      (
+        await getConversationWorkState({
+          state: getAppContext().state,
+          conversationId,
+        })
+      )?.messages.map((message) => message.input.text);
     try {
       const child = await spawn(harness, "quiet-child");
       const helper = await spawn(harness, "quiet-helper", child);

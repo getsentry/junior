@@ -155,6 +155,6 @@ export async function enqueueTopLevelAgentMessage(
     },
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
-    state: args.state,
+    state: args.state ?? app.state,
   });
 }

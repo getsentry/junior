@@ -1251,11 +1251,13 @@ describe("Slack conversation work execution", () => {
       nowMs: 3_000,
       state,
     });
-    await recoverConversationWork({
-      nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
-      queue,
-      state,
-    });
+    await recoverConversationWork(
+      { state },
+      {
+        nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
+        queue,
+      },
+    );
 
     await expect(
       processNextQueuedSlackWork({
@@ -1885,11 +1887,13 @@ describe("Slack conversation work execution", () => {
         runtime: {
           handleNewMention: async (_thread, _message, hooks) => {
             currentNowMs = 1_000 + CONVERSATION_WORK_LEASE_TTL_MS + 1;
-            await recoverConversationWork({
-              nowMs: currentNowMs,
-              queue,
-              state,
-            });
+            await recoverConversationWork(
+              { state },
+              {
+                nowMs: currentNowMs,
+                queue,
+              },
+            );
             await hooks.ack?.();
           },
           handleSubscribedMessage: async () => {

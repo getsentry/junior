@@ -118,7 +118,11 @@ describe("conversation work telemetry", () => {
   });
 
   it("records Sentry queue publish and process spans for one conversation wake", async () => {
-    await appendInboundMessage({ message: inboundMessage("m1"), nowMs: 1_000 });
+    await appendInboundMessage({
+      state: getAppContext().state,
+      message: inboundMessage("m1"),
+      nowMs: 1_000,
+    });
 
     const queue = createVercelConversationWorkQueue({
       topic: "junior_test_work",

@@ -288,6 +288,7 @@ async function sendOne(
     },
   };
   await appendAndEnqueueInboundMessage(app, {
+    state: app.state,
     message: {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,

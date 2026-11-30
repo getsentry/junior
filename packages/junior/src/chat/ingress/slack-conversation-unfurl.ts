@@ -349,6 +349,7 @@ async function continueHere(
       return;
     }
     const waiting = await deferConversationMove({
+      state: app.state,
       conversationId: click.conversationId,
       move: click,
     });

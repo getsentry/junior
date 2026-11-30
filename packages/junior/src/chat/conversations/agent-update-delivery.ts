@@ -140,7 +140,7 @@ export async function deliverAgentUpdate(
             }),
             queue: args.queue,
             queueDelayMs: EVENT_WAIT_MS,
-            state: args.state,
+            state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
           turnConversations.add(current.conversationId);

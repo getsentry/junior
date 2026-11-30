@@ -618,12 +618,14 @@ describe("inbox item tools", () => {
     });
     // Only the other linked Conversation hears about the close, once.
     const other = await getConversation({
+      state: getAppContext().state,
       conversationId: "slack:CPUB:1.000002",
     });
     expect(
       other?.execution.pendingMessages.map((message) => message.input.text),
     ).toEqual([expect.stringContaining("An agent in another Conversation")]);
     const own = await getConversation({
+      state: getAppContext().state,
       conversationId: "slack:CPUB:1.000001",
     });
     expect(own?.execution.pendingMessages ?? []).toEqual([]);
@@ -674,8 +676,12 @@ describe("inbox item tools", () => {
       await Promise.all(
         ["slack:CPUB:1.000001", "slack:CPUB:1.000002"].map(
           async (conversationId) =>
-            (await getConversation({ conversationId }))?.execution
-              .pendingMessages ?? [],
+            (
+              await getConversation({
+                state: getAppContext().state,
+                conversationId,
+              })
+            )?.execution.pendingMessages ?? [],
         ),
       );
     const answered = await getInboxItem(getDb(), added.item.id);

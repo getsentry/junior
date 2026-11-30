@@ -256,7 +256,7 @@ export async function readConversationPendingMessages(
       ? await findViewerWebAuthorization(app, conversationId, options.viewer)
       : undefined;
 
-  const work = await getConversation({ conversationId });
+  const work = await getConversation({ state: app.state, conversationId });
   const pendingMessages = work?.execution.pendingMessages ?? [];
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
     projectPendingMessage(message, canExposePayload),

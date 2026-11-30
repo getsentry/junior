@@ -453,8 +453,14 @@ type ChildWorkEnd = {
  * A Turn reads its To-dos when it builds its prompt, before it takes its
  * input out of the mailbox, so a read sees every result there.
  */
-async function readChildStops(conversationId: string): Promise<ChildWorkEnd[]> {
-  const work = await getConversationWorkState({ conversationId });
+async function readChildStops(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+): Promise<ChildWorkEnd[]> {
+  const work = await getConversationWorkState({
+    state: app.state,
+    conversationId,
+  });
   return (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
     const metadata = message.input.metadata;
@@ -522,7 +528,7 @@ async function settleChildTodos(
   ];
   const results = (
     await Promise.all([
-      readChildStops(conversationId),
+      readChildStops(app, conversationId),
       readChildArchives(executor.db(), conversationId, childIds),
     ])
   ).flat();

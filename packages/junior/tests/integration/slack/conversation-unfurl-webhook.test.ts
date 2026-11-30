@@ -253,9 +253,13 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
     // A Run holds the Conversation and still runs post-reply work.
-    const lease = await startConversationWork({ conversationId });
+    const lease = await startConversationWork({
+      state: getAppContext().state,
+      conversationId,
+    });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
     await ackMessages({
+      state: getAppContext().state,
       conversationId,
       inboundMessageIds: [messageId],
       leaseToken: lease.leaseToken,
@@ -293,6 +297,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     ).toBeUndefined();
 
     await completeConversationWork(getAppContext(), {
+      state: getAppContext().state,
       conversationId,
       leaseToken: lease.leaseToken,
     });
@@ -333,6 +338,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       continueHereValue(second.url)!,
     ];
     const lease = await startConversationWork({
+      state: getAppContext().state,
       conversationId: first.conversationId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
@@ -340,6 +346,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.click("U123", values[0]!);
     await slack.click("U123", values[1]!);
     await completeConversationWork(getAppContext(), {
+      state: getAppContext().state,
       conversationId: first.conversationId,
       leaseToken: lease.leaseToken,
     });

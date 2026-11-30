@@ -77,7 +77,7 @@ export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
  * that skips it. Write it before the child's result reaches the parent.
  */
 export async function recordChildAgentEnded(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   childConversationId: string,
   outcome: SubagentOutcome,
   options: {
@@ -93,7 +93,7 @@ export async function recordChildAgentEnded(
   }
   const work = await getConversationWorkState({
     conversationId: childConversationId,
-    state: options.state,
+    state: options.state ?? app.state,
   });
   const running = new Set(work?.runningInboundMessageIds);
   const waiting = new Set(

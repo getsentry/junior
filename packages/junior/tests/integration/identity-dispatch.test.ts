@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type HeartbeatHookContext,
@@ -24,7 +25,10 @@ import {
 /** Read the Conversation and the first Message that an Identity dispatch made. */
 async function readStartedConversation(conversationId: string) {
   const conversation = await getConversationStore().get({ conversationId });
-  const work = await getConversationWorkState({ conversationId });
+  const work = await getConversationWorkState({
+    state: getAppContext().state,
+    conversationId,
+  });
   return {
     actor: conversation?.actor,
     destination: conversation?.destination,
