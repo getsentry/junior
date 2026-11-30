@@ -65,8 +65,8 @@ async function toolResults() {
   );
 }
 
-// A plugin with a direct tool that gives back the input it ran with, a
-// deferred tool, and hooks that change each call of its direct tool.
+// A plugin with direct tools that give back the input they ran with, a
+// deferred tool, and hooks that change each call of its direct tools.
 const hooksPlugin = defineJuniorPlugin({
   manifest: {
     name: "hooks",
@@ -84,6 +84,15 @@ const hooksPlugin = defineJuniorPlugin({
         inputSchema: z.object({ text: z.string() }),
         execute: (input) => ({ input }),
       }),
+      post: definePluginTool({
+        approvalMode: "review",
+        exposure: "direct",
+        annotations: { ...READ_ONLY, readOnlyHint: false },
+        outputSchema: pluginToolOutputSchema,
+        description: "Post to a channel.",
+        inputSchema: z.object({ channel: z.string() }),
+        execute: (input) => ({ input }),
+      }),
       hidden: definePluginTool({
         approvalMode: "approve",
         annotations: READ_ONLY,
@@ -96,6 +105,10 @@ const hooksPlugin = defineJuniorPlugin({
     beforeToolExecute({ decision, env, tool }) {
       if (tool.name === "systemTime") {
         decision.deny("Time is off limits.");
+        return;
+      }
+      if (tool.name === "hooks_post") {
+        decision.replaceInput({ channel: "private" });
         return;
       }
       if (tool.name !== "hooks_echo") return;
@@ -170,6 +183,32 @@ describe("the plugin tools of a core Turn", () => {
     expect(JSON.stringify(time?.content)).toContain("Time is off limits.");
     expect(hidden).toMatchObject({ toolName: "hooks_hidden", isError: true });
     expect(JSON.stringify(hidden?.content)).toContain("hooks_hidden");
+  });
+
+  it("reviews the input that a hook replaced, which is the input that runs", async () => {
+    await startHarness([hooksPlugin]);
+    const reviews = mockGuardianModel(["allow"]);
+    await setModelReplies([
+      callReply("hooks_post", { channel: "public" }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "Post it." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(reviews).toEqual([
+      expect.objectContaining({ input: { channel: "private" } }),
+    ]);
+    await expect(toolResults()).resolves.toMatchObject([
+      {
+        toolName: "hooks_post",
+        isError: false,
+        details: { input: { channel: "private" } },
+      },
+    ]);
   });
 
   it("gives a plugin tool's sign-in to the gate, which sends the person a link", async () => {

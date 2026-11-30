@@ -3,7 +3,7 @@
 // tools. The Turn's requester gives the credentials, and the sandbox starts
 // on the first call that needs it. Plugin hooks run around each call, and
 // main's Guardian reviews each call that needs review.
-import type { JsonValue } from "@earendil-works/pi-ai";
+import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import {
@@ -19,6 +19,7 @@ import {
   createPluginHookRunner,
   toolExecutionInput,
   type PluginHookRunner,
+  type ToolHookResult,
 } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { planToolExposure } from "@/chat/tool-exposure";
@@ -73,28 +74,51 @@ type RunTool = (
   context: ToolExecutionContext,
 ) => Promise<unknown>;
 
-// Adapts one of main's tool definitions to a core tool. As on main, plugin
-// hooks may change the input and add env before the call, and add notes to
-// its result. A call that may have run already runs again only when main
-// marks the tool idempotent.
+// Main's plugin hooks of one step. As on main, `beforeToolExecute` runs
+// before review, so Guardian decides the input that runs. The call then
+// runs with that input and the hooks' env.
+function stepPluginHooks(pluginHooks: PluginHookRunner) {
+  const prepared = new Map<string, ToolHookResult>();
+  return {
+    async prepareCall(call: ToolCall, tool: AnyToolDefinition) {
+      const before = await pluginHooks.beforeToolExecute({
+        name: call.name,
+        input: toolInputSchema.parse(
+          tool.prepareArguments
+            ? tool.prepareArguments(call.arguments)
+            : call.arguments,
+        ),
+      });
+      prepared.set(call.id, before);
+      return before.input;
+    },
+    prepared(callId: string): ToolHookResult {
+      const before = prepared.get(callId);
+      if (!before) throw new Error(`Tool call ${callId} was not prepared`);
+      return before;
+    },
+    afterToolExecute: pluginHooks.afterToolExecute,
+  };
+}
+
+type StepPluginHooks = ReturnType<typeof stepPluginHooks>;
+
+// Adapts one of main's tool definitions to a core tool. Plugin hooks may
+// add notes to its result. A call that may have run already runs again only
+// when main marks the tool idempotent.
 function coreTool(
   name: string,
   tool: AnyToolDefinition,
   run: RunTool,
-  pluginHooks: PluginHookRunner,
+  pluginHooks: StepPluginHooks,
 ): ToolDefinition {
   return {
     name,
     description: tool.description,
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
-    async execute(args, context) {
-      const before = await pluginHooks.beforeToolExecute({
-        name,
-        input: toolInputSchema.parse(
-          tool.prepareArguments ? tool.prepareArguments(args) : args,
-        ),
-      });
+    async execute(_args, context) {
+      const before = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(
         await run(toolExecutionInput(before), context),
         {
@@ -190,7 +214,7 @@ async function turnTools(
       return { requester, review, skills };
     }),
   ]);
-  const pluginHooks = createPluginHookRunner({
+  const pluginHookRunner = createPluginHookRunner({
     actor: requester.requester.payload.actor,
     actors: () =>
       instructionActors(
@@ -220,9 +244,9 @@ async function turnTools(
     conversationId: turn.conversationId,
     credentialEgress: requester.credentialContext,
     credentialAuditSource: credentialAuditSource(requester.requester.source),
-    prepareSandbox: (workspace) => pluginHooks.prepareSandbox(workspace),
+    prepareSandbox: (workspace) => pluginHookRunner.prepareSandbox(workspace),
     prepareWorkspace: (workspace, recipe, signal) =>
-      pluginHooks.prepareWorkspace(workspace, recipe.repos, signal),
+      pluginHookRunner.prepareWorkspace(workspace, recipe.repos, signal),
     onSandboxRefChanged: () => {},
     persistSandboxRef: (sandboxRef) =>
       persistThreadRuntimeState(turn.conversationId, { sandboxRef }),
@@ -248,6 +272,7 @@ async function turnTools(
       { canSendFilesToActiveConversation: false },
     ),
   };
+  const pluginHooks = stepPluginHooks(pluginHookRunner);
   const sandboxTools = Object.entries(SANDBOX_TOOLS).map(
     ([name, create]) => [name, create()] as const,
   );
@@ -338,6 +363,7 @@ async function turnTools(
         ...sandboxTools,
         ...Object.entries(pluginTools),
       ]),
+      prepareCall: pluginHooks.prepareCall,
       workspace: sandbox.workspace,
     }),
     close: () => sandbox.close(),

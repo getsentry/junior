@@ -12180,7 +12180,7 @@
     "entryPoints": ["any tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs main's beforeToolExecute hooks in every call (coreTool in src/turn-steps/tools.ts); a deny gives an error result and the tool does not run. Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (a hook denies systemTime). Intended difference: core reviews in beforeBatch, before the hooks, so a denied call can still cost a review."
+    "note": "Core runs main's beforeToolExecute hooks in beforeBatch, before review, as main does (prepareCall in src/turn-steps/tool-hooks.ts and stepPluginHooks in src/turn-steps/tools.ts). A deny or redirect gives an error result, and the tool and its review do not run. Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (a hook denies systemTime)."
   },
   {
     "id": "tools-guardian:before-tool-execute-replace-input",
@@ -12202,7 +12202,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "Core runs main's beforeToolExecute hooks in every call and runs the tool with the replaced input and merged env (toolExecutionInput in src/chat/plugins/hooks/runner.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". Intended difference: core's Guardian reviews the model's raw arguments in beforeBatch, before the hooks, not the hook-replaced input; hook env never reaches Guardian on either engine."
+    "note": "Core runs main's beforeToolExecute hooks before review, as main does, so Guardian reviews the replaced input and the tool runs with that input plus the hooks' env (stepPluginHooks in src/turn-steps/tools.ts, toolExecutionInput in src/chat/plugins/hooks/runner.ts). Hook env never reaches Guardian. Core-only cases: packages/junior/tests/integration/turn-plugin-tools.test.ts \"reviews the input that a hook replaced\" and \"runs plugin hooks around each call\"."
   },
   {
     "id": "tools-guardian:brief-is-instruction",
