@@ -320,4 +320,9 @@ export interface PluginObjectLinkDefinition {
    * what anyone can read without signing in.
    */
   webPageFallback?: true;
+  /**
+   * Name the plugin tool that reads the resolved object live, such as
+   * `readGoogleFile`. Return nothing when no tool reads this object.
+   */
+  readTool?(object: ObjectAnnotation): string | undefined;
 }

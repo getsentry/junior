@@ -364,6 +364,10 @@ export const githubIssueLinks: PluginObjectLinkDefinition = {
   label: linkLabel,
   objectTypes: ["task", "code_change"],
   prefetch: prefetchIssueLinks,
+  readTool: (object) =>
+    object.objectType === "code_change"
+      ? "github_getPullRequest"
+      : "github_getIssue",
   resolve: resolveLink,
   webPageFallback: true,
 };
@@ -442,6 +446,7 @@ export const githubPullRequestLinks: PluginObjectLinkDefinition = {
   // A page of pull request cards reads GitHub in one query, or the cache
   // in one round trip.
   prefetch: prefetchLinks,
+  readTool: () => "github_getPullRequest",
   resolve: resolveLink,
   webPageFallback: true,
 };
