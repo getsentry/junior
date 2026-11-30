@@ -445,10 +445,11 @@ describe("searchConversationEvents", () => {
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
+    // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
-    expect(byMeaning.events[0]).toMatchObject({ seq: 3 });
+    expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
     await getDb()
       .update(juniorConversationEventEmbeddings)
