@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { getProductionSlackAdapter } from "@/chat/app/production";
 import { canMoveToSpace } from "@/chat/conversations/kind-behavior";
 import { getConversationStore, getDb } from "@/chat/db";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { runBestEffort } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { postSlackMovedNotice } from "@/chat/slack/detach-notice";
@@ -35,7 +35,7 @@ export async function requireSpaceForWork(
 }
 
 /**
- * Put one Conversation in a Space, as a child of the Space's Lead, or make it
+ * Put one Conversation in a Space, as a child of the Space's root, or make it
  * a one-off root with null. Only a participant moves it. They must be a
  * member of the Space that it leaves and of the Space that it joins. Only
  * public work moves, and only into a public Space. A move drops a Slack
@@ -75,11 +75,11 @@ export async function setConversationSpaceForViewer(
       throwApiError(403, "Join the Space that it is in to move it.");
     }
   }
-  const lead = target ? await getSpaceLead(target.id) : undefined;
+  const root = target ? await getSpaceRoot(target.id) : undefined;
   const refusal = await setConversationSpace(
     conversationId,
-    target && lead
-      ? { leadConversationId: lead.conversationId, spaceId: target.id }
+    target && root
+      ? { rootConversationId: root.conversationId, spaceId: target.id }
       : null,
     currentSpaceId,
   );

@@ -4,7 +4,6 @@ import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
 import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
-import type { ConversationKind } from "@/chat/conversations/store";
 import { CHILD_AGENT_RESULTS } from "./results";
 
 const exactStringSchema = z
@@ -56,8 +55,8 @@ export type ChildAgentSender = {
   agentName?: string;
   childConversationId: string;
   parentConversationId: string;
-  /** Kind of the parent Conversation, when storage gave it. */
-  parentKind?: ConversationKind;
+  /** The parent is a root, so its Turn can end with `noReply`. */
+  parentIsRoot?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;

@@ -278,7 +278,7 @@ function createdConversation(
     eventHistory: { status: "available" as const },
     generatedAt: startedAt,
     isParticipant: true,
-    kind: created.lead ? ("lead" as const) : ("thread" as const),
+    kind: "thread" as const,
     lastProgressAt: startedAt,
     lastSeenAt: startedAt,
     startedAt,

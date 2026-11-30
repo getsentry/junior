@@ -22,7 +22,7 @@ import type { UserSearchResult } from "../schema/user-search";
 // More words only narrow the match further.
 const USER_SEARCH_TERMS = 4;
 
-/** The root that the found Users would join, such as a Space's Lead. */
+/** The root that the found Users would join, such as a Space's root. */
 export interface UserSearchTarget {
   rootConversationId: string;
 }

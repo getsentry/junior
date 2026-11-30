@@ -35,7 +35,7 @@ import {
   canAddConversationMessages,
   readConversationAccessFromSql,
 } from "./access";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { requireSpaceForWork } from "./space";
 
 /** Check uploads before accepting work. A bad upload is a request error. */
@@ -124,8 +124,8 @@ export async function createConversationForViewer(
     throwApiError(400, `A conversation in this Space is ${space.visibility}.`);
   }
   const visibility = space?.visibility ?? body.visibility;
-  // Work in a Space starts as a child of its Lead.
-  const lead = space ? await getSpaceLead(space.id) : undefined;
+  // Work in a Space starts as a child of its root.
+  const spaceRoot = space ? await getSpaceRoot(space.id) : undefined;
   const uploads = await verifyUploads(
     {
       conversationId: await requireWebMessageConversation(
@@ -149,7 +149,9 @@ export async function createConversationForViewer(
         uploads,
         ...(body.title ? { title: body.title } : undefined),
         ...(visibility ? { visibility } : undefined),
-        ...(lead ? { leadConversationId: lead.conversationId } : undefined),
+        ...(spaceRoot
+          ? { spaceRootConversationId: spaceRoot.conversationId }
+          : undefined),
       },
       {
         conversationStore: getConversationStore(),
