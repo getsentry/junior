@@ -63,7 +63,10 @@ import type { RepositoryInstructions } from "@/chat/repository-instructions";
 import { turnRequestText, type PromptHookContext } from "@/chat/agent/prompt";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { createPluginAuthOrchestration } from "@/chat/services/plugin-auth-orchestration";
-import { createPluginEgress } from "@/chat/egress/plugin";
+import {
+  createPluginEgress,
+  pluginEgressAuthSignal,
+} from "@/chat/egress/plugin";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { LogContext } from "@/chat/logging";
 import { logWarn } from "@/chat/logging";
@@ -266,7 +269,7 @@ type ToolRuntimeRoute =
     };
 
 /** Resolve provider-specific tool routing without changing turn delivery. */
-function resolveToolRuntimeRoute(args: {
+export function resolveToolRuntimeRoute(args: {
   actor?: Actor | undefined;
   run: Pick<
     AgentRun,
@@ -457,18 +460,9 @@ export async function wireAgentTools(
       credentialContext: args.run.credentialContext,
       pluginAuth: {
         async handleAuthRequired(signal) {
-          await pluginAuth.maybeHandleAuthSignal({
-            auth_required: {
-              ...(signal.authorization
-                ? { authorization: signal.authorization }
-                : undefined),
-              createdAtMs: Date.now(),
-              grant: signal.grant,
-              kind: signal.kind,
-              message: signal.message,
-              provider: signal.provider,
-            },
-          });
+          await pluginAuth.maybeHandleAuthSignal(
+            pluginEgressAuthSignal(signal),
+          );
         },
       },
     }),
