@@ -269,9 +269,9 @@ export function isSavedParentMessage(message: {
     message.fromParentAgent === true ||
     // Legacy read: Messages saved before `fromParentAgent` mark a parent
     // message only by this author id prefix. Read the prefix nowhere else.
-    // TODO: Remove when no saved Message has the prefix without the field.
-    // Retention purges an idle tree after `CONTENT_RETENTION_MS`, so check no
-    // earlier than 90 days after this shipped. Active trees keep old Messages.
+    // TODO(dcramer): Remove when no saved Message has the prefix without the
+    // field. Retention purges an idle tree after `CONTENT_RETENTION_MS`, so
+    // check 90 days after this ships at the earliest. Active trees keep theirs.
     (typeof message.authorUserId === "string" &&
       message.authorUserId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX))
   );
