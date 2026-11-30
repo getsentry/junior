@@ -503,7 +503,7 @@ metadata:
     packages/junior/src/chat/child-agents/child-input.ts: 3
     packages/junior/src/chat/child-agents/create.ts: 7
     packages/junior/src/chat/child-agents/fork-history.ts: 2
-    packages/junior/src/chat/child-agents/list.ts: 5
+    packages/junior/src/chat/child-agents/list.ts: 4
     packages/junior/src/chat/child-agents/markers.ts: 5
     packages/junior/src/chat/child-agents/result.ts: 2
     packages/junior/src/chat/child-agents/root-conversation.ts: 6

@@ -24,7 +24,7 @@ import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-s
 import type {
   ConversationKind,
   ConversationSource,
-  ConversationStatus,
+  ConversationExecutionStatus,
 } from "@/chat/conversations/store";
 
 export const juniorConversations = pgTable(
@@ -75,7 +75,7 @@ export const juniorConversations = pgTable(
     updatedAt: timestamptz("updated_at").notNull(),
     executionUpdatedAt: timestamptz("execution_updated_at"),
     executionStatus: text("execution_status")
-      .$type<ConversationStatus>()
+      .$type<ConversationExecutionStatus>()
       .notNull(),
     runId: text("run_id"),
     lastCheckpointAt: timestamptz("last_checkpoint_at"),

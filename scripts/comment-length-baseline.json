@@ -227,7 +227,7 @@
     "packages/junior/src/chat/child-agents/child-input.ts": 3,
     "packages/junior/src/chat/child-agents/create.ts": 4,
     "packages/junior/src/chat/child-agents/fork-history.ts": 3,
-    "packages/junior/src/chat/child-agents/list.ts": 5,
+    "packages/junior/src/chat/child-agents/list.ts": 3,
     "packages/junior/src/chat/child-agents/markers.ts": 1,
     "packages/junior/src/chat/child-agents/parent-message.ts": 6,
     "packages/junior/src/chat/child-agents/result.ts": 2,
