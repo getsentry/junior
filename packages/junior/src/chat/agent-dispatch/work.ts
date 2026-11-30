@@ -6,7 +6,6 @@
  * leases, retries, continuation, delivery, and recovery.
  */
 import type { StateAdapter } from "chat";
-import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
@@ -39,6 +38,7 @@ import type {
 import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
+  dispatchIdFromMessages,
   getDispatchConversationId,
   getDispatchInputMessageId,
   getDispatchRecord,
@@ -55,13 +55,6 @@ import type {
   DispatchTurnContext,
   DispatchTurnResult,
 } from "./types";
-
-const agentDispatchMailboxMetadataSchema = z
-  .object({
-    dispatchId: z.string().min(1),
-    kind: z.literal("agent_dispatch"),
-  })
-  .strict();
 
 export const AGENT_DISPATCH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -218,36 +211,6 @@ export async function enqueueAgentDispatch(
     state: options.state,
   });
   await confirmDispatchMailboxAppend(claimedDispatch.id);
-}
-
-/** Parse dispatch routing metadata from durable mailbox messages. */
-export function dispatchIdFromMessages(
-  messages: readonly InboundMessage[],
-): string | undefined {
-  if (messages.length === 0) {
-    return undefined;
-  }
-  const parsed = messages.map((message) =>
-    agentDispatchMailboxMetadataSchema.safeParse(message.input.metadata),
-  );
-  if (parsed.every((result) => !result.success)) {
-    return undefined;
-  }
-  if (parsed.some((result) => !result.success)) {
-    throw new Error("Conversation mailbox mixes dispatch and provider input");
-  }
-  const ids = new Set(
-    parsed.map((result) => {
-      if (!result.success) {
-        throw new Error("Dispatch mailbox metadata failed validation");
-      }
-      return result.data.dispatchId;
-    }),
-  );
-  if (ids.size !== 1) {
-    throw new Error("Conversation mailbox contains multiple dispatches");
-  }
-  return ids.values().next().value;
 }
 
 /**

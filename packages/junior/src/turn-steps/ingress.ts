@@ -12,8 +12,10 @@ import {
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
-import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { dispatchIdFromMessages } from "@/chat/agent-dispatch/work";
+import {
+  dispatchIdFromMessages,
+  getDispatchRecord,
+} from "@/chat/agent-dispatch/store";
 import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import { legacyWebMailboxMetadataSchema } from "@/chat/conversations/web-mailbox";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
