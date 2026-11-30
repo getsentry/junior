@@ -9,6 +9,8 @@ const WEB_AUTHORIZATION_TTL_MS = 24 * 60 * 60 * 1000;
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
   conversationId: string;
+  /** The core Turn whose link this is. Main's prompts have none. */
+  turnId?: string;
 }
 
 function authorizationKey(conversationId: string, actorId: string): string {
@@ -19,6 +21,7 @@ function authorizationKey(conversationId: string, actorId: string): string {
 export function createWebAuthorization(args: {
   actorId: string;
   conversationId: string;
+  turnId?: string;
 }) {
   return {
     createState: async () => randomUUID(),
