@@ -51,7 +51,7 @@ const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
  * dispatch record is still missing after a short grace fails.
  */
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
@@ -72,7 +72,9 @@ export async function settleEventAutomationRuns(
         eq(juniorAutomationRuns.status, "running"),
       ),
     );
-  const dispatches = await mapBounded(runs, (run) => getDispatchRecord(run.id));
+  const dispatches = await mapBounded(runs, (run) =>
+    getDispatchRecord(app, run.id),
+  );
   for (const [index, run] of runs.entries()) {
     const dispatch = dispatches[index];
     if (

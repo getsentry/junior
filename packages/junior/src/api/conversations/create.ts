@@ -114,7 +114,7 @@ export interface WebInputServices {
 
 /** Create a dashboard root conversation and enqueue its first message. */
 export async function createConversationForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   viewer: User,
   body: CreateConversationBody,
   services: WebInputServices,
@@ -147,6 +147,7 @@ export async function createConversationForViewer(
   let accepted: AcceptedConversationMessage;
   try {
     accepted = await createAndEnqueueConversation(
+      app,
       {
         actor: actorFromViewer(viewer),
         idempotencyKey: body.idempotencyKey,
@@ -194,6 +195,7 @@ export async function appendConversationMessageForViewer(
   const actor = actorFromViewer(viewer);
   const append = () =>
     appendAndEnqueueWebMessage(
+      app,
       {
         actor,
         conversationId,

@@ -198,7 +198,7 @@ export function getPluginRoutes(options: {
       continue;
     }
     const pluginRoutes = hook({
-      ...basePluginContext(plugin),
+      ...basePluginContext(options.app, plugin),
       agent: {
         dispatchForIdentity: (dispatchOptions) =>
           options.dispatchForIdentity(pluginName, dispatchOptions),
@@ -213,7 +213,7 @@ export function getPluginRoutes(options: {
         show: options.showInboxItem ?? (async () => {}),
       }),
       httpCache: createPluginHttpCache(options.app, pluginName),
-      state: createPluginState(pluginName),
+      state: createPluginState(options.app, pluginName),
       inboxItems: {
         forConversation: (conversationId) =>
           createPluginInboxItems(options.app, {
@@ -292,26 +292,30 @@ export function getPluginApiRoutes(
     if (!hook) {
       continue;
     }
-    const app = hook({
-      ...basePluginContext(plugin),
+    const routeApp = hook({
+      ...basePluginContext(app, plugin),
       conversationEvents: createPluginConversationEventReader(plugin),
-      eventStats: createPluginConversationEventStats(plugin),
+      eventStats: createPluginConversationEventStats(app, plugin),
       users: { resolve: resolveViewerUser },
     });
-    if (app === undefined) {
+    if (routeApp === undefined) {
       continue;
     }
     if (
-      typeof app !== "object" ||
-      app === null ||
-      Array.isArray(app) ||
-      typeof app.fetch !== "function"
+      typeof routeApp !== "object" ||
+      routeApp === null ||
+      Array.isArray(routeApp) ||
+      typeof routeApp.fetch !== "function"
     ) {
       throw new Error(
         `Plugin apiRoutes hook from plugin "${pluginName}" must return a fetch-compatible app`,
       );
     }
-    routes.push({ app, pluginName, prefix: apiRoutePrefix(pluginName) });
+    routes.push({
+      app: routeApp,
+      pluginName,
+      prefix: apiRoutePrefix(pluginName),
+    });
   }
 
   return routes;
@@ -347,7 +351,7 @@ function trustedSlackConversationUrl(
 
 /** Resolve the first plugin conversation URL for finalized Slack footers. */
 export function getPluginSlackConversationLink(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   conversationId: string,
 ): SlackConversationLink | undefined {
   for (const plugin of app.plugins) {
@@ -357,7 +361,7 @@ export function getPluginSlackConversationLink(
       continue;
     }
     const link = hook({
-      ...basePluginContext(plugin),
+      ...basePluginContext(app, plugin),
       conversationId,
     });
     const url = trustedSlackConversationUrl(pluginName, link);

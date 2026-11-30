@@ -263,7 +263,7 @@ describe("model message history", () => {
     });
     const {
       todos: [, send, approve],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getSqlExecutor(), {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {
@@ -284,7 +284,7 @@ describe("model message history", () => {
     const second = agent.snapshot();
     expect(deltas(newText(first, second))).toBe(0);
 
-    await setTodoStatusByUser(getSqlExecutor(), {
+    await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
       conversationId: agent.conversationId(),
       id: send!.id,
       nowMs: Date.now(),
@@ -335,7 +335,7 @@ describe("model message history", () => {
     const self = { conversationId: agent.conversationId() };
     const {
       todos: [open],
-    } = await changeTodos(getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getSqlExecutor(), {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {

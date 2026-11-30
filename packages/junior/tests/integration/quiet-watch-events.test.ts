@@ -451,6 +451,7 @@ describe("Quiet Events on a child agent's Watch", () => {
     try {
       const { actor } = await createConversationFixture();
       const { conversationId: rootId } = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor,
           idempotencyKey: "pr-owner-root",

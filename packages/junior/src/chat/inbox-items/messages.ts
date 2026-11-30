@@ -231,7 +231,7 @@ async function recordInboxItemChange(
 }
 
 async function sendOne(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     change: InboxItemChange;
     conversationId: string;
@@ -261,6 +261,7 @@ async function sendOne(
     if (conversation && acceptsWebMessages(conversation)) {
       // A person action comes from that person, like a reply in Slack.
       await appendAndEnqueueWebMessage(
+        app,
         {
           actor: webActorFromUser(args.change.user),
           conversationId: args.conversationId,
@@ -286,7 +287,7 @@ async function sendOne(
       trustedSummary: `Inbox item "${args.item.title}" changed: ${args.change.kind}.`,
     },
   };
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(app, {
     message: {
       conversationId: args.conversationId,
       createdAtMs: args.nowMs,
@@ -315,7 +316,7 @@ async function sendOne(
  * recorded. Repeat calls for the same change are safe.
  */
 export async function sendInboxItemMessages(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     change: InboxItemChange;
     exceptConversationId?: string | undefined;

@@ -54,7 +54,7 @@ function pluginSource(
   return (viewer, ref) =>
     images.resolve(
       {
-        cache: createPluginCache(name),
+        cache: createPluginCache(app, name),
         db: getDb(),
         egress: createPluginEgress(app, {
           credentialContext: credentialContextForActor(IMAGE_SYSTEM_ACTOR),

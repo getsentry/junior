@@ -440,7 +440,7 @@ describe("child agent spawn and result delivery", () => {
             },
             state,
           });
-          await appendAndEnqueueInboundMessage({
+          await appendAndEnqueueInboundMessage(getAppContext(), {
             message: event,
             queue,
             state,

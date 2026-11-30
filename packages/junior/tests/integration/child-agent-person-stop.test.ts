@@ -89,7 +89,7 @@ describe("a person's stop of a child agent", () => {
           (await getConversationWorkState({ conversationId: taskId }))
             ?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
-        await changeTodos(getSqlExecutor(), {
+        await changeTodos(getAppContext(), getSqlExecutor(), {
           change: {
             add: [
               {
@@ -145,9 +145,13 @@ describe("a person's stop of a child agent", () => {
           },
         ]);
         expect(
-          (await listTodos(getSqlExecutor(), slackParentConversationId)).map(
-            (todo) => todo.status,
-          ),
+          (
+            await listTodos(
+              getAppContext(),
+              getSqlExecutor(),
+              slackParentConversationId,
+            )
+          ).map((todo) => todo.status),
         ).toEqual(["dropped"]);
       } finally {
         await harness.close();

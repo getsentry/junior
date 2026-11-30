@@ -174,6 +174,7 @@ describe("event wake delay", () => {
     // A person's message runs now. The Event keeps waiting.
     nowSpy.mockReturnValue(baseMs + 100);
     await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId,

@@ -874,6 +874,7 @@ function eventActionLabel(eventName: string): string {
  * the record is gone, because the Automation's current setting can differ.
  */
 async function readRunCredential(
+  app: Pick<AppContext, "state">,
   dispatchId: string | undefined,
   creator: {
     fullName?: string | undefined;
@@ -882,7 +883,7 @@ async function readRunCredential(
   },
 ): Promise<Pick<ConversationSourceTask, "credentialMode" | "credentialUser">> {
   if (!dispatchId) return {};
-  const dispatch = await getDispatchRecord(dispatchId);
+  const dispatch = await getDispatchRecord(app, dispatchId);
   if (!dispatch) return {};
   const subject = dispatch.credentialSubject;
   if (!subject) return { credentialMode: "system" };
@@ -896,10 +897,13 @@ async function readRunCredential(
 }
 
 /** Resolve the source task for one conversation when an Automation run links it. */
-export async function readConversationSourceTask(args: {
-  conversationId: string;
-  viewer?: User;
-}): Promise<ConversationSourceTask | undefined> {
+export async function readConversationSourceTask(
+  app: Pick<AppContext, "state">,
+  args: {
+    conversationId: string;
+    viewer?: User;
+  },
+): Promise<ConversationSourceTask | undefined> {
   const execution = await readAutomationExecutionByConversationId({
     conversationId: args.conversationId,
   });
@@ -918,6 +922,7 @@ export async function readConversationSourceTask(args: {
   );
   if (!candidate) return base;
   const credential = await readRunCredential(
+    app,
     dispatchId,
     candidate.task.createdBy,
   );

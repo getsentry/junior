@@ -63,7 +63,7 @@ describe("To-dos of child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       const assignTodo = async (title: string) => {
         vi.setSystemTime(Date.now() + 1_000);
-        await changeTodos(getSqlExecutor(), {
+        await changeTodos(getAppContext(), getSqlExecutor(), {
           change: {
             add: [
               { assignee: { conversationId: childId }, status: "open", title },
@@ -76,13 +76,17 @@ describe("To-dos of child agents", () => {
         });
       };
       const readTodos = async () =>
-        (await listTodos(getSqlExecutor(), slackParentConversationId)).map(
-          (todo) => [
-            todo.title,
-            todo.status,
-            todo.changedByAgent?.conversationId,
-          ],
-        );
+        (
+          await listTodos(
+            getAppContext(),
+            getSqlExecutor(),
+            slackParentConversationId,
+          )
+        ).map((todo) => [
+          todo.title,
+          todo.status,
+          todo.changedByAgent?.conversationId,
+        ]);
       await assignTodo("Check the deploy");
       // The child still has its task, so the To-do stays open.
       await expect(readTodos()).resolves.toEqual([
@@ -129,7 +133,7 @@ describe("To-dos of child agents", () => {
       harness.onRun(finishRun);
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
-      await changeTodos(getSqlExecutor(), {
+      await changeTodos(getAppContext(), getSqlExecutor(), {
         change: {
           add: [
             {
@@ -160,7 +164,7 @@ describe("To-dos of child agents", () => {
       await harness.drain(childId);
 
       await expect(
-        listTodos(getSqlExecutor(), slackParentConversationId),
+        listTodos(getAppContext(), getSqlExecutor(), slackParentConversationId),
       ).resolves.toEqual([
         expect.objectContaining({ title: "Check the deploy", status: "open" }),
       ]);

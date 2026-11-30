@@ -29,7 +29,7 @@ type MessageOptions = {
  * agent can also message another top-level agent that it has access to.
  */
 export function bindMessageAgent(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   run: AgentRun,
   options: MessageOptions,
 ): MessageAgent | undefined {
@@ -51,7 +51,7 @@ export function bindMessageAgent(
           "This conversation has no parent agent",
         );
       }
-      await enqueueAgentMessageToParent({
+      await enqueueAgentMessageToParent(app, {
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         queue,

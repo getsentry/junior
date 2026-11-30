@@ -141,7 +141,7 @@ export async function getEventAutomation(
 
 /** Create one retry-stable event automation, or revive a deleted row with the new payload. */
 export async function createEventAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   task: EventAutomation,
 ): Promise<StoredEventAutomation> {
@@ -149,7 +149,7 @@ export async function createEventAutomation(
   // A revived row starts with a new run-limit window. Clear while the row is
   // still deleted and cannot match Events. Live retries keep their count.
   if ((await getEventAutomation(db, task.id))?.status === "deleted") {
-    await clearEventAutomationRuns(task.id);
+    await clearEventAutomationRuns(app, task.id);
   }
   return db.transaction(async (tx) => {
     const inserted = await tx
@@ -491,7 +491,7 @@ export async function findMatchingEventAutomations(
  * clear the reason. A resume also clears the run-limit count first.
  */
 export async function setEventAutomationStatus(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   id: string,
   status: "active" | "paused",
@@ -503,7 +503,7 @@ export async function setEventAutomationStatus(
     status === "active" &&
     (await getEventAutomation(db, id))?.status !== "active"
   ) {
-    await clearEventAutomationRuns(id);
+    await clearEventAutomationRuns(app, id);
   }
   return db.transaction(async (tx) => {
     const rows = await tx

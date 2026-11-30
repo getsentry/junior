@@ -22,7 +22,7 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * agent posts none: its parent sees it as stopped in `listAgents`.
  */
 async function postAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     conversationId: string;
     maxTurns: number;

@@ -42,7 +42,7 @@ export async function sendParentMessage(args: {
   if (args.authorId) {
     message.input.authorId = args.authorId;
   }
-  await appendAndEnqueueInboundMessage({
+  await appendAndEnqueueInboundMessage(getAppContext(), {
     message,
     queue: args.queue,
     state: args.state,

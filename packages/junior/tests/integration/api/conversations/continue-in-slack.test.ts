@@ -136,6 +136,7 @@ describe("continue a dashboard conversation in Slack", () => {
   it("starts a thread that Slack replies and dashboard messages share", async () => {
     const fixture = await createConversationFixture();
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: fixture.actor,
         idempotencyKey: "continue-in-slack",
@@ -185,6 +186,7 @@ describe("continue a dashboard conversation in Slack", () => {
     // Queued and later dashboard messages carry the Slack Destination, so
     // the worker does not write the dashboard Destination back.
     await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: fixture.actor,
         conversationId,
@@ -233,6 +235,7 @@ describe("continue a dashboard conversation in Slack", () => {
   it("sends a dashboard message that races the move to Slack", async () => {
     const fixture = await createConversationFixture();
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: fixture.actor,
         idempotencyKey: "race-root",
@@ -254,6 +257,7 @@ describe("continue a dashboard conversation in Slack", () => {
     };
 
     const sent = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor: fixture.actor,
         conversationId,
@@ -277,6 +281,7 @@ describe("continue a dashboard conversation in Slack", () => {
   it("waits for a running Turn", async () => {
     const fixture = await createConversationFixture();
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: fixture.actor,
         idempotencyKey: "busy-root",
@@ -307,6 +312,7 @@ describe("continue a dashboard conversation in Slack", () => {
   it("keeps private dashboard conversations out of Slack", async () => {
     const fixture = await createConversationFixture();
     const { conversationId } = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor: fixture.actor,
         idempotencyKey: "private-root",

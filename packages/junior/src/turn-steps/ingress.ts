@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getAppContext } from "@/app/context";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
@@ -239,9 +240,12 @@ async function eventFacts(message: InboundMessage): Promise<InputFacts> {
 
 // A dispatch message only names its dispatch, and the dispatch record has
 // the request.
-async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
+async function dispatchFacts(
+  app: Pick<AppContext, "state">,
+  message: InboundMessage,
+): Promise<InputFacts> {
   const dispatchId = getDispatchIdForConversation(message.conversationId);
-  const dispatch = dispatchId && (await getDispatchRecord(dispatchId));
+  const dispatch = dispatchId && (await getDispatchRecord(app, dispatchId));
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.conversationId}`);
   }
@@ -256,6 +260,7 @@ async function dispatchFacts(message: InboundMessage): Promise<InputFacts> {
 }
 
 async function inputFacts(
+  app: Pick<AppContext, "state">,
   message: InboundMessage,
   context: IngressContext,
 ): Promise<InputFacts> {
@@ -267,7 +272,7 @@ async function inputFacts(
     case "event":
       return await eventFacts(message);
     case "plugin":
-      return await dispatchFacts(message);
+      return await dispatchFacts(app, message);
     default:
       throw new Error(`Core has no input for ${message.source} messages`);
   }
@@ -291,12 +296,13 @@ async function answerInput(message: InboundMessage) {
  * window. Call it outside a transaction, as `appendInput` requires.
  */
 export async function appendCoreInboundMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
   const config = getChatConfig();
   const engine = createEngineContext(config);
-  const facts = await inputFacts(message, {
+  const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: config.bot.userName,
     engine,

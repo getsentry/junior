@@ -47,7 +47,7 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
  * parent's To-dos in a child's team listing, and purge.
  */
 export function todosRegistration(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
 ): PluginRegistration {
   return {
     manifest: {
@@ -68,7 +68,7 @@ export function todosRegistration(
       // else every open To-do when history has not shown them for a while.
       async userPrompt(ctx) {
         if (!ctx.conversationId || !ctx.historyMessages) return undefined;
-        const todos = await listTodos(app.sql, ctx.conversationId);
+        const todos = await listTodos(app, app.sql, ctx.conversationId);
         const history = ctx.historyMessages();
         return promptMessages(
           renderTodoDelta(todos, latestSeenTodosVersion(history)) ??
@@ -77,7 +77,9 @@ export function todosRegistration(
       },
       async compactionContext(ctx) {
         return promptMessages(
-          renderTodosSnapshot(await listTodos(app.sql, ctx.conversationId)),
+          renderTodosSnapshot(
+            await listTodos(app, app.sql, ctx.conversationId),
+          ),
         );
       },
       // Titles and notes come from the transcript, so they go with it.

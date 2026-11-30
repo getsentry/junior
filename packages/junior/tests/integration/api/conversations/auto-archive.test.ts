@@ -739,7 +739,7 @@ describe("conversation auto-archive API", () => {
       assignee: { conversationId: string } | { userId: string },
       status: "open" | "in_progress" | "done",
     ) =>
-      await changeTodos(getSqlExecutor(), {
+      await changeTodos(getAppContext(), getSqlExecutor(), {
         change: {
           add: [{ assignee, status, title: "Approve the rollout" }],
           remove: [],

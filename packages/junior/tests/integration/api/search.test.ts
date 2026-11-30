@@ -205,7 +205,7 @@ async function todos(
   rows: readonly { status: TodoStatus; title: string }[],
 ) {
   for (const row of rows) {
-    await changeTodos(getSqlExecutor(), {
+    await changeTodos(getAppContext(), getSqlExecutor(), {
       conversationId,
       nowMs: Date.now(),
       change: {

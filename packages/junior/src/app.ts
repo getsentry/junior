@@ -29,13 +29,15 @@ import type { MemoryOptions } from "@/chat/memory/registration";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import {
+  hasConfiguredPluginCatalog,
+  validateBuildIncludesPluginPackages,
+  validateBuildIncludesPluginRuntimeRegistrations,
+} from "@/chat/app/plugin-build-checks";
+import {
   validatePluginEgressCredentialHooks,
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
-import type {
-  PluginRegistration,
-  PluginRouteMethod,
-} from "@sentry/junior-plugin-api";
+import type { PluginRouteMethod } from "@sentry/junior-plugin-api";
 import {
   pluginCatalogConfigFromEnv,
   pluginCatalogConfigFromPluginSet,
@@ -374,20 +376,6 @@ function appConfigInput(
   };
 }
 
-function hasConfiguredPluginCatalog(
-  config: PluginCatalogConfig | undefined,
-): boolean {
-  if (!config) {
-    return false;
-  }
-
-  return Boolean(
-    config.inlineManifests?.length ||
-    config.packages?.length ||
-    Object.keys(config.manifests ?? {}).length,
-  );
-}
-
 function warnUnregisteredConfigDefaults(
   catalog: AppContext["catalog"],
   defaults: Record<string, unknown> | undefined,
@@ -397,54 +385,6 @@ function warnUnregisteredConfigDefaults(
       logWarn("config.default.unregistered", { "app.config.key": key });
     }
   }
-}
-
-function pluginPackageNames(config: PluginCatalogConfig | undefined): string[] {
-  return config?.packages ?? [];
-}
-
-function validateBuildIncludesPluginPackages(
-  pluginConfig: PluginCatalogConfig | undefined,
-  virtualConfig: JuniorVirtualConfig | undefined,
-): void {
-  if (!virtualConfig?.plugins) {
-    return;
-  }
-  const bundled = new Set(pluginPackageNames(virtualConfig.plugins));
-  const missing = pluginPackageNames(pluginConfig).filter(
-    (packageName) => !bundled.has(packageName),
-  );
-  if (missing.length === 0) {
-    return;
-  }
-  throw new Error(
-    `createApp() registered plugin package(s) not bundled by juniorNitro(): ${missing.join(", ")}. Point juniorNitro({ plugins: "./plugins" }) at the runtime plugin module or pass the same defineJuniorPlugins(...) set to juniorNitro({ plugins }) and createApp({ plugins }).`,
-  );
-}
-
-function validateBuildIncludesPluginRuntimeRegistrations(
-  runtimeRegistrations: PluginRegistration[],
-  virtualConfig: JuniorVirtualConfig | undefined,
-): void {
-  const bundledRuntimeRegistrations =
-    virtualConfig?.pluginRuntimeRegistrations ?? [];
-  if (bundledRuntimeRegistrations.length === 0) {
-    return;
-  }
-
-  const registered = new Set(
-    runtimeRegistrations.map((plugin) => plugin.manifest.name),
-  );
-  const missing = bundledRuntimeRegistrations.filter(
-    (pluginName) => !registered.has(pluginName),
-  );
-  if (missing.length === 0) {
-    return;
-  }
-
-  throw new Error(
-    `createApp() is missing plugin registration(s) with runtime code bundled by juniorNitro(): ${missing.join(", ")}. Pass a runtime-safe plugin module to juniorNitro({ plugins: "./plugins" }) or pass the same defineJuniorPlugins(...) set to createApp({ plugins }).`,
-  );
 }
 
 /** Mount HTTP handlers before core routes claim those paths. */
@@ -654,7 +594,7 @@ async function mountApp({
     : sendVercelPluginTask;
   const backgroundCompactionQueue =
     options?.backgroundCompactionQueue?.((message) =>
-      processBackgroundCompaction(message),
+      processBackgroundCompaction(context, message),
     ) ?? vercelBackgroundCompactionQueue;
   const attachmentStorage = getAttachmentStorage();
   const agentRunner = createAgentRunner(executeAgentRun, {
@@ -933,7 +873,8 @@ async function mountApp({
     | ReturnType<typeof createVercelBackgroundCompactionCallback>
     | undefined;
   app.post(JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE, (c) => {
-    backgroundCompactionPOST ??= createVercelBackgroundCompactionCallback();
+    backgroundCompactionPOST ??=
+      createVercelBackgroundCompactionCallback(context);
     return backgroundCompactionPOST(c.req.raw);
   });
   let turnWakePOST:

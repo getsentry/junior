@@ -359,7 +359,7 @@ describe("inbox item push", () => {
       .update(juniorInboxItemDeliveries)
       .set({ status: "sent" })
       .where(eq(juniorInboxItemDeliveries.itemId, added.item.id));
-    await syncInboxItemPush(added.item.id);
+    await syncInboxItemPush(getAppContext(), added.item.id);
     const next = await execute(tools.add, ASK);
     expect(pushes[3]).toMatchObject({
       close: [added.item.id],
@@ -397,7 +397,7 @@ describe("inbox item push", () => {
     const items = ownedPluginInboxItems({
       conversationId,
       plugin: "reviews",
-      show: (itemId) => syncInboxItemPush(itemId),
+      show: (itemId) => syncInboxItemPush(getAppContext(), itemId),
     });
     const review = {
       askedIdentityIds: [identityId!],

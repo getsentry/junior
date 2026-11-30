@@ -11,7 +11,6 @@ import { mapBounded } from "@/chat/fan-out";
 import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/chat/inbox-items/subjects";
 import { dismissOpenInboxItems } from "@/chat/inbox-items/store";
 import { pushInboxSnoozeWakes } from "@/chat/notifications/inbox-item-push";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
@@ -82,7 +81,7 @@ async function resolvedTodos(
  * woken snooze pushes to its User. Returns the number of items woken.
  */
 async function fireTriggers(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
@@ -114,7 +113,7 @@ async function fireTriggers(
   // changes nothing. Its change closes its item (`syncTodoInboxItems`).
   const todos = await resolvedTodos(db, [...resolving.values()]);
   await mapBounded(todos, (todo) =>
-    setTodoStatusByUser(app.sql, {
+    setTodoStatusByUser(app, app.sql, {
       assignedOnly: true,
       conversationId: todo.conversationId,
       id: todo.id,
@@ -144,13 +143,13 @@ async function fireTriggers(
   });
   // Only the caller whose update woke a snooze gets it back, so each wake
   // pushes once. A resolved item closed, so it pushes nothing.
-  await pushInboxSnoozeWakes(woken);
+  await pushInboxSnoozeWakes(app, woken);
   return woken.length;
 }
 
 /** Fire the snooze triggers that one published Event matches. */
 export async function fireInboxSnoozeTriggers(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
@@ -218,10 +217,11 @@ export async function collectInboxSnoozeMatchKeys(
  * snoozes commit wakes them itself if the fire time passed meanwhile.
  */
 export async function scheduleInboxSnoozeTimer(
+  app: Pick<AppContext, "state">,
   timerId: string,
   firesAtMs: number,
 ): Promise<void> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await updateTimerIndex(state, INBOX_SNOOZE_TIMER_INDEX, {
     atMs: firesAtMs,
@@ -236,10 +236,10 @@ export async function scheduleInboxSnoozeTimer(
  * Returns the number of items woken.
  */
 export async function runInboxSnoozeTimers(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   nowMs: number,
 ): Promise<number> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const timerIds = await updateTimerIndex(state, INBOX_SNOOZE_TIMER_INDEX, {
     kind: "claim",

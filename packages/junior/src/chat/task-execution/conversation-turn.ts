@@ -794,7 +794,7 @@ export function createConversationTurnWorker(
                 });
               }
               const automatedTurnLimit =
-                await recordFinishedTurnForAutomatedLimit({
+                await recordFinishedTurnForAutomatedLimit(app, {
                   conversationId: context.conversationId,
                   maxTurns: app.config.bot.maxConsecutiveAutomatedTurns,
                   source,

@@ -225,7 +225,10 @@ describe("scheduled automation heartbeat", () => {
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(conversationWorkQueue.sentRecords()).toHaveLength(1);
-    const dispatchRecord = await getDispatchRecord(running!.dispatchId!);
+    const dispatchRecord = await getDispatchRecord(
+      getAppContext(),
+      running!.dispatchId!,
+    );
     expect(dispatchRecord?.input).toMatch(/^<task>\n/);
     expect(dispatchRecord?.input).toContain("<created-by><@U039RR91S>.");
     // The run gets the creator mention, not the stored phrase.
@@ -315,7 +318,7 @@ describe("scheduled automation heartbeat", () => {
       );
       expect(running?.dispatchId).toEqual(expect.any(String));
       await expect(
-        getDispatchRecord(running!.dispatchId!),
+        getDispatchRecord(getAppContext(), running!.dispatchId!),
       ).resolves.toMatchObject({
         credentialSubject: {
           type: "user",
@@ -514,7 +517,10 @@ describe("scheduled automation heartbeat", () => {
         `sched_plugin_1:${TEST_RUN_AT_MS}`,
       );
       expect(running?.status).toBe("running");
-      const dispatchRecord = await getDispatchRecord(running!.dispatchId!);
+      const dispatchRecord = await getDispatchRecord(
+        getAppContext(),
+        running!.dispatchId!,
+      );
       // The agent run invokes the skill from this field, not from the text.
       expect(dispatchRecord?.skill).toBe("manual-digest");
       expect(dispatchRecord?.input).toContain(

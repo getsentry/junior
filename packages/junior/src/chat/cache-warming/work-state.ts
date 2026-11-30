@@ -15,7 +15,7 @@ import type { WorkState } from "./model";
  * archive also archives the children, but auto-archive sets only the root.
  */
 export async function readSegmentState(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   conversationId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {

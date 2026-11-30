@@ -79,6 +79,7 @@ describe("Conversation resume wake routing", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "resume-1",
@@ -204,6 +205,7 @@ describe("Conversation resume wake routing", () => {
         async (idempotencyKey) =>
           (
             await createAndEnqueueConversation(
+              getAppContext(),
               {
                 actor,
                 idempotencyKey,

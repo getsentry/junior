@@ -49,6 +49,7 @@ describe("Conversation mailbox Turn work", () => {
       idempotencyKey: "create-1",
     });
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "create-1",
@@ -63,6 +64,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const createRetry = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "create-1",
@@ -84,6 +86,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const appendDuplicate = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId: accepted.conversationId,
@@ -103,6 +106,7 @@ describe("Conversation mailbox Turn work", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "create-public-1",
@@ -246,6 +250,7 @@ describe("Conversation mailbox Turn work", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "create-private-1",
@@ -265,6 +270,7 @@ describe("Conversation mailbox Turn work", () => {
     // A root whose visibility nobody knows runs private. No current web
     // writer leaves one, so the test clears the root and its Destination.
     const unknown = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "create-unknown-1",
@@ -316,6 +322,7 @@ describe("Conversation mailbox Turn work", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "cancel-lost-lease-1",
@@ -374,6 +381,7 @@ describe("Conversation mailbox Turn work", () => {
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
     const accepted = await createAndEnqueueConversation(
+      getAppContext(),
       {
         actor,
         idempotencyKey: "dashboard-before-event",
@@ -454,7 +462,7 @@ describe("Conversation mailbox Turn work", () => {
       state: "paused",
     });
 
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       conversationStore,
       message: resourceMessage,
       queue,
@@ -528,7 +536,7 @@ describe("Conversation mailbox Turn work", () => {
       task: { instructions: "Fix the failed checks on the PR." },
       text: "Code change checks failed",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       conversationStore,
       message,
       queue,
@@ -691,7 +699,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       text: "Code change review requested",
     });
-    await appendAndEnqueueInboundMessage({
+    await appendAndEnqueueInboundMessage(getAppContext(), {
       conversationStore,
       message,
       queue,
@@ -824,6 +832,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const accepted = await appendAndEnqueueWebMessage(
+      getAppContext(),
       {
         actor,
         conversationId,

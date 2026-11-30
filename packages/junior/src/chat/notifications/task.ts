@@ -126,7 +126,7 @@ function skip(reason: SkipReason): void {
  * that the starter waits for.
  */
 async function notifyReply(
-  app: Pick<AppContext, "plugins" | "stores">,
+  app: Pick<AppContext, "plugins" | "state" | "stores">,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -186,7 +186,7 @@ async function notifyReply(
   const url = getDashboardConversationLink(run.conversationId);
   if (!url) return skip("no_dashboard");
   const nowMs = Date.now();
-  const pause = await readNotificationPause(db, userId, nowMs);
+  const pause = await readNotificationPause(app, db, userId, nowMs);
   await recordRepeatInboxItemPush(db, {
     event: "reply",
     itemId,
@@ -233,7 +233,7 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 /** Core task that sends reply notifications to installed dashboard apps. */
 export function notificationsTaskRegistration(
-  app: Pick<AppContext, "plugins" | "stores">,
+  app: Pick<AppContext, "plugins" | "state" | "stores">,
 ): PluginRegistration {
   return {
     manifest: {

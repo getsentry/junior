@@ -190,7 +190,7 @@ describe("child agents", () => {
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       // Watch Event Turns already counted toward the limit.
-      await countAutomatedTurn({
+      await countAutomatedTurn(getAppContext(), {
         conversationId: childId,
         maxTurns: 10,
         state: harness.state,
@@ -200,7 +200,7 @@ describe("child agents", () => {
 
       expect(harness.runs).toHaveLength(1);
       await expect(
-        getAutomatedTurnLimitState({
+        getAutomatedTurnLimitState(getAppContext(), {
           conversationId: childId,
           state: harness.state,
         }),

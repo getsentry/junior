@@ -18,7 +18,6 @@ import {
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { resolveConversationRouting } from "@/chat/services/turn-session-routing";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import {
   getTurnRecord,
@@ -284,7 +283,7 @@ export async function updateConversationMetadata(
     }
   }
 
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const locked = await withLock(
     state,

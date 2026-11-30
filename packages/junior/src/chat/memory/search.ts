@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getChatConfig } from "@/chat/config";
 import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
@@ -5,7 +6,6 @@ import * as z from "zod";
 import { getDb } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { usdToMicroUsdUnbiased } from "@/db/micro-usd";
 import { addStats } from "@/stats";
 import { memoryDb, searchTypedMemories } from "./store";
@@ -71,7 +71,7 @@ async function recordEmbeddingCost(
  * `junior_stats` counter. The write runs with the vector query; `settled`
  * waits for it.
  */
-function cachedQueryEmbedder(): {
+function cachedQueryEmbedder(app: Pick<AppContext, "state">): {
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
 } {
@@ -82,7 +82,7 @@ function cachedQueryEmbedder(): {
       model: embedder.model,
       provider: embedder.provider,
       async embedTexts(input) {
-        const state = getStateAdapter();
+        const state = app.state;
         const key = queryEmbeddingKey(embedder.model, input);
         const cached = cachedEmbeddingSchema.safeParse(await state.get(key));
         if (cached.success) return cached.data;
@@ -111,12 +111,13 @@ function cachedQueryEmbedder(): {
  * was typed recently; when that fails, words alone match.
  */
 export async function searchPublicMemories(
+  app: Pick<AppContext, "state">,
   text: string,
   limit: number,
 ): Promise<MemorySearchMatch[]> {
   const query =
     text.trim().length >= VECTOR_QUERY_MIN_CHARS
-      ? cachedQueryEmbedder()
+      ? cachedQueryEmbedder(app)
       : undefined;
   const memories = await searchTypedMemories({
     db: memoryDb(getDb()),

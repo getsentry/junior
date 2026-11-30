@@ -15,10 +15,10 @@
  *   Conversation was left, else `budget_exceeded`.
  * Policy: policies/observability.md.
  */
+import type { AppContext } from "@/app/context-types";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { getDb } from "@/chat/db";
 import { withSpan } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { backfillConversationEmbeddings } from "./embedding";
 
 const BACKFILL_BUDGET_MS = 10_000;
@@ -27,10 +27,11 @@ const BACKFILL_DONE_TTL_MS = 60 * 60 * 1_000;
 
 /** Embed the Conversation metadata that has no vector of the embedder's model. */
 export async function runConversationEmbeddingBackfill(
+  app: Pick<AppContext, "state">,
   embedder: PluginEmbedder,
 ): Promise<void> {
   const key = `junior:conversation_embeddings:backfill:${embedder.provider}:${embedder.model}`;
-  const state = getStateAdapter();
+  const state = app.state;
   if (!(await state.setIfNotExists(key, "running", BACKFILL_CLAIM_TTL_MS))) {
     return;
   }

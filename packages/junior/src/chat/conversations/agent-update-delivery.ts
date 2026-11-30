@@ -125,7 +125,7 @@ export async function deliverAgentUpdate(
           const guidance = [appGuidance, current.guidance?.[eventType]]
             .filter((text): text is string => Boolean(text?.trim()))
             .join(" ");
-          const result = await enqueueAutomatedInput({
+          const result = await enqueueAutomatedInput(app, {
             message: createEventInboundMessage({
               event,
               status: args.update.status,
@@ -179,7 +179,7 @@ function starterMessageKey(
  * and its update is not read.
  */
 export async function deliverToStarter(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     actor?: Actor | undefined;
     conversationId: string;

@@ -154,7 +154,7 @@ export function createPluginHookRunner(
         try {
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
-            ...basePluginContext(plugin),
+            ...basePluginContext(app, plugin),
             ...(tool.conversationId
               ? { conversationId: tool.conversationId }
               : undefined),
@@ -238,7 +238,7 @@ export function createPluginHookRunner(
         if (selected.length === 0) continue;
         // oxlint-disable-next-line no-await-in-loop -- Plugins prepare the same sandbox, so one runs at a time.
         const finalize = await hook({
-          ...basePluginContext(plugin),
+          ...basePluginContext(app, plugin),
           repos: selected,
           sandbox: sandboxCapability,
         });
@@ -266,7 +266,7 @@ export function createPluginHookRunner(
           "sandboxPrepare",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               sandbox: sandboxCapability,
             }),
@@ -294,7 +294,7 @@ export function createPluginHookRunner(
           "beforeToolExecute",
           async () =>
             await hook({
-              ...basePluginContext(plugin),
+              ...basePluginContext(app, plugin),
               actor: input.actor,
               actors,
               tool: {

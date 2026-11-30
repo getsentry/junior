@@ -359,7 +359,7 @@ describe("child agent task work", () => {
         vi.setSystemTime(Date.now() + 60_000);
         await process(queue.takeMessageFor(childConversationId));
       };
-      await appendAndEnqueueInboundMessage({
+      await appendAndEnqueueInboundMessage(getAppContext(), {
         message: createEventInboundMessage({
           event: {
             eventKey: "deploy-1",

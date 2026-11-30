@@ -11,6 +11,7 @@
  * request, so the provider can read its cached prompt prefix. The job runs in
  * another request, so the Turn stores them in the State adapter.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   Agent,
   type AgentMessage,
@@ -50,7 +51,6 @@ import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/chat/queue/sign";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { withCompactionSpan } from "@/chat/services/context-compaction-telemetry";
 import { findProviderError } from "@/chat/services/provider-error";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
@@ -185,14 +185,17 @@ function waitsForUse(event: ConversationEvent, nowMs: number): boolean {
  * is logged and does not fail the Turn. When the send fails after the request
  * is written, the request times out and counts as a failed attempt.
  */
-export async function requestBackgroundCompaction(args: {
-  agent: Agent;
-  conversationId: string;
-  conversationPrivacy: ConversationPrivacy | undefined;
-  modelId: string;
-  contextWindowTokens: number;
-  queue: BackgroundCompactionQueue | undefined;
-}): Promise<void> {
+export async function requestBackgroundCompaction(
+  app: Pick<AppContext, "state">,
+  args: {
+    agent: Agent;
+    conversationId: string;
+    conversationPrivacy: ConversationPrivacy | undefined;
+    modelId: string;
+    contextWindowTokens: number;
+    queue: BackgroundCompactionQueue | undefined;
+  },
+): Promise<void> {
   if (!args.queue) {
     return;
   }
@@ -210,7 +213,7 @@ export async function requestBackgroundCompaction(args: {
     return;
   }
   try {
-    await requestAboveMark({ ...args, inputSize, queue: args.queue });
+    await requestAboveMark(app, { ...args, inputSize, queue: args.queue });
   } catch (error) {
     logWarn("context_compaction.background.request_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
@@ -218,14 +221,17 @@ export async function requestBackgroundCompaction(args: {
   }
 }
 
-async function requestAboveMark(args: {
-  agent: Agent;
-  conversationId: string;
-  conversationPrivacy: ConversationPrivacy | undefined;
-  inputSize: number;
-  modelId: string;
-  queue: BackgroundCompactionQueue;
-}): Promise<void> {
+async function requestAboveMark(
+  app: Pick<AppContext, "state">,
+  args: {
+    agent: Agent;
+    conversationId: string;
+    conversationPrivacy: ConversationPrivacy | undefined;
+    inputSize: number;
+    modelId: string;
+    queue: BackgroundCompactionQueue;
+  },
+): Promise<void> {
   const nowMs = Date.now();
   const eventStore = getConversationEventStore();
   // Each later model request of a large Turn checks again. Read only the
@@ -298,7 +304,7 @@ async function requestAboveMark(args: {
     })),
   };
   // Write the snapshot first: the job can run as soon as the request exists.
-  await getStateAdapter().set(
+  await app.state.set(
     snapshotKey(message),
     JSON.parse(JSON.stringify(snapshot)),
     SNAPSHOT_TTL_MS,
@@ -357,6 +363,7 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
  * `streamFn` replaces the model stream, for tests.
  */
 export async function processBackgroundCompaction(
+  app: Pick<AppContext, "state">,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -375,18 +382,19 @@ export async function processBackgroundCompaction(
               ),
             }),
       });
-      const outcome = await prepareSummary(message, options.streamFn);
+      const outcome = await prepareSummary(app, message, options.streamFn);
       setSpanAttributes({ "app.compaction.outcome": outcome });
     }),
   );
 }
 
 async function prepareSummary(
+  app: Pick<AppContext, "state">,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {
   const eventStore = getConversationEventStore();
-  const state = getStateAdapter();
+  const state = app.state;
   const events = await eventStore.loadCurrentHistory(message.conversationId);
   const isThisRequest = (event: ConversationEvent) =>
     (event.data.type === "compaction_requested" ||

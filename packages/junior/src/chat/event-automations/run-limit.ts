@@ -5,10 +5,10 @@
  * append orders runs without a lock, and a retry gets the same answer. A listed
  * key is not appended again, so per-scope copies of an Event count once.
  */
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { getChatConfig } from "@/chat/config";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 const RUN_LIST_PREFIX = "junior:event_automation_runs:v1";
 // Extra entries kept past the cap. A run looks for its own entry, so it must
@@ -88,13 +88,16 @@ function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
  * Event does not count again. Two same-moment copies can both append, but
  * they count as one run.
  */
-export async function admitEventAutomationRun(args: {
-  automationId: string;
-  nowMs: number;
-  runKey: string;
-  state?: StateAdapter;
-}): Promise<"allowed" | "limited"> {
-  const state = args.state ?? getStateAdapter();
+export async function admitEventAutomationRun(
+  app: Pick<AppContext, "state">,
+  args: {
+    automationId: string;
+    nowMs: number;
+    runKey: string;
+    state?: StateAdapter;
+  },
+): Promise<"allowed" | "limited"> {
+  const state = args.state ?? app.state;
   await state.connect();
   const readEntries = async () => {
     const values = await state.getList(runListKey(args.automationId));
@@ -153,8 +156,8 @@ export async function admitEventAutomationRun(args: {
  * old full count and block it again.
  */
 export async function clearEventAutomationRuns(
+  app: Pick<AppContext, "state">,
   automationId: string,
-  state: StateAdapter = getStateAdapter(),
 ): Promise<void> {
-  await appendRunEntry(state, automationId, { reset: true });
+  await appendRunEntry(app.state, automationId, { reset: true });
 }

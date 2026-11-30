@@ -35,7 +35,7 @@ export function hasAssigneeRoles(
  * when the plugin fails, so the dismiss fails and the person stays.
  */
 export async function dismissPluginInboxItem(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   args: {
     item: InboxItem;
     nowMs: number;
@@ -55,7 +55,7 @@ export async function dismissPluginInboxItem(
     (identity) => identity.provider === pluginName,
   )?.handle;
   await hook({
-    ...basePluginContext(plugin),
+    ...basePluginContext(app, plugin),
     annotations: createPluginAnnotations({
       conversationId,
       db: app.sql.db(),

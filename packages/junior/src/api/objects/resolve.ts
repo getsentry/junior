@@ -241,7 +241,7 @@ function objectLinkContext(
   return {
     ...(prefetched ? { prefetchOutcome: prefetched } : undefined),
     cache: cardReadCache(
-      createPluginCache(name, read.onStale, read.reads),
+      createPluginCache(app, name, read.onStale, read.reads),
       () => servedStale,
     ),
     db: app.sql.db(),

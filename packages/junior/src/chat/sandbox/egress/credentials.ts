@@ -198,7 +198,7 @@ function assertLeaseTransformsOwnedByProvider(
  * use that default for one request.
  */
 export async function selectSandboxEgressGrant(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   input: {
     bodyText?: string | undefined;
     conversationId?: string;

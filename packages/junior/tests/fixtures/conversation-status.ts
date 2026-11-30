@@ -152,12 +152,14 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     start: async (idempotencyKey: string) =>
       (
         await createAndEnqueueConversation(
+          getAppContext(),
           { actor, idempotencyKey, message: "Check the release." },
           services,
         )
       ).conversationId,
     send: async (conversationId: string, idempotencyKey: string) =>
       await appendAndEnqueueWebMessage(
+        getAppContext(),
         { actor, conversationId, idempotencyKey, message: "Try again." },
         services,
       ),

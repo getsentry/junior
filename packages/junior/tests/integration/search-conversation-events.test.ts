@@ -671,12 +671,12 @@ describe("searchConversationEvents", () => {
     };
 
     // Without event embeddings, the backfill stores lexemes only.
-    await runEventSearchBackfill({ nowMs });
+    await runEventSearchBackfill(getAppContext(), { nowMs });
     await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
       lexemes: 2,
       vectors: 0,
     });
-    await runEventSearchBackfill({ embedder, nowMs });
+    await runEventSearchBackfill(getAppContext(), { embedder, nowMs });
     await expect(storedRows(CURRENT_CONVERSATION_ID)).resolves.toEqual({
       lexemes: 2,
       vectors: 1,
@@ -686,7 +686,7 @@ describe("searchConversationEvents", () => {
       lexemes: 300,
       vectors: 255,
     });
-    await runEventSearchBackfill({ embedder, nowMs });
+    await runEventSearchBackfill(getAppContext(), { embedder, nowMs });
     await expect(storedRows(busyConversationId)).resolves.toEqual({
       lexemes: 300,
       vectors: 300,
@@ -704,7 +704,7 @@ describe("searchConversationEvents", () => {
     // Nothing is left, so a new pass stores nothing, calls no model, and
     // completes.
     await expect(
-      backfillEventSearchIndex({
+      backfillEventSearchIndex(getAppContext(), {
         db: getDb(),
         deadlineMs: Date.now() + 10_000,
         embedder: {

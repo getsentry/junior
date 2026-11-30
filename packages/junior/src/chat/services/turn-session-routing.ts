@@ -5,6 +5,7 @@
  * parent reads through that relation. Later Turns and mailbox wakes use the
  * same Destination so tools stay consistent for the whole Conversation.
  */
+import type { AppContext } from "@/app/context-types";
 import type {
   Destination,
   SlackDestination,
@@ -166,15 +167,18 @@ export interface TurnResumeRouting {
  * A dispatch Conversation stores the dispatch Source, which has no session
  * Source. Its dispatch record owns the Destination and Source.
  */
-export async function resolveTurnResumeRouting(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  dispatchId?: string | undefined;
-}): Promise<TurnResumeRouting> {
+export async function resolveTurnResumeRouting(
+  app: Pick<AppContext, "state">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    dispatchId?: string | undefined;
+  },
+): Promise<TurnResumeRouting> {
   if (!args.dispatchId) {
     return await resolveTurnSessionRouting(args);
   }
-  const dispatch = await getDispatchRecord(args.dispatchId);
+  const dispatch = await getDispatchRecord(app, args.dispatchId);
   if (!dispatch) {
     throw new Error(`Dispatch record is missing for ${args.dispatchId}`);
   }

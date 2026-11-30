@@ -55,13 +55,14 @@ async function isHeld(conversationId: string): Promise<boolean> {
  * stop holds input that was appended before it.
  */
 export async function enqueueAutomatedInput(
-  args: Parameters<typeof appendAndEnqueueInboundMessage>[0],
+  app: Pick<AppContext, "plugins" | "state">,
+  args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
   let held = false;
-  const result = await appendAndEnqueueInboundMessage({
+  const result = await appendAndEnqueueInboundMessage(app, {
     ...args,
     renderText: async (inboundMessageIds, messageSenders) => {
       const text = args.renderText

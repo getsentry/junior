@@ -80,7 +80,7 @@ async function resolveReplyMentions(
  * defaults, such as a default repository, and mention known people.
  */
 export async function sendSlackReply(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     cards?: MessageCard[] | undefined;
     channelId: string;

@@ -82,6 +82,7 @@ function harness() {
     ) {
       await state.connect();
       const { conversationId, messageId } = await createAndEnqueueConversation(
+        getAppContext(),
         {
           actor: webTestActor,
           idempotencyKey,

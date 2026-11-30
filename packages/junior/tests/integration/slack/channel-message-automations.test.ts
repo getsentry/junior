@@ -206,6 +206,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      getAppContext(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -302,6 +303,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      getAppContext(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -393,6 +395,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      getAppContext(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
@@ -537,6 +540,7 @@ describe("Slack channel-message automations", () => {
     const sent = queue.sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
+      getAppContext(),
       sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({

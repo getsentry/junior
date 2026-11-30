@@ -69,7 +69,6 @@ import {
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
 import type { ShowInboxItem } from "@/chat/inbox-items/changes";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type { Lock } from "chat";
 import { mapBounded } from "@/chat/fan-out";
 import { loadTurnStart } from "@/chat/conversations/turn-lifecycle";
@@ -334,10 +333,11 @@ async function loadConversationContextTranscriptEntries(
 }
 
 async function withPluginTaskLock<T>(
+  app: Pick<AppContext, "state">,
   taskId: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const lock: Lock | null = await state.acquireLock(
     `plugin:task:${taskId}`,
@@ -356,7 +356,7 @@ async function withPluginTaskLock<T>(
 
 /** Load the bounded completed-run projection exposed to plugin tasks. */
 async function loadPluginRun(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
   const record = await getTurnRecord(
@@ -396,7 +396,7 @@ async function loadPluginRun(
     record.actor ??
     record.actors[0] ??
     (record.dispatchId
-      ? (await getDispatchRecord(record.dispatchId))?.actor
+      ? (await getDispatchRecord(app, record.dispatchId))?.actor
       : undefined);
   const actorUser = runActor
     ? (await readActorIdentity(runActor))?.user
@@ -471,13 +471,13 @@ function taskPluginContext(
     }),
     name: message.name,
     plugin: { name: pluginName },
-    cache: createPluginCache(pluginName),
+    cache: createPluginCache(options.app, pluginName),
     run: {
       async load() {
         return await loadPluginRun(options.app, sessionParams);
       },
     },
-    state: createPluginState(pluginName),
+    state: createPluginState(options.app, pluginName),
     turnEvents: createPluginTurnEventReader({
       conversationId: sessionParams.conversationId,
       plugin,
@@ -579,7 +579,7 @@ export async function processPluginTask(
     "plugin.task",
     { conversationId: params.conversationId },
     () =>
-      withPluginTaskLock(pluginTaskId(message), async () => {
+      withPluginTaskLock(options.app, pluginTaskId(message), async () => {
         if (isConversationMetadataTask(message)) {
           await updateConversationMetadata(options.app, {
             conversationId: params.conversationId,

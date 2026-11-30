@@ -1,4 +1,5 @@
 /** The context that plugin hooks get for one invocation. */
+import type { AppContext } from "@/app/context-types";
 import type {
   InvocationContext,
   PluginMcp,
@@ -100,6 +101,7 @@ function pluginSpanAttributeSetter(
 }
 
 export function invocationPluginContext(
+  app: Pick<AppContext, "state">,
   plugin: PluginRegistration,
   context: Pick<
     ToolRuntimeContext,
@@ -115,7 +117,7 @@ export function invocationPluginContext(
   setSpanAttributes: SetSpanAttributes,
   turnId?: string,
 ): UserPromptContext {
-  const base = basePluginContext(plugin);
+  const base = basePluginContext(app, plugin);
   const models = context.app.config.bot;
   const conversationId = context.conversationId;
   const onCost = context.conversationId
@@ -160,7 +162,7 @@ export function invocationPluginContext(
     ),
     source: context.source,
     text: context.userText ?? "",
-    state: createPluginState(plugin.manifest.name),
+    state: createPluginState(context.app, plugin.manifest.name),
     users: {
       resolveActor: context.resolveActorIdentity ?? (async () => undefined),
     },
