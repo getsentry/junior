@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import {
   agentEventKeys,
@@ -235,6 +236,7 @@ export function compactEventAutomation(
 
 /** Return the standard successful event-automation tool result. */
 export async function eventAutomationToolResult(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,
@@ -242,6 +244,7 @@ export async function eventAutomationToolResult(
   action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
+    app,
     conversationId,
     compactEventAutomation(task, catalog, isCreator),
     { task: task.task, fallbackTitle: "Event automation" },

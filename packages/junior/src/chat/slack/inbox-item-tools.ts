@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { InboxItemToolServices } from "@/chat/inbox-items/tool-support";
 import type { ProviderTenant } from "@/api/conversations/access";
@@ -45,11 +46,12 @@ export async function findSlackMentionedUserId(
  * workspace. Other runs use the default bot token.
  */
 export function createSlackInboxItemToolServices(
+  app: Pick<AppContext, "plugins">,
   queue: () => ConversationWorkQueue,
 ): InboxItemToolServices {
   return {
     findMentionedUserId: findSlackMentionedUserId,
     queue,
-    show: createInboxItemShow(),
+    show: createInboxItemShow(app),
   };
 }

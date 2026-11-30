@@ -69,14 +69,14 @@ export function apiRoutePrefix(name: string): string {
  * only when event embeddings are enabled.
  */
 export function coreRegistrations(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
 ): PluginRegistration[] {
   return [
     eventSearchTaskRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(),
     }),
     memoryRegistration(),
-    relatedConversationsRegistration,
+    relatedConversationsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readWebPushConfig() ? [notificationsTaskRegistration(app)] : []),

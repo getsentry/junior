@@ -119,7 +119,7 @@ describe("Workspace tools", () => {
       cwd: "/tmp/local-agent-workspace-tools",
     });
     expect(conversationId).toBeDefined();
-    const providers = workspaceProviderNames()!;
+    const providers = workspaceProviderNames(getAppContext())!;
     const createTool = createWorkspaceTool(providers);
     const updateTool = createUpdateWorkspaceTool(providers);
     const deleteTool = createDeleteWorkspaceTool();

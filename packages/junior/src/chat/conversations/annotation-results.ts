@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   annotatedObjectSchema,
   type AnnotatedObject,
@@ -6,7 +7,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { loadAnnotationLabeler } from "@/chat/conversations/annotation-labels";
 import { getDb } from "@/chat/db";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,
@@ -45,12 +45,13 @@ function assertSubjectKind(
  * plugin makes, for the tool result and its Message cards.
  */
 export async function saveObjectAnnotations(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   plugin: string,
   value: unknown,
 ): Promise<OwnedObjectAnnotation[]> {
   const annotations = annotatedObjectSchema.array().parse(value);
-  const plugins = getPlugins();
+  const plugins = app.plugins;
   for (const annotation of annotations) {
     assertSubjectKind(plugin, annotation, plugins);
   }
@@ -69,7 +70,7 @@ export async function saveObjectAnnotations(
     }
     /* oxlint-enable no-await-in-loop */
   });
-  const label = await loadAnnotationLabeler();
+  const label = await loadAnnotationLabeler(app);
   return annotations.map(({ action: _action, ...annotation }) => ({
     ...annotation,
     label: label({ ...annotation, plugin }),
@@ -95,6 +96,7 @@ export function assertToolChangesObjects(
 
 /** Save the annotations of a plugin tool result and attach their cards. */
 export async function annotateToolResult(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   plugin: string,
   result: unknown,
@@ -117,6 +119,7 @@ export async function annotateToolResult(
     return result;
   assertToolChangesObjects(plugin, options.readOnly);
   const cards = await saveObjectAnnotations(
+    app,
     conversationId,
     plugin,
     details.objectAnnotations,

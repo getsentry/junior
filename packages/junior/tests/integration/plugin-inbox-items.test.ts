@@ -32,9 +32,11 @@ import {
   TEST_PLUGIN_INBOX_OWNER,
 } from "../fixtures/plugin-inbox-owners";
 
-const services = createSlackInboxItemToolServices(
-  createConversationWorkQueueTestAdapter,
-);
+const services = () =>
+  createSlackInboxItemToolServices(
+    getAppContext(),
+    createConversationWorkQueueTestAdapter,
+  );
 
 /** Item ids that plugin changes showed, in order. */
 let shown: string[] = [];
@@ -244,7 +246,7 @@ describe("plugin inbox items", () => {
       source: { kind: "slack" } as any,
     };
     await expect(
-      createUpdateInboxItemTool(agent, services).execute!(
+      createUpdateInboxItemTool(agent, services()).execute!(
         { id: added!.id, reason: "Not needed.", status: "dismissed" } as any,
         {} as any,
       ),

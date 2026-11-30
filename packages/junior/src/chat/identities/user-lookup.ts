@@ -318,14 +318,14 @@ async function findStoredUsers(
  * known person connected on their own.
  */
 async function findPluginUsers(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
   query: string,
 ): Promise<{ matches: ProviderMatches[]; accounts: UnlinkedAccount[] }> {
   const results = (
-    await searchPluginUsers({ egress, providers, query })
+    await searchPluginUsers(app, { egress, providers, query })
   ).filter((result) => result.accounts.length > 0);
   if (results.length === 0) return { matches: [], accounts: [] };
   const rows = await app.sql
@@ -461,7 +461,7 @@ async function lookupResult(
 
 /** Run the search of one provider, or of every enabled provider. */
 async function findMatches(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -502,7 +502,7 @@ async function findMatches(
  * `userLookup` tool and later API and MCP surfaces share this result.
  */
 export async function lookupUsers(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   input: {
     egress: PluginEgress;
     provider?: string | undefined;
@@ -528,7 +528,7 @@ export async function lookupUsers(
  * and still works while Slack fails.
  */
 export async function findLinkedHandle(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   input: {
     egress: PluginEgress;
     provider: string;
@@ -545,7 +545,7 @@ export async function findLinkedHandle(
 }
 
 async function loadLinkedHandle(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   provider: string,
   lookup: Parameters<typeof lookupUsers>[1],
 ): Promise<PluginLinkedHandleLookup> {

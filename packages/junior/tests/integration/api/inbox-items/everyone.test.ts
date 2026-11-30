@@ -162,7 +162,7 @@ describe("inbox item in a private Conversation", () => {
         }),
         source: { kind: "slack" } as any,
       },
-      createSlackInboxItemToolServices(() => fixture.queue),
+      createSlackInboxItemToolServices(getAppContext(), () => fixture.queue),
     ) as any;
     const ask = (assignees?: string[]) =>
       add.execute(

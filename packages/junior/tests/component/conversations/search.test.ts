@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
@@ -151,7 +152,7 @@ describe("Conversation search", () => {
         url: "https://example.com/acme/widget/12",
       });
 
-      const deploymentMatches = await searchConversations(db, {
+      const deploymentMatches = await searchConversations(getAppContext(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -185,7 +186,7 @@ describe("Conversation search", () => {
       };
       expect(
         (
-          await searchConversations(db, {
+          await searchConversations(getAppContext(), db, {
             requesterConversationId: currentConversationId,
             search: titleSearch,
           })
@@ -193,7 +194,7 @@ describe("Conversation search", () => {
       ).toContain(unsummarizedId);
 
       // Child agents match only when the search asks for them.
-      const withChildren = await searchConversations(db, {
+      const withChildren = await searchConversations(getAppContext(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -221,7 +222,7 @@ describe("Conversation search", () => {
         rootsOnly: false,
       };
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: currentConversationId,
           search: { ...childSearch, includeArchived: false },
         }),
@@ -229,7 +230,7 @@ describe("Conversation search", () => {
         expect.objectContaining({ conversationId: childId }),
       );
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: currentConversationId,
           search: { ...childSearch, includeArchived: true },
         }),
@@ -241,7 +242,7 @@ describe("Conversation search", () => {
         .set({ archivedAt: null })
         .where(eq(juniorConversations.conversationId, targetConversationId));
 
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(getAppContext(), db, {
         requesterConversationId: currentConversationId,
         search: {
           includeArchived: false,
@@ -268,7 +269,7 @@ describe("Conversation search", () => {
       expect(matches[0]?.excerpt).toContain("**blue**");
 
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
@@ -280,14 +281,18 @@ describe("Conversation search", () => {
       ).resolves.toEqual([]);
 
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
             rootsOnly: true,
             limit: 10,
             afterMs: Date.parse("2026-07-02T00:00:00.000Z"),
-            annotation: await resolveAnnotationFilter(db, "ACME/WIDGET"),
+            annotation: await resolveAnnotationFilter(
+              db,
+              "ACME/WIDGET",
+              getAppContext().plugins,
+            ),
             beforeMs: Date.parse("2026-07-03T00:00:00.000Z"),
             channelId: "CARCHIVE",
           },
@@ -297,7 +302,7 @@ describe("Conversation search", () => {
       ]);
 
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: currentConversationId,
           search: {
             includeArchived: false,
@@ -431,7 +436,7 @@ describe("Conversation search", () => {
       // public rollout summary matches. The invoice summary is under the floor,
       // and private, own-tree, and stale vectors never count.
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           embedder,
           requesterConversationId: requesterId,
           search,
@@ -444,7 +449,7 @@ describe("Conversation search", () => {
       ]);
       // Without an embedder, search matches words only.
       await expect(
-        searchConversations(db, {
+        searchConversations(getAppContext(), db, {
           requesterConversationId: requesterId,
           search,
         }),

@@ -92,7 +92,10 @@ describe("inbox items of a Conversation", () => {
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },
-      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+      createSlackInboxItemToolServices(
+        getAppContext(),
+        createConversationWorkQueueTestAdapter,
+      ),
     );
     const { item } = await (tool as any).execute(
       (tool as any).prepareArguments({
@@ -263,7 +266,10 @@ describe("inbox items of a Conversation", () => {
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },
-      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+      createSlackInboxItemToolServices(
+        getAppContext(),
+        createConversationWorkQueueTestAdapter,
+      ),
     );
     const { item } = await (tool as any).execute(
       (tool as any).prepareArguments({ questions: ask("Rotate the key?") }),

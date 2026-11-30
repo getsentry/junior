@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
@@ -97,6 +98,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {
+  app: Pick<AppContext, "plugins">;
   conversationId: string;
   db: JuniorDatabase;
   /** Embeds a query to also match summaries by meaning. */
@@ -114,7 +116,7 @@ export function createListAutomationRunsTool(context: {
         );
       }
       const { db } = context;
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(context.app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {

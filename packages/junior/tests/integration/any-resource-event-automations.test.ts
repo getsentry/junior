@@ -76,7 +76,11 @@ describe("event automations with no identifier", () => {
       const catalog = getEventCatalog();
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
-          createAutomationTool(automationToolContext(context()), catalog),
+          createAutomationTool(
+            getAppContext(),
+            automationToolContext(context()),
+            catalog,
+          ),
           {
             instruction: "Review the new pull request.",
             trigger: { type: "event", ...trigger },
@@ -232,7 +236,11 @@ describe("event automations with no identifier", () => {
         toolCallId: string,
       ) =>
         execute(
-          createUpdateAutomationTool(automationToolContext(context()), catalog),
+          createUpdateAutomationTool(
+            getAppContext(),
+            automationToolContext(context()),
+            catalog,
+          ),
           { automation_id: automationId, trigger: { type: "event", ...next } },
           toolCallId,
         ) as Promise<{
@@ -318,7 +326,11 @@ describe("event automations with no identifier", () => {
       };
       const create = (next: Record<string, unknown>, toolCallId: string) =>
         execute(
-          createAutomationTool(automationToolContext(context()), catalog),
+          createAutomationTool(
+            getAppContext(),
+            automationToolContext(context()),
+            catalog,
+          ),
           {
             instruction: "Investigate the alert.",
             trigger: { ...trigger, ...next },
@@ -377,7 +389,11 @@ describe("event automations with no identifier", () => {
 
       // Null removes one exclude filter and keeps the other.
       const updated = (await execute(
-        createUpdateAutomationTool(automationToolContext(context()), catalog),
+        createUpdateAutomationTool(
+          getAppContext(),
+          automationToolContext(context()),
+          catalog,
+        ),
         {
           automation_id: created.automation.id,
           trigger: { ...trigger, exclude: { projects: null } },

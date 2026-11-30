@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import * as z from "zod";
@@ -106,12 +107,14 @@ export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
 
 /** Build the result of a tool that changed one scheduled automation, with its card. */
 export async function scheduleAutomationToolResult(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   task: ScheduledAutomation,
   isCreator: boolean,
   action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
+    app,
     conversationId,
     compactTask(task, isCreator),
     { task: task.task, fallbackTitle: "Scheduled automation" },

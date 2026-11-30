@@ -51,13 +51,14 @@ async function execute(
 
 const queue = createConversationWorkQueueTestAdapter();
 
-const services = createSlackInboxItemToolServices(() => queue);
+const services = () =>
+  createSlackInboxItemToolServices(getAppContext(), () => queue);
 
 function tools(context: Context) {
   return {
-    add: createAskUserQuestionTool(context, services),
-    search: createSearchInboxItemsTool(context, services),
-    update: createUpdateInboxItemTool(context, services),
+    add: createAskUserQuestionTool(context, services()),
+    search: createSearchInboxItemsTool(context, services()),
+    update: createUpdateInboxItemTool(context, services()),
   };
 }
 
@@ -646,7 +647,7 @@ describe("inbox item tools", () => {
     const agent = {
       ...tools(context),
       update: createUpdateInboxItemTool(context, {
-        ...services,
+        ...services(),
         show: async (itemId) => {
           shown.push(itemId);
         },

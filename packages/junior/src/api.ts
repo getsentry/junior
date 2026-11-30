@@ -156,7 +156,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       app: options.app,
       delivery: {
         queue,
-        show: createInboxItemShow(getProductionSlackAdapter),
+        show: createInboxItemShow(options.app, getProductionSlackAdapter),
       },
     }),
   );
@@ -180,7 +180,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     "/api/gateway-providers",
     createGatewayProviderRoutes({ app: options.app, warmed: bot }),
   );
-  app.route("/api/images", createImageRoutes());
+  app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
   app.route("/api/people", createPeopleRoutes({ app: options.app, waitUntil }));
   app.route("/api/locations", createLocationRoutes({ app: options.app }));

@@ -36,7 +36,7 @@ function installationFromInteractive(
 
 /** Handle a Slack interactive payload form. */
 export async function handleSlackForm(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     adapter: SlackAdapter;
     body: string;

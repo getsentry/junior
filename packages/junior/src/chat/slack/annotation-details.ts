@@ -32,7 +32,7 @@ const eventSchema = z.object({
  * viewer who can read its Conversation.
  */
 export async function presentSlackAnnotationDetails(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {

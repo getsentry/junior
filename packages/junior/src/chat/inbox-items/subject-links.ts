@@ -6,6 +6,7 @@
  * records, which follow a renamed or moved repository. The item stores no
  * link.
  */
+import type { AppContext } from "@/app/context-types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import { codeChangeUrl } from "@/chat/code/links";
@@ -63,6 +64,7 @@ export function codeChangeSubjectKinds(
  * query reads the code changes of every code change kind.
  */
 export async function readSubjectLinks(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   items: readonly InboxItemLinkSource[],
   plugins: readonly PluginRegistration[] = getPlugins(),
@@ -104,7 +106,7 @@ export async function readSubjectLinks(
     );
   const urls = new Map(
     rows.flatMap((row) => {
-      const url = codeChangeUrl(row);
+      const url = codeChangeUrl(app, row);
       return url ? [[`${row.provider}\n${row.providerId}`, url] as const] : [];
     }),
   );

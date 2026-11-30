@@ -41,6 +41,7 @@ async function createHarness() {
     ).childConversationId;
   const childConversationId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
+    getAppContext(),
     () => work.queue,
   );
   const tool = createUpdateTodosTool(

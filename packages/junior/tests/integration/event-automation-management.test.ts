@@ -134,6 +134,7 @@ describe("event automation management", () => {
     const update = (input: Record<string, unknown>) =>
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999", "COTHER")),
           getEventCatalog(),
         ),
@@ -194,6 +195,7 @@ describe("event automation management", () => {
     const update = (channelId: string, input: Record<string, unknown>) =>
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999", channelId)),
           getEventCatalog(),
         ),
@@ -240,6 +242,7 @@ describe("event automation management", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999", "COTHER", "public")),
           getEventCatalog(),
         ),
@@ -291,6 +294,7 @@ describe("event automation management", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999")),
           getEventCatalog(),
         ),
@@ -304,6 +308,7 @@ describe("event automation management", () => {
     );
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999")),
         getEventCatalog(),
       ),
@@ -329,6 +334,7 @@ describe("event automation management", () => {
 
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999")),
         getEventCatalog(),
       ),
@@ -352,6 +358,7 @@ describe("event automation management", () => {
 
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context()),
         getEventCatalog(),
       ),
@@ -364,6 +371,7 @@ describe("event automation management", () => {
     );
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999")),
         getEventCatalog(),
       ),
@@ -379,6 +387,7 @@ describe("event automation management", () => {
     });
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999")),
         getEventCatalog(),
       ),
@@ -450,6 +459,7 @@ describe("event automation management", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999")),
           getEventCatalog(),
         ),

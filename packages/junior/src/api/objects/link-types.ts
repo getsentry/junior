@@ -11,7 +11,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BatchedReads } from "@/chat/state/batched-reads";
 
 /** The app services that a link type reads: the database and the cache. */
-export type ObjectLinkApp = Pick<AppContext, "sql" | "state">;
+export type ObjectLinkApp = Pick<AppContext, "plugins" | "sql" | "state">;
 
 /**
  * How one card read uses caches. `now` asks the provider on each HTTP read,

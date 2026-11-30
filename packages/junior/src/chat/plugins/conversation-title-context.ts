@@ -1,9 +1,9 @@
+import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { getDb } from "@/chat/db";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { logWarn } from "@/chat/logging";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { pluginConfigValues } from "@/chat/plugins/hook-context";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
@@ -24,10 +24,13 @@ const CONVERSATION_TITLE_SYSTEM_ACTOR = {
  * Conversation title. `configuration` holds config values by full key.
  * Fails open: a failed plugin adds no facts.
  */
-export async function getPluginConversationTitleContext(args: {
-  configuration: Record<string, unknown>;
-  text: string;
-}): Promise<string[]> {
+export async function getPluginConversationTitleContext(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    configuration: Record<string, unknown>;
+    text: string;
+  },
+): Promise<string[]> {
   const signal = AbortSignal.timeout(TITLE_CONTEXT_TIMEOUT_MS);
   const egress = createPluginEgress({
     credentialContext: credentialContextForActor(
@@ -46,7 +49,7 @@ export async function getPluginConversationTitleContext(args: {
   timedOut.catch(() => undefined);
   const results = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One hook per installed plugin, under one deadline.
-    getPlugins().map(async (plugin) => {
+    app.plugins.map(async (plugin) => {
       const hook = plugin.hooks?.conversationTitleContext;
       if (!hook) return [];
       try {

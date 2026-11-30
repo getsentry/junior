@@ -94,6 +94,7 @@ describe("event automation blocking", () => {
     const setStatus = (status: "active" | "paused") =>
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context()),
           getEventCatalog(),
         ),
@@ -148,6 +149,7 @@ describe("event automation blocking", () => {
     await expect(
       execute(
         createUpdateAutomationTool(
+          getAppContext(),
           automationToolContext(context("U999")),
           getEventCatalog(),
         ),
@@ -197,6 +199,7 @@ describe("event automation blocking", () => {
       const create = (skill: string, fields: Record<string, string> = {}) =>
         execute(
           createAutomationTool(
+            getAppContext(),
             automationToolContext(context()),
             getEventCatalog(),
           ),
@@ -229,10 +232,13 @@ describe("event automation blocking", () => {
       const { automation } = await create("release-check");
       const tools = automationToolContext(context());
       const update = (input: Record<string, unknown>) =>
-        execute(createUpdateAutomationTool(tools, getEventCatalog()), {
-          automation_id: automation.id,
-          ...input,
-        });
+        execute(
+          createUpdateAutomationTool(getAppContext(), tools, getEventCatalog()),
+          {
+            automation_id: automation.id,
+            ...input,
+          },
+        );
       const search = (skill: string) =>
         execute(createSearchAutomationsTool(tools, getEventCatalog()), {
           skill,
@@ -360,6 +366,7 @@ describe("event automation blocking", () => {
     // Resume clears the count, so the next Event runs at once.
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(context()),
         getEventCatalog(),
       ),
@@ -398,7 +405,11 @@ describe("event automation blocking", () => {
 
   it("counts each event once, however many resources it is published for", async () => {
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(context()), getEventCatalog()),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(context()),
+        getEventCatalog(),
+      ),
       {
         instruction: "Summarize the failed deployment.",
         trigger: {

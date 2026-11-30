@@ -158,7 +158,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction:
           "Answer the question, or tag the Automation creator if you can't.",
@@ -242,6 +246,7 @@ describe("Slack channel-message automations", () => {
     // Creator credentials cannot be turned on later.
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(channelContext),
         catalog,
       ),
@@ -265,7 +270,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Triage each new alert.",
         title: "Triage alerts",
@@ -311,7 +320,11 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Review each new report.",
         title: "Review reports",
@@ -403,6 +416,7 @@ describe("Slack channel-message automations", () => {
     );
     await execute(
       createAutomationTool(
+        getAppContext(),
         automationToolContext(channelContext),
         getEventCatalog(),
       ),
@@ -487,6 +501,7 @@ describe("Slack channel-message automations", () => {
       TEAM_ID,
     );
     const create = createAutomationTool(
+      getAppContext(),
       automationToolContext(channelContext),
       catalog,
     );
@@ -550,7 +565,11 @@ describe("Slack channel-message automations", () => {
 
     await expect(
       execute(
-        createAutomationTool(automationToolContext(channelContext), catalog),
+        createAutomationTool(
+          getAppContext(),
+          automationToolContext(channelContext),
+          catalog,
+        ),
         {
           instruction: "Summarize new messages.",
           title: "Summarize secrets",
@@ -563,7 +582,11 @@ describe("Slack channel-message automations", () => {
     // A message runs only automations that post in its own channel, even
     // when a saved row names that channel and posts somewhere else.
     const { automation } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Summarize new messages.",
         title: "Summarize messages",
@@ -584,7 +607,11 @@ describe("Slack channel-message automations", () => {
 
     // An update cannot drop the channel filter.
     const { automation: scoped } = (await execute(
-      createAutomationTool(automationToolContext(channelContext), catalog),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(channelContext),
+        catalog,
+      ),
       {
         instruction: "Summarize new messages.",
         title: "Summarize scoped messages",
@@ -595,6 +622,7 @@ describe("Slack channel-message automations", () => {
     )) as { automation: { id: string } };
     await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(channelContext),
         catalog,
       ),
@@ -627,6 +655,7 @@ describe("Slack channel-message automations", () => {
     await expect(
       execute(
         createAutomationTool(
+          getAppContext(),
           automationToolContext(
             context("U123", "D123", "private", undefined, TEAM_ID),
           ),

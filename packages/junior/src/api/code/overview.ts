@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import {
   and,
@@ -315,18 +316,21 @@ export const codeChangeReportColumns = {
 };
 
 /** Convert one code change row to its report shape. */
-export function codeChangeReport(change: {
-  closedAt: Date | null;
-  id: string;
-  lastActivityAt: Date | null;
-  mergedAt: Date | null;
-  number: number;
-  openedAt: Date;
-  provider: string;
-  repository: string;
-  state: CodeChangeState;
-  title: string | null;
-}) {
+export function codeChangeReport(
+  app: Pick<AppContext, "plugins">,
+  change: {
+    closedAt: Date | null;
+    id: string;
+    lastActivityAt: Date | null;
+    mergedAt: Date | null;
+    number: number;
+    openedAt: Date;
+    provider: string;
+    repository: string;
+    state: CodeChangeState;
+    title: string | null;
+  },
+) {
   return {
     ...change,
     closedAt: change.closedAt?.toISOString(),
@@ -334,12 +338,13 @@ export function codeChangeReport(change: {
     mergedAt: change.mergedAt?.toISOString(),
     openedAt: change.openedAt.toISOString(),
     title: change.title ?? undefined,
-    url: codeChangeUrl(change),
+    url: codeChangeUrl(app, change),
   };
 }
 
 /** Read code activity created by Junior across installed code plugins. */
 export async function readCodeOverview(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   nowMs = Date.now(),
 ): Promise<CodeOverviewReport> {
@@ -424,13 +429,13 @@ export async function readCodeOverview(
     activityDays: windows.activityDays,
     activityHours: windows.activityHours,
     activitySixHours: windows.activitySixHours,
-    changes: recentChanges.map(codeChangeReport),
+    changes: recentChanges.map((change) => codeChangeReport(app, change)),
     generatedAt: windows.windowEnd.toISOString(),
     repositories: repositoryRows.map((repository) => ({
       ...repository,
       medianCostUsd: median(repositoryCosts.get(repository.id) ?? []),
       mergeRate: mergeRate(repository.merged, repository.closed),
-      url: codeRepositoryUrl(repository),
+      url: codeRepositoryUrl(app, repository),
     })),
     summary: windows.summary,
     windowEnd: windows.windowEnd.toISOString(),
@@ -481,6 +486,7 @@ function afterPersonCodeCursor(
  * to the person's Conversations, and the ones that credit them as requester.
  */
 export async function readPersonCodeOverview(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: {
     /** `nextCursor` of the previous page. */
@@ -546,7 +552,7 @@ export async function readPersonCodeOverview(
     changes: changes.map((row) => {
       const stack = stacks.get(row.change.id);
       return {
-        ...codeChangeReport(row.change),
+        ...codeChangeReport(app, row.change),
         ...(stack ? { stack } : undefined),
       };
     }),
@@ -576,6 +582,7 @@ export async function readPersonCodeOverview(
  * normalized email, in one statement.
  */
 export async function readPersonMergedChanges(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: {
     email: string;
@@ -602,5 +609,5 @@ export async function readPersonMergedChanges(
     )
     .orderBy(desc(juniorCodeChanges.mergedAt), asc(juniorCodeChanges.id))
     .limit(args.limit);
-  return rows.map((row) => codeChangeReport(row.change));
+  return rows.map((row) => codeChangeReport(app, row.change));
 }

@@ -110,7 +110,11 @@ export async function createTask(
   credentialMode?: "creator" | "system",
 ) {
   return (await execute(
-    createAutomationTool(automationToolContext(taskContext), getEventCatalog()),
+    createAutomationTool(
+      getAppContext(),
+      automationToolContext(taskContext),
+      getEventCatalog(),
+    ),
     {
       instruction,
       outcomes: [],
