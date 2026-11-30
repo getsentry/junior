@@ -334,6 +334,48 @@ describe("Slack webhook auth boundary", () => {
     expect(queue.queuedMessages()).toHaveLength(2);
   });
 
+  it("trusts a bot only when the app lists it, also without allowed domains", async () => {
+    const queue = createConversationWorkQueueTestAdapter();
+    const slack = createSlackWebhookTestClient({
+      signingSecret: SIGNING_SECRET,
+    });
+    const waitUntil = slack.waitUntil();
+    const { app } = await createApp({
+      allowedDomains: [],
+      conversationWorkQueue: () => queue,
+      experimental: SUITE_EXPERIMENTAL,
+      slack: { allowedBotUserIds: ["UBOT"] },
+      waitUntil: waitUntil.fn,
+    });
+    await getStateAdapter().connect();
+    let sequence = 1;
+    const mention = async (user: string, botId?: string) => {
+      const envelope = slackEventsApiEnvelope({
+        eventType: "app_mention",
+        channel: "C123",
+        user,
+        ts: `1712345.${String(sequence++).padStart(6, "0")}`,
+        text: `<@${authTestOk().user_id}> hello`,
+      });
+      // Slack marks a post from an app with its bot id.
+      if (botId) Object.assign(envelope.event, { bot_id: botId });
+      expect((await app.fetch(slack.event(envelope))).status).toBe(200);
+      await waitUntil.flush();
+    };
+
+    // Without allowed domains, every person may start a Turn.
+    await mention("U123");
+    expect(queue.queuedMessages()).toHaveLength(1);
+
+    // A bot that the app does not list never does.
+    await mention("UOTHERBOT", "BOTHER");
+    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(slackApiOutbox.messages()).toEqual([]);
+
+    await mention("UBOT", "BALLOWED");
+    expect(queue.queuedMessages()).toHaveLength(2);
+  });
+
   it.each([
     { channel: 123 },
     { files: {} },
