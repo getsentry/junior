@@ -6037,6 +6037,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
+    "decision": "Parked 2026-11-30 (Lead): passive routing is off in prod, so core does not build the classifier yet. Core joins the Slack thread of its Slack inputs (getsentry/junior#4824), so with passive-routing on, every reply with no mention in that thread would start a core Turn. Cutover check: passive-routing stays off, or this row is covered first.",
     "note": "Core has no subscribed-reply classifier: grep for classif|subscribed|passive in src/core, src/turn-steps, and src/delivery finds none, and turn-steps/ingress.ts schedules every input. So on core every passive reply would start a Turn. Inference from reading the code."
   },
   {
