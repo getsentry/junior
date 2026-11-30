@@ -77,8 +77,6 @@ export interface ObjectLinkType {
     urls: URL[],
     read?: ObjectLinkRead,
   ): Promise<ReadonlyMap<string, ObjectLinkPrefetched> | void>;
-  /** The tool that reads the object live, for a Turn after an attach. */
-  readTool?(object: ObjectAnnotation): string | undefined;
   resolve(
     viewer: User,
     url: URL,

@@ -5,8 +5,13 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import {
+  juniorConversationEvents,
+  juniorConversations,
+  juniorTurns,
+} from "@/db/schema";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { nextDetailVersion } from "./detail-version";
 
@@ -104,12 +109,32 @@ export async function setConversationStatus(
 ): Promise<void> {
   if (conversationIds.length === 0) return;
   const conversation = juniorConversations;
+  // `working` and `stopped` outrank `needs_input`. While a core Turn waits
+  // on a sign-in, any other write is `needs_input`, whatever its guards.
+  const blocked =
+    write.status === "working" || write.status === "stopped"
+      ? []
+      : await waitingOnSignIn(db, conversationIds);
+  if (blocked.length > 0) {
+    await db
+      .update(conversation)
+      .set({ status: "needs_input", detailVersion: nextDetailVersion })
+      .where(
+        and(
+          inArray(conversation.conversationId, blocked),
+          sql`${conversation.status} is distinct from 'needs_input'`,
+          sql`${conversation.stoppedAt} is null`,
+        ),
+      );
+  }
+  const rest = conversationIds.filter((id) => !blocked.includes(id));
+  if (rest.length === 0) return;
   await db
     .update(conversation)
     .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(conversation.conversationId, [...conversationIds]),
+        inArray(conversation.conversationId, rest),
         sql`${conversation.status} is distinct from ${write.status}`,
         write.status === "stopped"
           ? undefined
@@ -120,6 +145,27 @@ export async function setConversationStatus(
           : undefined,
       ),
     );
+}
+
+/**
+ * The Conversations where a core Turn waits on a sign-in. Main's paused
+ * Turns are not in `junior_turns`, so main never matches.
+ */
+async function waitingOnSignIn(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ conversationId: juniorTurns.conversationId })
+    .from(juniorTurns)
+    .where(
+      and(
+        inArray(juniorTurns.conversationId, [...conversationIds]),
+        eq(juniorTurns.state, "waiting"),
+        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
+      ),
+    );
+  return rows.map((row) => row.conversationId);
 }
 
 // A `turn_started` after the start of `turnId`, which is another Turn's.

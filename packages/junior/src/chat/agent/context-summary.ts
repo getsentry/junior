@@ -25,13 +25,11 @@ import {
   mergeClientIdentity,
 } from "@earendil-works/pi-ai";
 import { extractGenAiUsageSummary, logWarn } from "@/chat/logging";
-import {
-  type AgentRequestStreamFn,
-  foldLeadingSystemMessages,
-} from "@/chat/pi/agent-history";
+import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { PiMessage } from "@/chat/pi/messages";
 import { createProviderError } from "@/chat/services/provider-error";
 import { agentTurnCostUsd } from "@/chat/usage";
+import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
 /** Prompt name of the summary request on its `gen_ai.chat` span. */
 export const CONTEXT_COMPACTION_PROMPT_NAME = "junior.context_compaction";

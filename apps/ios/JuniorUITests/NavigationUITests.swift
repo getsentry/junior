@@ -10,8 +10,13 @@ final class NavigationUITests: XCTestCase {
   /// `scripts/sim.sh` sets it from `JUNIOR_IOS_SERVER`.
   private let server = ProcessInfo.processInfo.environment["JUNIOR_IOS_SERVER"] ?? "http://127.0.0.1:4317"
 
-  override func setUp() async throws {
-    // Undo writes from earlier journeys (`scripts/mock-server.mjs`).
+  // Undo writes (`scripts/mock-server.mjs`) before each journey, and after
+  // it for the screenshots that CI takes next against the same server.
+  override func setUp() async throws { try await resetServer() }
+
+  override func tearDown() async throws { try await resetServer() }
+
+  private func resetServer() async throws {
     var request = URLRequest(url: URL(string: "\(server)/__reset")!)
     request.httpMethod = "POST"
     _ = try await URLSession.shared.data(for: request)
@@ -108,6 +113,18 @@ final class NavigationUITests: XCTestCase {
     row.tap()
     XCTAssertTrue(app.buttons["Conversation menu"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts["Junior is working…"].waitForExistence(timeout: 10))
+
+    // Back returns to the list: the header's, or the system's (`BackButton`)
+    // in the vertical bar of iPhone Duo.
+    let back = app.buttons.matching(NSPredicate(format: "label == 'Back' OR identifier == 'BackButton'")).firstMatch
+    XCTAssertTrue(back.isHittable, "Back at \(back.frame) in \(app.windows.firstMatch.frame) is not hittable")
+    back.tap()
+    if !app.buttons["Conversation menu"].waitForNonExistence(timeout: 10) {
+      // Where every element sits, to find what took the tap.
+      print(app.debugDescription)
+      XCTFail("Back at \(back.frame) did not leave the Conversation")
+    }
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
   }
 
   /// Open a Conversation and return its composer field, focused.

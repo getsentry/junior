@@ -626,7 +626,7 @@ type ConversationStatItem = {
   label: string;
 };
 
-/** List activity, runtime, token, cost, and child totals with labels. */
+/** List start, activity, runtime, token, cost, and child totals with labels. */
 export function ConversationStats(props: ConversationStatsProps) {
   const stats = conversationStatItems(props);
   if (stats.length === 0) return null;
@@ -769,7 +769,22 @@ function conversationStatItems(
   const cost = props.showUsageBreakdown
     ? null
     : conversationCost(props.conversation, props.detail);
+  const startedAt = props.conversation.startedAt;
   const rawStats: Array<ConversationStatItem | undefined> = [
+    startedAt
+      ? {
+          content: (
+            <time dateTime={startedAt}>
+              {formatTime(startedAt, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>
+          ),
+          key: "started",
+          label: "Started",
+        }
+      : undefined,
     lastActivityAt
       ? {
           content: (
