@@ -1,6 +1,7 @@
 /**
- * Core's Turn queue for the agent test fixture on the core Turn engine. A
- * local Vercel Queues server, as `junior chat --engine core` runs, pushes each
+ * Core's Turn queue for the fixtures that run a whole app on the core Turn
+ * engine: the eval agent fixture and the parity engine fixture. A local
+ * Vercel Queues server, as `junior chat --engine core` runs, pushes each
  * Turn message to the app's core routes. Each push is tracked, so a call ends
  * after its Turns; a push that waits for a retry delay is not tracked yet.
  */

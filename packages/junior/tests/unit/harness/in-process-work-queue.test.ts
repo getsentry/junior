@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { createInProcessQueue } from "@junior-evals/fixture/queue";
+import { createInProcessWorkQueue } from "../../fixtures/in-process-work-queue";
 
 const message = (conversationId: string) => ({
   schemaVersion: 2 as const,
   conversationId,
 });
 
-async function drain(queue: ReturnType<typeof createInProcessQueue>) {
+async function drain(queue: ReturnType<typeof createInProcessWorkQueue>) {
   while (queue.pending().length > 0) {
     await Promise.all(queue.pending());
   }
 }
 
-describe("createInProcessQueue", () => {
+describe("createInProcessWorkQueue", () => {
   it("calls the requeue hook for a message that the worker sent during a delivery", async () => {
-    const queue = createInProcessQueue();
+    const queue = createInProcessWorkQueue();
     const order: string[] = [];
     let deliveries = 0;
     queue.connect(async () => {
@@ -33,7 +33,7 @@ describe("createInProcessQueue", () => {
   });
 
   it("does not call the requeue hook for an input that a test posts during a delivery", async () => {
-    const queue = createInProcessQueue();
+    const queue = createInProcessWorkQueue();
     const requeued: string[] = [];
     let deliveries = 0;
     queue.connect(async () => {
@@ -55,7 +55,7 @@ describe("createInProcessQueue", () => {
   });
 
   it("starts a delayed delivery early only when no delivery runs", async () => {
-    const queue = createInProcessQueue();
+    const queue = createInProcessWorkQueue();
     let finishFirst = () => {};
     const delivered: string[] = [];
     queue.connect(async (message) => {
@@ -81,7 +81,7 @@ describe("createInProcessQueue", () => {
   });
 
   it("waits for the delay of a message that an early delivery sent", async () => {
-    const queue = createInProcessQueue();
+    const queue = createInProcessWorkQueue();
     let deliveries = 0;
     queue.connect(async () => {
       deliveries += 1;
@@ -101,7 +101,7 @@ describe("createInProcessQueue", () => {
   });
 
   it("runs later deliveries on the worker that connected last", async () => {
-    const queue = createInProcessQueue();
+    const queue = createInProcessWorkQueue();
     const delivered: string[] = [];
     queue.connect(async ({ conversationId }) => {
       delivered.push(`old ${conversationId}`);

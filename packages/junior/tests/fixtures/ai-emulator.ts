@@ -25,7 +25,7 @@ type ModelReplyEvent =
  * of `emulate`'s README for every field.
  */
 export type ModelRule = {
-  match?: { stream?: boolean; hasToolResult?: boolean };
+  match?: { model?: string; stream?: boolean; hasToolResult?: boolean };
   times?: number;
   reply?: ModelReplyEvent[];
   finish?: "stop" | "tool_calls" | "length" | "refusal" | "content_filter";
