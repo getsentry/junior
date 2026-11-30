@@ -83,6 +83,9 @@ also wake a Conversation or run an Event automation.
   A PR whose base branch is the head of another open PR gets no merge ask
   until that PR merges, because GitHub checks the merge only against the
   base branch. A review ask can still come.
+  A PR in the merge queue gets no merge ask, because GitHub merges it. When
+  the queue removes it because its checks failed, it gets no merge ask until
+  a push.
 - An issue that Junior opened is an Inbox item for its GitHub assignees who
   have a linked account. Assigning a person on GitHub adds them, and
   unassigning removes them. The item closes when the issue closes or nobody

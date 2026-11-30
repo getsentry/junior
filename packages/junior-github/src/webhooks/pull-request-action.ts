@@ -77,13 +77,15 @@ import { logFailOpenFailure } from "./fail-open-log.js";
 import { GitHubGraphqlError } from "./graphql-request.js";
 import {
   loadGraphqlRateLimitReset,
-  loadPullRequestMergeState,
   loadRepositoryMergeAccess,
   loadReviewAgainReader,
   requestPullRequestReviewers,
   type GitHubInstallationEnv,
-  type GitHubPullRequestMergeState,
 } from "./installation-requests.js";
+import {
+  loadPullRequestMergeState,
+  type GitHubPullRequestMergeState,
+} from "./pull-request-merge-state.js";
 import { botUserIdFromEmail } from "./ownership.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 

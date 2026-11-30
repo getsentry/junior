@@ -12,10 +12,10 @@ import type { GitHubDb } from "../db/database.js";
 import { readGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
 import {
-  loadPullRequestMergeState,
   requestPullRequestReviewers,
   type GitHubInstallationEnv,
 } from "./installation-requests.js";
+import { loadPullRequestMergeState } from "./pull-request-merge-state.js";
 
 const readyForReviewSchema = z.object({
   action: z.literal("ready_for_review"),
