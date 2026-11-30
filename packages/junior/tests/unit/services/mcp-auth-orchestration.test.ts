@@ -23,7 +23,7 @@ const {
   createMcpOAuthClientProvider: vi.fn(),
   deleteMcpAuthSession: vi.fn(),
   deliverPrivateMessage: vi.fn(),
-  formatProviderLabel: vi.fn((provider: string) => provider),
+  formatProviderLabel: vi.fn((_app: unknown, provider: string) => provider),
   getMcpAuthSession: vi.fn(),
   patchMcpAuthSession: vi.fn(),
   abandonTurnRecord: vi.fn(),

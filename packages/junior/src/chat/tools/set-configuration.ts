@@ -12,12 +12,12 @@ import {
   unsetSpaceConfiguration,
 } from "@/chat/spaces/configuration";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { getAppContext } from "@/app/context";
 import { readSpace } from "@/chat/spaces/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import type { AppContext } from "@/app/context-types";
 
 const CONFIGURATION_TOOL_SOURCE = {
   id: "configuration",
@@ -156,7 +156,8 @@ export function createSetConfigurationTool(
           key: row.key,
           value: configValueSchema.parse(row.value),
         }));
-      const warning = value === null ? undefined : unknownKeyWarning(key);
+      const warning =
+        value === null ? undefined : unknownKeyWarning(context.app, key);
       return {
         ...(warning ? { warning } : undefined),
         ...(location
@@ -180,9 +181,12 @@ export function createSetConfigurationTool(
 
 // A typo still saves, the same as a key that a plugin adds later, but the
 // warning names the keys that the installed plugins read.
-function unknownKeyWarning(key: string): string | undefined {
-  const knownKeys = getAppContext()
-    .catalog.getProviders()
+function unknownKeyWarning(
+  app: Pick<AppContext, "catalog">,
+  key: string,
+): string | undefined {
+  const knownKeys = app.catalog
+    .getProviders()
     .flatMap((plugin) => [...plugin.manifest.configKeys]);
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";

@@ -17,6 +17,7 @@ export type ObjectLinkApp = Pick<
   | "config"
   | "plugins"
   | "slackAdapter"
+  | "slackTeamDomains"
   | "slackUsers"
   | "sql"
   | "state"

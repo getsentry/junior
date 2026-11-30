@@ -81,7 +81,14 @@ async function postAutomatedTurnLimitNotice(
 export async function stopAtAutomatedTurnLimit(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     conversationId: string;

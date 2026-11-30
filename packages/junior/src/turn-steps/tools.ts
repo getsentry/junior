@@ -296,7 +296,7 @@ async function turnTools(
     systemTime: createSystemTimeTool(),
     // Main reads the loaded skill's metadata, which has its invocation
     // policy, not the tool's result.
-    loadSkill: createLoadSkillTool(skills.loadable, {
+    loadSkill: createLoadSkillTool(deps.app, skills.loadable, {
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
           turn.conversationId,

@@ -3,7 +3,6 @@
 import type { AppContext } from "@/app/context-types";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getAppContext } from "@/app/context";
 import { readConversationSpaceConfiguration } from "@/chat/spaces/configuration";
 
 type JrRpcDeps = {
@@ -161,6 +160,7 @@ async function handleConfigCommand(
 
 /** List installed plugin metadata that is useful to agent tool selection. */
 async function handlePluginsCommand(
+  app: Pick<AppContext, "catalog">,
   args: string[],
 ): Promise<ReturnType<typeof commandResult>> {
   const usage = "jr-rpc plugins list";
@@ -172,8 +172,8 @@ async function handlePluginsCommand(
     });
   }
 
-  const plugins = getAppContext()
-    .catalog.getProviders()
+  const plugins = app.catalog
+    .getProviders()
     .map((plugin) => ({
       name: plugin.manifest.name,
       displayName: plugin.manifest.displayName,
@@ -192,7 +192,7 @@ async function handlePluginsCommand(
 }
 
 async function runJrRpc(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "catalog" | "sql">,
   args: string[],
   deps: JrRpcDeps,
 ): Promise<ReturnType<typeof commandResult>> {
@@ -206,7 +206,7 @@ async function runJrRpc(
     return handleConfigCommand(app, args.slice(1), deps);
   }
   if (verb === "plugins") {
-    return handlePluginsCommand(args.slice(1));
+    return handlePluginsCommand(app, args.slice(1));
   }
   return commandResult({
     stderr: `Unsupported jr-rpc command. Use:\n${usage}\n`,
@@ -287,7 +287,7 @@ const CHAINED_JR_RPC_PATTERN = /(?:&&|\|\||[;|\n])\s*jr-rpc(?:\s|$)/;
 
 /** Run a standalone `jr-rpc` bash command, or reject one chained after other shell steps. */
 export async function maybeExecuteJrRpcCustomCommand(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "catalog" | "sql">,
   command: string,
   deps: JrRpcDeps,
 ): Promise<

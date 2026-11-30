@@ -272,7 +272,7 @@ async function recordGap(
 async function startIdlePeriod(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   state: ConnectedState,
   conversationId: string,
@@ -434,7 +434,14 @@ async function recordSavings(
 export async function recordModelCall(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,

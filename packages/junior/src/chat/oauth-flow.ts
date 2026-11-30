@@ -9,7 +9,6 @@ import {
   type Source,
 } from "@sentry/junior-plugin-api";
 import { logInfo, logWarn } from "@/chat/logging";
-import { getAppContext } from "@/app/context";
 import {
   getSlackClient,
   isDmChannel,
@@ -97,8 +96,11 @@ export function parseOAuthStatePayload(
 }
 
 /** Return the manifest-owned display label for a provider. */
-export function formatProviderLabel(provider: string): string {
-  const displayName = getAppContext().catalog.getDisplayName(provider);
+export function formatProviderLabel(
+  app: Pick<AppContext, "catalog">,
+  provider: string,
+): string {
+  const displayName = app.catalog.getDisplayName(provider);
   if (!displayName) {
     throw new Error(`Unknown plugin provider display name: "${provider}"`);
   }
@@ -214,13 +216,13 @@ export async function deliverOAuthAuthorization(
 
 /** Initiate an OAuth authorization code flow for a provider and deliver the auth link to the user. */
 export async function startOAuthFlow(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "state">,
   provider: string,
   input: OAuthFlowInput,
 ): Promise<
   { ok: false; error: string } | { ok: true; delivery: PrivateDeliveryResult }
 > {
-  const providerConfig = getAppContext().catalog.getOAuthConfig(provider);
+  const providerConfig = app.catalog.getOAuthConfig(provider);
   if (!providerConfig) {
     return {
       ok: false,
@@ -297,7 +299,7 @@ export async function startOAuthFlow(
   const authorizationUrl = `${providerConfig.authorizeEndpoint}?${authorizeParams.toString()}`;
   const authorizationRequest = {
     authorizationUrl,
-    label: `Connect your ${formatProviderLabel(provider)} account`,
+    label: `Connect your ${formatProviderLabel(app, provider)} account`,
     completionText:
       input.resumeSessionId || input.coreTurn
         ? "Once you've authorized, I'll continue automatically."

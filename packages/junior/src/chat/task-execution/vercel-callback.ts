@@ -101,7 +101,14 @@ function queueProcessAttributes(
 export async function processConversationQueueMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: unknown,
   options: ProcessConversationQueueMessageOptions,
@@ -139,7 +146,9 @@ export async function processConversationQueueMessage(
     );
   } finally {
     // Turns start title work in the background. The worker owns it.
-    options.waitUntil?.(settleConversationTitleWork(parsed.conversationId));
+    options.waitUntil?.(
+      settleConversationTitleWork(app, parsed.conversationId),
+    );
   }
 }
 
@@ -151,7 +160,14 @@ export async function processConversationQueueMessage(
 export async function consumeConversationQueueMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
@@ -188,7 +204,14 @@ function logConversationQueueMessageRejected(
 function conversationWorkCallback(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   options: VercelConversationWorkCallbackOptions,
 ) {
@@ -225,7 +248,14 @@ function conversationWorkCallback(
 export function createVercelConversationWorkCallback(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {

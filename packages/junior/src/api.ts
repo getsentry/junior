@@ -101,7 +101,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     ),
   );
   app.get("/api/plugins", async () =>
-    jsonResponse(pluginsSchema, await readPlugins()),
+    jsonResponse(pluginsSchema, await readPlugins(options.app)),
   );
   app.get("/api/skills", async () =>
     jsonResponse(skillReportsSchema, await readSkillReports(options.app)),

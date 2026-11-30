@@ -14,7 +14,6 @@ import {
   type PluginViewerMcp,
   untilAborted,
 } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpStoredOAuthCredentials } from "./auth-store";
 import { McpAuthorizationRequiredError, PluginMcpClient } from "./client";
@@ -100,7 +99,7 @@ function providerContent(
  * waiting when `signal` aborts.
  */
 export function createViewerMcp(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
   userId: string,
   signal?: AbortSignal,
@@ -114,12 +113,12 @@ export function createViewerMcp(
 }
 
 async function callViewerTool(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
   userId: string,
   input: Parameters<PluginViewerMcp["callTool"]>[0],
 ): ReturnType<PluginViewerMcp["callTool"]> {
-  const plugin = getAppContext().catalog.getDefinition(provider);
+  const plugin = app.catalog.getDefinition(provider);
   if (!plugin?.manifest.mcp) {
     throw new Error(`Plugin "${provider}" does not support MCP`);
   }

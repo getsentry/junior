@@ -41,6 +41,7 @@ export type EventAppPublisher = {
 export function createEventAppPublisher(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "queue"

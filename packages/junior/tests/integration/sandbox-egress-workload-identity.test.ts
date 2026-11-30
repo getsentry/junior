@@ -141,7 +141,7 @@ describe("sandbox egress workload identity credentials", () => {
     );
     const policy = toVercelNetworkPolicy(
       getAppContext(),
-      buildSandboxEgressNetworkPolicy({ credentialToken }),
+      buildSandboxEgressNetworkPolicy(getAppContext(), { credentialToken }),
     ) as { allow: Record<string, Array<{ forwardURL: string }>> };
     const forwardURL = policy.allow[host]?.[0]?.forwardURL;
     if (!forwardURL) {

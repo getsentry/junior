@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getAppContext } from "@/app/context";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import { parseSlackTeamDomain } from "@/chat/slack/location-url";
@@ -24,8 +23,11 @@ export interface SlackTeamDomainCache {
   inflight: Map<string, Promise<string | undefined>>;
 }
 
-function readTeamDomainCache(teamId: SlackTeamId): string | null | undefined {
-  const { entries } = getAppContext().slackTeamDomains;
+function readTeamDomainCache(
+  app: Pick<AppContext, "slackTeamDomains">,
+  teamId: SlackTeamId,
+): string | null | undefined {
+  const { entries } = app.slackTeamDomains;
   const hit = entries.get(teamId);
   if (!hit) return undefined;
   if (hit.expiresAt < Date.now()) {
@@ -36,10 +38,11 @@ function readTeamDomainCache(teamId: SlackTeamId): string | null | undefined {
 }
 
 function writeTeamDomainCache(
+  app: Pick<AppContext, "slackTeamDomains">,
   teamId: SlackTeamId,
   domain: string | undefined,
 ): void {
-  const { entries } = getAppContext().slackTeamDomains;
+  const { entries } = app.slackTeamDomains;
   if (domain) {
     entries.set(teamId, {
       kind: "hit",
@@ -55,7 +58,7 @@ function writeTeamDomainCache(
 }
 
 async function fetchSlackTeamDomain(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "config" | "slackTeamDomains">,
   teamId: SlackTeamId,
 ): Promise<string | undefined> {
   try {
@@ -73,26 +76,26 @@ async function fetchSlackTeamDomain(
     const responseTeamId = parseSlackTeamId(response.team?.id);
     const domain = parseSlackTeamDomain(response.team?.domain);
     if (!domain || !responseTeamId || responseTeamId !== teamId) {
-      writeTeamDomainCache(teamId, undefined);
+      writeTeamDomainCache(app, teamId, undefined);
       return undefined;
     }
-    writeTeamDomainCache(teamId, domain);
+    writeTeamDomainCache(app, teamId, domain);
     return domain;
   } catch {
-    writeTeamDomainCache(teamId, undefined);
+    writeTeamDomainCache(app, teamId, undefined);
     return undefined;
   }
 }
 
 async function loadSlackTeamDomain(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<AppContext, "config" | "slackTeamDomains" | "state">,
   teamId: SlackTeamId,
 ): Promise<string | undefined> {
   const state = app.state;
   const key = sharedTeamDomainKey(teamId);
   const shared = parseSlackTeamDomain(await state.get(key));
   if (shared) {
-    writeTeamDomainCache(teamId, shared);
+    writeTeamDomainCache(app, teamId, shared);
     return shared;
   }
   const domain = await fetchSlackTeamDomain(app, teamId);
@@ -104,18 +107,18 @@ async function loadSlackTeamDomain(
 
 /** Resolve a workspace subdomain via `team.info`, cached by team id. */
 export async function resolveSlackTeamDomain(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<AppContext, "config" | "slackTeamDomains" | "state">,
   teamId: string,
 ): Promise<string | undefined> {
   const parsedTeamId = parseSlackTeamId(teamId);
   if (!parsedTeamId) return undefined;
 
-  const cached = readTeamDomainCache(parsedTeamId);
+  const cached = readTeamDomainCache(app, parsedTeamId);
   if (cached !== undefined) {
     return cached ?? undefined;
   }
 
-  const { inflight } = getAppContext().slackTeamDomains;
+  const { inflight } = app.slackTeamDomains;
   const pending = inflight.get(parsedTeamId);
   if (pending) return pending;
 
@@ -128,7 +131,7 @@ export async function resolveSlackTeamDomain(
 
 /** Resolve workspace subdomains for the distinct team ids in one API response. */
 export async function resolveSlackTeamDomains(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<AppContext, "config" | "slackTeamDomains" | "state">,
   teamIds: Iterable<string>,
 ): Promise<ReadonlyMap<string, string>> {
   const uniqueTeamIds = [

@@ -666,7 +666,7 @@ async function executeAgentRunInPrivacyContext(
     // A new turn starts with no active skill. A resumed turn recovers the
     // skill loaded last in this Turn, never skill state from older turns.
     // Invoked skills wait for the model to call `loadSkill`.
-    await restoreActiveSkill({
+    await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
       skillSandbox,

@@ -12,6 +12,7 @@ import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { instructionForInputs, turnRequestText } from "@/chat/agent/prompt";
 import { renderTaskBatchInput, renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -162,7 +163,7 @@ describe("restoreActiveSkill", () => {
     });
     const restore = async (resumed: boolean) => {
       const skillSandbox = new SkillSandbox(available);
-      await restoreActiveSkill({
+      await restoreActiveSkill(getAppContext(), {
         currentTurnMessages: [
           loadSkillResult("triage"),
           loadSkillResult("release"),

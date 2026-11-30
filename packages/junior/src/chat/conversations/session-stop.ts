@@ -104,7 +104,14 @@ export async function enqueueAutomatedInput(
 export async function stopConversationTree(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   conversationIds: readonly string[],
   options: {

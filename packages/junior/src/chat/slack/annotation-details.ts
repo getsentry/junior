@@ -38,6 +38,7 @@ export async function presentSlackAnnotationDetails(
     | "config"
     | "plugins"
     | "slackAdapter"
+    | "slackTeamDomains"
     | "slackUsers"
     | "sql"
     | "state"

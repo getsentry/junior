@@ -23,12 +23,9 @@ ignores:
   - packages/junior/src/chat/agent/index.ts
   - packages/junior/src/chat/agent/prompt.ts
   - packages/junior/src/chat/agent/tools.ts
-  - packages/junior/src/chat/cache-warming/definitions.ts
-  - packages/junior/src/chat/capabilities/jr-rpc-command.ts
   - packages/junior/src/chat/configuration/conversation.ts
   - packages/junior/src/chat/configuration/defaults.ts
   - packages/junior/src/chat/conversations/event-embedding-config.ts
-  - packages/junior/src/chat/credentials/connections.ts
   - packages/junior/src/chat/db.ts
   - packages/junior/src/chat/egress/credentialed.ts
   - packages/junior/src/chat/events/notification.ts
@@ -36,11 +33,8 @@ ignores:
   - packages/junior/src/chat/gateway-providers/routing.ts
   - packages/junior/src/chat/identities/timezone.ts
   - packages/junior/src/chat/ingress/slack-webhook.ts
-  - packages/junior/src/chat/mcp/oauth.ts
-  - packages/junior/src/chat/mcp/viewer.ts
   - packages/junior/src/chat/memory/registration.ts
   - packages/junior/src/chat/notifications/timezone.ts
-  - packages/junior/src/chat/oauth-flow.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
   - packages/junior/src/chat/plugins/conversation-events.ts
   - packages/junior/src/chat/plugins/core-registrations.ts
@@ -62,7 +56,6 @@ ignores:
   - packages/junior/src/chat/sandbox/docker/container.ts
   - packages/junior/src/chat/sandbox/docker/settings.ts
   - packages/junior/src/chat/sandbox/egress/credentials.ts
-  - packages/junior/src/chat/sandbox/egress/policy.ts
   - packages/junior/src/chat/sandbox/provider.ts
   - packages/junior/src/chat/sandbox/sandbox.ts
   - packages/junior/src/chat/sandbox/session.ts
@@ -73,10 +66,7 @@ ignores:
   - packages/junior/src/chat/services/context-budget.ts
   - packages/junior/src/chat/services/conversation-memory.ts
   - packages/junior/src/chat/services/conversation-title.ts
-  - packages/junior/src/chat/services/plugin-auth-orchestration.ts
   - packages/junior/src/chat/services/subscribed-decision.ts
-  - packages/junior/src/chat/skills.ts
-  - packages/junior/src/chat/slack/team-domain.ts
   - packages/junior/src/chat/slack/vision-context.ts
   - packages/junior/src/chat/state/adapter.ts
   - packages/junior/src/chat/system-prompt.ts
@@ -88,7 +78,6 @@ ignores:
   - packages/junior/src/chat/workspaces/store.ts
   - packages/junior/src/cli/context.ts
   - packages/junior/src/deployment.ts
-  - packages/junior/src/reporting.ts
   - packages/junior/src/turn-steps/engine-context.ts
   - packages/junior/src/turn-steps/ingress.ts
   - packages/junior/src/chat/inbox-items/store.ts
@@ -120,12 +109,9 @@ metadata:
     packages/junior/src/chat/agent/index.ts: 2
     packages/junior/src/chat/agent/prompt.ts: 2
     packages/junior/src/chat/agent/tools.ts: 4
-    packages/junior/src/chat/cache-warming/definitions.ts: 2
-    packages/junior/src/chat/capabilities/jr-rpc-command.ts: 2
     packages/junior/src/chat/configuration/conversation.ts: 2
     packages/junior/src/chat/configuration/defaults.ts: 1
     packages/junior/src/chat/conversations/event-embedding-config.ts: 1
-    packages/junior/src/chat/credentials/connections.ts: 3
     packages/junior/src/chat/db.ts: 2
     packages/junior/src/chat/egress/credentialed.ts: 2
     packages/junior/src/chat/events/notification.ts: 3
@@ -133,11 +119,8 @@ metadata:
     packages/junior/src/chat/gateway-providers/routing.ts: 2
     packages/junior/src/chat/identities/timezone.ts: 2
     packages/junior/src/chat/ingress/slack-webhook.ts: 4
-    packages/junior/src/chat/mcp/oauth.ts: 2
-    packages/junior/src/chat/mcp/viewer.ts: 2
     packages/junior/src/chat/memory/registration.ts: 1
     packages/junior/src/chat/notifications/timezone.ts: 2
-    packages/junior/src/chat/oauth-flow.ts: 3
     packages/junior/src/chat/plugins/compaction-context.ts: 2
     packages/junior/src/chat/plugins/conversation-events.ts: 2
     packages/junior/src/chat/plugins/core-registrations.ts: 2
@@ -159,21 +142,17 @@ metadata:
     packages/junior/src/chat/sandbox/docker/container.ts: 2
     packages/junior/src/chat/sandbox/docker/settings.ts: 1
     packages/junior/src/chat/sandbox/egress/credentials.ts: 2
-    packages/junior/src/chat/sandbox/egress/policy.ts: 3
     packages/junior/src/chat/sandbox/provider.ts: 2
     packages/junior/src/chat/sandbox/sandbox.ts: 4
     packages/junior/src/chat/sandbox/session.ts: 11
-    packages/junior/src/chat/sandbox/snapshot/profile.ts: 5
+    packages/junior/src/chat/sandbox/snapshot/profile.ts: 2
     packages/junior/src/chat/sandbox/snapshot/resolve.ts: 2
     packages/junior/src/chat/sandbox/snapshot/workspace.ts: 8
     packages/junior/src/chat/scheduled-automations/edit.ts: 2
     packages/junior/src/chat/services/context-budget.ts: 1
     packages/junior/src/chat/services/conversation-memory.ts: 2
-    packages/junior/src/chat/services/conversation-title.ts: 4
-    packages/junior/src/chat/services/plugin-auth-orchestration.ts: 3
+    packages/junior/src/chat/services/conversation-title.ts: 2
     packages/junior/src/chat/services/subscribed-decision.ts: 2
-    packages/junior/src/chat/skills.ts: 5
-    packages/junior/src/chat/slack/team-domain.ts: 4
     packages/junior/src/chat/slack/vision-context.ts: 4
     packages/junior/src/chat/state/adapter.ts: 4
     packages/junior/src/chat/system-prompt.ts: 2
@@ -181,11 +160,10 @@ metadata:
     packages/junior/src/chat/tool-support/create-tools.ts: 2
     packages/junior/src/chat/tool-support/pi-tool-adapter.ts: 2
     packages/junior/src/chat/tool-support/registry.ts: 3
-    packages/junior/src/chat/tools/set-configuration.ts: 4
+    packages/junior/src/chat/tools/set-configuration.ts: 2
     packages/junior/src/chat/workspaces/store.ts: 2
     packages/junior/src/cli/context.ts: 3
     packages/junior/src/deployment.ts: 2
-    packages/junior/src/reporting.ts: 2
     packages/junior/src/turn-steps/engine-context.ts: 2
     packages/junior/src/turn-steps/ingress.ts: 5
     packages/junior/src/chat/inbox-items/store.ts: 2

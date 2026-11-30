@@ -223,6 +223,7 @@ async function readReplayedAutomation(
 export function createAutomationTool(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
     | "plugins"
     | "slackBotTeamIds"

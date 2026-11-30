@@ -288,7 +288,7 @@ async function finishClaimedRun(
 export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     conversationWorkQueue: ConversationWorkQueue;

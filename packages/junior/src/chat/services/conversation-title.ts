@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getAppContext } from "@/app/context";
 import { hasConversationMetadata } from "@/chat/conversations/kind-behavior";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
@@ -18,21 +17,6 @@ import type {
   ThreadConversationState,
 } from "@/chat/state/conversation";
 
-// Title work reads the in-flight titles and the title model of the installed
-// context.
-function titleContext(): Pick<
-  AppContext,
-  | "catalog"
-  | "config"
-  | "conversationTitles"
-  | "plugins"
-  | "sql"
-  | "state"
-  | "stores"
-> {
-  return getAppContext();
-}
-
 /**
  * Set-once conversation title from the earliest human message.
  *
@@ -42,13 +26,24 @@ function titleContext(): Pick<
  * input. Returns a newly persisted title, or undefined when the conversation
  * is already titled or generation does not apply.
  */
-async function ensureConversationTitle(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
-  nowMs?: number;
-}): Promise<string | undefined> {
-  const app = titleContext();
+async function ensureConversationTitle(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
+    nowMs?: number;
+  },
+): Promise<string | undefined> {
   const titles = app.conversationTitles;
   const pending = titles.get(args.conversationId);
   if (pending) {
@@ -214,14 +209,26 @@ async function ensureConversationTitleOnce(
  * Start title work after durable transcript writes. This is the only
  * entry that starts generation; `settleConversationTitleWork` joins it.
  */
-export function scheduleConversationTitle(args: {
-  conversation: ThreadConversationState;
-  conversationId: string | undefined;
-}): void {
+export function scheduleConversationTitle(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string | undefined;
+  },
+): void {
   if (!args.conversationId) {
     return;
   }
-  void ensureConversationTitle({
+  void ensureConversationTitle(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
   }).catch((error) => {
@@ -234,9 +241,10 @@ export function scheduleConversationTitle(args: {
  * gives this to `waitUntil` so title work has an owner.
  */
 export async function settleConversationTitleWork(
+  app: Pick<AppContext, "conversationTitles">,
   conversationId: string,
 ): Promise<void> {
-  await titleContext().conversationTitles.get(conversationId);
+  await app.conversationTitles.get(conversationId);
 }
 
 /**
@@ -244,13 +252,13 @@ export async function settleConversationTitleWork(
  * Does not start generation; providers use this only to project a title.
  */
 export async function resolveConversationTitle(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "conversationTitles" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: Pick<ConversationStore, "get">;
   },
 ): Promise<string | undefined> {
-  const pending = titleContext().conversationTitles.get(args.conversationId);
+  const pending = app.conversationTitles.get(args.conversationId);
   if (pending) {
     const generated = await pending;
     if (generated?.trim()) {

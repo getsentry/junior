@@ -377,7 +377,9 @@ async function persistSlackMessage(
 async function routeParsedMessage(
   app: Pick<
     AppContext,
+    | "catalog"
     | "config"
+    | "conversationTitles"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

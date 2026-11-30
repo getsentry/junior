@@ -152,7 +152,15 @@ async function latestEventCursor(
 export function createAcpConversations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "conversationTitles"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   options: ConversationOptions,
 ): AcpConversations {

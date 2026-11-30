@@ -12,6 +12,7 @@ import {
   type Skill,
   type SkillMetadata,
 } from "@/chat/skills";
+import type { AppContext } from "@/app/context-types";
 
 type LoadSkillResult = {
   skill_name?: string;
@@ -55,6 +56,7 @@ function toLoadedSkill(
 }
 
 async function loadSkillFromHost(
+  app: Pick<AppContext, "catalog">,
   availableSkills: SkillMetadata[],
   skillName: string,
 ): Promise<LoadSkillResult> {
@@ -72,7 +74,7 @@ async function loadSkillFromHost(
 
   const skillDir = sandboxSkillDir(skill.name);
   const skillFilePath = sandboxSkillFile(skill.name);
-  const [loaded] = await loadSkillsByName([skill.name], availableSkills);
+  const [loaded] = await loadSkillsByName(app, [skill.name], availableSkills);
   if (!loaded) {
     throw new Error(`failed to load ${skill.name}`);
   }
@@ -94,6 +96,7 @@ async function loadSkillFromHost(
  * @runBuilt loadSkill
  */
 export function createLoadSkillTool(
+  app: Pick<AppContext, "catalog">,
   availableSkills: SkillMetadata[],
   options?: {
     onSkillLoaded?: ((skill: Skill) => void | Promise<void>) | undefined;
@@ -116,7 +119,7 @@ export function createLoadSkillTool(
     }),
     outputSchema: juniorToolOutputSchema,
     execute: async ({ skill_name }) => {
-      const result = await loadSkillFromHost(availableSkills, skill_name);
+      const result = await loadSkillFromHost(app, availableSkills, skill_name);
       const loadedSkill = toLoadedSkill(result, availableSkills);
       if (loadedSkill) {
         await options?.onSkillLoaded?.(loadedSkill);

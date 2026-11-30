@@ -19,7 +19,7 @@ const {
   unlinkProvider,
   abandonTurnRecord,
 } = vi.hoisted(() => ({
-  formatProviderLabel: vi.fn((provider: string) => provider),
+  formatProviderLabel: vi.fn((_app: unknown, provider: string) => provider),
   startOAuthFlow: vi.fn(),
   unlinkProvider: vi.fn(),
   abandonTurnRecord: vi.fn(),

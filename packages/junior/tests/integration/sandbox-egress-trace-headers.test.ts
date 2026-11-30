@@ -102,7 +102,7 @@ describe.skipIf(!sandboxCredentialsReady())(
           {
             runtime: SANDBOX_RUNTIME,
             timeoutMs: SANDBOX_TIMEOUT_MS,
-            networkPolicy: buildSandboxEgressNetworkPolicy(),
+            networkPolicy: buildSandboxEgressNetworkPolicy(getAppContext()),
           },
         );
         try {
@@ -116,7 +116,7 @@ describe.skipIf(!sandboxCredentialsReady())(
           // Production creates the Sandbox with a policy that has no trace
           // headers, then updates it with each tool call's trace headers.
           await session.update({
-            networkPolicy: buildSandboxEgressNetworkPolicy({
+            networkPolicy: buildSandboxEgressNetworkPolicy(getAppContext(), {
               traceConfig,
               traceHeaders: TRACE_HEADERS,
             }),

@@ -24,7 +24,6 @@ import {
 } from "@/chat/services/auth-pause";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
 import { recordAuthorizationRequested } from "@/chat/conversations/projection";
-import { getAppContext } from "@/app/context";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
 import {
   authorizationId,
@@ -130,6 +129,7 @@ export function pluginAuthRequiredSignal(
  * signal names no OAuth flow.
  */
 export function pluginAuthTarget(
+  app: Pick<AppContext, "catalog">,
   signal: PluginAuthRequiredSignal,
 ): { provider: string; scope?: string } | PluginCredentialFailureError {
   const { provider, authorization } = signal;
@@ -137,14 +137,14 @@ export function pluginAuthTarget(
     return new PluginCredentialFailureError(
       provider,
       signal.message ??
-        `${formatProviderLabel(provider)} credentials are unavailable.`,
+        `${formatProviderLabel(app, provider)} credentials are unavailable.`,
     );
   }
   if (!authorization) {
     return new PluginCredentialFailureError(
       provider,
       signal.message ??
-        `${formatProviderLabel(provider)} credentials are required but no OAuth flow is available for this provider.`,
+        `${formatProviderLabel(app, provider)} credentials are required but no OAuth flow is available for this provider.`,
     );
   }
   return {
@@ -158,16 +158,17 @@ export function pluginAuthTarget(
  * provider that `pluginAuthTarget` gave for `signal`.
  */
 export function unconfiguredOAuthFailure(
+  app: Pick<AppContext, "catalog">,
   signal: PluginAuthRequiredSignal,
   oauthProvider: string,
 ): PluginCredentialFailureError | undefined {
-  if (getAppContext().catalog.getOAuthConfig(oauthProvider)) {
+  if (app.catalog.getOAuthConfig(oauthProvider)) {
     return undefined;
   }
   return new PluginCredentialFailureError(
     signal.provider,
     signal.message ??
-      `${formatProviderLabel(signal.provider)} credentials are required but the provider is not configured for OAuth.`,
+      `${formatProviderLabel(app, signal.provider)} credentials are required but the provider is not configured for OAuth.`,
   );
 }
 
@@ -180,7 +181,7 @@ export function privateLinkFailedMessage(providerLabel: string): string {
  * Start plugin OAuth from a sandbox egress auth signal and park the run.
  */
 export function createPluginAuthOrchestration(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: PluginAuthOrchestrationInput,
 ): PluginAuthOrchestration {
   let pendingPause: PluginAuthorizationPauseError | undefined;
@@ -194,7 +195,7 @@ export function createPluginAuthOrchestration(
     if (pendingPause) {
       throw pendingPause;
     }
-    if (!input.actorId || !getAppContext().catalog.getOAuthConfig(provider)) {
+    if (!input.actorId || !app.catalog.getOAuthConfig(provider)) {
       throw new Error(`Cannot start plugin authorization for ${provider}`);
     }
     if (input.interactiveAuthEnabled === false) {
@@ -209,7 +210,7 @@ export function createPluginAuthOrchestration(
       );
     }
 
-    const providerLabel = formatProviderLabel(provider);
+    const providerLabel = formatProviderLabel(app, provider);
     const reusingPendingLink = input.sessionId
       ? canReusePendingAuthLink({
           pendingAuth: input.pendingAuth,
@@ -295,7 +296,7 @@ export function createPluginAuthOrchestration(
       }
 
       const { provider } = signal;
-      const target = pluginAuthTarget(signal);
+      const target = pluginAuthTarget(app, signal);
       if (target instanceof PluginCredentialFailureError) {
         throw target;
       }
@@ -307,11 +308,15 @@ export function createPluginAuthOrchestration(
         throw new PluginCredentialFailureError(
           provider,
           signal.message ??
-            `${formatProviderLabel(provider)} credentials are required. Please connect your ${formatProviderLabel(provider)} account and try again.`,
+            `${formatProviderLabel(app, provider)} credentials are required. Please connect your ${formatProviderLabel(app, provider)} account and try again.`,
         );
       }
 
-      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      const unconfigured = unconfiguredOAuthFailure(
+        app,
+        signal,
+        target.provider,
+      );
       if (unconfigured) {
         throw unconfigured;
       }
