@@ -1,5 +1,4 @@
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
-import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import {
   automationEditor,
@@ -51,7 +50,6 @@ import { moveTaskOutcomes, resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/chat/automations/tool-source";
 
 type UpdateInput = {
@@ -67,25 +65,6 @@ type UpdateInput = {
 };
 
 type Editor = ReturnType<typeof automationEditor>;
-
-/** Reject a move while an occurrence is pending or running. */
-async function requireNoIncompleteRun(automationId: string): Promise<void> {
-  const incompleteRuns = await getDb()
-    .select({ id: juniorAutomationRuns.id })
-    .from(juniorAutomationRuns)
-    .where(
-      and(
-        eq(juniorAutomationRuns.automationId, automationId),
-        inArray(juniorAutomationRuns.status, ["pending", "running"]),
-      ),
-    )
-    .limit(1);
-  if (incompleteRuns.length > 0) {
-    throw new ToolInputError(
-      "Scheduled automation cannot be moved while an occurrence is already running. Try again after the current run finishes.",
-    );
-  }
-}
 
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
@@ -117,7 +96,6 @@ async function updateScheduled(
   ) {
     return current;
   }
-  if (moving) await requireNoIncompleteRun(task.id);
   const next = await editScheduledAutomation(
     task,
     {
