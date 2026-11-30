@@ -5,7 +5,7 @@ import { takeDueTimerWatches } from "@/chat/events/store";
 
 /** Publish a bounded batch of due timers; the mailbox owns agent execution. */
 export async function runTimerWatchHeartbeat(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   args: {
     nowMs: number;
     queue: ConversationWorkQueue;

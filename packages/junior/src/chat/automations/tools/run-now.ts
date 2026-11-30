@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { runAutomationNow } from "@/chat/automations/edit";
 import {
@@ -43,6 +44,7 @@ export const runAutomationNowToolDefinition = zodToolDefinition({
 
 /** Create the tool that marks an active scheduled Automation due now. */
 export function createRunAutomationNowTool(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -66,7 +68,7 @@ export function createRunAutomationNowTool(
         await requireToolCaller(context),
         automationId,
       );
-      const next = await runAutomationNow(current);
+      const next = await runAutomationNow(app, current);
       return {
         automation: compactAutomation(next, catalog),
       };

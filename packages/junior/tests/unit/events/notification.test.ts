@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import {
@@ -16,6 +17,7 @@ useAppContext();
 describe("event notification framing", () => {
   it("passes subscription facts into shared task framing", () => {
     const facts = eventTaskFacts(
+      getAppContext(),
       {
         intent: "Fix failed checks on this PR.",
         label: "GitHub PR getsentry/junior#691",
@@ -141,6 +143,7 @@ describe("event batch message meta", () => {
       event,
       subscription,
       task: eventTaskFacts(
+        getAppContext(),
         {
           intent: "Fix failed checks.",
           label: "GitHub PR getsentry/junior#691",

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   eventGuidance,
@@ -55,7 +56,7 @@ describe("Workspace snapshot events", () => {
 
   it("registers core snapshot events for catalog search and guidance", () => {
     const registration = workspaceSnapshotEvents();
-    const catalog = getEventCatalog();
+    const catalog = getEventCatalog(getAppContext());
 
     expect(
       registeredEventTriggerProblems(catalog, {

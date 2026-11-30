@@ -230,7 +230,7 @@ export async function insertScheduledAutomation(args: {
     updatedAtMs: nowMs - 60_000,
   };
   await insertCreationThread(args.destination);
-  await saveScheduledAutomation(getDb(), automation);
+  await saveScheduledAutomation(getAppContext(), getDb(), automation);
   return { id };
 }
 
@@ -249,7 +249,7 @@ export async function insertEventAutomation(args: {
   const identity = await insertSlackIdentity(author);
   const id = `evt_${fixtureId("event-automation", 20)}`;
   await insertCreationThread(args.destination);
-  await createEventAutomation(getDb(), {
+  await createEventAutomation(getAppContext(), getDb(), {
     id,
     createdAtMs: Date.now() - 60_000,
     createdBy: {

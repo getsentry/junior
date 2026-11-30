@@ -8,7 +8,7 @@ import { mcpToolResult, type McpToolContext } from "../tool-context";
 /** Register `searchAutomations`, which searches the Automations the user can see. */
 export function registerSearchAutomationsTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const listQuery = automationListQuerySchema.shape;
@@ -47,6 +47,7 @@ export function registerSearchAutomationsTool(
     },
     async ({ page, q, scope, skill, state }) => {
       const list = await readViewerAutomations(
+        app,
         user,
         // oxlint-disable-next-line junior/no-response-schema-parse -- Request input: MCP tool arguments, and the schema sets defaults.
         automationListQuerySchema.parse({ page, q, scope, skill, state }),

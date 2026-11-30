@@ -260,7 +260,7 @@ describe("agent dispatch conversation work", () => {
       })
     ).id;
     const threadDestination = { ...destination, threadTs: "1700000000.000200" };
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       id: "sched_watch_follow_up",
       conversationAccess: { audience: "channel", visibility: "public" },
       createdAtMs: Date.now(),
@@ -439,7 +439,7 @@ describe("agent dispatch conversation work", () => {
 
     // A Watch outlives the dispatch record, so reportBlocked on a later Watch
     // Event Turn finds the Automation through its stored run.
-    await recordAutomationExecution("sched_watch_follow_up", {
+    await recordAutomationExecution(getAppContext(), "sched_watch_follow_up", {
       conversationId,
       executionId: "sched_watch_follow_up:run",
     });

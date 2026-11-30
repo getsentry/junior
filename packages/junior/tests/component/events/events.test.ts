@@ -243,7 +243,7 @@ describe("event delivery", () => {
         providerTenantId: SLACK_DESTINATION.teamId,
         providerSubjectId: "U123",
       });
-      await createEventAutomation(getDb(), {
+      await createEventAutomation(getAppContext(), getDb(), {
         id: eventAutomationId,
         createdAtMs: nowMs,
         createdBy: { slackUserId: "U123" },
@@ -379,7 +379,11 @@ describe("event delivery", () => {
       );
     } finally {
       if (eventAutomationId) {
-        await deleteEventAutomation(getDb(), eventAutomationId);
+        await deleteEventAutomation(
+          getAppContext(),
+          getDb(),
+          eventAutomationId,
+        );
       }
       if (previousSecret === undefined) {
         delete process.env["GITHUB_WEBHOOK_SECRET"];

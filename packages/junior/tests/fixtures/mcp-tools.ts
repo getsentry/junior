@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -133,7 +134,7 @@ export async function seedMcpAutomation(args: {
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.email}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getDb(), {
+  await saveScheduledAutomation(getAppContext(), getDb(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,

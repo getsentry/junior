@@ -364,7 +364,7 @@ async function persistSlackMessage(args: {
 }
 
 async function routeParsedMessage(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     adapter: SlackAdapter;
     allowedBotUserIds: readonly string[];
@@ -552,7 +552,7 @@ async function routeParsedMessage(
  * thread reply.
  */
 async function ingestChannelMessage(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
@@ -660,7 +660,11 @@ async function handleSlackEvent(args: {
               installation.teamId,
             );
           } else {
-            await presentSlackAutomationDetails(event, installation.teamId);
+            await presentSlackAutomationDetails(
+              args.services.app,
+              event,
+              installation.teamId,
+            );
           }
           return;
         }

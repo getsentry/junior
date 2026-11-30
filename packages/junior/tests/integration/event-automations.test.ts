@@ -143,7 +143,7 @@ describe("event automations", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(taskContext),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -309,8 +309,9 @@ describe("event automations", () => {
     });
     await execute(
       createDeleteAutomationTool(
+        getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       { automation_id: created.automation.id },
     );
@@ -360,6 +361,7 @@ describe("event automations", () => {
     const firstTask = (await getEventAutomation(db, first.automation.id))!;
     const secondTask = (await getEventAutomation(db, second.automation.id))!;
     const paused = await setEventAutomationStatus(
+      getAppContext(),
       db,
       firstTask.id,
       "paused",
@@ -372,6 +374,7 @@ describe("event automations", () => {
     });
     expect(queue.sentRecords()).toHaveLength(1);
     await setEventAutomationStatus(
+      getAppContext(),
       db,
       paused.id,
       "active",
@@ -471,7 +474,7 @@ describe("event automations", () => {
     // dispatch record is gone, but not while its ingest may still be about
     // to store it.
     const [completedId, lostId, runningId] = runIds;
-    await markDispatchCompleted(completedId!);
+    await markDispatchCompleted(getAppContext(), completedId!);
     const state = getStateAdapter();
     await state.connect();
     await state.delete(getDispatchStorageKey(lostId!));
@@ -480,7 +483,7 @@ describe("event automations", () => {
       .update(juniorAutomationRuns)
       .set({ conversationId: null })
       .where(eq(juniorAutomationRuns.id, lostId!));
-    await runScheduledAutomationHeartbeat({
+    await runScheduledAutomationHeartbeat(getAppContext(), {
       conversationWorkQueue: queue,
       nowMs: Date.now(),
     });
@@ -489,7 +492,7 @@ describe("event automations", () => {
       expect.objectContaining({ id: lostId, status: "running" }),
       expect.objectContaining({ id: runningId, status: "running" }),
     ]);
-    await runScheduledAutomationHeartbeat({
+    await runScheduledAutomationHeartbeat(getAppContext(), {
       conversationWorkQueue: queue,
       nowMs: Date.now() + 10 * 60_000,
     });
@@ -546,7 +549,7 @@ describe("event automations", () => {
           automationToolContext(
             context("U123", channelId, sourceVisibility, "1700000000.000100"),
           ),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           instruction: "Address the requested changes.",
@@ -615,13 +618,13 @@ describe("event automations", () => {
       },
     }));
     await expect(
-      saveEventAutomation(db, {
+      saveEventAutomation(getAppContext(), db, {
         ...task,
         destination: threadDestination,
       }),
     ).rejects.toThrow(/threadTs/);
     await expect(
-      saveEventAutomation(db, {
+      saveEventAutomation(getAppContext(), db, {
         ...task,
         outcomes: threadOutcomes,
       }),
@@ -634,7 +637,7 @@ describe("event automations", () => {
         createAutomationTool(
           getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           instruction: "Handle issue closure.",
@@ -652,8 +655,9 @@ describe("event automations", () => {
 
     const listed = (await execute(
       createSearchAutomationsTool(
+        getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {},
     )) as {
@@ -666,7 +670,7 @@ describe("event automations", () => {
     const createTool = createAutomationTool(
       getAppContext(),
       automationToolContext(context()),
-      getEventCatalog(),
+      getEventCatalog(getAppContext()),
     );
     const createProperties = (
       createTool.inputSchema as { properties?: Record<string, unknown> }
@@ -711,7 +715,7 @@ describe("event automations", () => {
     const updateTool = createUpdateAutomationTool(
       getAppContext(),
       automationToolContext(context()),
-      getEventCatalog(),
+      getEventCatalog(getAppContext()),
     );
     const updateProperties = (
       updateTool.inputSchema as { properties?: Record<string, unknown> }
@@ -775,7 +779,7 @@ describe("event automations", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         instruction: "Address the requested changes.",

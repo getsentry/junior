@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
@@ -36,7 +37,7 @@ describe("Automation last run", () => {
         "viewer@example.com",
       );
       const nowMs = Date.now();
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         id: "sched_last_run",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 60_000,
@@ -79,7 +80,7 @@ describe("Automation last run", () => {
         };
       };
       const record = async () =>
-        await recordAutomationExecution("sched_last_run", {
+        await recordAutomationExecution(getAppContext(), "sched_last_run", {
           executionId: "run-1",
           nowMs,
           status: "failed",

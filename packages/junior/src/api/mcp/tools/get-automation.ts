@@ -18,7 +18,7 @@ const RECENT_RUN_LIMIT = 10;
 /** Register `getAutomation`, which reads one Automation and its recent runs. */
 export function registerGetAutomationTool(
   server: McpServer,
-  { user }: McpToolContext,
+  { app, user }: McpToolContext,
 ): void {
   server.registerTool(
     "getAutomation",
@@ -51,7 +51,7 @@ export function registerGetAutomationTool(
     async ({ id }) => {
       try {
         const [automation, list] = await Promise.all([
-          readViewerAutomationSummary(user, id),
+          readViewerAutomationSummary(app, user, id),
           readViewerAutomationExecutions(user, id),
         ]);
         if (!automation) return mcpToolError("Automation not found.");

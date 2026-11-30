@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import {
   eventTaskFactsSchema,
@@ -63,6 +64,7 @@ export interface EventNotification {
  * contract. Stable delivery rules live in runtime and docs, not this prompt.
  */
 export function eventTaskFacts(
+  app: Pick<AppContext, "config" | "plugins">,
   subscription: Pick<Watch, "guidance" | "intent" | "label" | "resourceType">,
   event: Pick<
     EventNotification,
@@ -78,7 +80,7 @@ export function eventTaskFacts(
   // Plugin guidance for the event applies to every Watch. Watch guidance comes from
   // the tool that created this Watch and applies only here.
   const guidance = [
-    eventGuidance(getEventCatalog(), event.namespace, event.eventType),
+    eventGuidance(getEventCatalog(app), event.namespace, event.eventType),
     subscription.guidance?.[event.eventType],
   ]
     .filter((text): text is string => Boolean(text?.trim()))
@@ -416,20 +418,24 @@ async function authorIsCreator(
  * The watch only names the conversation. Destination stays on the conversation
  * and is applied when the worker runs. A stopped Conversation holds the Event.
  */
-export async function enqueueEventNotification(args: {
-  /** Core's decision for the Event author. */
-  author?: AuthorTrust;
-  /** Resolved person who did what the Event describes. */
-  doneBy?: EventDoneBy | undefined;
-  event: EventNotification;
-  /** Mentions resolved from the Event people. */
-  people?: readonly string[] | undefined;
-  queue: ConversationWorkQueue;
-  subscription: Watch;
-  state?: StateAdapter | undefined;
-}): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+export async function enqueueEventNotification(
+  app: Pick<AppContext, "config" | "plugins">,
+  args: {
+    /** Core's decision for the Event author. */
+    author?: AuthorTrust;
+    /** Resolved person who did what the Event describes. */
+    doneBy?: EventDoneBy | undefined;
+    event: EventNotification;
+    /** Mentions resolved from the Event people. */
+    people?: readonly string[] | undefined;
+    queue: ConversationWorkQueue;
+    subscription: Watch;
+    state?: StateAdapter | undefined;
+  },
+): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
   const task = {
     ...eventTaskFacts(
+      app,
       args.subscription,
       args.event,
       args.people,

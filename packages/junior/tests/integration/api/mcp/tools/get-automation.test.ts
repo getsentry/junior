@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import {
@@ -21,11 +22,11 @@ describe("getAutomation MCP tool", () => {
       visibility: "public",
     });
     const nowMs = Date.now();
-    await recordAutomationExecution("sched_viewer_digest", {
+    await recordAutomationExecution(getAppContext(), "sched_viewer_digest", {
       executionId: "run-1",
       nowMs: nowMs - 60_000,
     });
-    await recordAutomationExecution("sched_viewer_digest", {
+    await recordAutomationExecution(getAppContext(), "sched_viewer_digest", {
       errorMessage: "Dispatch failed.",
       executionId: "run-2",
       nowMs,

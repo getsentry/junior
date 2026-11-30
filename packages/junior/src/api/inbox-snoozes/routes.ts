@@ -76,7 +76,7 @@ export function createInboxSnoozeRoutes(options: {
       const resource = await viewerSnoozeResource(
         options.app,
         context.get("viewer"),
-        getEventCatalog(),
+        getEventCatalog(options.app),
         context.req.valid("query").url,
       );
       if (!resource) throwApiError(404, "A snooze cannot wait on this link.");

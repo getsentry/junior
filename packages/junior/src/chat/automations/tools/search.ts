@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   automationSearchInputSchema,
   requireToolCaller,
@@ -33,6 +34,7 @@ export const searchAutomationsToolDefinition = zodToolDefinition({
  * to this Conversation.
  */
 export function createSearchAutomationsTool(
+  app: Pick<AppContext, "config" | "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
 ) {
@@ -40,6 +42,7 @@ export function createSearchAutomationsTool(
     ...searchAutomationsToolDefinition,
     async execute(input) {
       const { automations, truncated } = await searchToolAutomations(
+        app,
         context,
         await requireToolCaller(context),
         input,

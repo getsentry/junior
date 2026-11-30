@@ -32,7 +32,7 @@ import { getChildAgentLockName } from "./ids";
  * Returns undefined when the child does not belong to the parent.
  */
 export async function stopChildAgent(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     childConversationId: string;
     parentConversationId: string;
@@ -81,7 +81,7 @@ export async function stopChildAgent(
  * Conversation first under its lock, so it cannot spawn more.
  */
 export async function stopChildAgentsOf(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -116,7 +116,7 @@ export async function stopChildAgentsOf(
  * input that ends this stop ends theirs too.
  */
 export async function stopChildAgentsBelow(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
   options: {
     nowMs: number;
@@ -207,7 +207,7 @@ export async function dropOwnUnreadLoopReplies(
  * parent messages, then stop it through `stopConversationTree`.
  */
 async function finishStoppedTree(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationIdsToStop: string[],
   options: Omit<Parameters<typeof stopConversationTree>[2], "onStopSaved">,
 ): Promise<void> {
@@ -248,7 +248,7 @@ export async function cancelWaitingParentMessages(
  * nothing even when a worker took the waiting work in between.
  */
 export async function reportPersonStopToParent(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
   options: {
     queue: ConversationWorkQueue;

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * The core link type of dashboard Automation links. An Automation card
  * reads the Automation live with the access rule of the Automations view,
@@ -63,11 +64,13 @@ export async function canViewAutomationLink(
 
 /** Read the card of a linked Automation that the viewer may see. */
 export async function resolveAutomationLink(
+  app: Pick<AppContext, "config" | "plugins">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
   const id = parseDashboardTaskLink(url.href);
   const link = id && getDashboardTaskLink(id);
-  const automation = link && (await readViewerAutomationSummary(viewer, id));
+  const automation =
+    link && (await readViewerAutomationSummary(app, viewer, id));
   return automation ? automationObjectCard(automation, link) : undefined;
 }

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 /**
  * Web edits and lifecycle actions. Anyone who can read an Automation can
  * manage it. Creator credential rules still apply.
@@ -133,6 +134,7 @@ export async function readViewerAutomationEdit(
 
 /** Save a partial edit against the read revision, without dispatching work. */
 export async function updateViewerAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
   input: AutomationUpdate,
@@ -148,11 +150,12 @@ export async function updateViewerAutomation(
       current: current.task.task,
     });
   }
-  return saveViewerEdit(user, current, input);
+  return saveViewerEdit(app, user, current, input);
 }
 
 /** `restored` carries version values that edit input cannot express, such as a cleared title. */
 async function saveViewerEdit(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -168,6 +171,7 @@ async function saveViewerEdit(
       Date.now(),
     );
     const task = await saveScheduledAutomation(
+      app,
       getDb(),
       restored ? { ...next, ...restored } : next,
       input.revision,
@@ -180,11 +184,12 @@ async function saveViewerEdit(
       current.task,
       input,
       isCreator,
-      getEventCatalog(),
+      getEventCatalog(app),
       // Dashboard edits send filters as their plugin declares them.
       { inputKeys: false },
     );
     const task = await saveEventAutomation(
+      app,
       getDb(),
       restored ? { ...next, title: restored.title } : next,
       input.revision,
@@ -263,6 +268,7 @@ async function restorableOutcomes(
  * through the same edit rules, so history is never rewritten.
  */
 export async function activateViewerAutomationVersion(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
   input: { version: number; revision: string },
@@ -302,7 +308,7 @@ export async function activateViewerAutomationVersion(
       update.schedule = scheduleIntent(schedule);
       restored.schedule = schedule;
     }
-    return saveViewerEdit(user, current, update, restored);
+    return saveViewerEdit(app, user, current, update, restored);
   }
   if (saved.kind === "event" && current.kind === "event") {
     const update: Extract<AutomationUpdate, { kind: "event" }> = {
@@ -312,18 +318,20 @@ export async function activateViewerAutomationVersion(
     };
     if (!sameDefinitionValue(saved.definition.trigger, current.task.trigger))
       update.trigger = saved.definition.trigger;
-    return saveViewerEdit(user, current, update, { title });
+    return saveViewerEdit(app, user, current, update, { title });
   }
   throw new ViewerTaskNotFoundError();
 }
 
 /** Pause or resume future triggers from the dashboard. */
 export async function changeViewerAutomationLifecycle(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<AutomationEdit> {
   const next = await changeAutomationLifecycle(
+    app,
     await requireEditableAutomation(user, id),
     input,
   );
@@ -335,6 +343,7 @@ export async function changeViewerAutomationLifecycle(
  * non-creator cannot resume work that uses creator credentials.
  */
 export async function changeAutomationLifecycle(
+  app: Pick<AppContext, "config" | "plugins">,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -353,6 +362,7 @@ export async function changeAutomationLifecycle(
   }
   if (current.kind === "event") {
     const task = await setEventAutomationStatus(
+      app,
       getDb(),
       current.task.id,
       input.action === "pause" ? "paused" : "active",
@@ -388,7 +398,12 @@ export async function changeAutomationLifecycle(
       next.statusReason = undefined;
     }
   }
-  const task = await saveScheduledAutomation(getDb(), next, input.revision);
+  const task = await saveScheduledAutomation(
+    app,
+    getDb(),
+    next,
+    input.revision,
+  );
   return { kind: "scheduled", task, ownedByViewer };
 }
 
@@ -398,6 +413,7 @@ export async function changeAutomationLifecycle(
  * Event Automations run only when a matching event arrives.
  */
 export async function runAutomationNow(
+  app: Pick<AppContext, "config" | "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   if (current.kind !== "scheduled") {
@@ -418,6 +434,7 @@ export async function runAutomationNow(
     kind: "scheduled",
     ownedByViewer,
     task: await saveScheduledAutomation(
+      app,
       getDb(),
       next,
       automationRevision(task),
@@ -430,24 +447,29 @@ export async function runAutomationNow(
  * Pause. The person must be able to manage the Automation.
  */
 export async function takeViewerAutomationAlertStep(
+  app: Pick<AppContext, "config" | "plugins">,
   user: User,
   id: string,
   step: "pause" | "run",
 ): Promise<void> {
   const current = await requireEditableAutomation(user, id);
   if (step === "run") {
-    await runAutomationNow(current);
+    await runAutomationNow(app, current);
     return;
   }
-  await changeAutomationLifecycle(current, {
+  await changeAutomationLifecycle(app, current, {
     action: "pause",
     revision: automationRevision(current.task),
   });
 }
 
 /** Delete one Automation from the dashboard. */
-export async function deleteViewerTask(user: User, id: string): Promise<void> {
-  if (!(await deleteAutomation(await requireEditableAutomation(user, id))))
+export async function deleteViewerTask(
+  app: Pick<AppContext, "config" | "plugins">,
+  user: User,
+  id: string,
+): Promise<void> {
+  if (!(await deleteAutomation(app, await requireEditableAutomation(user, id))))
     throw new ViewerTaskNotFoundError();
 }
 
@@ -458,6 +480,7 @@ export async function deleteViewerTask(user: User, id: string): Promise<void> {
  * deleted.
  */
 export async function deleteAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
   return await getDb().transaction(async (tx) => {
@@ -470,12 +493,12 @@ export async function deleteAutomation(
         reason: "Automation deleted",
       });
     if (current.kind === "event") {
-      const task = await deleteEventAutomation(tx, current.task.id);
+      const task = await deleteEventAutomation(app, tx, current.task.id);
       if (!task) return undefined;
       await dismissItems();
       return { ...current, task };
     }
-    const task = await deleteScheduledAutomation(tx, current.task.id);
+    const task = await deleteScheduledAutomation(app, tx, current.task.id);
     if (!task) return undefined;
     await dismissItems();
     return { ...current, task };

@@ -85,10 +85,11 @@ describe("event automation management", () => {
 
     const listed = (await execute(
       createSearchAutomationsTool(
+        getAppContext(),
         automationToolContext(
           context("U999", "C123", "public", "1700000000.200000"),
         ),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {},
     )) as {
@@ -108,8 +109,9 @@ describe("event automation management", () => {
       (
         (await execute(
           createSearchAutomationsTool(
+            getAppContext(),
             automationToolContext(context("U999", "COTHER")),
-            getEventCatalog(),
+            getEventCatalog(getAppContext()),
           ),
           input,
         )) as { automations: Array<{ id: string }> }
@@ -125,8 +127,9 @@ describe("event automation management", () => {
     await expect(
       execute(
         createRunAutomationNowTool(
+          getAppContext(),
           automationToolContext(context("U999", "COTHER")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id },
       ),
@@ -136,7 +139,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", "COTHER")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -165,8 +168,9 @@ describe("event automation management", () => {
     });
     await execute(
       createDeleteAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999", "COTHER")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       { automation_id: created.automation.id },
     );
@@ -197,7 +201,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", channelId)),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         { automation_id: created.automation.id, ...input },
       );
@@ -244,7 +248,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999", "COTHER", "public")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -266,7 +270,11 @@ describe("event automation management", () => {
     const created = await createTask("Address the requested changes.");
 
     const listed = (await execute(
-      createSearchAutomationsTool(automationToolContext(context()), {}),
+      createSearchAutomationsTool(
+        getAppContext(),
+        automationToolContext(context()),
+        {},
+      ),
       {},
     )) as {
       automations: Array<{ id: string; trigger: { available: boolean } }>;
@@ -296,7 +304,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -310,7 +318,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -336,7 +344,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -360,7 +368,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -373,7 +381,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -389,7 +397,7 @@ describe("event automation management", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -415,8 +423,9 @@ describe("event automation management", () => {
 
     const deleted = await execute(
       createDeleteAutomationTool(
+        getAppContext(),
         automationToolContext(context("U999")),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: created.automation.id,
@@ -461,7 +470,7 @@ describe("event automation management", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: created.automation.id,
@@ -471,8 +480,9 @@ describe("event automation management", () => {
     ).rejects.toThrow("Automation was not found.");
     const listed = (await execute(
       createSearchAutomationsTool(
+        getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {},
     )) as {

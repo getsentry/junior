@@ -19,6 +19,24 @@ export const destination = {
 export const originalInstruction = "Post the weekly issue digest.";
 
 /**
+ * Create a dashboard API app over the installed app context. The
+ * `test-viewer` header picks the viewer, or `viewerEmail` when it is not set.
+ */
+export function automationEditApiApp(viewerEmail: string) {
+  const app = new Hono<JuniorApiEnv>();
+  app.use("*", async (context, next) => {
+    const viewer = await resolveViewerUser(
+      context.req.header("test-viewer") ?? viewerEmail,
+    );
+    if (!viewer) throw new Error("Missing viewer");
+    context.set("viewer", viewer);
+    await next();
+  });
+  app.route("/", createJuniorApi({ app: getAppContext() }));
+  return app;
+}
+
+/**
  * Create a public Automation and a dashboard API app. The `test-viewer`
  * header picks the viewer: its creator, a public reader, or a person with
  * the same Slack ID in another workspace.
@@ -41,16 +59,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
   }
   const user = await resolveViewerUser("creator@example.com");
   if (!user) throw new Error("Missing creator");
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
-    const viewer = await resolveViewerUser(
-      context.req.header("test-viewer") ?? user.email,
-    );
-    if (!viewer) throw new Error("Missing viewer");
-    context.set("viewer", viewer);
-    await next();
-  });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  const app = automationEditApiApp(user.email);
   const id = `${kind}_edit_api`;
   const common = {
     id,
@@ -69,7 +78,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
     ],
   };
   if (kind === "scheduled") {
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",
@@ -92,7 +101,7 @@ export async function setupAutomationEditApi(kind: "scheduled" | "event") {
       },
     });
   } else {
-    await createEventAutomation(getDb(), {
+    await createEventAutomation(getAppContext(), getDb(), {
       ...common,
       creatorIdentityId: user.identities.find(
         (identity) => identity.provider === "slack",

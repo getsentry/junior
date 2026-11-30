@@ -298,7 +298,7 @@ describe("agent dispatch recovery", () => {
       dispatch.id,
     );
 
-    await recoverPendingDispatchMailboxAppends({
+    await recoverPendingDispatchMailboxAppends(getAppContext(), {
       conversationWorkQueue: queue,
       nowMs,
     });

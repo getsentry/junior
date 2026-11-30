@@ -48,7 +48,7 @@ export interface CacheWarmingRecorder {
  * warming, so it is logged and does not stop the run.
  */
 export function createCacheWarmingRecorder(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,

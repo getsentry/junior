@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
 import {
@@ -426,6 +427,7 @@ export async function markDispatchAwaitingResume(
 }
 
 async function recordEventAutomationExecution(
+  app: Pick<AppContext, "config" | "plugins">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
   status: "blocked" | "completed" | "failed",
@@ -434,7 +436,7 @@ async function recordEventAutomationExecution(
   if (next.plugin !== "junior") return;
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
-  await recordAutomationExecution(eventAutomationId, {
+  await recordAutomationExecution(app, eventAutomationId, {
     conversationId: getDispatchConversationId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
@@ -450,6 +452,7 @@ async function recordEventAutomationExecution(
  * and tells its creator.
  */
 export async function markDispatchBlocked(
+  app: Pick<AppContext, "config" | "plugins">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
@@ -460,7 +463,7 @@ export async function markDispatchBlocked(
     previous?.plugin === "junior" &&
     eventAutomationId &&
     !isTerminalDispatchStatus(previous.status) &&
-    (await blockEventAutomation(getDb(), eventAutomationId, errorMessage))
+    (await blockEventAutomation(app, getDb(), eventAutomationId, errorMessage))
   ) {
     await notifyAutomationBlocked({
       automationId: eventAutomationId,
@@ -479,12 +482,13 @@ export async function markDispatchBlocked(
           status: "blocked",
         },
   );
-  await recordEventAutomationExecution(previous, next, "blocked");
+  await recordEventAutomationExecution(app, previous, next, "blocked");
   return next;
 }
 
 /** Project a completed turn and its accepted Slack message to the plugin API. */
 export async function markDispatchCompleted(
+  app: Pick<AppContext, "config" | "plugins">,
   id: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
@@ -499,12 +503,13 @@ export async function markDispatchCompleted(
           status: "completed",
         },
   );
-  await recordEventAutomationExecution(previous, next, "completed");
+  await recordEventAutomationExecution(app, previous, next, "completed");
   return next;
 }
 
 /** Project a terminal conversation turn failure to the plugin API. */
 export async function markDispatchFailed(
+  app: Pick<AppContext, "config" | "plugins">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
@@ -520,7 +525,7 @@ export async function markDispatchFailed(
           status: "failed",
         },
   );
-  await recordEventAutomationExecution(previous, next, "failed");
+  await recordEventAutomationExecution(app, previous, next, "failed");
   return next;
 }
 

@@ -750,7 +750,11 @@ export function createConversationTurnWorker(
                 reply.blocked &&
                 behavior.tools.reportBlocked === "automation"
               ) {
-                await blockRunAutomation(context.conversationId, reply.blocked);
+                await blockRunAutomation(
+                  app,
+                  context.conversationId,
+                  reply.blocked,
+                );
               }
 
               const completedState = buildDeliveredTurnStatePatch({

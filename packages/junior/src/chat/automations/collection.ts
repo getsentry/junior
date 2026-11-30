@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   automationEventCatalog,
   registeredEventTriggerProblems,
@@ -147,9 +148,10 @@ function eventTriggerAvailable(
  * enabled plugins.
  */
 async function unavailableEventAutomationIds(
+  app: Pick<AppContext, "config" | "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ): Promise<string[]> {
-  const catalog = automationEventCatalog(getEventCatalog());
+  const catalog = automationEventCatalog(getEventCatalog(app));
   const rows = await getDb()
     .select({ id: collection.id, trigger: collection.trigger })
     .from(collection)
@@ -165,9 +167,10 @@ async function unavailableEventAutomationIds(
  * failed or blocked. Paused and completed Automations never need attention.
  */
 async function attentionFilters(
+  app: Pick<AppContext, "config" | "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ) {
-  const unavailableIds = await unavailableEventAutomationIds(collection);
+  const unavailableIds = await unavailableEventAutomationIds(app, collection);
   const unavailable =
     unavailableIds.length > 0
       ? inArray(collection.id, unavailableIds)
@@ -194,6 +197,7 @@ export type AutomationListSelection = {
 
 /** Build the access-scoped collection and the filters of one list query. */
 export async function selectViewerAutomations(
+  app: Pick<AppContext, "config" | "plugins">,
   viewer: AutomationViewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
@@ -202,7 +206,7 @@ export async function selectViewerAutomations(
   // filters that use it pay for it.
   const { attention, unavailable } =
     input.scope === "attention" || input.state === "unavailable"
-      ? await attentionFilters(collection)
+      ? await attentionFilters(app, collection)
       : { attention: undefined, unavailable: undefined };
   const where = and(
     input.scope === "mine"
@@ -306,10 +310,11 @@ export async function readAutomationActivityPage(
 
 /** Read an SQL page by offset and complete, access-scoped counts and filter options. */
 export async function readAutomationCollection(
+  app: Pick<AppContext, "config" | "plugins">,
   viewer: AutomationViewer,
   input: AutomationListQuery,
 ) {
-  const selection = await selectViewerAutomations(viewer, input);
+  const selection = await selectViewerAutomations(app, viewer, input);
   const { collection, where } = selection;
   const facets = await readAutomationFacets(selection);
   const page = Math.min(
