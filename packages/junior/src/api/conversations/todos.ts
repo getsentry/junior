@@ -10,9 +10,6 @@ import {
 } from "../schema/todos";
 import { readConversationAccessFromSql } from "./access";
 
-/** Closed To-dos that the report shows after the open ones. */
-const RECENT_CLOSED_TODOS = 5;
-
 function reportTodo(
   todo: Todo,
   canViewPrivateContent: boolean,
@@ -60,9 +57,9 @@ function reportTodo(
 }
 
 /**
- * Load the To-dos of one Conversation: every open To-do, then the latest
- * closed ones. Throws a standard API not-found error. Viewers who cannot see
- * private content get no titles, notes, or names.
+ * Load the To-dos of one Conversation: every open To-do, then every closed
+ * one, newest first. Throws a standard API not-found error. Viewers who
+ * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
   conversationId: string,
@@ -79,8 +76,7 @@ export async function requireConversationTodos(
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
   const closed = todos
     .filter((todo) => !isOpenTodoStatus(todo.status))
-    .sort((left, right) => right.updatedAtMs - left.updatedAtMs)
-    .slice(0, RECENT_CLOSED_TODOS);
+    .sort((left, right) => right.updatedAtMs - left.updatedAtMs);
   return {
     conversationId,
     todos: [

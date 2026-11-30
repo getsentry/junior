@@ -66,15 +66,22 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(ROOT_ID)}`,
     );
 
-    // An archived Thread is finished, so it waits behind "Show more".
-    const work = details.getByRole("region", { exact: true, name: "Agents" });
-    const archived = work.getByRole("link", { name: /Compare sidebar badges/ });
+    // An archived Thread is finished, so only the full list shows it.
+    const archived = details.getByRole("link", {
+      name: /Compare sidebar badges/,
+    });
     await expect(archived).toHaveCount(0);
-    await work.getByRole("button", { name: "Show more" }).click();
-    // It shows no status.
-    await expect(archived).toBeVisible();
+    await details
+      .getByRole("region", { exact: true, name: "Agents" })
+      .getByRole("button", { name: /^All \d+$/ })
+      .click();
+    await expect(
+      details
+        .getByRole("region", { exact: true, name: "Finished" })
+        .getByRole("link", { name: /Compare sidebar badges/ }),
+    ).toBeVisible();
     await expect(archived.getByRole("img", { name: anyStatus })).toHaveCount(0);
-    await work.getByRole("button", { name: "Show less" }).click();
+    await details.getByRole("button", { name: "Back to details" }).click();
     await expect(archived).toHaveCount(0);
   });
 
