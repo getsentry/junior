@@ -130,7 +130,7 @@ describe("Conversation Attachments", () => {
         pass: ["The reply says that Junior could not read the screenshot."],
         fail: [
           "Do not give a ticket number.",
-          "Do not say that no file was attached.",
+          "Do not say that the person attached no file. Saying that the attached file is not a readable image is correct.",
         ],
       }),
     );
