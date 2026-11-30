@@ -49,6 +49,33 @@ function placeholders(manifest: PluginManifest): string[] {
   ];
 }
 
+/** Return the domains whose Sandbox requests go to the plugin's egress. */
+export function sandboxCredentialDomains(manifest: PluginManifest): string[] {
+  const domains = new Set([
+    ...(manifest.credentials?.domains ?? []),
+    ...(manifest.domains ?? []),
+  ]);
+  return [...domains].sort((left, right) => left.localeCompare(right));
+}
+
+/**
+ * Return the Sandbox env vars that hold the plugin's placeholder: its token
+ * env var, and each command env var whose value contains a placeholder.
+ */
+export function sandboxPlaceholderEnvVars(manifest: PluginManifest): string[] {
+  const markers = placeholders(manifest);
+  const names = new Set(
+    Object.entries(manifest.commandEnv ?? {})
+      .filter(([, value]) => markers.some((marker) => value.includes(marker)))
+      .map(([name]) => name),
+  );
+  const credentials = manifest.credentials;
+  if (credentials?.type === "oauth-bearer" && credentials.authTokenEnv) {
+    names.add(credentials.authTokenEnv);
+  }
+  return [...names].sort((left, right) => left.localeCompare(right));
+}
+
 function credentialHeaders(manifest: PluginManifest): Set<string> {
   const credentials = manifest.credentials;
   return new Set(

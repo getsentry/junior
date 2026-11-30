@@ -5,8 +5,8 @@ import {
 } from "@/chat/sandbox/egress/tracing";
 import { resolveAuthTokenPlaceholder } from "@/chat/plugins/auth/auth-token-placeholder";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
+import { sandboxCredentialDomains } from "@/chat/sandbox/egress/credential-request";
 import { getAppContext } from "@/app/context";
-import type { PluginManifest } from "@/chat/plugins/types";
 import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
 
 // Module overview: build the provider-neutral Sandbox network policy for
@@ -27,20 +27,12 @@ export function matchesSandboxEgressDomain(
   return host.toLowerCase() === domain.toLowerCase();
 }
 
-function manifestDomains(manifest: PluginManifest): string[] {
-  const domains = new Set([
-    ...(manifest.credentials?.domains ?? []),
-    ...(manifest.domains ?? []),
-  ]);
-  return [...domains].sort((left, right) => left.localeCompare(right));
-}
-
 function providerEntries(): Array<{ provider: string; domains: string[] }> {
   return getAppContext()
     .catalog.getProviders()
     .map((plugin) => ({
       provider: plugin.manifest.name,
-      domains: manifestDomains(plugin.manifest),
+      domains: sandboxCredentialDomains(plugin.manifest),
     }))
     .filter((entry) => entry.domains.length > 0)
     .sort((left, right) => left.provider.localeCompare(right.provider));
