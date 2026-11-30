@@ -6,6 +6,18 @@ import {
 } from "@/chat/conversations/projection";
 import { resumeConversationTree } from "@/chat/conversations/stop-state";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
+import {
+  CONVERSATION_WORK_LEASE_TTL_MS,
+  CONVERSATION_WORK_MAX_RETRIES,
+} from "@/chat/task-execution/state";
+import { startConversationWork } from "@/chat/task-execution/store";
+import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
+import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
+import { createPausedTurns } from "@/chat/task-execution/turn-wake";
+import { getAppContext } from "@/app/context";
+import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
 import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
   SLACK_VIEWER,
@@ -31,6 +43,50 @@ describe("conversation status", () => {
     const conversationId = await fixture.start("stored-failed");
     await expect(fixture.status(conversationId)).resolves.toBe("working");
     await fixture.drain();
+    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("is failed when its work stops after its worker is lost each time", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-lost-worker");
+    for (let retry = 1; retry <= CONVERSATION_WORK_MAX_RETRIES; retry += 1) {
+      const acquiredAtMs = Date.now() + retry * 100_000;
+      await startConversationWork({
+        conversationId,
+        nowMs: acquiredAtMs,
+        state: fixture.state,
+      });
+      await recoverConversationWork({
+        nowMs: acquiredAtMs + CONVERSATION_WORK_LEASE_TTL_MS,
+        queue: fixture.queue,
+        state: fixture.state,
+      });
+    }
+    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("is failed when a paused Turn cannot resume", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.000200",
+    );
+    await recordTurnStart(conversationId, "stored-paused");
+    // A timeout pause of the first slice has no resume metadata.
+    await upsertTurnRecord({
+      conversationId,
+      turnId: "stored-paused",
+      sliceId: 1,
+      state: "paused",
+      resumeReason: "timeout",
+      piMessages: [],
+    });
+    await runNextPausedTurn(conversationId, {
+      agentRunner: neverRunAgentRunner(),
+      app: getAppContext(),
+      pausedTurns: createPausedTurns({ queue: fixture.queue }),
+      sendPluginTask: sendVercelPluginTask,
+    });
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });
 

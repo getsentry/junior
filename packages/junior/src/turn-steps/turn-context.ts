@@ -153,7 +153,7 @@ async function loadTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
 ): Promise<string | null> {
-  const requester = await findTurnRequester(deps, ctx.turn.turnId);
+  const requester = await findTurnRequester(deps, ctx.turn);
   const context = await promptHookContext(deps, ctx, requester);
   const { actor } = context;
   const [

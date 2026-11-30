@@ -883,6 +883,7 @@ export class SqlStore implements ConversationStore {
       })
       .returning({
         actorIdentityId: juniorConversations.actorIdentityId,
+        executionStatus: juniorConversations.executionStatus,
         parentConversationId: juniorConversations.parentConversationId,
         rootConversationId: juniorConversations.rootConversationId,
         visibility: juniorConversations.visibility,
@@ -924,11 +925,13 @@ export class SqlStore implements ConversationStore {
         status: "working",
       });
     }
-    // Work that ended with no Turn end, such as queued input that a stop
-    // dropped, leaves `working`. A Turn's end sets its own status.
+    // Work that ended with no Turn end leaves `working`: `failed` when its
+    // retries ran out, such as for a worker that was lost each time, else
+    // `idle`, such as for queued input that a stop dropped. A Turn's end
+    // sets its own status.
     if (row.endedWork) {
       await setConversationStatus(db, [conversation.conversationId], {
-        status: "idle",
+        status: row.executionStatus === "failed" ? "failed" : "idle",
         replaces: "working",
       });
     }
