@@ -11833,7 +11833,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "packages/junior/src/turn-steps/tools.ts (header): core Turn steps get only systemTime and the sandbox bash/readFile/writeFile/editFile tools"
+    "note": "Core Turns now get todos_updateTodos as a direct plugin tool (src/turn-steps/tools.ts via getPluginTools + planToolExposure). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs main's direct To-do tool after review\" (one add). Assignees and persistence across Turns are not proven on core."
   },
   {
     "id": "product-features:user-customization-dashboard",
@@ -11956,7 +11956,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core runs no plugin beforeToolExecute/afterToolExecute hooks (src/turn-steps/tool-hooks.ts has only beforeBatch limits+review and afterCall capToolResult)"
+    "note": "Core runs main's afterToolExecute hooks after every call and adds the nudges after the result (coreTool in src/turn-steps/tools.ts, withToolResultNudges in src/chat/plugins/after-tool-hooks.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". Not proven on core: deny, failing check, abort, and Code Mode (no codemode on core yet)."
   },
   {
     "id": "tools-guardian:ask-blocks-and-asks-once",
@@ -12180,7 +12180,7 @@
     "entryPoints": ["any tool call"],
     "mainCases": [],
     "coreFlag": "likely-core-gap",
-    "note": "core runs no plugin beforeToolExecute/afterToolExecute hooks (src/turn-steps/tool-hooks.ts has only beforeBatch limits+review and afterCall capToolResult). Proving case: fixture plugin denies bash; assert error result and no execution."
+    "note": "Core runs main's beforeToolExecute hooks in every call (coreTool in src/turn-steps/tools.ts); a deny gives an error result and the tool does not run. Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (a hook denies systemTime). Intended difference: core reviews in beforeBatch, before the hooks, so a denied call can still cost a review."
   },
   {
     "id": "tools-guardian:before-tool-execute-replace-input",
@@ -12202,7 +12202,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core runs no plugin beforeToolExecute/afterToolExecute hooks (src/turn-steps/tool-hooks.ts has only beforeBatch limits+review and afterCall capToolResult)"
+    "note": "Core runs main's beforeToolExecute hooks in every call and runs the tool with the replaced input and merged env (toolExecutionInput in src/chat/plugins/hooks/runner.ts). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\". Intended difference: core's Guardian reviews the model's raw arguments in beforeBatch, before the hooks, not the hook-replaced input; hook env never reaches Guardian on either engine."
   },
   {
     "id": "tools-guardian:brief-is-instruction",
@@ -13039,7 +13039,7 @@
         "note": "asserts export SENTRY_AUTH_TOKEN='host_managed_credential' at line 2160"
       }
     ],
-    "note": "sandbox env is set by main's sandbox, which core reuses (inferred engine-neutral); main's beforeToolExecute env injection does not run on core (core runs no plugin beforeToolExecute/afterToolExecute hooks (src/turn-steps/tool-hooks.ts has only beforeBatch limits+review and afterCall capToolResult))"
+    "note": "sandbox env is set by main's sandbox, which core reuses (inferred engine-neutral). Core now runs main's beforeToolExecute env injection and plugin sandboxPrepare hooks (src/turn-steps/tools.ts), so a plugin's bash env reaches core's sandbox as on main."
   },
   {
     "id": "tools-guardian:execute-tool-bad-arguments",
@@ -13121,7 +13121,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); core has no catalog, no deferred tools and no codemode"
+    "note": "Core now routes direct tools with main's planToolExposure (src/turn-steps/tools.ts). Core has no catalog, no deferred tools and no codemode yet."
   },
   {
     "id": "tools-guardian:facts-from-junior",
@@ -14178,7 +14178,7 @@
       }
     ],
     "coreFlag": "likely-core-gap",
-    "note": "core Turns get only systemTime, bash, readFile, writeFile, editFile (src/turn-steps/tools.ts:turnTools, skills: []); no plugin tools on core"
+    "note": "Core gives main's direct plugin tools (planToolExposure(getPluginTools(...)).directTools in src/turn-steps/tools.ts), throws on a name that collides with a core tool, and gives none to a Turn with an `only` list. Deferred plugin tools are not on core yet (searchTools/executeTool come next). Core-only case: packages/junior/tests/integration/turn-plugin-tools.test.ts \"runs plugin hooks around each call\" (hooks_hidden is not callable)."
   },
   {
     "id": "tools-guardian:policy-any-credential",
