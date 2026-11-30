@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   eventGuidance,
@@ -15,7 +14,7 @@ import {
 } from "@/chat/sandbox/snapshot/events";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("Workspace snapshot events", () => {
   it("creates a failed event before a build row exists", () => {
@@ -56,7 +55,7 @@ describe("Workspace snapshot events", () => {
 
   it("registers core snapshot events for catalog search and guidance", () => {
     const registration = workspaceSnapshotEvents();
-    const catalog = buildEventCatalog(getAppContext());
+    const catalog = buildEventCatalog(testApp());
 
     expect(
       registeredEventTriggerProblems(catalog, {

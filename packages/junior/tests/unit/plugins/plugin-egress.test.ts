@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createPluginEgress } from "@/chat/egress/plugin";
@@ -40,7 +39,7 @@ describe("plugin egress", () => {
       provider: "github",
       scope: "repo",
     };
-    installTestAppContext({
+    const app = installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -68,7 +67,7 @@ describe("plugin egress", () => {
     vi.mocked(pluginAuth.handleAuthRequired).mockRejectedValue(
       new Error("paused"),
     );
-    const egress = createPluginEgress(getAppContext(), {
+    const egress = createPluginEgress(app, {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: vi.fn() as typeof fetch,
       pluginAuth,
@@ -102,7 +101,7 @@ describe("plugin egress", () => {
 
   it("rejects non-HTTPS provider URLs before issuing credentials", async () => {
     const issueCredential = vi.fn();
-    installTestAppContext({
+    const app = installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -121,7 +120,7 @@ describe("plugin egress", () => {
       ],
     });
     const fetchMock = vi.fn();
-    const egress = createPluginEgress(getAppContext(), {
+    const egress = createPluginEgress(app, {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: fetchMock as typeof fetch,
       pluginAuth: authOrchestration(),
@@ -139,7 +138,7 @@ describe("plugin egress", () => {
   });
 
   it("returns upstream permission denied responses to plugin callers", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [
         defineJuniorPlugin({
@@ -170,7 +169,7 @@ describe("plugin egress", () => {
         }),
       ],
     });
-    const egress = createPluginEgress(getAppContext(), {
+    const egress = createPluginEgress(app, {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: vi.fn(async () => new Response("forbidden", { status: 403 })),
       pluginAuth: authOrchestration(),
@@ -187,12 +186,12 @@ describe("plugin egress", () => {
   });
 
   it("denies pull request approvals on plugin egress even when operation is set", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       pluginConfig: githubCatalogConfig,
       plugins: [githubPlugin()],
     });
     const fetchMock = vi.fn();
-    const egress = createPluginEgress(getAppContext(), {
+    const egress = createPluginEgress(app, {
       credentialContext: { actor: { type: "user", userId: "U123" } },
       fetch: fetchMock as typeof fetch,
       pluginAuth: authOrchestration(),

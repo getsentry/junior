@@ -15,12 +15,13 @@ async function installPlugins(
   inlineManifests: InlinePluginManifestDefinition[],
   broker: { issue: () => Promise<unknown> },
 ) {
-  const { catalog } = await installFreshAppContext({
+  const app = await installFreshAppContext({
     pluginConfig: { inlineManifests },
   });
-  return vi
-    .spyOn(catalog, "createBroker")
-    .mockReturnValue(broker as ReturnType<typeof catalog.createBroker>);
+  const createBroker = vi
+    .spyOn(app.catalog, "createBroker")
+    .mockReturnValue(broker as ReturnType<typeof app.catalog.createBroker>);
+  return { app, createBroker };
 }
 
 describe("capability factory", () => {
@@ -37,7 +38,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const createBroker = await installPlugins(
+    const { app, createBroker } = await installPlugins(
       [
         {
           manifest: {
@@ -62,8 +63,7 @@ describe("capability factory", () => {
 
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
-    const { getAppContext } = await import("@/app/context");
-    const lease = await issueProviderCredentialLease(getAppContext(), {
+    const lease = await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "example",
       reason: "test:api-headers",
@@ -88,7 +88,7 @@ describe("capability factory", () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       })),
     };
-    const createBroker = await installPlugins(
+    const { app, createBroker } = await installPlugins(
       [
         {
           manifest: {
@@ -118,9 +118,8 @@ describe("capability factory", () => {
 
     const { issueProviderCredentialLease } =
       await import("@/chat/capabilities/factory");
-    const { getAppContext } = await import("@/app/context");
 
-    await issueProviderCredentialLease(getAppContext(), {
+    await issueProviderCredentialLease(app, {
       context: USER_CREDENTIAL_CONTEXT,
       provider: "sentry",
       reason: "test:oauth",

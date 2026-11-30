@@ -2,16 +2,15 @@ import { describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { getSandboxResources } from "@/chat/sandbox/resources";
-import { getAppContext } from "@/app/context";
 
 describe("createApp sandbox config", () => {
   it("configures sandbox vCPUs", async () => {
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([]),
       sandbox: { vcpus: 4 },
     });
 
-    expect(getSandboxResources(getAppContext())).toEqual({ vcpus: 4 });
+    expect(getSandboxResources(created.context)).toEqual({ vcpus: 4 });
   });
 
   it("rejects invalid sandbox vCPUs", async () => {
@@ -26,13 +25,13 @@ describe("createApp sandbox config", () => {
 
 describe("createApp experimental config", () => {
   it("opts into an experimental feature", async () => {
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([]),
       experimental: { "passive-routing": true },
     });
 
     expect(
-      isExperimentalFeatureEnabled(getAppContext(), "passive-routing"),
+      isExperimentalFeatureEnabled(created.context, "passive-routing"),
     ).toBe(true);
   });
 

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,7 +12,7 @@ useDatabase();
 
 describe("plugin unfinished work", () => {
   it("combines plugin signals and ignores conversations outside the candidate set", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -54,7 +53,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(getAppContext(), [
+      listConversationWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -73,7 +72,7 @@ describe("plugin unfinished work", () => {
       unfinishedIds: ["conversation-a", "conversation-b"],
     });
     await expect(
-      listUnfinishedWork(getAppContext(), [
+      listUnfinishedWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -83,7 +82,7 @@ describe("plugin unfinished work", () => {
   });
 
   it("keeps successful plugin signals when one plugin fails", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -116,7 +115,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork(getAppContext(), [
+      listConversationWork(app, [
         "conversation-a",
         "conversation-b",
         "conversation-c",

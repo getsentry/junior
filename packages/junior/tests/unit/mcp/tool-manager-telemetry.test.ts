@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { useAppContext } from "../../fixtures/app-context";
@@ -75,7 +74,7 @@ function buildPlugin(): PluginDefinition {
   };
 }
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("McpToolManager telemetry", () => {
   beforeEach(() => {
@@ -90,7 +89,7 @@ describe("McpToolManager telemetry", () => {
   });
 
   it("warns when an MCP tool omits behavioral annotations", async () => {
-    const manager = new McpToolManager(getAppContext(), [buildPlugin()]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
 
     await manager.activateProvider("demo");
 
@@ -103,7 +102,7 @@ describe("McpToolManager telemetry", () => {
   });
 
   it("reports metadata for private MCP results without exposing content", async () => {
-    const manager = new McpToolManager(getAppContext(), [buildPlugin()]);
+    const manager = new McpToolManager(testApp(), [buildPlugin()]);
     await manager.activateProvider("demo");
     const [tool] = manager.getResolvedActiveTools();
 
@@ -125,7 +124,7 @@ describe("McpToolManager telemetry", () => {
         content: [{ type: "text", text: providerText }],
         isError: true,
       });
-      const manager = new McpToolManager(getAppContext(), [buildPlugin()]);
+      const manager = new McpToolManager(testApp(), [buildPlugin()]);
       await manager.activateProvider("demo");
       const [tool] = manager.getResolvedActiveTools();
 

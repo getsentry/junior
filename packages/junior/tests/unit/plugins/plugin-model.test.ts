@@ -1,9 +1,16 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext({
+  options: {
+    bot: {
+      decisionModelId: "typesafe-ai/jev",
+      embeddingModelId: "test-embedding-model",
+      fastModelId: "openai/gpt-5.4-mini",
+      modelId: "openai/gpt-5.5",
+    },
+  },
+});
 
 // Hoisted: the config fixture imports the Pi client, so its mock runs first.
 const { completeDecision, completeObject, embedTexts } = vi.hoisted(() => {
@@ -30,17 +37,6 @@ const { completeDecision, completeObject, embedTexts } = vi.hoisted(() => {
   return { completeDecision, completeObject, embedTexts };
 });
 
-beforeEach(() => {
-  useConfig(getAppContext(), {
-    bot: {
-      decisionModelId: "typesafe-ai/jev",
-      embeddingModelId: "test-embedding-model",
-      fastModelId: "openai/gpt-5.4-mini",
-      modelId: "openai/gpt-5.5",
-    },
-  });
-});
-
 vi.mock("@/chat/pi/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/pi/client")>()),
   completeDecision,
@@ -61,7 +57,7 @@ describe("createPluginModel", () => {
     const onCost = vi.fn(async () => undefined);
 
     const result = await createPluginModel(
-      getAppContext().config.bot,
+      testApp().config.bot,
       "test-plugin",
       {},
       { onCost },
@@ -85,7 +81,7 @@ describe("createPluginModel", () => {
   it("uses the host default model when requested", async () => {
     const { createPluginModel } = await import("@/chat/plugins/model");
 
-    await createPluginModel(getAppContext().config.bot, "test-plugin", {
+    await createPluginModel(testApp().config.bot, "test-plugin", {
       structuredModel: "default",
     }).completeObject({
       prompt: "extract",
@@ -103,7 +99,7 @@ describe("createPluginModel", () => {
     const { createPluginEmbedder } = await import("@/chat/plugins/model");
     const controller = new AbortController();
 
-    await createPluginEmbedder(getAppContext().config.bot, "test-plugin", {
+    await createPluginEmbedder(testApp().config.bot, "test-plugin", {
       signal: controller.signal,
     }).embedTexts({ texts: ["remember this"] });
 
@@ -120,7 +116,7 @@ describe("createPluginModel", () => {
     const onCost = vi.fn(async () => undefined);
 
     const result = await createPluginDecider(
-      getAppContext().config.bot,
+      testApp().config.bot,
       "test-plugin",
       { onCost },
     ).decide({

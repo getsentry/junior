@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -35,7 +34,7 @@ vi.mock("@/chat/mcp/auth-store", () => ({
 import { StateBackedMcpOAuthClientProvider } from "@/chat/mcp/oauth-provider";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
   beforeEach(() => {
@@ -78,7 +77,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("preserves immutable attempt state when invalidating the verifier", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -103,7 +102,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("preserves immutable attempt state when invalidating credentials", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -123,7 +122,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     getMcpAuthSessionMock.mockResolvedValue(undefined);
 
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {
@@ -150,7 +149,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
     getMcpAuthSessionMock.mockResolvedValue(undefined);
 
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {
@@ -197,7 +196,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
       updatedAtMs: 1,
     });
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
     );
@@ -213,7 +212,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
       .fn()
       .mockRejectedValue(new Error("expired"));
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       undefined,
@@ -229,7 +228,7 @@ describe("StateBackedMcpOAuthClientProvider.invalidateCredentials", () => {
 
   it("stores the opaque MCP server session outside agent-visible state", async () => {
     const provider = new StateBackedMcpOAuthClientProvider(
-      getAppContext(),
+      testApp(),
       "auth-session-1",
       "https://junior.example.com/callback",
       {

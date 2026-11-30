@@ -1,10 +1,9 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const { spans } = vi.hoisted(() => ({
   spans: [] as Array<{ name: string; attributes: Record<string, unknown> }>,
@@ -42,7 +41,7 @@ describe("cache warming telemetry", () => {
   it("records a skipped warmup and its reason on the warmup span", async () => {
     vi.useFakeTimers();
     const warmer = createToolWaitWarmer(
-      getAppContext(),
+      testApp(),
       "local:test:cache-warming-telemetry",
     );
     const message: AssistantMessage = {

@@ -22,13 +22,28 @@ export interface TestAppContextInput extends Partial<
 
 /**
  * Give each test in this file or `describe` its own app context. Call it at
- * file or describe scope. Each test's context is built and released like
- * `installTestAppContext` does it.
+ * file or describe scope, and keep what it returns: the test's app, which
+ * exists only while a test runs. Each test's context is built and released
+ * like `installTestAppContext` does it. Give `input` as a function when it
+ * reads env that an earlier `beforeEach` sets.
  */
-export function useAppContext(input: TestAppContextInput = {}): void {
+export function useAppContext(
+  input: TestAppContextInput | (() => TestAppContextInput) = {},
+): () => AppContext {
+  // The caller's app for the running test. Each call has its own.
+  let app: AppContext | undefined;
   beforeEach(() => {
-    installTestAppContext(input);
+    app = installTestAppContext(typeof input === "function" ? input() : input);
+    onTestFinished(() => {
+      app = undefined;
+    });
   });
+  return () => {
+    if (!app) {
+      throw new Error("The test app exists only while a test runs");
+    }
+    return app;
+  };
 }
 
 /**

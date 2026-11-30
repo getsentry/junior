@@ -10,9 +10,8 @@ vi.mock("@/handlers/mcp-oauth-callback", () => ({
 
 import { runMcpOauthCallbackRoute } from "../../fixtures/mcp-oauth-callback-harness";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("MCP OAuth callback harness", () => {
   afterEach(() => {
@@ -25,7 +24,7 @@ describe("MCP OAuth callback harness", () => {
 
     // MCP callbacks queue continuation before returning, not in waitUntil().
     await expect(
-      runMcpOauthCallbackRoute(getAppContext(), {
+      runMcpOauthCallbackRoute(testApp(), {
         provider: "eval-auth",
         state: "auth-session-1",
         code: "eval-auth-code",
@@ -42,7 +41,7 @@ describe("MCP OAuth callback harness", () => {
     );
 
     await expect(
-      runMcpOauthCallbackRoute(getAppContext(), {
+      runMcpOauthCallbackRoute(testApp(), {
         provider: "eval-auth",
         state: "auth-session-1",
         code: "eval-auth-code",

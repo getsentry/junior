@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHILD_WAIT_IDLE_HORIZON_MS,
@@ -27,7 +26,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const mocks = vi.hoisted(() => ({
   sendCacheWarmup: vi.fn(
@@ -49,18 +48,16 @@ describe("cache warming of idle periods that wait on other work", () => {
       timerConversationId,
       parentConversationId,
     ]) {
-      await getAppContext().state.delete(
-        `junior:cache_warming:conversation:${id}`,
-      );
+      await testApp().state.delete(`junior:cache_warming:conversation:${id}`);
     }
   });
 
   it("keeps warming past the horizon until a timer due within the floor fires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getAppContext().state;
+    const state = testApp().state;
     mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
-    const timer = await createTimerWatch(getAppContext(), {
+    const timer = await createTimerWatch(testApp(), {
       conversationId: timerConversationId,
       toolCallId: "timer-80",
       afterMs: 80 * MINUTE,
@@ -69,8 +66,8 @@ describe("cache warming of idle periods that wait on other work", () => {
     try {
       const sinceMs = Date.now();
       // The segment has no gaps, so without the timer nothing warms.
-      await endTurn(getAppContext(), true, timerConversationId);
-      const warmups = await runIdleWarmups(getAppContext(), sinceMs);
+      await endTurn(testApp(), true, timerConversationId);
+      const warmups = await runIdleWarmups(testApp(), sinceMs);
 
       expect(warmups.at(-1)).toBeGreaterThan(IDLE_HORIZON_MS);
       // The last warmup keeps the cache until the timer's Turn starts.
@@ -83,11 +80,11 @@ describe("cache warming of idle periods that wait on other work", () => {
         ),
       ).toBeNull();
       // The horizon still records the no-reply gap.
-      expect(await segmentGaps(getAppContext(), "user:1:none")).toEqual([
+      expect(await segmentGaps(testApp(), "user:1:none")).toEqual([
         NO_REPLY_GAP_MS,
       ]);
     } finally {
-      await cancelWatch(getAppContext(), {
+      await cancelWatch(testApp(), {
         conversationId: timerConversationId,
         id: timer.id,
       });
@@ -98,7 +95,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("warms an idle period with a timer due after the floor as without the timer", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getAppContext().state;
+    const state = testApp().state;
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const warmupsAfterTurn = async () => {
       mocks.sendCacheWarmup.mockClear();
@@ -114,11 +111,11 @@ describe("cache warming of idle periods that wait on other work", () => {
         );
       }
       const sinceMs = Date.now();
-      await endTurn(getAppContext(), true, timerConversationId);
-      return await runIdleWarmups(getAppContext(), sinceMs);
+      await endTurn(testApp(), true, timerConversationId);
+      return await runIdleWarmups(testApp(), sinceMs);
     };
     const withoutTimer = await warmupsAfterTurn();
-    const timer = await createTimerWatch(getAppContext(), {
+    const timer = await createTimerWatch(testApp(), {
       conversationId: timerConversationId,
       toolCallId: "timer-150",
       afterMs: 150 * MINUTE,
@@ -128,7 +125,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       expect(withoutTimer.length).toBeGreaterThan(0);
       expect(await warmupsAfterTurn()).toEqual(withoutTimer);
     } finally {
-      await cancelWatch(getAppContext(), {
+      await cancelWatch(testApp(), {
         conversationId: timerConversationId,
         id: timer.id,
       });
@@ -139,7 +136,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("records the gap of an idle period that waits on a child agent or an Inbox item in the segment's child", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getAppContext().state;
+    const state = testApp().state;
     // People reply after 8 minutes in the segment. Its children have no gaps
     // yet.
     for (let i = 0; i < 20; i++) {
@@ -156,32 +153,33 @@ describe("cache warming of idle periods that wait on other work", () => {
     });
     try {
       // The Turn started a child agent, which still runs.
-      await startChildAgent(getAppContext());
-      await endTurn(getAppContext(), true, parentConversationId);
+      await startChildAgent(testApp());
+      await endTurn(testApp(), true, parentConversationId);
       // The thin child segment warms with the gaps of its segment.
-      await runCacheWarmup(getAppContext(), scheduledWarmup());
+      await runCacheWarmup(testApp(), scheduledWarmup());
       expect(warmupRequests).toHaveLength(1);
       vi.setSystemTime(Date.now() + 2 * MINUTE);
-      await endTurn(getAppContext(), true, parentConversationId);
+      await endTurn(testApp(), true, parentConversationId);
 
       // Another Turn asked an Inbox item.
-      await endTurn(getAppContext(), true, conversationId, {
+      await endTurn(testApp(), true, conversationId, {
         ...context,
         messages: [...context.messages, toolCall("askUserQuestion")],
       });
       vi.setSystemTime(Date.now() + 3 * MINUTE);
-      await endTurn(getAppContext(), true, conversationId);
+      await endTurn(testApp(), true, conversationId);
 
-      expect(await segmentGaps(getAppContext(), "user:1:none:child")).toEqual([
+      expect(await segmentGaps(testApp(), "user:1:none:child")).toEqual([
         2 * MINUTE,
       ]);
-      expect(await segmentGaps(getAppContext(), "user:1:none:review")).toEqual([
+      expect(await segmentGaps(testApp(), "user:1:none:review")).toEqual([
         3 * MINUTE,
       ]);
       // The segment keeps every gap, so its children can lean on it.
-      expect(
-        (await segmentGaps(getAppContext(), "user:1:none")).slice(20),
-      ).toEqual([2 * MINUTE, 3 * MINUTE]);
+      expect((await segmentGaps(testApp(), "user:1:none")).slice(20)).toEqual([
+        2 * MINUTE,
+        3 * MINUTE,
+      ]);
       // The Conversation keeps the child's return apart from a person's.
       const conversationGaps = (segment: string) =>
         state.getList<number>(
@@ -208,7 +206,7 @@ describe("cache warming of idle periods that wait on other work", () => {
 
   it("keeps warming a child agent wait past the default horizon while its returns pay", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = getAppContext().state;
+    const state = testApp().state;
     // Child agents in this segment return after 70 minutes.
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
@@ -219,10 +217,10 @@ describe("cache warming of idle periods that wait on other work", () => {
     mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
     try {
-      await startChildAgent(getAppContext());
+      await startChildAgent(testApp());
       const sinceMs = Date.now();
-      await endTurn(getAppContext(), true, parentConversationId);
-      const warmups = await runIdleWarmups(getAppContext(), sinceMs);
+      await endTurn(testApp(), true, parentConversationId);
+      const warmups = await runIdleWarmups(testApp(), sinceMs);
 
       expect(warmups.at(-1)).toBeGreaterThan(70 * MINUTE);
       expect(warmups.at(-1)).toBeLessThan(CHILD_WAIT_IDLE_HORIZON_MS);
@@ -238,12 +236,12 @@ describe("cache warming of idle periods that wait on other work", () => {
       // The child's result returns after warming stopped. The segment
       // records it as no reply, as its other idle periods would.
       vi.setSystemTime(sinceMs + 100 * MINUTE);
-      await endTurn(getAppContext(), true, parentConversationId);
-      await runCacheWarmup(getAppContext(), horizon);
+      await endTurn(testApp(), true, parentConversationId);
+      await runCacheWarmup(testApp(), horizon);
       expect(
-        (await segmentGaps(getAppContext(), "user:1:none:child")).slice(20),
+        (await segmentGaps(testApp(), "user:1:none:child")).slice(20),
       ).toEqual([100 * MINUTE]);
-      expect(await segmentGaps(getAppContext(), "user:1:none")).toEqual([
+      expect(await segmentGaps(testApp(), "user:1:none")).toEqual([
         NO_REPLY_GAP_MS,
       ]);
     } finally {

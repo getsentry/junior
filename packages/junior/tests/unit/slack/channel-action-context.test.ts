@@ -30,7 +30,6 @@ import {
   slackOutboundPolicy,
 } from "@/chat/slack/outbound";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
-import { getAppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
 
 function slackTs(value: string) {
@@ -41,7 +40,7 @@ function slackTs(value: string) {
   return ts;
 }
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("slack outbound boundary", () => {
   beforeEach(() => {
@@ -61,7 +60,7 @@ describe("slack outbound boundary", () => {
       async (task: () => Promise<unknown>) => await task(),
     );
 
-    await addReactionToMessage(getAppContext(), {
+    await addReactionToMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: "thumbsup",
@@ -96,7 +95,7 @@ describe("slack outbound boundary", () => {
       async (task: () => Promise<unknown>) => await task(),
     );
 
-    await removeReactionFromMessage(getAppContext(), {
+    await removeReactionFromMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: "eyes",
@@ -126,7 +125,7 @@ describe("slack outbound boundary", () => {
       async (task: () => Promise<unknown>) => await task(),
     );
 
-    await addReactionToMessage(getAppContext(), {
+    await addReactionToMessage(testApp(), {
       channelId: "C123",
       timestamp: slackTs("1700000000.100"),
       emoji: ":thumbsup::skin-tone-6:",
@@ -145,7 +144,7 @@ describe("slack outbound boundary", () => {
     );
 
     await expect(
-      addReactionToMessage(getAppContext(), {
+      addReactionToMessage(testApp(), {
         channelId: "C123",
         timestamp: slackTs("1700000000.100"),
         emoji: "thumbsup",
@@ -159,7 +158,7 @@ describe("slack outbound boundary", () => {
     );
 
     await expect(
-      removeReactionFromMessage(getAppContext(), {
+      removeReactionFromMessage(testApp(), {
         channelId: "C123",
         timestamp: slackTs("1700000000.100"),
         emoji: "thumbsup",
@@ -184,7 +183,7 @@ describe("slack outbound boundary", () => {
     );
 
     await expect(
-      postSlackMessage(getAppContext(), {
+      postSlackMessage(testApp(), {
         channelId: "C123",
         threadTs: "1700000000.100",
         text: "Hello from Slack",
@@ -210,7 +209,7 @@ describe("slack outbound boundary", () => {
 
   it("rejects message text above Slack's truncation limit before posting", async () => {
     await expect(
-      postSlackMessage(getAppContext(), {
+      postSlackMessage(testApp(), {
         channelId: "C123",
         text: "a".repeat(slackOutboundPolicy.maxMessageTextChars + 1),
       }),
