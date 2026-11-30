@@ -6,7 +6,7 @@
 import { createServer } from "node:net";
 import { asc, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
-import { onTestFinished, vi, type TestOptions } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { createApp } from "@/app";
 import { getSqlExecutor } from "@/chat/db";
 import { juniorConversationEvents } from "@/db/schema";
@@ -28,14 +28,6 @@ export type Engine = "main" | "core";
 
 /** The engines that each parity test runs on. */
 export const ENGINES: Engine[] = ["main", "core"];
-
-/**
- * Test options for a test of a known core gap: the core run must fail. When
- * core closes the gap, that run fails, so the marker must go.
- */
-export function coreGap(engine: Engine): TestOptions {
-  return { fails: engine === "core" };
-}
 
 const SLACK_TEAM_ID = "T123";
 // A drain that is not idle by then fails, so a stuck Turn fails its test.
