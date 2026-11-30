@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { removedCardSchema } from "@/chat/conversations/cards";
 import {
   deleteToolAutomation,
   requireToolAutomation,
@@ -6,8 +7,8 @@ import {
   type AutomationToolContext,
 } from "@/chat/automations/tool-access";
 import {
-  automationToolResult,
   automationToolResultSchema,
+  compactAutomation,
 } from "@/chat/automations/tool-support";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -36,7 +37,9 @@ export const deleteAutomationToolDefinition = zodToolDefinition({
         ),
     })
     .strict(),
-  outputSchema: automationToolResultSchema,
+  outputSchema: automationToolResultSchema
+    .omit({ objectCards: true })
+    .extend({ removedCards: z.array(removedCardSchema) }),
 });
 
 /** Create the tool that deletes one Automation. */
@@ -51,13 +54,13 @@ export function createDeleteAutomationTool(
         await requireToolCaller(context),
         automationId,
       );
-      // A delete keeps the Automation's Annotation.
-      return await automationToolResult(
-        context.conversationId,
-        await deleteToolAutomation(current),
-        catalog,
-        "changed",
-      );
+      const deleted = await deleteToolAutomation(current);
+      // Linked work keeps the Automation. The reply shows no card for it,
+      // because no card shows that the Automation is deleted.
+      return {
+        automation: compactAutomation(deleted, catalog),
+        removedCards: [{ plugin: "junior", key: automationId }],
+      };
     },
   });
 }

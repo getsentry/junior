@@ -10,7 +10,11 @@ import {
 const SCHEMA_PROPERTIES = ["inputSchema", "outputSchema"];
 const SNAKE_CASE_KEY = /^[a-z0-9_]+$/;
 // Card fields that tool results carry for the dashboard and Slack cards.
-const ALLOWED_KEYS = new Set(["objectAnnotations", "objectCards"]);
+const ALLOWED_KEYS = new Set([
+  "objectAnnotations",
+  "objectCards",
+  "removedCards",
+]);
 
 // `askUserQuestion` and the questions of `updateInboxItem` keep the keys of
 // Claude Code's `AskUserQuestion`, the shape that models are trained on.

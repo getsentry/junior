@@ -10,7 +10,12 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
+import {
+  getConversationEventStore,
+  getConversationStore,
+  getDb,
+} from "@/chat/db";
+import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -353,7 +358,8 @@ describe("event automation management", () => {
       },
     );
     expect(deleted).not.toHaveProperty("cards");
-    // The tools ran in this Conversation, so it holds the saved card.
+    expect(deleted).not.toHaveProperty("objectCards");
+    // The tools ran in this Conversation, so it holds the Annotation.
     const conversationId = "test:event-annotations";
     await getConversationEventStore().append(conversationId, [
       {
@@ -375,9 +381,14 @@ describe("event automation management", () => {
         },
       },
     ]);
-    // A delete keeps the Automation's card in the reply.
-    const cards = await loadPendingMessageCards(conversationId);
-    expect(cards).toMatchObject([{ key: created.automation.id }]);
+    // The reply shows no card for the deleted Automation, not even the
+    // create's card, but Linked work keeps it.
+    await expect(loadPendingMessageCards(conversationId)).resolves.toEqual([]);
+    await expect(
+      listConversationAnnotations(getDb(), conversationId),
+    ).resolves.toMatchObject([
+      { key: created.automation.id, objectType: "automation" },
+    ]);
     await expect(
       execute(
         createUpdateAutomationTool(
