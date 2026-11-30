@@ -5,6 +5,7 @@ import {
   InboxItemActionError,
 } from "@/chat/inbox-items/actions";
 import { resolveInboxItemSubjects } from "@/api/inbox-items/resolve-subjects";
+import { readViewerInboxSnoozes } from "@/chat/inbox-snoozes/store";
 import { mcpInboxItem, mcpInboxItemSchema } from "../inbox-item";
 import {
   mcpToolError,
@@ -36,8 +37,16 @@ export function registerGetInboxItemTool(
     async ({ id }) => {
       try {
         const item = await readInboxItemForUser(app, user, id);
-        const cards = await resolveInboxItemSubjects(app, user, [item]);
-        return mcpToolResult({ item: mcpInboxItem(app, item, user.id, cards) });
+        const [cards, { snoozed }] = await Promise.all([
+          resolveInboxItemSubjects(app, user, [item]),
+          readViewerInboxSnoozes(app.sql.db(), {
+            inboxItemIds: [item.id],
+            userId: user.id,
+          }),
+        ]);
+        return mcpToolResult({
+          item: mcpInboxItem(app, item, user.id, cards, snoozed),
+        });
       } catch (error) {
         if (error instanceof InboxItemActionError) {
           return mcpToolError(error.message);
