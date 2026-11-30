@@ -211,6 +211,46 @@ async function conversationRows(
     waitingForUserId?: string;
   },
 ) {
+  // The rows of this feed, before the search.
+  const feedRows = and(
+    // A Space's feed, its Threads panel, lists the Lead's children.
+    // Every other feed lists roots that are not a Lead. A search by
+    // membership also finds the Lead of each Space that the person is a
+    // member of. A repository's search has no membership, and its code
+    // changes resolve to their Lead, so it leaves Leads out.
+    space
+      ? conversationSpaceFilter(space.id, status, space.viewerUserId)
+      : and(
+          query && filter
+            ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
+            : listedConversation(),
+          conversationFeedMembershipFilter(status, filter),
+        ),
+    conversationIds
+      ? inArray(juniorConversations.conversationId, conversationIds)
+      : undefined,
+    waitingForUserId
+      ? inArray(
+          juniorConversations.conversationId,
+          waitingConversationIdsQuery(db, waitingForUserId),
+        )
+      : undefined,
+    pinnedForUserId
+      ? pinnedForUserId.pinned
+        ? conversationPinnedForUser(pinnedForUserId.userId)
+        : not(conversationPinnedForUser(pinnedForUserId.userId))
+      : undefined,
+    // Match the sort below: newer activity first, then the smaller id.
+    cursor
+      ? sql<boolean>`(${juniorConversations.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorConversations.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorConversations.conversationId} > ${cursor.conversationId}))`
+      : undefined,
+    codeRepository
+      ? conversationCodeRepositoryFilter(
+          codeRepository.id,
+          codeRepository.viewerUserId,
+        )
+      : undefined,
+  );
   const rows = db
     .select({
       ...conversationRecordColumns(),
@@ -231,59 +271,14 @@ async function conversationRows(
     .leftJoin(juniorUsers, conversationRecordJoins.user)
     .where(
       and(
-        // A Space's feed, its Threads panel, lists the Lead's children.
-        // Every other feed lists roots that are not a Lead. A search by
-        // membership also finds the Lead of each Space that the person is a
-        // member of. A repository's search has no membership, and its code
-        // changes resolve to their Lead, so it leaves Leads out.
-        space
-          ? conversationSpaceFilter(space.id, status, space.viewerUserId)
-          : and(
-              query && filter
-                ? or(listedConversation(), eq(juniorConversations.kind, "lead"))
-                : listedConversation(),
-              conversationFeedMembershipFilter(status, filter),
-            ),
-        conversationIds
-          ? inArray(juniorConversations.conversationId, conversationIds)
-          : undefined,
-        waitingForUserId
-          ? inArray(
-              juniorConversations.conversationId,
-              waitingConversationIdsQuery(db, waitingForUserId),
-            )
-          : undefined,
-        pinnedForUserId
-          ? pinnedForUserId.pinned
-            ? conversationPinnedForUser(pinnedForUserId.userId)
-            : not(conversationPinnedForUser(pinnedForUserId.userId))
-          : undefined,
-        // Match the sort below: newer activity first, then the smaller id.
-        cursor
-          ? sql<boolean>`(${juniorConversations.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorConversations.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorConversations.conversationId} > ${cursor.conversationId}))`
-          : undefined,
-        codeRepository
-          ? conversationCodeRepositoryFilter(
-              codeRepository.id,
-              codeRepository.viewerUserId,
-            )
-          : undefined,
+        feedRows,
         query
-          ? or(
-              sql<boolean>`strpos(lower(coalesce(${juniorConversations.title}, '')), ${query}) > 0`,
-              and(
-                includePrivateMatches
-                  ? undefined
-                  : isPublicConversation(juniorConversations),
-                sql<boolean>`${conversationSearchVector} @@ websearch_to_tsquery('english', ${query})`,
-              ),
-              annotationMatch(db, {
-                includePrivate: includePrivateMatches,
-                query,
-                spaceFeed: space !== undefined,
-                subjects: querySubjects,
-              }),
-            )
+          ? searchMatch(db, feedRows, {
+              includePrivate: includePrivateMatches,
+              query,
+              spaceFeed: space !== undefined,
+              subjects: querySubjects,
+            })
           : undefined,
       ),
     )
@@ -293,6 +288,57 @@ async function conversationRows(
     )
     .$dynamic();
   return limit === undefined ? rows : rows.limit(limit);
+}
+
+/**
+ * Match the feed rows that a search finds: by a part of the title, by an
+ * Annotation of the tree, or by the words of the title or summary.
+ */
+function searchMatch(
+  db: JuniorDatabase,
+  feedRows: SQL | undefined,
+  {
+    includePrivate,
+    query,
+    spaceFeed,
+    subjects,
+  }: {
+    includePrivate: boolean;
+    query: string;
+    spaceFeed: boolean;
+    subjects: readonly InboxItemSubject[];
+  },
+): SQL {
+  // The word match is its own set, read once from
+  // `junior_conversations_search_idx`. In an `or` with the other checks,
+  // Postgres computes the text vector of each feed row. The other checks
+  // stay on the feed rows, so they read only this feed's rows. Each select
+  // reads its own `junior_conversations` rows, so `feedRows` applies there.
+  const checkedRows = db
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        feedRows,
+        or(
+          sql<boolean>`strpos(lower(coalesce(${juniorConversations.title}, '')), ${query}) > 0`,
+          annotationMatch(db, { includePrivate, query, spaceFeed, subjects }),
+        ),
+      ),
+    );
+  const wordRows = db
+    .select({ conversationId: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        includePrivate ? undefined : isPublicConversation(juniorConversations),
+        sql<boolean>`${conversationSearchVector} @@ websearch_to_tsquery('english', ${query})`,
+      ),
+    );
+  return inArray(
+    juniorConversations.conversationId,
+    checkedRows.unionAll(wordRows),
+  );
 }
 
 /**
