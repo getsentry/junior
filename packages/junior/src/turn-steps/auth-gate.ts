@@ -48,15 +48,15 @@ export function pluginWaitReason(provider: string, userId: string): string {
   return `auth:plugin:${provider}:${userId}`;
 }
 
-/** The kind and provider of a sign-in wait reason, else undefined. */
+/** The kind, provider and user of a sign-in wait reason, else undefined. */
 export function parseAuthWaitReason(
   reason: string,
-): { kind: AuthorizationKind; provider: string } | undefined {
+): { kind: AuthorizationKind; provider: string; userId: string } | undefined {
   // Provider names have no `:`; the user id after them may.
   const [prefix, kind, provider, ...userId] = reason.split(":");
   const parsed = authorizationKindSchema.safeParse(kind);
   return prefix === "auth" && parsed.success && provider && userId.length > 0
-    ? { kind: parsed.data, provider }
+    ? { kind: parsed.data, provider, userId: userId.join(":") }
     : undefined;
 }
 

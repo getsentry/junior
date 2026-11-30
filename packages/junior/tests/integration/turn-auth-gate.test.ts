@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { getAppContext } from "@/app/context";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { stopConversationTree } from "@/chat/conversations/session-stop";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
@@ -35,6 +36,7 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../fixtures/oauth-callback-after-harness";
+import { patchConfig } from "../fixtures/config";
 import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -267,6 +269,35 @@ function toolResults() {
     );
 }
 
+const WEB_ACTOR = { platform: "web", userId: "web-user-1" } as const;
+
+/** A message from `WEB_ACTOR` on the dashboard. */
+function sendFromWeb(text: string, actorIdentityId?: string) {
+  return harness.send({
+    text,
+    actor: WEB_ACTOR,
+    source: {
+      kind: "web",
+      visibility: "private",
+      conversationId: harness.conversationId,
+    },
+    destination: null,
+    ...(actorIdentityId ? { actorIdentityId } : undefined),
+  });
+}
+
+function webPrompt() {
+  return getWebAuthorization({
+    actorId: WEB_ACTOR.userId,
+    conversationId: harness.conversationId,
+  });
+}
+
+function expectNoSlackPosts() {
+  expect(slackApiOutbox.calls("chat.postMessage")).toEqual([]);
+  expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+}
+
 describe("the sign-in gate of a core Turn", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
@@ -394,20 +425,11 @@ describe("the sign-in gate of a core Turn", () => {
     );
   });
 
-  it("puts the link of a person on the web in their web prompt", async () => {
+  it("puts the link of a person on the web in their web prompt until the wait expires", async () => {
     await startHarness();
     await setModelReplies([bashCallReply()]);
-    const actor = { platform: "web", userId: "web-user-1" } as const;
-    const { turnId } = await harness.send({
-      text: "List my issues.",
-      actor,
-      source: {
-        kind: "web",
-        visibility: "private",
-        conversationId: harness.conversationId,
-      },
-      destination: null,
-    });
+    const actor = WEB_ACTOR;
+    const { turnId } = await sendFromWeb("List my issues.");
 
     await harness.runUntilIdle();
 
@@ -431,6 +453,66 @@ describe("the sign-in gate of a core Turn", () => {
         turnId,
       }),
     ]);
+    await expect(conversationStatus()).resolves.toBe("needs_input");
+
+    await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "wait_expired",
+    });
+    await expect(webPrompt()).resolves.toBeUndefined();
+    await expect(conversationStatus()).resolves.toBe("idle");
+    expectNoSlackPosts();
+  });
+
+  it("closes the web prompt when the person stops the waiting Turn", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const { turnId } = await sendFromWeb("List my issues.");
+    await harness.runUntilIdle();
+
+    // A person's stop runs core's stop only on a core deployment.
+    patchConfig({ turnEngine: "core" });
+    await harness.withAppQueue(() =>
+      stopConversationTree([harness.conversationId], {
+        stoppedAtMs: Date.now(),
+      }),
+    );
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+    });
+    await expect(webPrompt()).resolves.toBeUndefined();
+    await expect(conversationStatus()).resolves.toBe("stopped");
+    expectNoSlackPosts();
+  });
+
+  it("keeps the web prompt for the person's newer link when a newer Turn replaces the waiting one", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
+    const older = await sendFromWeb("List my issues.");
+    await harness.runUntilIdle();
+    const olderLink = await linkState(WEB_ACTOR.userId);
+
+    const newer = await sendFromWeb(
+      "List my issues again.",
+      await harness.addActor(),
+    );
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "superseded",
+    });
+    await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+    await expect(linkState(WEB_ACTOR.userId)).resolves.not.toBe(olderLink);
+    await expect(conversationStatus()).resolves.toBe("needs_input");
+    expectNoSlackPosts();
   });
 
   it("continues the same Turn with the token when the person finishes the sign-in", async () => {
@@ -649,6 +731,7 @@ describe("the sign-in gate of a core Turn", () => {
         conversationId: harness.conversationId,
       }),
     ).resolves.toBeDefined();
+    await expect(conversationStatus()).resolves.toBe("needs_input");
   });
 
   it("continues the person's newer waiting Turn when they use the older Turn's link", async () => {
