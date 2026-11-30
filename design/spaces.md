@@ -40,8 +40,8 @@ runs as a Lead (`./lead.md`).
 - Each Space has exactly one root Conversation, of any kind. A Lead is only
   ever a Space's root.
 - Each Conversation in a Space is a child of the root, and the root is the
-  root of its tree. This is true when the root starts it, when a person starts it in the
-  Space, and when a person moves it in.
+  root of its tree. This is true when the root starts it, when a person
+  starts it in the Space, and when a person moves it in.
 - A Conversation joins a Space only when a person puts it there, or asks the
   root to. Junior can suggest a Space, but it does not choose one without a
   person.
