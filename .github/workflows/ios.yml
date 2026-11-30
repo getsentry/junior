@@ -139,8 +139,19 @@ jobs:
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Start the mock MCP server
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      # One simulator for every step that needs one. A new simulator takes
+      # about four minutes to boot, and other work slows down while it boots.
+      - name: Boot a simulator
+        run: |
+          udid="$(apps/ios/scripts/sim.sh boot)"
+          echo "JUNIOR_IOS_REUSE_UDID=$udid" >> "$GITHUB_ENV"
       - name: Take screenshots
         run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
+      - name: Delete the simulator
+        if: always() && env.JUNIOR_IOS_REUSE_UDID != ''
+        run: |
+          xcrun simctl shutdown "$JUNIOR_IOS_REUSE_UDID" || true
+          xcrun simctl delete "$JUNIOR_IOS_REUSE_UDID"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots
