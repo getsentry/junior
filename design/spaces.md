@@ -62,7 +62,7 @@ runs as a Lead (`./lead.md`).
 Only these sit on top of the tree:
 
 - Metadata: the Space row's name and description, which the root shares.
-  Each Conversation in the Space sees them in its Turn context.
+  The root's Threads are its plan.
 - Configuration: the keys that a Slack channel can set, such as a default
   repository or Sentry organization, can also be set on a Space. They apply
   to every Conversation in it. They resolve in this order: an explicit target

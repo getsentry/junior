@@ -225,11 +225,6 @@ export const conversationSummaryReportSchema = z
      * of its root. Feed rows and the detail only.
      */
     space: spaceRefSchema.nullable().optional(),
-    /**
-     * Set on a Space's root, of any kind. The Space shows it, with the
-     * Space's name. Feed rows and the detail only.
-     */
-    spaceRoot: z.literal(true).optional(),
     status: conversationReportStatusSchema,
     /** The roll-up of its tree. Feed rows and the detail only. */
     treeState: conversationReportStatusSchema.optional(),

@@ -220,12 +220,7 @@ export async function updateSpace(
   // One transaction, so a failed rename does not keep a new description.
   await executor.transaction(async () => {
     if (changes.name !== undefined) {
-      const [root] = await executor
-        .db()
-        .select({ id: juniorConversations.conversationId })
-        .from(juniorConversations)
-        .where(eq(juniorConversations.spaceId, spaceId))
-        .limit(1);
+      const [root] = await spaceRootIds(spaceId);
       if (root) await setConversationTitle(executor, root.id, changes.name);
     }
     await executor

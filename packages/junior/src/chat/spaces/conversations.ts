@@ -4,6 +4,7 @@
  * agents are in the Space of their root, so none can disagree with it.
  */
 import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { ownLocalDestination } from "@/chat/conversations/destination";
 import type { Location } from "@/chat/conversations/location";
 import { nextDetailVersion } from "@/chat/conversations/sql/detail-version";
@@ -17,13 +18,11 @@ import {
   conversationSubtreeColumns,
 } from "@/chat/conversations/sql/subtree";
 import { getSqlExecutor } from "@/chat/db";
-import {
-  isSpaceRoot,
-  isSpaceRootSql,
-  rootSpaceIdSql,
-} from "@/chat/spaces/tree-space";
+import { isSpaceRoot, rootSpaceIdSql } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversations } from "@/db/schema";
+
+const spaceParent = alias(juniorConversations, "space_parent");
 
 /** The id and name that label a Conversation's Space. */
 export interface SpaceRef {
@@ -106,7 +105,13 @@ export async function setConversationSpace(
                 isNull(juniorConversations.parentConversationId),
                 not(isSpaceRoot(juniorConversations)),
               ),
-              isSpaceRootSql(juniorConversations.parentConversationId),
+              inArray(
+                juniorConversations.parentConversationId,
+                db
+                  .select({ id: spaceParent.conversationId })
+                  .from(spaceParent)
+                  .where(isSpaceRoot(spaceParent)),
+              ),
             ),
           ),
         )

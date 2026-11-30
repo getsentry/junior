@@ -221,8 +221,6 @@ export type Conversation = {
   visibility?: ConversationSummaryReport["visibility"] | undefined;
   /** The Space of the root, or null for a one-off. Feed rows and details. */
   space?: ConversationSummaryReport["space"] | undefined;
-  /** Set on a Space's root, which the Space shows. */
-  spaceRoot?: true | undefined;
 };
 
 export type Identity = DashboardIdentity;

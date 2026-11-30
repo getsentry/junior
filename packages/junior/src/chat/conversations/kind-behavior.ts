@@ -377,17 +377,6 @@ export function copiesRootVisibility(
 }
 
 /**
- * Return whether a parent of this kind gets a reminder with a child's status
- * update that it can end the Turn with no reply. A Lead's members read each
- * reply that it posts.
- */
-export function remindsNoReplyForChildStatus(
-  kind: ConversationKind | undefined,
-): boolean {
-  return kind === "lead";
-}
-
-/**
  * Return whether a Conversation is a Space's root: a root with a Space, of
  * any kind. Only the root stores its Space, and the Space's other
  * Conversations are in its tree.

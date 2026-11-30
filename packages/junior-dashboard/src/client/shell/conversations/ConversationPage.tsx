@@ -52,7 +52,7 @@ import { ConversationHeader } from "./ConversationHeader";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
 import { ContinueInSlackDialog } from "../../conversations/ContinueInSlackDialog";
 import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
-import { spaceRootMenuState } from "../../spaces/spaceRootMenuState";
+import { isSpaceRoot, spaceRootMenuState } from "../../spaces/spaceRoot";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
 import { SpaceChip } from "../../spaces/SpaceChip";
@@ -210,7 +210,7 @@ export function ConversationPage(props: {
   // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
-  const spaceRoot = props.detail.data?.spaceRoot === true;
+  const spaceRoot = isSpaceRoot(props.detail.data);
   const spaceId = props.detail.data?.space?.id;
   // A Space root's name and archive are its Space's, so its menu acts on the
   // Space. Its Participants are its own, like any root.

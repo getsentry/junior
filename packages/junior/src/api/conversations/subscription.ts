@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, getSqlExecutor } from "@/chat/db";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { isSpaceRootId } from "@/chat/conversations/sql/participants";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
@@ -196,7 +196,16 @@ async function archiveWithoutSubscribers(
   db: JuniorDatabase,
   rootConversationId: string,
 ): Promise<string | null> {
-  if (await isSpaceRootId(db, rootConversationId)) return null;
+  const [spaceRoot] = await db
+    .select({ id: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        eq(juniorConversations.conversationId, rootConversationId),
+        isSpaceRoot(juniorConversations),
+      ),
+    );
+  if (spaceRoot) return null;
   if (await hasSubscriber(db, rootConversationId)) return null;
   const archivedAt = new Date();
   // Archive the root and each descendant that is not archived, so an

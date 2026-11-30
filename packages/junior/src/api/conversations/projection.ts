@@ -7,7 +7,6 @@ import { parseSlackThreadId } from "@/chat/slack/context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
 import { executionIsActive } from "@/chat/conversations/sql/status";
-import { isSpaceRootConversation } from "@/chat/conversations/kind-behavior";
 import type {
   Conversation as StoredConversation,
   ConversationSource,
@@ -293,9 +292,6 @@ export function conversationSummaryFromStoredConversation(args: {
     isParticipant: args.access?.isParticipant ?? false,
     ...(visibility ? { visibility } : undefined),
     ...(args.space !== undefined ? { space: args.space } : undefined),
-    ...(args.space && isSpaceRootConversation(conversation)
-      ? { spaceRoot: true as const }
-      : undefined),
     lastProgressAt: new Date(
       conversation.execution.updatedAtMs ?? conversation.updatedAtMs,
     ).toISOString(),

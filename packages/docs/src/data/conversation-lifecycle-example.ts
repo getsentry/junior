@@ -1,7 +1,7 @@
 import type { ConversationStatus, TreeNode } from "../components/types.ts";
 
 interface Moment {
-  lead: ConversationStatus;
+  root: ConversationStatus;
   signIn: ConversationStatus;
   backfill: ConversationStatus;
   audit: ConversationStatus;
@@ -10,8 +10,8 @@ interface Moment {
 /** The example Space tree on the Conversation Lifecycle page, at one moment. */
 export function space(moment: Moment): TreeNode {
   return {
-    title: "Lead: Ship the billing migration",
-    status: moment.lead,
+    title: "Space: Ship the billing migration",
+    status: moment.root,
     children: [
       { title: "Task: Connect Sentry", status: moment.signIn },
       { title: "Task: Backfill script", status: moment.backfill },

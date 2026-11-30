@@ -133,7 +133,7 @@ async function searchedSpaces(app: Hono<JuniorApiEnv>, q: string) {
   return conversationFeedSchema
     .parse(await response.json())
     .conversations.flatMap((row) => {
-      if (!row.spaceRoot) return [];
+      if (!row.space || row.parentConversationId) return [];
       // The palette shows only the Space, so its Threads are not read.
       expect(row.threads).toBeUndefined();
       return [row.space?.name];

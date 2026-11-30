@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
+import { isSpaceRoot } from "../spaces/spaceRoot";
 
 import {
   needsViewer,
@@ -356,7 +357,7 @@ function useBuildInboxData(input: {
     conversations.filter((conversation) => conversation.pinnedAt),
   );
   const inFlightRoot = (conversation: Conversation) =>
-    !conversation.parentConversationId && !conversation.spaceRoot;
+    !conversation.parentConversationId && !isSpaceRoot(conversation);
   const inFlightPinned = pinned.filter(inFlightRoot);
   const busy = (conversation: Conversation) => {
     const state = statusIndicatorState(conversation);

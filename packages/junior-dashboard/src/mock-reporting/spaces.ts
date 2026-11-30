@@ -223,7 +223,6 @@ export function readMockSearchedLeads(): ConversationFeedItem[] {
             archivedAt: space.archivedAt,
             displayTitle: space.name,
             space: { id: space.id, name: space.name },
-            spaceRoot: true as const,
             visibility: space.visibility,
           },
         ]
@@ -260,14 +259,31 @@ export function withMockSpace<T extends ConversationDetailReport>(
   const leadSpaceId = mockLeadSpaceId(detail.conversationId);
   const leadSpace = leadSpaceId ? readMockSpace(leadSpaceId) : undefined;
   const rootSpace = mockSpaces.get(mockLeadSpaceId(rootId) ?? "");
+  const movedSpace = mockSpaces.get(
+    mockConversationSpaces.get(detail.conversationId) ?? "",
+  );
   return {
     ...detail,
     // A Space root has its Space's name, and a Space archive archives it.
     ...(leadSpace
+      ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      : undefined),
+    // A Conversation moved into a Space is a child of its root, as in the API.
+    ...(movedSpace
       ? {
-          archivedAt: leadSpace.archivedAt,
-          displayTitle: leadSpace.name,
-          spaceRoot: true as const,
+          agentTree: [
+            {
+              conversationId: mockLeadId(movedSpace.id),
+              kind: "thread" as const,
+              label: movedSpace.name,
+            },
+            {
+              conversationId: detail.conversationId,
+              kind: detail.kind,
+              label: detail.displayTitle,
+            },
+          ],
+          parentConversationId: mockLeadId(movedSpace.id),
         }
       : undefined),
     space: spaceRef(

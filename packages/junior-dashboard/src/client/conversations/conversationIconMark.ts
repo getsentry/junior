@@ -1,3 +1,5 @@
+import { isSpaceRoot } from "../spaces/spaceRoot";
+
 // Names often share a leading word, such as "Junior Evals" and "Junior
 // Infra". The icon must still tell them apart, so its glyph takes the last
 // word's initial too, and its color comes from an ID, not the name.
@@ -59,9 +61,9 @@ export function conversationIconColor(iconId: string): string {
 export function conversationIconId(conversation: {
   conversationId: string;
   space?: { id: string } | null | undefined;
-  spaceRoot?: true | undefined;
+  parentConversationId?: string | undefined;
 }): string {
-  return conversation.spaceRoot && conversation.space
+  return isSpaceRoot(conversation) && conversation.space
     ? conversation.space.id
     : conversation.conversationId;
 }

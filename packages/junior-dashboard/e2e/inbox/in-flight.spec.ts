@@ -100,7 +100,7 @@ test.describe("new UI", () => {
         index: number,
         displayTitle: string,
         fields: {
-          spaceRoot?: true;
+          space?: { id: string; name: string };
           parentConversationId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
@@ -152,7 +152,10 @@ test.describe("new UI", () => {
               status: "working",
             }),
             conversation(10, "Running Space root", {
-              spaceRoot: true,
+              space: {
+                id: "00000000-0000-4000-8000-000000000001",
+                name: "Billing migration",
+              },
               pinnedAt: null,
               status: "working",
             }),

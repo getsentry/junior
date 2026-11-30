@@ -15,11 +15,7 @@ import {
   validateConfigValue,
 } from "@/chat/configuration/validation";
 import { getDb } from "@/chat/db";
-import {
-  juniorConversations,
-  juniorSpaceConfigurations,
-  juniorSpaces,
-} from "@/db/schema";
+import { juniorConversations, juniorSpaceConfigurations } from "@/db/schema";
 
 const rootConversation = alias(juniorConversations, "space_config_root");
 
@@ -94,23 +90,12 @@ export async function unsetSpaceConfiguration(
     );
 }
 
-/** The Space that a Conversation's root is in. Its name is the root's title. */
-export interface ConversationSpace {
-  id: string;
-  name: string;
-  description: string | null;
-}
-
-/** Return the Space that a Conversation's root is in, if any. */
-export async function readConversationSpace(
+/** Return the id of the Space that a Conversation's root is in, if any. */
+export async function readConversationSpaceId(
   conversationId: string,
-): Promise<ConversationSpace | undefined> {
+): Promise<string | undefined> {
   const [row] = await getDb()
-    .select({
-      id: juniorSpaces.id,
-      name: sql<string>`coalesce(${rootConversation.title}, '')`,
-      description: juniorSpaces.description,
-    })
+    .select({ spaceId: rootConversation.spaceId })
     .from(juniorConversations)
     .innerJoin(
       rootConversation,
@@ -120,10 +105,9 @@ export async function readConversationSpace(
         sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
       ),
     )
-    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootConversation.spaceId))
     .where(eq(juniorConversations.conversationId, conversationId))
     .limit(1);
-  return row;
+  return row?.spaceId ?? undefined;
 }
 
 /**

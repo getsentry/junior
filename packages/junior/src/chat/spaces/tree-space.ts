@@ -1,11 +1,4 @@
-import {
-  eq,
-  getTableName,
-  isNotNull,
-  sql,
-  type SQL,
-  type SQLWrapper,
-} from "drizzle-orm";
+import { eq, getTableName, isNotNull, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
@@ -51,14 +44,4 @@ export function spaceRootIds(spaceId: string) {
     .select({ id: spaceRoot.conversationId })
     .from(spaceRoot)
     .where(eq(spaceRoot.spaceId, spaceId));
-}
-
-/** True when the Conversation with this id is a Space's root. */
-export function isSpaceRootSql(conversationId: SQLWrapper): SQL<boolean> {
-  return sql<boolean>`exists (
-    select 1
-    from junior_conversations space_parent
-    where space_parent.conversation_id = ${conversationId}
-      and space_parent.space_id is not null
-  )`;
 }

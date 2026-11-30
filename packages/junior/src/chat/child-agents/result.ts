@@ -24,7 +24,6 @@ import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
-import { remindsNoReplyForChildStatus } from "@/chat/conversations/kind-behavior";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { listUnreportedSiblingAgents } from "./list";
 import { recordChildAgentEnded, type SubagentOutcome } from "./markers";
@@ -98,9 +97,7 @@ const NO_REPLY_REMINDER = `If this is only a status update with no news for a me
 // A blocked, failed, or stopped child needs the parent to act, so only a
 // child's done result and its messages get the reminder.
 function withNoReplyReminder(sender: ChildAgentSender, input: string): string {
-  return remindsNoReplyForChildStatus(sender.parentKind)
-    ? `${input}\n${NO_REPLY_REMINDER}`
-    : input;
+  return sender.parentIsSpaceRoot ? `${input}\n${NO_REPLY_REMINDER}` : input;
 }
 
 function siblingLabel(sibling: ChildAgent): string {

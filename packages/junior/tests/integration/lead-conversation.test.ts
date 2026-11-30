@@ -26,7 +26,7 @@ import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { juniorConversations } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import type { StateAdapter } from "chat";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { recordSlackRoot } from "../fixtures/conversation-status";
@@ -462,11 +462,6 @@ describe("Lead", () => {
     );
     const ana = await signedInViewer("lead-done@example.com");
     const { lead } = await spaceLead(ana);
-    // A Space root of kind `lead` keeps the Lead's behavior.
-    await getDb()
-      .update(juniorConversations)
-      .set({ kind: "lead" })
-      .where(eq(juniorConversations.conversationId, lead.conversationId));
     const child = await startAgent(
       {
         conversationId: lead.conversationId,
@@ -502,7 +497,8 @@ describe("Lead", () => {
       outcome: "success",
       turnId: "child-turn-1",
     });
-    // A done result reminds the Lead that a status update needs no reply.
+    // A done result reminds the Space's root, a `thread`, that a status
+    // update needs no reply.
     expect(await leadMailbox()).toEqual([
       expect.stringMatching(/status="done"[\s\S]*end with `noReply`\./),
     ]);

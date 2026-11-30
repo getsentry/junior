@@ -1,12 +1,11 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
+import type { JuniorSqlDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
   juniorConversations,
   juniorIdentities,
 } from "@/db/schema";
 import { touchConversationDetail } from "./detail-version";
-import { isSpaceRoot } from "@/chat/spaces/tree-space";
 
 /** Resolve the root conversation id that owns personal-feed membership. */
 export async function resolveRootConversationId(
@@ -121,23 +120,6 @@ export async function recordConversationParticipant(
       set,
     });
   return true;
-}
-
-/** Return whether the Conversation with this id is a Space's root. */
-export async function isSpaceRootId(
-  db: JuniorDatabase,
-  conversationId: string,
-): Promise<boolean> {
-  const [root] = await db
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
-    .where(
-      and(
-        eq(juniorConversations.conversationId, conversationId),
-        isSpaceRoot(juniorConversations),
-      ),
-    );
-  return Boolean(root);
 }
 
 /**

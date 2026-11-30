@@ -76,6 +76,7 @@ import { spacePath } from "../../spaces/spaceRoutes";
 import { ConversationIcon } from "../../conversations/ConversationIcon";
 import { formatCompactAge } from "../../time";
 import { fadeTextClass } from "../../textFade";
+import { isSpaceRoot } from "../../spaces/spaceRoot";
 
 /** A page row before it is matched: a nav item or another page. */
 type PageRow = {
@@ -466,13 +467,14 @@ function paletteItems(input: {
   ]);
   // A Space is its root, which only the server search finds.
   const matchedSpaces = others(input.searched).flatMap((conversation) =>
-    conversation.spaceRoot && conversation.space
+    isSpaceRoot(conversation) && conversation.space
       ? [spaceItem(conversation, conversation.space, query)]
       : [],
   );
   const more = others(input.searched)
     .filter(
-      (conversation) => !conversation.spaceRoot && !shown.has(conversation.id),
+      (conversation) =>
+        !isSpaceRoot(conversation) && !shown.has(conversation.id),
     )
     .slice(0, MORE_LIMIT)
     .map((conversation) =>
