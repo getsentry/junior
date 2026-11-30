@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   countAutomatedTurn,
@@ -9,7 +8,7 @@ import {
 } from "@/chat/services/automated-turn-limit";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("automated turn limit", () => {
   it("classifies automated sources", () => {
@@ -39,7 +38,7 @@ describe("automated turn limit", () => {
 
     for (let i = 0; i < 4; i += 1) {
       await expect(
-        countAutomatedTurn(getAppContext(), {
+        countAutomatedTurn(testApp(), {
           conversationId,
           maxTurns: 3,
           nowMs: 1_000 + i,
@@ -53,8 +52,7 @@ describe("automated turn limit", () => {
 
   it("keeps the count of a stored pause from before the stop rule", async () => {
     const conversationId = "slack:C1:old-pause";
-    const { getAppContext } = await import("@/app/context");
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     await state.set(
       `junior:automated_turn_limit:v1:conversation:${conversationId}`,
@@ -67,7 +65,7 @@ describe("automated turn limit", () => {
     );
 
     await expect(
-      countAutomatedTurn(getAppContext(), {
+      countAutomatedTurn(testApp(), {
         conversationId,
         maxTurns: 3,
         nowMs: 2_000,
@@ -78,13 +76,13 @@ describe("automated turn limit", () => {
   it("resets after a user turn", async () => {
     const conversationId = "slack:C2:2.0";
 
-    await countAutomatedTurn(getAppContext(), {
+    await countAutomatedTurn(testApp(), {
       conversationId,
       maxTurns: 2,
       nowMs: 1,
     });
 
-    await recordFinishedTurnForAutomatedLimit(getAppContext(), {
+    await recordFinishedTurnForAutomatedLimit(testApp(), {
       conversationId,
       maxTurns: 2,
       nowMs: 3,
@@ -97,7 +95,7 @@ describe("automated turn limit", () => {
     });
 
     await expect(
-      getAutomatedTurnLimitState(getAppContext(), { conversationId, nowMs: 4 }),
+      getAutomatedTurnLimitState(testApp(), { conversationId, nowMs: 4 }),
     ).resolves.toEqual({ consecutiveAutomatedTurns: 0, updatedAtMs: 4 });
   });
 
@@ -105,7 +103,7 @@ describe("automated turn limit", () => {
     const conversationId = "agent-dispatch:abc";
 
     await expect(
-      recordFinishedTurnForAutomatedLimit(getAppContext(), {
+      recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
         maxTurns: 10,
         nowMs: 10,
@@ -114,16 +112,16 @@ describe("automated turn limit", () => {
     ).resolves.toEqual({ consecutiveAutomatedTurns: 1, reached: false });
 
     await expect(
-      getAutomatedTurnLimitState(getAppContext(), { conversationId }),
+      getAutomatedTurnLimitState(testApp(), { conversationId }),
     ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
 
-    await resetAutomatedTurnLimit(getAppContext(), { conversationId });
+    await resetAutomatedTurnLimit(testApp(), { conversationId });
   });
 
   it("counts event finishes on the conversation", async () => {
     const conversationId = "slack:C3:3.0";
     await expect(
-      recordFinishedTurnForAutomatedLimit(getAppContext(), {
+      recordFinishedTurnForAutomatedLimit(testApp(), {
         conversationId,
         maxTurns: 10,
         nowMs: 1,
@@ -139,7 +137,7 @@ describe("automated turn limit", () => {
       consecutiveAutomatedTurns: 1,
     });
     await expect(
-      getAutomatedTurnLimitState(getAppContext(), { conversationId }),
+      getAutomatedTurnLimitState(testApp(), { conversationId }),
     ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
   });
 
@@ -148,7 +146,7 @@ describe("automated turn limit", () => {
     const second = "agent-dispatch:two";
 
     for (let i = 0; i < 3; i += 1) {
-      await countAutomatedTurn(getAppContext(), {
+      await countAutomatedTurn(testApp(), {
         conversationId: first,
         maxTurns: 3,
         nowMs: 1_000 + i,
@@ -156,10 +154,10 @@ describe("automated turn limit", () => {
     }
 
     await expect(
-      getAutomatedTurnLimitState(getAppContext(), { conversationId: first }),
+      getAutomatedTurnLimitState(testApp(), { conversationId: first }),
     ).resolves.toMatchObject({ consecutiveAutomatedTurns: 3 });
     await expect(
-      getAutomatedTurnLimitState(getAppContext(), {
+      getAutomatedTurnLimitState(testApp(), {
         conversationId: second,
         nowMs: 2_001,
       }),

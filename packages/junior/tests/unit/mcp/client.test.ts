@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { useAppContext } from "../../fixtures/app-context";
@@ -154,7 +153,7 @@ function buildAuthProvider() {
   };
 }
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("PluginMcpClient", () => {
   beforeEach(() => {
@@ -180,7 +179,7 @@ describe("PluginMcpClient", () => {
     );
     listToolsMock.mockResolvedValue({ tools: [], nextCursor: undefined });
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
     const first = client.listTools();
@@ -212,7 +211,7 @@ describe("PluginMcpClient", () => {
       nextCursor: undefined,
     });
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
@@ -234,7 +233,7 @@ describe("PluginMcpClient", () => {
       },
     );
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
@@ -257,7 +256,7 @@ describe("PluginMcpClient", () => {
     );
     closeMock.mockRejectedValueOnce(new Error(closeProviderText));
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
     const error = await client.listTools().catch((caught: unknown) => caught);
@@ -318,7 +317,7 @@ describe("PluginMcpClient", () => {
       },
     );
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
       fetch: fetchMock,
     });
@@ -347,7 +346,7 @@ describe("PluginMcpClient", () => {
     const providerText = "SENSITIVE_CLOSE_CANARY";
     closeMock.mockRejectedValueOnce(new Error(providerText));
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
     await client.listTools();
@@ -379,7 +378,7 @@ describe("PluginMcpClient", () => {
     );
     callToolMock.mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
@@ -425,7 +424,7 @@ describe("PluginMcpClient", () => {
       nextCursor: undefined,
     });
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 
@@ -477,7 +476,7 @@ describe("PluginMcpClient", () => {
       .mockRejectedValueOnce(new StreamableHTTPError(404, "Session not found"))
       .mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }] });
 
-    const client = new PluginMcpClient(getAppContext(), buildPlugin(), {
+    const client = new PluginMcpClient(testApp(), buildPlugin(), {
       authProvider,
     });
 

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOAuthBearerBroker } from "@/chat/plugins/auth/oauth-bearer-broker";
 import type {
@@ -66,7 +65,7 @@ function createMockTokenStore(
 
 function createBroker(tokenStore?: UserTokenStore) {
   return createOAuthBearerBroker(
-    getAppContext(),
+    testApp(),
     SENTRY_MANIFEST,
     SENTRY_MANIFEST.credentials as OAuthBearerCredentials,
     { userTokenStore: tokenStore ?? createMockTokenStore() },
@@ -79,7 +78,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("sentry credential broker (oauth-bearer plugin)", () => {
   it("issues a lease from a per-user OAuth token", async () => {
@@ -147,7 +146,7 @@ describe("sentry credential broker (oauth-bearer plugin)", () => {
     };
 
     const broker = createOAuthBearerBroker(
-      getAppContext(),
+      testApp(),
       manifest,
       manifest.credentials as OAuthBearerCredentials,
       { userTokenStore: createMockTokenStore() },

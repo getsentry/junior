@@ -22,11 +22,16 @@ import { logException, logWarn } from "@/chat/logging";
 import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
 import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
-import { useConfig } from "../../../fixtures/config";
 import { useAppContext } from "../../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext({
+  options: {
+    slack: {
+      processingReactionEmoji: "eyes",
+      completedReactionEmoji: "white_check_mark",
+    },
+  },
+});
 
 function slackTs(value: string) {
   const ts = parseSlackMessageTs(value);
@@ -38,12 +43,6 @@ function slackTs(value: string) {
 
 describe("Slack processing reaction", () => {
   beforeEach(() => {
-    useConfig(getAppContext(), {
-      slack: {
-        processingReactionEmoji: "eyes",
-        completedReactionEmoji: "white_check_mark",
-      },
-    });
     addReactionToMessage.mockReset();
     removeReactionFromMessage.mockReset();
     addReactionToMessage.mockResolvedValue({ ok: true });
@@ -53,7 +52,7 @@ describe("Slack processing reaction", () => {
   });
 
   it("removes the processing reaction and adds done on complete", async () => {
-    const reaction = await startProcessingReactionForMessage(getAppContext(), {
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007301.000000"),
     });
@@ -88,7 +87,7 @@ describe("Slack processing reaction", () => {
       new Error("no_reaction found"),
     );
 
-    const reaction = await startProcessingReactionForMessage(getAppContext(), {
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007302.000000"),
     });
@@ -105,7 +104,7 @@ describe("Slack processing reaction", () => {
   });
 
   it("keeps the processing reaction when keep() is called", async () => {
-    const reaction = await startProcessingReactionForMessage(getAppContext(), {
+    const reaction = await startProcessingReactionForMessage(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007303.000000"),
     });
@@ -154,7 +153,7 @@ describe("Slack processing reaction", () => {
       "1700007305.000000",
       "1700007306.000000",
     ]) {
-      await startProcessingReactionForMessage(getAppContext(), {
+      await startProcessingReactionForMessage(testApp(), {
         channelId: "C0PROCESSING",
         timestamp: slackTs(ts),
         timeoutMs: 1_000,

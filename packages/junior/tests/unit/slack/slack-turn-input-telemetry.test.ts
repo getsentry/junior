@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 
 const { turnSpanAttributes } = vi.hoisted(() => ({
@@ -37,13 +36,13 @@ import {
 } from "../../fixtures/slack-harness";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const TURN_STARTED_AT_MS = 1_700_000_010_000;
 
 function createDeps(): SlackTurnRuntimeDependencies<unknown> {
   return {
-    app: getAppContext(),
+    app: testApp(),
     assistantUserName: "test-bot",
     cancelWatches: vi.fn().mockResolvedValue(undefined),
     getBotUserId: () => "U0APP",

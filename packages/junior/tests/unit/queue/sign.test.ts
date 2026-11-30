@@ -3,9 +3,8 @@ import * as z from "zod";
 import { signQueueMessage, verifyQueueMessage } from "@/chat/queue/sign";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const schema = z.object({ id: z.string().min(1) }).strict();
 const config = {
@@ -22,9 +21,11 @@ afterEach(() => {
 
 describe("queue sign", () => {
   it("signs valid messages and rejects changed, expired, or malformed messages", () => {
-    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
+    const configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
     const signed = signQueueMessage(
-      getAppContext().config.secrets.juniorSecret,
+      configured.config.secrets.juniorSecret,
       config,
       { id: "job-1" },
       1_000,
@@ -32,7 +33,7 @@ describe("queue sign", () => {
 
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         signed,
         1_050,
@@ -43,7 +44,7 @@ describe("queue sign", () => {
     });
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         { ...signed, id: "job-2" },
         1_050,
@@ -54,7 +55,7 @@ describe("queue sign", () => {
     });
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         signed,
         1_101,
@@ -65,7 +66,7 @@ describe("queue sign", () => {
     });
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         { ...signed, unexpected: true },
         1_050,
@@ -77,9 +78,11 @@ describe("queue sign", () => {
   });
 
   it("reports unavailable verification dependencies", () => {
-    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
+    let configured = useConfig(testApp(), {
+      secrets: { juniorSecret: "test-secret" },
+    });
     const signed = signQueueMessage(
-      getAppContext().config.secrets.juniorSecret,
+      configured.config.secrets.juniorSecret,
       config,
       { id: "job-1" },
       1_000,
@@ -87,7 +90,7 @@ describe("queue sign", () => {
 
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         signed,
         Number.NaN,
@@ -97,10 +100,10 @@ describe("queue sign", () => {
       reason: "invalid_clock",
     });
     vi.stubEnv("JUNIOR_SECRET", undefined);
-    useConfig(getAppContext());
+    configured = useConfig(configured);
     expect(
       verifyQueueMessage(
-        getAppContext().config.secrets.juniorSecret,
+        configured.config.secrets.juniorSecret,
         config,
         signed,
         1_050,

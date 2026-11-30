@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -68,7 +68,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -201,8 +201,8 @@ function fakeSandbox(
 }
 
 /** Operational reports of the test plugins, without the core Memory report. */
-async function testPluginReports() {
-  const reports = await getPluginOperationalReports(getAppContext(), 123);
+async function testPluginReports(app: AppContext) {
+  const reports = await getPluginOperationalReports(app, 123);
   return reports.filter((report) => report.pluginName !== "memory");
 }
 
@@ -252,7 +252,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("applies formatMarkdown transforms and fails open on plugin errors", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -280,9 +280,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(applyPluginFormatMarkdown(getAppContext(), "alpha one")).toBe(
-      "beta one",
-    );
+    expect(applyPluginFormatMarkdown(builtApp, "alpha one")).toBe("beta one");
     expect(logWarnMock).toHaveBeenCalledWith(
       "plugin.format_markdown.hook.failed",
       expect.objectContaining({ "app.plugin.name": "z-demo" }),
@@ -356,7 +354,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("collects user prompt messages from configured plugins", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -379,9 +377,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -409,7 +407,7 @@ describe("agent plugin hooks", () => {
       channelId: "C123",
     };
     const webSource = createWebSource("slack:C123:1712345.0001", "public");
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -429,9 +427,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "slack:C123:1712345.0001",
           actor: webActor,
           destination: slackDestination,
@@ -458,7 +456,7 @@ describe("agent plugin hooks", () => {
       renderPrompt: ({ memories }) =>
         memories.map((memory) => memory.content).join("\n"),
     });
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -479,9 +477,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -507,7 +505,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("omits invalid user prompt messages", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -524,9 +522,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -537,7 +535,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("omits empty user prompt message arrays", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -554,9 +552,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -567,7 +565,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("omits plugin contributions that exceed the aggregate prompt budget", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -596,9 +594,9 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginUserPromptContributions(getAppContext(), {
+      getPluginUserPromptContributions(builtApp, {
         context: {
-          app: getAppContext(),
+          app: builtApp,
           conversationId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
@@ -640,7 +638,7 @@ describe("agent plugin hooks", () => {
       | ToolRegistrationHookContext["users"]["resolveActor"]
       | undefined;
     let disabled: Record<string, string> = { writeTool: "Read-only Turn." };
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -676,7 +674,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const context = {
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
@@ -733,7 +731,7 @@ describe("agent plugin hooks", () => {
       email: "alice@example.com",
     };
     const webSource = createWebSource("local:web:dashboard-1", "public");
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -763,7 +761,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: "local:web:dashboard-1",
       destination: LOCAL_DESTINATION,
@@ -777,7 +775,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("warns when a plugin tool omits behavioral annotations", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -801,7 +799,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
@@ -824,7 +822,7 @@ describe("agent plugin hooks", () => {
 
   it("preserves plugin tool methods while adding internal identity", async () => {
     const prototypeTool = new PrototypeTool();
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -847,7 +845,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -880,7 +878,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("normalizes hyphen edge cases in plugin tool namespaces", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -899,7 +897,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -913,7 +911,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("preserves explicit plugin tool exposure", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -933,7 +931,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -947,7 +945,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("registers plugin tools without enforcing the lint naming convention", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -966,7 +964,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     const tools = getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -982,7 +980,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("prefixes plugin tools so local names cannot conflict with core tools", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1004,7 +1002,7 @@ describe("agent plugin hooks", () => {
       [],
       {},
       {
-        app: getAppContext(),
+        app: builtApp,
         turnTools: rootTurnTools,
         conversationId: LOCAL_DESTINATION.conversationId,
         destination: LOCAL_DESTINATION,
@@ -1032,7 +1030,7 @@ describe("agent plugin hooks", () => {
       content: [{ type: "text" as const, text: "created" }],
       structuredContent: { identifier: "ENG-123" },
     }));
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1058,7 +1056,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     getPluginTools({
-      app: getAppContext(),
+      app: builtApp,
       turnTools: rootTurnTools,
       conversationId: LOCAL_DESTINATION.conversationId,
       destination: LOCAL_DESTINATION,
@@ -1157,7 +1155,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("collects route handlers from configured plugins", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           events: {
@@ -1197,8 +1195,8 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async (_event: Event) => {});
     const routes = getPluginRoutes({
-      app: getAppContext(),
-      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+      app: builtApp,
+      sendPluginTask: createVercelPluginTaskSender(builtApp),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1223,7 +1221,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects plugin-supplied event namespaces", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1256,8 +1254,8 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
-      app: getAppContext(),
-      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+      app: builtApp,
+      sendPluginTask: createVercelPluginTaskSender(builtApp),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1292,7 +1290,7 @@ describe("agent plugin hooks", () => {
       error: 'did not register event "demo.deleted"',
     },
   ])("rejects event publication $label", async ({ events, error }) => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           ...(events ? { events } : undefined),
@@ -1325,8 +1323,8 @@ describe("agent plugin hooks", () => {
     });
     const publish = vi.fn(async () => {});
     const [route] = getPluginRoutes({
-      app: getAppContext(),
-      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+      app: builtApp,
+      sendPluginTask: createVercelPluginTaskSender(builtApp),
       dispatchForIdentity,
       events: { publish },
     });
@@ -1338,7 +1336,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects invalid route methods from configured plugins", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1362,8 +1360,8 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
-        app: getAppContext(),
-        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+        app: builtApp,
+        sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),
@@ -1373,7 +1371,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects routes that combine ALL with explicit methods", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1397,8 +1395,8 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
-        app: getAppContext(),
-        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+        app: builtApp,
+        sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),
@@ -1408,7 +1406,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects route paths that mix ALL and explicit method registrations", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1437,8 +1435,8 @@ describe("agent plugin hooks", () => {
     });
     expect(() =>
       getPluginRoutes({
-        app: getAppContext(),
-        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+        app: builtApp,
+        sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
         events: { publish: async () => {} },
       }),
@@ -1456,7 +1454,7 @@ describe("agent plugin hooks", () => {
       identities: [],
     };
     resolveViewerUserMock.mockResolvedValue(viewer);
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1478,7 +1476,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const routes = getPluginApiRoutes(getAppContext()).filter(
+    const routes = getPluginApiRoutes(builtApp).filter(
       (route) => route.pluginName !== "memory",
     );
 
@@ -1507,7 +1505,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects invalid API route apps from configured plugins", () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1523,13 +1521,13 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(() => getPluginApiRoutes(getAppContext())).toThrow(
+    expect(() => getPluginApiRoutes(builtApp)).toThrow(
       'Plugin apiRoutes hook from plugin "agent-demo" must return a fetch-compatible app',
     );
   });
 
   it("rejects unsafe Slack conversation links from configured plugins", () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1545,15 +1543,13 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(() =>
-      getPluginSlackConversationLink(getAppContext(), "slack:C1:123"),
-    ).toThrow(
+    expect(() => getPluginSlackConversationLink(app, "slack:C1:123")).toThrow(
       'Plugin "agent-demo" slackConversationLink must return an absolute http(s) URL',
     );
   });
 
   it("collects operational reports from configured plugins", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1595,7 +1591,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    await expect(testPluginReports()).resolves.toEqual([
+    await expect(testPluginReports(app)).resolves.toEqual([
       {
         pluginName: "agent-demo",
         title: "Agent Demo",
@@ -1621,7 +1617,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("keeps the newest chart categories when sanitizing bounded reports", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1651,14 +1647,14 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const reports = await getPluginOperationalReports(getAppContext(), 123);
+    const reports = await getPluginOperationalReports(app, 123);
     expect(reports[0]?.widgets?.[0]?.categories).toHaveLength(100);
     expect(reports[0]?.widgets?.[0]?.categories[0]?.id).toBe("day-2");
     expect(reports[0]?.widgets?.[0]?.categories.at(-1)?.id).toBe("day-101");
   });
 
   it("contains failed operational reports per plugin", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1689,7 +1685,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    await expect(testPluginReports()).resolves.toEqual([
+    await expect(testPluginReports(app)).resolves.toEqual([
       {
         pluginName: "agent-demo",
         title: "Agent Demo",
@@ -1721,7 +1717,7 @@ describe("agent plugin hooks", () => {
       id: "user-viewer",
       identities: [],
     };
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1769,7 +1765,7 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      getPluginProfileReports(getAppContext(), { nowMs: 123, subject, viewer }),
+      getPluginProfileReports(app, { nowMs: 123, subject, viewer }),
     ).resolves.toEqual([
       {
         pluginName: "agent-demo",
@@ -1781,7 +1777,7 @@ describe("agent plugin hooks", () => {
 
   it("runs sandbox and tool lifecycle hooks from configured plugins", async () => {
     const writes: Array<{ content: string | Uint8Array; path: string }> = [];
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1835,7 +1831,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const runner = createPluginHookRunner(getAppContext(), {
+    const runner = createPluginHookRunner(app, {
       actor: TEST_ACTOR,
     });
 
@@ -1880,7 +1876,7 @@ describe("agent plugin hooks", () => {
       stdout: "",
       stderr: "",
     }));
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1913,9 +1909,7 @@ describe("agent plugin hooks", () => {
       runCommand,
     };
 
-    const finalize = await createPluginHookRunner(
-      getAppContext(),
-    ).prepareWorkspace(
+    const finalize = await createPluginHookRunner(app).prepareWorkspace(
       sandbox,
       [
         {
@@ -1944,7 +1938,7 @@ describe("agent plugin hooks", () => {
 
   it("rejects unhandled Workspace repository providers before preparation", async () => {
     const workspacePrepare = vi.fn(async () => {});
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1957,19 +1951,16 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      createPluginHookRunner(getAppContext()).prepareWorkspace(
-        fakeSandbox([]),
-        [
-          {
-            provider: "agent-demo",
-            repo: "example/demo",
-          },
-          {
-            provider: "missing-provider",
-            repo: "example/missing",
-          },
-        ],
-      ),
+      createPluginHookRunner(app).prepareWorkspace(fakeSandbox([]), [
+        {
+          provider: "agent-demo",
+          repo: "example/demo",
+        },
+        {
+          provider: "missing-provider",
+          repo: "example/missing",
+        },
+      ]),
     ).rejects.toThrow(
       "Workspace repository providers have no preparation hook: missing-provider",
     );
@@ -1977,7 +1968,7 @@ describe("agent plugin hooks", () => {
   });
 
   it("rejects colliding Workspace checkout paths from short repository names", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -1992,25 +1983,22 @@ describe("agent plugin hooks", () => {
       ],
     });
     await expect(
-      createPluginHookRunner(getAppContext()).prepareWorkspace(
-        fakeSandbox([]),
-        [
-          {
-            provider: "github",
-            repo: "getsentry/sentry",
-          },
-          {
-            provider: "github",
-            repo: "acme/sentry",
-          },
-        ],
-      ),
+      createPluginHookRunner(app).prepareWorkspace(fakeSandbox([]), [
+        {
+          provider: "github",
+          repo: "getsentry/sentry",
+        },
+        {
+          provider: "github",
+          repo: "acme/sentry",
+        },
+      ]),
     ).rejects.toThrow("Workspace checkout path collision: repos/sentry");
   });
 
   it("materializes beforeToolExecute actors from the live actors getter per call", async () => {
     const seenActorSets: unknown[][] = [];
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -2035,7 +2023,7 @@ describe("agent plugin hooks", () => {
     // getter reads live state, so mid-run growth (steering) is visible to
     // the next tool call without re-creating the hook runner.
     let liveActors: unknown[] = [TEST_ACTOR];
-    const runner = createPluginHookRunner(getAppContext(), {
+    const runner = createPluginHookRunner(app, {
       actor: TEST_ACTOR,
       actors: () => liveActors as never,
     });
@@ -2065,9 +2053,11 @@ describe("getPluginTools channel resolution", () => {
       source: LOCAL_SOURCE,
       workspace: {} as any,
     },
+    config?: AppContext["config"],
   ) {
     let captured: ToolRegistrationHookContext | undefined;
     const app = installTestAppContext({
+      config,
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -2231,12 +2221,12 @@ describe("getPluginTools channel resolution", () => {
   });
 
   it("exposes the dashboard conversation link outside Slack", () => {
-    patchConfig(getAppContext(), {
+    const configured = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const ctx = capturePluginContext();
+    const ctx = capturePluginContext(undefined, configured.config);
     expect(ctx.slack).toBeUndefined();
     expect(ctx.conversationLink).toEqual({
       url: `https://junior.example.com/conversations/${encodeURIComponent(LOCAL_DESTINATION.conversationId)}`,

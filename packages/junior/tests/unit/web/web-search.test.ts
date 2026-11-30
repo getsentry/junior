@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebSearchTool } from "@/chat/tools/web/search";
 import { generateText } from "ai";
@@ -9,7 +8,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 vi.mock("ai", () => ({
   generateText: vi.fn(),
@@ -48,7 +47,7 @@ describe("createWebSearchTool", () => {
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
     const conversationId = "local:test:web-search-cost";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       destination: { platform: "local", conversationId },
       conversationId,
       nowMs: 1_000,
@@ -73,13 +72,9 @@ describe("createWebSearchTool", () => {
       ],
     } as never);
 
-    const tool = createWebSearchTool(
-      getAppContext(),
-      "anthropic/claude-sonnet-4.6",
-      {
-        conversationId,
-      },
-    );
+    const tool = createWebSearchTool(testApp(), "anthropic/claude-sonnet-4.6", {
+      conversationId,
+    });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
     }
@@ -116,8 +111,7 @@ describe("createWebSearchTool", () => {
         },
       ],
     });
-    const events =
-      await getAppContext().stores.events.loadHistory(conversationId);
+    const events = await testApp().stores.events.loadHistory(conversationId);
     expect(events.map((event) => event.data)).toEqual([
       {
         type: "structured_event",
@@ -138,7 +132,7 @@ describe("createWebSearchTool", () => {
       toolResults: [],
     } as never);
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -157,7 +151,7 @@ describe("createWebSearchTool", () => {
       new Error('400 Invalid input: expected "function"'),
     );
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -178,7 +172,7 @@ describe("createWebSearchTool", () => {
         }) as never,
     );
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -209,7 +203,7 @@ describe("createWebSearchTool", () => {
       });
     }) as never);
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -242,7 +236,7 @@ describe("createWebSearchTool", () => {
       return Promise.resolve({ toolResults: [] });
     }) as never);
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -278,7 +272,7 @@ describe("createWebSearchTool", () => {
         }) as never,
     );
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {
@@ -307,7 +301,7 @@ describe("createWebSearchTool", () => {
       ),
     );
 
-    const tool = createWebSearchTool(getAppContext(), defaultModelId, {
+    const tool = createWebSearchTool(testApp(), defaultModelId, {
       owner: "none",
     });
     if (typeof tool.execute !== "function") {

@@ -8,10 +8,9 @@ import {
   getTurnFailureReason,
 } from "@/chat/services/turn-failure-response";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import { getAppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function providerErrorReply(args: {
   assistantMessageCount: number;
@@ -43,7 +42,7 @@ describe("finalizeFailedTurnReply", () => {
   it("never delivers synthesized error text without assistant messages", () => {
     const internalError = new Error("ECONNRESET at redis.js:42");
 
-    const finalized = finalizeFailedTurnReply(getAppContext(), {
+    const finalized = finalizeFailedTurnReply(testApp(), {
       reply: providerErrorReply({
         assistantMessageCount: 0,
         errorMessage: internalError.message,
@@ -154,7 +153,7 @@ describe("finalizeFailedTurnReply", () => {
   ])(
     "explains terminal provider failures instead of calling them internal errors",
     ({ error, explanation }) => {
-      const finalized = finalizeFailedTurnReply(getAppContext(), {
+      const finalized = finalizeFailedTurnReply(testApp(), {
         reply: providerErrorReply({
           assistantMessageCount: 0,
           errorMessage: error.message,
@@ -225,7 +224,7 @@ describe("finalizeFailedTurnReply", () => {
       text: "Anthropic (claude-opus-5.5) returned an invalid response. This is an upstream provider problem, not something you did. Please try again shortly. Reference: `event_id=evt_1`.",
     },
   ])("names the upstream provider for an $name", ({ reply, text }) => {
-    const finalized = finalizeFailedTurnReply(getAppContext(), {
+    const finalized = finalizeFailedTurnReply(testApp(), {
       reply: {
         ...reply,
         diagnostics: { ...reply.diagnostics, eventId: "evt_1" },
@@ -236,7 +235,7 @@ describe("finalizeFailedTurnReply", () => {
   });
 
   it("delivers genuine model-authored partial text with the interruption marker", () => {
-    const finalized = finalizeFailedTurnReply(getAppContext(), {
+    const finalized = finalizeFailedTurnReply(testApp(), {
       reply: providerErrorReply({
         assistantMessageCount: 1,
         eventId: "evt_456",

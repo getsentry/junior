@@ -7,9 +7,8 @@ import {
 } from "@/chat/services/subscribed-decision";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
-import { getAppContext } from "@/app/context";
 
-useAppContext();
+const testApp = useAppContext();
 
 function makeInput(
   overrides: Partial<SubscribedDecisionInput> = {},
@@ -36,11 +35,11 @@ function routeAnswer(choice: string, probability: number) {
 
 describe("subscribed reply decision", () => {
   it("skips non-mention replies when passive-routing is off", async () => {
-    patchConfig(getAppContext(), { experimental: {} });
+    const configured = patchConfig(testApp(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -60,11 +59,11 @@ describe("subscribed reply decision", () => {
   });
 
   it("still replies to explicit mentions when passive routing is off", async () => {
-    patchConfig(getAppContext(), { experimental: {} });
+    const configured = patchConfig(testApp(), { experimental: {} });
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(configured, {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -93,7 +92,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -134,7 +133,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -164,7 +163,7 @@ describe("subscribed reply decision", () => {
     const completeDecision = vi.fn();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -272,7 +271,7 @@ describe("subscribed reply decision", () => {
     },
   ])("maps $name onto the runtime decision contract", async (fixture) => {
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput(),
@@ -291,7 +290,7 @@ describe("subscribed reply decision", () => {
     );
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
@@ -352,7 +351,7 @@ describe("subscribed reply decision", () => {
       return `[user] Person ${index}: ${index}-${filler}`;
     });
 
-    await decideSubscribedThreadReply(getAppContext(), {
+    await decideSubscribedThreadReply(testApp(), {
       botUserName: "junior",
       modelId: "router-model",
       input: makeInput({
@@ -381,7 +380,7 @@ describe("subscribed reply decision", () => {
     const input = makeInput();
 
     await expect(
-      decideSubscribedThreadReply(getAppContext(), {
+      decideSubscribedThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
         input,
