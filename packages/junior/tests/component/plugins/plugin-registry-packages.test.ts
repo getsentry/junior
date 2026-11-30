@@ -852,7 +852,7 @@ describe("plugin registry package discovery", () => {
     ]);
   });
 
-  it("rejects sandbox env vars claimed by multiple plugins", async () => {
+  it("rejects a sandbox env var that two plugins declare, not one plugin reusing its own", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-plugin-package-"),
     );
@@ -893,12 +893,16 @@ describe("plugin registry package discovery", () => {
     await setConfig({
       manifests: {
         beta: {
-          commandEnv: { ALPHA_AUTH_TOKEN: "1" },
+          commandEnv: { BETA_AUTH_TOKEN: "host_managed_credential" },
           credentials: { domains: ["beta.example.com"] },
         },
       },
     });
-    expect(() => getAppContext().catalog.getProviders()).toThrow(error);
+    expect(
+      getAppContext()
+        .catalog.getProviders()
+        .map((plugin) => plugin.manifest.name),
+    ).toEqual(["alpha", "beta"]);
   });
 
   it("rejects PluginCatalogConfig manifest overrides for missing plugins", async () => {
