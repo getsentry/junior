@@ -66,18 +66,20 @@ One line each, with the PR that fixes it:
 - Done criterion: the stack top's integration median is no worse than
   main's in paired runs.
 - Background, from `perf-4732.md`: #4731 vs #4732 paired median diff
-  +15.5 s (+5%), not confirmed as a cause. Best-case time per test is the
-  same, and plugin discovery is the same on both.
+  +15.5 s (+5%), not a #4732 regression. The earlier "361 vs 309" compared
+  medians of all attempts, including #4732's first two attempts that had no
+  #4731 pair. Best-case time per test is the same, and plugin discovery is
+  the same on both. No #4732 change.
 
 ## 3. CI-time follow-ups, ranked by measured size
 
 | Rank | Follow-up | Measured size |
 |---|---|---|
 | 1 | `close()` cancels title generation, so release does not wait for it | Local 45-58 s per full integration run, summed across workers (about 8-9% of summed test time, not of wall time). Re-measure on current main: getsentry/junior#4836 (merged) changed `closeDb` to let in-flight title saves finish. |
-| 2 | Plugin discovery repeated per app | 0.38-0.43 s per full run (480 loads, 0.8-0.9 ms each; `perf-4732.md`). Not worth a change. |
-| 3 | Junior-module mocks | Unmeasured. |
-| 4 | Deferred process registries (pi-ai, LogTape, Sentry.init, ALS) | Unmeasured. |
-| - | Sign-in-pause test variance (mcp-authorization 8-18 s, thread-input-stop 6-16 s on one branch, run alone) | Measured variance, not a mean cost. Larger than the #4731/#4732 gap. |
+| 2 | Sign-in-pause test variance | Measured, cause unknown. Same branch, file run alone, 4 runs: mcp-authorization 8.0-17.8 s, thread-input-stop 6.1-16.4 s (a swing of about 10 s each). Both spend the time waiting in sign-in-pause tests, not computing. The swing is larger than the #4731/#4732 paired gap. |
+| 3 | Plugin discovery repeated per app | 0.38-0.43 s per full run (480 loads, 0.8-0.9 ms each; `perf-4732.md`). Not worth a change. |
+| 4 | Junior-module mocks | Unmeasured. |
+| 5 | Deferred process registries (pi-ai, LogTape, Sentry.init, ALS) | Unmeasured. |
 
 ## 4. The rest of the report, as specified before
 - Follow-up 1 (title follow-up), corrected: it does not cause the
