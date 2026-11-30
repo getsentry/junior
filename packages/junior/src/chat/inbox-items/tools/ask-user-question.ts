@@ -68,7 +68,7 @@ async function defaultAssignees(
 
 export const askUserQuestionToolDefinition = zodToolDefinition({
   description:
-    "Ask a person one or more questions with choices when you need their decision or input before you can go on. This is how you ask a person anything. Do not use it to report a result, an error, or an action that failed or was refused: say that in your reply. The questions go in their Inbox and, in a Slack thread, show as a card. The person answers in a later Turn, not in this call. Returns the Inbox item and what to do until the answer comes.",
+    "Ask a person questions with choices when you need their answer before you can go on: a decision that is theirs, or input that only they have. This is how you ask a person anything. Do not use it to offer more work or to report a result, an error, or an action that failed or was refused: say that in your reply. The questions go in their Inbox and, in a Slack thread, show as a card. The person answers in a later Turn, not in this call. Returns the Inbox item and what to do until the answer comes.",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

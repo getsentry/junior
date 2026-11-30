@@ -592,7 +592,7 @@ describe("Pi tool adapter", () => {
     await expect(
       demoTool!.execute("tool-demo", { cadence: "weekly" }),
     ).rejects.toThrow(
-      "Ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects.",
+      "If the work that the user asked for needs this action, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects. Otherwise, drop the action, and do not ask about it.",
     );
     expect(execute).not.toHaveBeenCalled();
     expect(
@@ -611,7 +611,7 @@ describe("Pi tool adapter", () => {
       error: [
         "The action was not executed because explicit user confirmation is required.",
         "Do not retry it, or get the same outcome another way, until the user explicitly confirms this exact action.",
-        "Ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects.",
+        "If the work that the user asked for needs this action, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects. Otherwise, drop the action, and do not ask about it.",
         "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
         "Reason: Recurring work should be confirmed.",
       ].join("\n"),
