@@ -2197,7 +2197,7 @@ describe("Scheduled automation tools", () => {
     });
   });
 
-  it("rejects unauthorized, cross-workspace, and in-flight destination updates", async () => {
+  it("rejects unauthorized and cross-workspace moves, and moves during a run", async () => {
     const source = createContext({ channelId: "CSOURCE" });
     const created = (await createTask(source)) as {
       automation: { id: string };
@@ -2240,25 +2240,23 @@ describe("Scheduled automation tools", () => {
       status: "pending",
     });
 
-    await expect(
-      executeTool(
-        createUpdateAutomationTool(
-          createContext({ channelId: "CTARGET" }),
-          NO_EVENTS,
-        ),
-        {
-          automation_id: created.automation.id,
-          destination: "current_conversation",
-        },
+    // A run that started keeps the Destination it was dispatched with. The
+    // move sets where later runs post.
+    await executeTool(
+      createUpdateAutomationTool(
+        createContext({ channelId: "CTARGET" }),
+        NO_EVENTS,
       ),
-    ).rejects.toThrow(
-      "Scheduled automation cannot be moved while an occurrence is already running",
+      {
+        automation_id: created.automation.id,
+        destination: "current_conversation",
+      },
     );
 
     await expect(
       readScheduledAutomation(created.automation.id),
     ).resolves.toMatchObject({
-      destination: { channelId: "CSOURCE" },
+      destination: { channelId: "CTARGET" },
     });
   });
 });
