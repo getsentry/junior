@@ -22,7 +22,6 @@ import {
   type InboundMessageDelivery,
 } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
 import { markConversationRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
@@ -181,7 +180,7 @@ export async function createConversationForViewer(
 export async function appendConversationMessageForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   viewer: User,
   conversationId: string,
@@ -229,7 +228,7 @@ export async function appendConversationMessageForViewer(
       conversationId,
       delivery: {
         queue: services.queue,
-        show: createInboxItemShow(app, getProductionSlackAdapter),
+        show: createInboxItemShow(app, () => app.slackAdapter()),
       },
       resolveUser: async () => viewer,
       text: body.message,

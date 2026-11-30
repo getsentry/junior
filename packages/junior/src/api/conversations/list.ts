@@ -6,7 +6,6 @@ import {
   eq,
   inArray,
   isNotNull,
-  isNull,
   not,
   or,
   sql,
@@ -18,10 +17,9 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedConversation } from "@/chat/conversations/sql/listed";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
-import { isSpaceRoot, spaceRootIds } from "@/chat/spaces/tree-space";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import { isSpaceRootConversation } from "@/chat/conversations/kind-behavior";
 import {
-  juniorCodeChanges,
   juniorConversationAnnotations,
   juniorConversationParticipants,
   juniorConversations,
@@ -41,10 +39,6 @@ import {
 } from "./access";
 import {
   conversationPinnedForUser,
-  conversationIsMemberRoot,
-  conversationIsNotUnsubscribedRoot,
-  type ConversationMember,
-  conversationVisibleTo,
   readMemberParticipants,
 } from "./membership";
 import {
@@ -98,79 +92,15 @@ import {
   type ConversationFeedCursor,
 } from "./feed-cursor";
 import { isPublicConversation } from "@/chat/conversations/sql/privacy";
+import {
+  conversationCodeRepositoryFilter,
+  conversationFeedMembershipFilter,
+  conversationSpaceFilter,
+  type ConversationFeedMembership,
+  feedMember,
+} from "./feed-filters";
 
 const CONVERSATION_FEED_LIMIT = 50;
-
-type ConversationFeedMembership =
-  | { kind: "viewer"; userId: string }
-  | { kind: "actorEmail"; email: string };
-
-function feedMember(filter: ConversationFeedMembership): ConversationMember {
-  return filter.kind === "viewer"
-    ? { userId: filter.userId }
-    : { email: filter.email };
-}
-
-function conversationFeedMembershipFilter(
-  status: "active" | "archived" | "all",
-  filter: ConversationFeedMembership | undefined,
-): SQL | undefined {
-  if (!filter) return status === "archived" ? sql`false` : undefined;
-  const member = feedMember(filter);
-  return and(
-    conversationIsMemberRoot(member),
-    status === "archived"
-      ? isNotNull(juniorConversations.archivedAt)
-      : status === "all"
-        ? undefined
-        : // An unsubscribed person still finds the conversation in archived
-          // and search results. Contract: `subscription.ts`.
-          and(
-            isNull(juniorConversations.archivedAt),
-            conversationIsNotUnsubscribedRoot(member),
-          ),
-  );
-}
-
-/**
- * Keep top-level conversations linked to one code repository. A code change
- * can link a child conversation, so linked ids resolve to their ancestors,
- * and the list keeps the top-level one. Private roots stay visible only to
- * their members.
- */
-function conversationCodeRepositoryFilter(
-  repositoryId: string,
-  viewerUserId: string | undefined,
-): SQL | undefined {
-  return and(
-    sql<boolean>`${juniorConversations.conversationId} IN ${conversationAncestorsOrSelf(
-      sql`SELECT unnest(${juniorCodeChanges.conversationIds})
-        FROM ${juniorCodeChanges}
-        WHERE ${juniorCodeChanges.repositoryId} = ${repositoryId}`,
-    )}`,
-    conversationVisibleTo(juniorConversations, viewerUserId),
-  );
-}
-
-/**
- * Keep the Space root's children in one Space with the status that the viewer
- * may find. A private Space shows its work only to its members.
- */
-function conversationSpaceFilter(
-  spaceId: string,
-  status: "active" | "archived" | "all",
-  viewerUserId: string | undefined,
-): SQL | undefined {
-  return and(
-    inArray(juniorConversations.parentConversationId, spaceRootIds(spaceId)),
-    status === "archived"
-      ? isNotNull(juniorConversations.archivedAt)
-      : status === "active"
-        ? isNull(juniorConversations.archivedAt)
-        : undefined,
-    conversationVisibleTo(juniorConversations, viewerUserId),
-  );
-}
 
 async function conversationRows(
   db: JuniorDatabase,
@@ -583,7 +513,10 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "slackAdapter" | "sql" | "state"
+  >,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -975,7 +908,10 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "slackAdapter" | "sql" | "state"
+  >,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

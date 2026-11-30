@@ -34,7 +34,13 @@ const eventSchema = z.object({
 export async function presentSlackAnnotationDetails(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   event: Record<string, unknown>,
   teamId: string | undefined,

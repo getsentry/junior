@@ -17,7 +17,6 @@ import {
 import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
 import { stopConversation } from "@/chat/conversations/stop";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import { getProductionSlackAdapter } from "@/chat/app/production";
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -153,7 +152,7 @@ async function latestEventCursor(
 export function createAcpConversations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   options: ConversationOptions,
 ): AcpConversations {
@@ -172,7 +171,7 @@ export function createAcpConversations(
       });
       if (stopped.status === "requested") {
         await clearSlackPendingReactions(app, {
-          getSlackAdapter: getProductionSlackAdapter,
+          getSlackAdapter: () => app.slackAdapter(),
           messages: stopped.pendingMessages,
           state: options.state,
         });

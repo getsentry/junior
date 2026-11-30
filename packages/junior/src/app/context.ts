@@ -1,9 +1,11 @@
+import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext, AppPaths } from "@/app/context-types";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
+import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import { createQueueProvider } from "@/chat/queue/provider";
 import { createAppState } from "@/chat/state/adapter";
@@ -34,6 +36,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
   const conversationTitles = new Map<string, Promise<string | undefined>>();
+  let slackAdapter: SlackAdapter | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   );
@@ -48,6 +51,8 @@ export function createAppContext(input: AppContextInput): AppContext {
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
+    slackAdapter: () =>
+      (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
     slackTeamDomains: { entries: new Map(), inflight: new Map() },
     slackBotTeamIds: new Map(),
     slackUsers: new Map(),

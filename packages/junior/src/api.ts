@@ -46,7 +46,6 @@ import { validateRequest } from "./api/validation";
 import { readVersions } from "./api/versions";
 import { requireViewer } from "./api/viewer";
 import { versionsQuerySchema, versionsSchema } from "./api/schema/versions";
-import { getProductionSlackAdapter } from "./chat/app/production";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { ConversationWorkQueue } from "./chat/task-execution/queue";
@@ -159,7 +158,9 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       app: options.app,
       delivery: {
         queue,
-        show: createInboxItemShow(options.app, getProductionSlackAdapter),
+        show: createInboxItemShow(options.app, () =>
+          options.app.slackAdapter(),
+        ),
       },
     }),
   );
