@@ -123,7 +123,7 @@ function htmlResponse(
 
 /** Queue the exact MCP authorization attempt without changing thread state. */
 async function wakeAuthorizedMcpTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     authSession: McpAuthSessionState;
     provider: string;

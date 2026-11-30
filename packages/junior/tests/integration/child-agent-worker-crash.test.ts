@@ -350,9 +350,9 @@ describe("child agent worker crash", () => {
       await killWorker(queue.takeMessageFor(childId), {
         afterInputSaved: true,
       });
-      const [killedTurnId] = (await listTurnSummaries(childId)).map(
-        (turn) => turn.turnId,
-      );
+      const [killedTurnId] = (
+        await listTurnSummaries(getAppContext(), childId)
+      ).map((turn) => turn.turnId);
       await runHeartbeatAfterLeasesExpire(queue);
       await process(queue.takeMessageFor(childId));
 

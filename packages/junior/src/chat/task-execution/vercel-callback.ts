@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { StateAdapter } from "chat";
 import { getChatConfig } from "@/chat/config";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -42,7 +41,6 @@ export interface ProcessConversationQueueMessageOptions {
   queue?: ConversationWorkQueue;
   run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
   softYieldAfterMs?: number | undefined;
-  state?: StateAdapter | undefined;
   /** Keep background work started by a turn, such as titles, alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
@@ -125,7 +123,7 @@ export async function processConversationQueueMessage(
             queue: options.queue ?? getVercelConversationWorkQueue(),
             run: options.run,
             softYieldAfterMs: options.softYieldAfterMs,
-            state: options.state,
+            state: app.state,
           });
           setSpanAttributes({ "app.worker.outcome": result.status });
           return result;

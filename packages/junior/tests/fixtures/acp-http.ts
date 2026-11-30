@@ -1,15 +1,10 @@
-import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import * as acp from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
 import { vi } from "vitest";
 import { completeAcpAuthorization } from "@/api/acp/auth";
-import { createConversationWork } from "@/chat/app/conversation-work";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { ConversationWebHarness } from "./conversation";
-import { createSlackAdapterFixture } from "./conversation-work";
 import { mockBuiltSystemPrompts } from "./built-system-prompts";
 
 export const ACP_TEST_URL = "http://junior.test/api/acp";
@@ -83,23 +78,6 @@ export function appFetch(...apps: Hono[]): typeof globalThis.fetch {
     if (!app) throw new Error("ACP test fetch requires an app");
     return await app.fetch(new Request(input, init));
   };
-}
-
-/** Build another app-scoped Conversation worker over the shared test stores. */
-export function createIndependentConversationWork(
-  harness: ConversationWebHarness,
-  state: StateAdapter = harness.state,
-) {
-  return createConversationWork({
-    app: getAppContext(),
-    agentRunner: harness.agentRunner,
-    conversationStore: harness.conversationStore,
-    getSlackAdapter: () => createSlackAdapterFixture(),
-    queue: harness.queue,
-    sendPluginTask: sendVercelPluginTask,
-    services: { agentRunner: harness.agentRunner },
-    state,
-  });
 }
 
 /** Build one ACP initialize request with browser authorization support. */

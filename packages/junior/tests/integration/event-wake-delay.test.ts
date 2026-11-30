@@ -168,7 +168,6 @@ describe("event wake delay", () => {
         conversationStore,
         queue,
         run,
-        state,
       });
 
     // A person's message runs now. The Event keeps waiting.

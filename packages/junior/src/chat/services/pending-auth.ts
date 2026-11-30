@@ -94,7 +94,7 @@ export function clearPendingAuth(
 
 /** Mark the prior blocked turn abandoned after a new auth attempt replaces it. */
 export async function abandonReplacedPendingAuth(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string | undefined;
     previousPendingAuth: ConversationPendingAuthState | undefined;

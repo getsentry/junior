@@ -197,7 +197,7 @@ interface LoadedPiMessagesForTurn {
  * Both are SQL-backed; there is no thread-state fallback.
  */
 async function loadPiMessagesForTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId?: string;
     activeTurnId?: string | undefined;

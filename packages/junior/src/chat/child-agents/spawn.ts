@@ -40,7 +40,7 @@ async function assertCanStartChildAgent(
 
 /** Bind a Run's Actor and credentials to new child agents. */
 export function bindSpawnAgent(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   run: AgentRun,
   options: SpawnOptions,
 ): SpawnAgent | undefined {

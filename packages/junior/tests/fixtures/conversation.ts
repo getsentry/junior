@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { getAppContext, type AppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -115,10 +115,16 @@ export type ConversationWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  conversationWork: ConversationWorkCallbackOptions;
+  /** Move the harness to an app, and give that app its worker options. */
+  conversationWork: (app: AppContext) => ConversationWorkCallbackOptions;
   conversationStore: ConversationStore;
   queue: ConversationWorkQueueTestAdapter;
-  state: StateAdapter;
+  /** The app context that the harness drives now. */
+  readonly context: AppContext;
+  /** The state of the app that the harness drives now. */
+  readonly state: StateAdapter;
+  /** Worker options for the app that the harness drives now. */
+  workOptions: () => ConversationWorkCallbackOptions;
   setModelStream: (next: AgentRequestStreamFn) => void;
   /** Create a new web root conversation and enqueue the first message. */
   start: (args: {
@@ -154,63 +160,75 @@ export async function createConversationWebHarness(
 ): Promise<ConversationWebHarness> {
   const conversationStore = getConversationStore();
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
-  await state.connect();
+  // The app that the harness drives. `conversationWork` moves the harness
+  // to the app that createApp builds, so both use one state.
+  let app: AppContext = getAppContext();
+  await app.state.connect();
   let modelStream = streamFn;
   const agentRuns: AgentRun[] = [];
   const agentRunner: AgentRunner = {
     run: async (request) => {
       agentRuns.push(request);
-      return await executeAgentRun(getAppContext(), request, modelStream);
+      return await executeAgentRun(app, request, modelStream);
     },
   };
-  const work = createConversationWork({
-    app: getAppContext(),
-    agentRunner,
-    conversationStore,
-    // TODO(dcramer): Remove this Slack adapter when Conversation work no
-    // longer requires one for web input.
-    getSlackAdapter: () => createSlackAdapterFixture(),
-    queue,
-    sendPluginTask: sendVercelPluginTask,
-    state,
-  });
+  const createWork = () =>
+    createConversationWork({
+      app,
+      agentRunner,
+      conversationStore,
+      // TODO(dcramer): Remove this Slack adapter when Conversation work no
+      // longer requires one for web input.
+      getSlackAdapter: () => createSlackAdapterFixture(),
+      queue,
+      sendPluginTask: sendVercelPluginTask,
+    });
+  let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
-    context.set("viewer", viewer);
-    await next();
-  });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  // The dashboard API of the app that the harness drives now.
+  const api = () => {
+    const routes = new Hono<{ Variables: JuniorApiVariables }>();
+    routes.use("*", async (context, next) => {
+      context.set("viewer", viewer);
+      await next();
+    });
+    routes.route("/", createJuniorApi({ app }));
+    return routes;
+  };
 
   return {
     actor,
     agentRuns,
     agentRunner,
-    conversationWork: {
-      conversationStore,
-      queue,
-      run: work.run,
-      state,
+    conversationWork: (next) => {
+      app = next;
+      work = createWork();
+      return { conversationStore, queue, run: work.run };
     },
     conversationStore,
     queue,
-    state,
+    get context() {
+      return app;
+    },
+    get state() {
+      return app.state;
+    },
+    workOptions: () => ({ conversationStore, queue, run: work.run }),
     setModelStream(next: AgentRequestStreamFn) {
       modelStream = next;
     },
     start: async ({ idempotencyKey, message }) => {
       const accepted = await createAndEnqueueConversation(
-        getAppContext(),
+        app,
         {
           actor,
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state },
+        { conversationStore, queue, state: app.state },
       );
       return {
         conversationId: accepted.conversationId,
@@ -219,36 +237,31 @@ export async function createConversationWebHarness(
     },
     continue: async ({ conversationId, idempotencyKey, message }) => {
       const accepted = await appendAndEnqueueWebMessage(
-        getAppContext(),
+        app,
         {
           actor,
           conversationId,
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state },
+        { conversationStore, queue, state: app.state },
       );
       return { messageId: accepted.messageId };
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
-        await processConversationQueueMessage(
-          getAppContext(),
-          queue.takeMessage(),
-          {
-            conversationStore,
-            queue,
-            run: work.run,
-            state,
-          },
-        );
+        await processConversationQueueMessage(app, queue.takeMessage(), {
+          conversationStore,
+          queue,
+          run: work.run,
+        });
       }
       if (queue.hasQueuedMessages()) {
         throw new Error("queue still has work after drain");
       }
     },
     pendingMessages: async (conversationId) => {
-      const response = await app.request(
+      const response = await api().request(
         `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
       );
       if (response.status !== 200) {
@@ -261,7 +274,7 @@ export async function createConversationWebHarness(
       );
     },
     status: async (conversationId) => {
-      const response = await app.request(
+      const response = await api().request(
         `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
       );
       if (response.status !== 200) {

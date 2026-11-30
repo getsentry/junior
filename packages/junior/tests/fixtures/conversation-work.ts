@@ -504,7 +504,6 @@ export async function createConversationWorkHarness(
     queue,
     sendPluginTask: sendVercelPluginTask,
     ...(options.services ? { services: options.services } : undefined),
-    state,
   });
   const process = async (
     message: ConversationQueueMessage,
@@ -515,7 +514,6 @@ export async function createConversationWorkHarness(
       conversationStore,
       queue,
       run: work.run,
-      state,
       ...processOptions,
     });
   return {

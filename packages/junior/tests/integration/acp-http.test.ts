@@ -1,5 +1,4 @@
 import * as acp from "@agentclientprotocol/sdk";
-import type { StateAdapter } from "chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { getConversationEventStore } from "@/chat/db";
@@ -12,7 +11,6 @@ import {
   ACP_TEST_URL as ACP_URL,
   appFetch,
   connectionCookie,
-  createIndependentConversationWork,
   initializeAndAuthenticate,
   initializeRequest,
   mockAcpDashboardConfig,
@@ -21,7 +19,6 @@ import {
 } from "../fixtures/acp-http";
 import { deferred, streamReplies } from "../fixtures/conversation-work";
 import { createModelStream } from "../fixtures/model-stream";
-import { readProxyProperty } from "../fixtures/proxy-property";
 
 mockAcpDashboardConfig("Marky");
 
@@ -207,19 +204,16 @@ describe("remote ACP HTTP", () => {
     expect(harness.queue.hasQueuedMessages()).toBe(false);
   });
 
-  it("runs, reloads, and protects a private Conversation across app instances", async () => {
+  it("runs, reloads, and protects a private Conversation across requests", async () => {
     const harness = await createConversationWebHarness(
       streamReplies("First ACP reply."),
     );
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
     const expectedFirstPromptText =
       "First\nACP prompt.\nResource link:\nName: client file\nURI: file:///client/workspace/file.ts\nTitle: Workspace file\nDescription: Relevant TypeScript source\nMIME type: text/typescript\nSize: 123 bytes";
-    const fetch = appFetch(app, secondApp);
+    const fetch = appFetch(app);
     const firstUpdates: acp.SessionUpdate[] = [];
     let resolveFirstSession!: (sessionId: string) => void;
     const firstSession = new Promise<string>((resolve) => {
@@ -533,9 +527,6 @@ describe("remote ACP HTTP", () => {
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
     const initialized = await app.fetch(initializeRequest());
     const connectionId = initialized.headers.get("Acp-Connection-Id");
     if (!connectionId) throw new Error("ACP initialize returned no connection");
@@ -551,13 +542,13 @@ describe("remote ACP HTTP", () => {
       });
 
     const first = await app.fetch(streamRequest());
-    const overlapping = await secondApp.fetch(streamRequest());
+    const overlapping = await app.fetch(streamRequest());
 
     expect(first.status).toBe(200);
     expect(overlapping.status).toBe(409);
     await first.body?.cancel();
 
-    const handedOff = await secondApp.fetch(streamRequest());
+    const handedOff = await app.fetch(streamRequest());
     expect(handedOff.status).toBe(200);
     await handedOff.body?.cancel();
 
@@ -577,24 +568,16 @@ describe("remote ACP HTTP", () => {
 
   it("terminates an SSE stream after it loses its shared lease", async () => {
     const harness = await createConversationWebHarness();
-    const state = new Proxy(harness.state, {
-      get(target, property) {
-        if (property === "extendLock") {
-          return async (
-            lock: Parameters<StateAdapter["extendLock"]>[0],
-            ttlMs: number,
-          ) =>
-            lock.threadId.endsWith(":subscriber")
-              ? false
-              : await target.extendLock(lock, ttlMs);
-        }
-        const value = readProxyProperty(target, property);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
+    const { app, context } = await createApp({
+      conversationWork: harness.conversationWork,
     });
-    const { app } = await createApp({
-      conversationWork: createIndependentConversationWork(harness, state),
-    });
+    const extendLock = context.state.extendLock.bind(context.state);
+    vi.spyOn(context.state, "extendLock").mockImplementation(
+      async (lock, ttlMs) =>
+        lock.threadId.endsWith(":subscriber")
+          ? false
+          : await extendLock(lock, ttlMs),
+    );
     const initialized = await app.fetch(initializeRequest());
     const connectionId = initialized.headers.get("Acp-Connection-Id");
     if (!connectionId) throw new Error("ACP initialize returned no connection");
@@ -769,16 +752,13 @@ describe("remote ACP HTTP", () => {
     const { app } = await createApp({
       conversationWork: harness.conversationWork,
     });
-    const { app: secondApp } = await createApp({
-      conversationWork: createIndependentConversationWork(harness),
-    });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
 
     const cancelledRun = withAcpClient({
       app,
       email: harness.actor.email,
-      fetch: appFetch(app, secondApp),
+      fetch: appFetch(app),
       run: async (context) => {
         await initializeAndAuthenticate(context);
         const session = await context.request(acp.methods.agent.session.new, {

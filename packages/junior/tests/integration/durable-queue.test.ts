@@ -102,7 +102,6 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
     queue: wakes,
     sendPluginTask: sendVercelPluginTask,
     services: { agentRunner },
-    state,
   });
   return {
     state,
@@ -121,7 +120,6 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
           {
             queue: wakes,
             run: work.run,
-            state,
           },
         );
       return requestStartedAtMs === undefined

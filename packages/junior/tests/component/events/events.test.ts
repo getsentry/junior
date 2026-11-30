@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { createHmac } from "node:crypto";
 import { renderEventBatchInputs } from "@/chat/events/notification";
-import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import type { StateAdapter } from "chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -228,16 +227,8 @@ describe("event delivery", () => {
       process.env["GITHUB_INSTALLATION_ID"] = "456";
       process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
       process.env["SLACK_BOT_TOKEN"] = "xoxb-event-test";
-      const state = createMemoryState();
       const queue = createConversationWorkQueueTestAdapter();
       const nowMs = Date.now();
-      const subscription = await createGithubPrSubscription({
-        events: ["pull_request.comment.created"],
-        expiresAtMs: nowMs + 60_000,
-        intent: "Watch the PR Junior opened for reviewer comments.",
-        nowMs,
-        state,
-      });
       eventAutomationId = `evt_webhook_bridge_${nowMs}`;
       const creator = await upsertIdentity(getSqlExecutor(), {
         kind: "user",
@@ -286,12 +277,11 @@ describe("event delivery", () => {
         .update(body)
         .digest("hex")}`;
 
-      const { app } = await createApp({
-        conversationWork: {
+      const { app, context } = await createApp({
+        conversationWork: () => ({
           queue,
           run: async () => ({ status: "completed" }),
-          state,
-        },
+        }),
         plugins: defineJuniorPlugins([
           githubPlugin({
             pullRequestEvents: {
@@ -305,6 +295,13 @@ describe("event delivery", () => {
             trustedAuthors: ["Reviewer"],
           }),
         ]),
+      });
+      const subscription = await createGithubPrSubscription({
+        events: ["pull_request.comment.created"],
+        expiresAtMs: nowMs + 60_000,
+        intent: "Watch the PR Junior opened for reviewer comments.",
+        nowMs,
+        state: context.state,
       });
       const response = await app.fetch(
         new Request("https://example.test/api/webhooks/github", {
@@ -356,7 +353,7 @@ describe("event delivery", () => {
       expect(dispatch?.input).toContain("Address actionable review feedback.");
       const work = await getConversationWorkState({
         conversationId: CONVERSATION_ID,
-        state,
+        state: context.state,
       });
       // `trustedAuthors` lists the commenter, so their text names them
       // without the not-verified mark. It is still context for the task.

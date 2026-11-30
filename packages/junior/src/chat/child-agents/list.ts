@@ -48,7 +48,7 @@ const CHILD_AGENT_LIST_LIMIT = 200;
  * the status that `readTurnUpdate` gives it, or `failed`.
  */
 export async function listChildAgents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   parentConversationId: string,
 ): Promise<ChildAgent[]> {
   const db = app.sql.db();
@@ -138,7 +138,7 @@ export async function listChildAgents(
 
 /** List the ids of the child agents of one parent that have open work. */
 export async function listOpenChildAgents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   parentConversationId: string,
 ): Promise<string[]> {
   return (await listChildAgents(app, parentConversationId))
@@ -170,7 +170,7 @@ function runsOnConversationLoop(
  * any pending input first, so each one gives a candidate id.
  */
 async function listOpenLoopTurnIds(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
 ) {
   const [turns, work] = await Promise.all([
@@ -188,7 +188,7 @@ async function listOpenLoopTurnIds(
 // The children whose open Conversation loop Turn has a reply in the parent's
 // mailbox.
 async function listAnsweredLoopChildren(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   children: readonly ChildAgent[],
   parentMessages: readonly ChildMessage[],
 ): Promise<string[]> {
@@ -218,7 +218,7 @@ async function listAnsweredLoopChildren(
  * mailbox, has answered, so it does not count.
  */
 export async function listUnreportedSiblingAgents(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   parentConversationId: string,
   childConversationId: string,
   parentMessages: readonly ChildMessage[],
@@ -291,7 +291,7 @@ export type ParentAgent = {
  * other child agents of its parent.
  */
 export async function listAgentRelatives(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   input: {
     conversationId: string;
     parentConversationId?: string | undefined;

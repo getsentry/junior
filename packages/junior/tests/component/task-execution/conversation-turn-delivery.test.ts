@@ -121,7 +121,6 @@ describe("Event Turn delivery to a Location", () => {
           if (!resolved) throw new Error("Expected Conversation mailbox work");
           return await worker(context, resolved);
         },
-        state,
       },
     );
 

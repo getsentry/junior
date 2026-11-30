@@ -59,7 +59,7 @@ export async function createHarness() {
       );
       runs.push(run);
       otherOpenTurns.push(
-        ...(await listTurnSummaries(run.conversationId))
+        ...(await listTurnSummaries(getAppContext(), run.conversationId))
           .filter(
             (turn) =>
               turn.turnId !== run.turnId &&
