@@ -9,6 +9,7 @@ import {
   seedMcpConversation,
   seedMcpInboxItem,
 } from "../../../../fixtures/mcp-tools";
+import { getAppContext } from "@/app/context";
 
 mockMcpDashboardConfig();
 
@@ -16,12 +17,12 @@ const CONVERSATION_ID = "slack:C123:1700000000.000500";
 
 describe("getInboxItem MCP tool", () => {
   it("returns an Inbox item that the viewer can act on", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Release review",
     });
-    const item = await seedMcpInboxItem({
+    const item = await seedMcpInboxItem(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the release",
@@ -43,13 +44,13 @@ describe("getInboxItem MCP tool", () => {
   });
 
   it("refuses another person's private Inbox item", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Budget review",
       visibility: "private",
     });
-    const item = await seedMcpInboxItem({
+    const item = await seedMcpInboxItem(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Approve the budget",

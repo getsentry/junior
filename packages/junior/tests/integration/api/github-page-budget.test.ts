@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -18,7 +19,7 @@ const PULL_URL = `${GITHUB_REPO}/pull/35`;
 // of time for show only what the cache holds, on that page only.
 describe("GitHub card reads after a page runs out of time", () => {
   beforeEach(() => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: DASHBOARD,
       },
@@ -69,9 +70,9 @@ describe("GitHub card reads after a page runs out of time", () => {
       }),
     );
     await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     // The page links the pull request twice.
     const page = read(PULL_URL, `${PULL_URL}#discussion_r1`);
@@ -137,9 +138,9 @@ describe("GitHub card reads after a page runs out of time", () => {
       }),
     );
     await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     // The first page caches the pull request, but not its release config.
     expect((await read(PULL_URL)).objects.has(PULL_URL)).toBe(true);

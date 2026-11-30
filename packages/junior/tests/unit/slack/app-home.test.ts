@@ -160,7 +160,7 @@ describe("buildHomeView", () => {
   });
 
   it("shows version metadata from VERCEL_GIT_COMMIT_SHA", async () => {
-    useConfig({ deployment: { commitSha: "abc123def456" } });
+    useConfig(getAppContext(), { deployment: { commitSha: "abc123def456" } });
     const store = createMockTokenStore({});
     const view = await buildHomeView(getAppContext(), "U123", store);
 

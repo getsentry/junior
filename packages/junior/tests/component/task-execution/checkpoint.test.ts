@@ -1034,7 +1034,7 @@ describe("turn checkpoint", () => {
       conversationId: "conversation-turn-scope",
       messages: [previousQuestion],
     });
-    await recordTurnStart("conversation-turn-scope", "turn-scope");
+    await recordTurnStart(app, "conversation-turn-scope", "turn-scope");
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-turn-scope"),
       conversationId: "conversation-turn-scope",

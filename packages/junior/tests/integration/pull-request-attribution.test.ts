@@ -67,7 +67,7 @@ async function prepare() {
     providerSubjectId: person.userId,
     providerTenantId: person.teamId,
   });
-  const { fixture } = await prepareSlackParentConversation();
+  const { fixture } = await prepareSlackParentConversation(getAppContext());
   await migratePluginSchemas(fixture.sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
@@ -86,7 +86,7 @@ async function prepare() {
     source: "slack",
   });
   const runs: AgentRun[] = [];
-  const harness = await createConversationWorkHarness({
+  const harness = await createConversationWorkHarness(getAppContext(), {
     run: async (run: AgentRun): Promise<never> => {
       runs.push(run);
       throw new Error("stop after reading the run");
@@ -223,6 +223,7 @@ describe("pull request attribution", () => {
     const { createPullRequest, fixture, opened, spawn } = await prepare();
     try {
       const dispatch = await createAgentDispatchTestRecord(
+        getAppContext(),
         "automation-children",
         undefined,
         {
@@ -293,6 +294,7 @@ describe("pull request attribution", () => {
     const { createPullRequest, fixture, opened, spawn } = await prepare();
     try {
       const dispatch = await createAgentDispatchTestRecord(
+        getAppContext(),
         "plugin-dispatch",
         undefined,
         { kind: "plugin_dispatch" },

@@ -20,7 +20,7 @@ function conversationIds(structuredContent: unknown): string[] {
 
 describe("archiveConversation MCP tool", () => {
   it("archives a Conversation for the viewer and restores it", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -57,7 +57,7 @@ describe("archiveConversation MCP tool", () => {
 
   it("archives a Thread and its children without archiving its root", async () => {
     const threadId = "agent:mcp-archive-thread";
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -113,12 +113,12 @@ describe("archiveConversation MCP tool", () => {
   });
 
   it("refuses a stale lastSeenAt and another person's Conversation", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

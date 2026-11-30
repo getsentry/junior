@@ -760,7 +760,7 @@ describe("conversation auto-archive API", () => {
       "open",
     );
     for (const conversationId of [unreadId, readId]) {
-      await recordAnswer(conversationId, 1, quietMs);
+      await recordAnswer(getAppContext(), conversationId, 1, quietMs);
     }
 
     process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
@@ -771,7 +771,9 @@ describe("conversation auto-archive API", () => {
     const read = await app.request(
       `http://localhost/api/conversations/${readId}/read-position`,
       {
-        body: JSON.stringify({ lastReadSeq: await lastSeq(readId) }),
+        body: JSON.stringify({
+          lastReadSeq: await lastSeq(getAppContext(), readId),
+        }),
         headers: { "content-type": "application/json" },
         method: "PUT",
       },

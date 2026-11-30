@@ -39,12 +39,12 @@ function mockSentryClient(args: MockSentryClient) {
 
 beforeEach(() => {
   sentryClient.current = {};
-  useConfig({}, { SENTRY_ORG_SLUG: undefined });
+  useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: undefined });
 });
 
 describe("Slack footer Sentry links", () => {
   it("links to the conversations page using org slug subdomain for SaaS", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",
@@ -99,7 +99,7 @@ describe("Slack footer Sentry links", () => {
   });
 
   it("uses /organizations/{slug}/ for self-hosted DSN", () => {
-    useConfig({}, { SENTRY_ORG_SLUG: "my-org" });
+    useConfig(getAppContext(), {}, { SENTRY_ORG_SLUG: "my-org" });
     mockSentryClient({
       dsn: {
         protocol: "https",

@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { juniorConversations } from "@/db/schema";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
@@ -139,9 +139,11 @@ export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgres
  * Use the test app's SQL connection for API boundary tests. The app owns the
  * pool and closes it when the test ends, so `close` leaves it open.
  */
-export function createConfiguredJuniorSqlFixture(): LocalJuniorSqlFixture {
+export function createConfiguredJuniorSqlFixture(
+  app: AppContext,
+): LocalJuniorSqlFixture {
   return {
-    sql: getAppContext().sql,
+    sql: app.sql,
     close: () => Promise.resolve(),
   };
 }

@@ -30,7 +30,7 @@ const PNG_BYTES = Buffer.from([
 async function createRuntime(
   args: Parameters<
     typeof import("../../fixtures/chat-runtime").createTestChatRuntime
-  >[0],
+  >[1],
   env: NodeJS.ProcessEnv = {},
 ) {
   resetTestEnv({
@@ -40,9 +40,9 @@ async function createRuntime(
     ...env,
   });
   vi.resetModules();
-  await installFreshAppContext();
+  const app = await installFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
-  return createTestChatRuntime(args);
+  return createTestChatRuntime(app, args);
 }
 
 function toPostedText(value: unknown): string {
@@ -125,15 +125,18 @@ describe("Slack behavior: mixed attachment media", () => {
 
     const { slackRuntime } = await createRuntime({
       services: {
-        agentRunner: createModelAgentRunnerForRun((request) => {
-          capturedAttachments.push(request.instruction.attachments ?? []);
-          capturedOmittedImageCounts.push(
-            request.instruction.omittedImageAttachmentCount ?? 0,
-          );
-          return createModelStream([
-            { type: "text", text: "Processed attachments." },
-          ]);
-        }),
+        agentRunner: createModelAgentRunnerForRun(
+          getAppContext(),
+          (request) => {
+            capturedAttachments.push(request.instruction.attachments ?? []);
+            capturedOmittedImageCounts.push(
+              request.instruction.omittedImageAttachmentCount ?? 0,
+            );
+            return createModelStream([
+              { type: "text", text: "Processed attachments." },
+            ]);
+          },
+        ),
         visionContext: { attachmentStorage: createMemoryAttachmentStorage() },
       },
     });
@@ -227,7 +230,10 @@ describe("Slack behavior: mixed attachment media", () => {
     const { slackRuntime } = await createRuntime(
       {
         services: {
-          agentRunner: createModelAgentRunnerForRun(streamForRun),
+          agentRunner: createModelAgentRunnerForRun(
+            getAppContext(),
+            streamForRun,
+          ),
         },
       },
       // A text-only profile model with no vision model cannot read images.

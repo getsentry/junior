@@ -161,7 +161,9 @@ describe("Workspace snapshot Vercel queue integration", () => {
     await expect(handler(message, metadata)).resolves.toBeUndefined();
     expect(mocks.processWorkspaceSnapshotJob).not.toHaveBeenCalled();
 
-    useConfig({ secrets: { juniorSecret: "workspace-snapshot-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "workspace-snapshot-secret" },
+    });
     await sendWorkspaceSnapshotJob(app, message);
     const signedMessage = mocks.send.mock.lastCall?.[1];
     if (!signedMessage) throw new Error("Expected signed queue message");
@@ -216,7 +218,9 @@ describe("plugin task Vercel queue integration", () => {
     await expect(handler(message, metadata)).resolves.toBeUndefined();
     expect(mocks.processPluginTask).not.toHaveBeenCalled();
 
-    useConfig({ secrets: { juniorSecret: "plugin-task-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "plugin-task-secret" },
+    });
     const signedMessage = signPluginTaskQueueMessage(app, message);
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
     expect(mocks.processPluginTask).toHaveBeenCalledWith(message, {
@@ -239,7 +243,9 @@ describe("plugin task Vercel queue integration", () => {
   });
 
   it("sends plugin task messages with the derived idempotency key", async () => {
-    useConfig({ secrets: { juniorSecret: "plugin-task-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "plugin-task-secret" },
+    });
     const message = {
       name: "extractMemories",
       params: {
@@ -286,6 +292,7 @@ describe("conversation work Vercel queue integration", () => {
 
   it("acks disabled conversation work before sign checks", async () => {
     useConfig(
+      getAppContext(),
       {},
       { JUNIOR_CONVERSATION_WORK_ENABLED: "false", JUNIOR_SECRET: undefined },
     );
@@ -312,7 +319,7 @@ describe("conversation work Vercel queue integration", () => {
 describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
     // createApp installs the host's max duration after this module loads.
-    useConfig({ functionMaxDurationSeconds: 600 });
+    useConfig(getAppContext(), { functionMaxDurationSeconds: 600 });
 
     const chatConfig = getAppContext().config;
     const engineCtx = createEngineContext(getAppContext());

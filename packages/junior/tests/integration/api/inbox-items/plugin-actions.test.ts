@@ -6,7 +6,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
@@ -20,7 +20,6 @@ import {
   juniorInboxItems,
 } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -30,10 +29,6 @@ import {
 } from "../../../fixtures/plugin-inbox-owners";
 
 const CONVERSATION_ID = "slack:CPUB:1.000001";
-
-afterEach(async () => {
-  await closeConversationFixture();
-});
 
 /** A person in the Conversation, with a Slack Identity in workspace T123. */
 async function person(
@@ -151,7 +146,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       }),
     ]),
   });
-  const fixture = await createConversationFixture();
+  const fixture = await createConversationFixture(getAppContext());
   await getAppContext().stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
@@ -160,7 +155,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     visibility: "public",
   });
   const ana = await person("ana@example.com");
-  const items = ownedPluginInboxItems({
+  const items = ownedPluginInboxItems(getAppContext(), {
     conversationId: CONVERSATION_ID,
     plugin: "deploys",
     show: async () => {},

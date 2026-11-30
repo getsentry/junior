@@ -72,9 +72,10 @@ describe("conversation watches API", () => {
   it("returns the watches of the Conversation and of its child agents", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const { conversationStore } = await prepareSlackParentConversation();
+    const { conversationStore } =
+      await prepareSlackParentConversation(getAppContext());
     const reviewer = {
-      childConversationId: await startChildAgent({
+      childConversationId: await startChildAgent(getAppContext(), {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
         conversationStore,
@@ -145,7 +146,7 @@ describe("conversation watches API", () => {
   });
 
   it("redacts watch content from viewers without private access", async () => {
-    await prepareParentConversation();
+    await prepareParentConversation(getAppContext());
     await createWatch(
       getAppContext(),
       {
@@ -280,7 +281,7 @@ describe("conversation watches API", () => {
   });
 
   it("rejects a cancel from a viewer who is not a participant", async () => {
-    await prepareSlackParentConversation();
+    await prepareSlackParentConversation(getAppContext());
     const watch = await createWatch(
       getAppContext(),
       {

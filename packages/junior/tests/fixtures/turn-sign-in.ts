@@ -139,7 +139,7 @@ export async function createSignInHarness(
   // Runs after the gated tool, before its step commits.
   afterGate?: () => Promise<unknown>,
 ): Promise<TurnHarness> {
-  const harness = await createTurnHarness({
+  const harness = await createTurnHarness(getAppContext(), {
     tools: async (turn) => {
       const deps = { executor: getAppContext().sql, app: getAppContext() };
       const requester = await findTurnRequester(deps, turn);

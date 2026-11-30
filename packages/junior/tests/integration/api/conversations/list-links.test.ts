@@ -10,8 +10,8 @@ import { patchConfig } from "../../../fixtures/config";
 
 describe("conversation list API links", () => {
   test("lists the newest distinct links only where private content is visible", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
-    patchConfig({
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },

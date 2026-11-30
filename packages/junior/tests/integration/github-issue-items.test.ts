@@ -161,7 +161,7 @@ async function issueItem() {
 
 /** The Junior API as the signed-in person with this email. */
 async function apiAs(email: string) {
-  const viewer = await signedInViewer(email);
+  const viewer = await signedInViewer(getAppContext(), email);
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -238,17 +238,17 @@ describe("the Inbox item of an issue that Junior created", () => {
     ({ app } = await createApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "sam@example.com",
       linked: { handle: "sam", provider: "github", subjectId: "2003" },
       slackUserId: "U_SAM",
     });
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(getAppContext());
     // Only the people in the issue's Conversation can be on its item.
     const people = await getAppContext()
       .sql.db()
@@ -266,7 +266,9 @@ describe("the Inbox item of an issue that Junior created", () => {
     }
     // The footer that links the issue to its Conversation needs a
     // dashboard link.
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -517,18 +519,18 @@ describe("the Inbox item of an issue that Junior created", () => {
     ({ app } = await createApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
     // Out is not in the issue's Conversation, but is assigned on GitHub.
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
       slackUserId: "U_OUT",
     });
-    const { fixture } = await prepareSlackParentConversation();
+    const { fixture } = await prepareSlackParentConversation(getAppContext());
     const [creator] = await getAppContext()
       .sql.db()
       .select({ id: juniorIdentities.id })
@@ -540,7 +542,9 @@ describe("the Inbox item of an issue that Junior created", () => {
       conversationId: slackParentConversationId,
     });
     await makeConversationPrivate();
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     try {
       await migratePluginSchemas(fixture.sql, [
         {
@@ -637,7 +641,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         },
         firstCloseOnly: true,
         id: item!.id,
-        user: await signedInViewer("pat@example.com"),
+        user: await signedInViewer(getAppContext(), "pat@example.com"),
       });
       expect(unassigned).toEqual([
         { assignees: ["out"] },

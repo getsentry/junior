@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { conversationFeedSchema } from "@/api/schema";
 import {
   CONVERSATION_FEED_THREAD_LIMIT,
@@ -9,7 +9,6 @@ import {
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversations } from "@/db/schema";
-import { closeConversationFixture } from "../../../fixtures/conversation";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import {
   ACTION_ITEM,
@@ -70,9 +69,9 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
   await storeConversationMetadataFixture(getAppContext().sql.db(), {
     conversationId,
     summary: text(600, "s"),
-    throughSeq: await lastSeq(conversationId),
+    throughSeq: await lastSeq(getAppContext(), conversationId),
   });
-  await addItem(conversationId, ACTION_ITEM);
+  await addItem(getAppContext(), conversationId, ACTION_ITEM);
   const annotations = createPluginAnnotations({
     conversationId,
     db: getAppContext().sql.db(),
@@ -93,13 +92,9 @@ async function makeHeavy(fixture: StatusFixture, conversationId: string) {
 }
 
 describe("conversation list API response budget", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("keeps each row of a heavy viewer's feed inside a size budget", async () => {
-    const fixture = await createStatusFixture();
-    await seedDashboardScale();
+    const fixture = await createStatusFixture(getAppContext());
+    await seedDashboardScale(getAppContext());
     // Waiting rows older than the page join the first page after it.
     const waitingIds: string[] = [];
     for (let index = 0; index < 3; index += 1) {
@@ -167,14 +162,14 @@ describe("conversation list API response budget", () => {
   });
 
   it("caps a row's Threads and the waiting rows from outside the page", async () => {
-    const fixture = await createStatusFixture();
+    const fixture = await createStatusFixture(getAppContext());
     const waitingIds: string[] = [];
     for (let index = 0; index <= CONVERSATION_FEED_WAITING_LIMIT; index += 1) {
       const conversationId = await recordSlackRoot(
         fixture.conversationStore,
         `1700000000.1${String(index).padStart(4, "0")}`,
       );
-      await addItem(conversationId, ACTION_ITEM);
+      await addItem(getAppContext(), conversationId, ACTION_ITEM);
       waitingIds.push(conversationId);
     }
     for (let index = 0; index < 50; index += 1) {

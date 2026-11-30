@@ -17,6 +17,7 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { getAppContext } from "@/app/context";
 
 // A lease that has expired by the next statement.
 const EXPIRED_LEASE_MS = 0;
@@ -41,14 +42,17 @@ describe("advanceTurn with tools", () => {
     tools: ToolDefinition[] | AdvanceTurnOptions["tools"],
     leaseMs?: number,
   ) {
-    const started = await createTurnHarness({ tools, leaseMs });
+    const started = await createTurnHarness(getAppContext(), {
+      tools,
+      leaseMs,
+    });
     onTestFinished(() => started.close());
     harness = started;
     return started;
   }
 
   it("runs the host's systemTime tool for the model", async () => {
-    await startHarness(hostTurnTools());
+    await startHarness(hostTurnTools(getAppContext()));
     const call = createAssistantMessage({
       type: "toolCalls",
       calls: [
@@ -83,7 +87,7 @@ describe("advanceTurn with tools", () => {
   });
 
   it("runs the host's web tools, which refuse a non-public URL and an empty query", async () => {
-    await startHarness(hostTurnTools());
+    await startHarness(hostTurnTools(getAppContext()));
     const call = createAssistantMessage({
       type: "toolCalls",
       calls: [

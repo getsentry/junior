@@ -87,11 +87,13 @@ async function sendFromSlackBot() {
       authorIdentityId: await harness.addActor(),
     },
   };
-  await harness.withAppQueue(() =>
-    appendCoreInboundMessage(getAppContext(), inbound, {
+  await appendCoreInboundMessage(
+    harness.withAppQueue(getAppContext()),
+    inbound,
+    {
       conversationStore: getAppContext().stores.conversations,
       state: getAppContext().state,
-    }),
+    },
   );
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
@@ -268,11 +270,13 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     // A person's stop runs core's stop only on a core deployment.
-    patchConfig({ turnEngine: "core" });
-    await harness.withAppQueue(() =>
-      stopConversationTree(getAppContext(), [harness.conversationId], {
+    patchConfig(getAppContext(), { turnEngine: "core" });
+    await stopConversationTree(
+      harness.withAppQueue(getAppContext()),
+      [harness.conversationId],
+      {
         stoppedAtMs: Date.now(),
-      }),
+      },
     );
     await harness.runUntilIdle();
 

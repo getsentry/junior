@@ -31,7 +31,7 @@ const { completeDecision, completeObject, embedTexts } = vi.hoisted(() => {
 });
 
 beforeEach(() => {
-  useConfig({
+  useConfig(getAppContext(), {
     bot: {
       decisionModelId: "typesafe-ai/jev",
       embeddingModelId: "test-embedding-model",

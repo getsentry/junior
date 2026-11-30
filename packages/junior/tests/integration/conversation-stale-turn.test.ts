@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import {
   appendAndEnqueueWebMessage,
@@ -18,7 +18,6 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  closeConversationFixture,
   createConversationFixture,
   emptyConversationTurnAttempt,
 } from "../fixtures/conversation";
@@ -26,16 +25,12 @@ import { createModelAgentRunnerForRun } from "../fixtures/agent-runner";
 import { createModelStream } from "../fixtures/model-stream";
 
 describe("Conversation mailbox Turn after a stopped Turn", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   // JUNIOR-9M: conversation work stopped after repeated failed attempts and
   // left the yielded Turn cursor open. The next Turn could start, but its
   // resume failed with "multiple active mailbox Turns".
   it("supersedes the open Turn cursor when new input starts a Turn", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const first = await createAndEnqueueConversation(
       getAppContext(),
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
@@ -119,7 +114,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   // no new input ran the failed Turn again.
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversationId = "slack:C9M";
     const destination = {
       platform: "slack" as const,
@@ -159,7 +154,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     // The Turn saves a step, then Slack rejects the reply.
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "toolCall", name: "systemTime", arguments: {} },

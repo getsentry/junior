@@ -29,7 +29,7 @@ import {
 
 describe("conversation detail API", () => {
   it("returns newly appended events when refreshed", async () => {
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const conversationId = "local:test:refreshed-detail";
     await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
@@ -79,7 +79,7 @@ describe("conversation detail API", () => {
       },
     ]);
     // Turns routed before the Turn router was retired keep their router cost.
-    await insertLegacyEvent(conversationId, {
+    await insertLegacyEvent(getAppContext(), conversationId, {
       createdAtMs: 4,
       data: {
         confidence: 0.9,
@@ -276,7 +276,7 @@ describe("conversation detail API", () => {
       unchanged: true,
     });
 
-    await createChild({
+    await createChild(getAppContext(), {
       childConversationId,
       parentConversationId: conversationId,
     });
@@ -442,7 +442,7 @@ describe("conversation detail API", () => {
       getAppContext(),
       conversationId,
       {
-        viewer: await signedInViewer("owner@example.com"),
+        viewer: await signedInViewer(getAppContext(), "owner@example.com"),
       },
     );
     const message = detail?.events.find(
@@ -554,7 +554,7 @@ describe("conversation detail API", () => {
       getAppContext(),
       conversationId,
       {
-        viewer: await signedInViewer("owner@example.com"),
+        viewer: await signedInViewer(getAppContext(), "owner@example.com"),
       },
     );
     const data = detail?.events.map((event) => event.data);
@@ -641,7 +641,7 @@ describe("conversation detail API", () => {
       getAppContext(),
       conversationId,
       {
-        viewer: await signedInViewer("owner@example.com"),
+        viewer: await signedInViewer(getAppContext(), "owner@example.com"),
       },
     );
     // Messages name their author. The detail carries each author once.
@@ -678,7 +678,7 @@ describe("conversation detail API", () => {
       await import("@/chat/agent-dispatch/store");
     const { bindScheduledAutomationCredentialSubject } =
       await import("@/chat/credentials/subject");
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const conversationStore = createSqlStore(
       fixture.sql,
       getAppContext().state,
@@ -686,6 +686,7 @@ describe("conversation detail API", () => {
     try {
       await migrateSchema(fixture.sql);
       const dispatch = await createAgentDispatchTestRecord(
+        getAppContext(),
         "source-task-detail",
         bindScheduledAutomationCredentialSubject(getAppContext(), {
           plugin: "scheduler",

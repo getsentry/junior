@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -86,7 +87,7 @@ async function runLookup(
   visibility?: "public",
   queries = ["q-1"],
 ) {
-  harness = await createTurnHarness({ tools });
+  harness = await createTurnHarness(getAppContext(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",

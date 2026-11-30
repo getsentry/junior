@@ -22,7 +22,7 @@ async function spawn(
   idempotencyKey: string,
   parentConversationId = slackParentConversationId,
 ) {
-  return await startChildAgent({
+  return await startChildAgent(getAppContext(), {
     actor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
@@ -34,7 +34,7 @@ async function spawn(
 
 /** Run the child's queued task to its end with no final text. */
 async function finishTask(harness: Harness, conversationId: string) {
-  harness.onRun(finishRun);
+  harness.onRun((run) => finishRun(getAppContext(), run));
   await harness.drain(conversationId);
   harness.onRun(undefined);
 }
@@ -55,12 +55,15 @@ describe("nested child agents", () => {
 
   it("sends each nested child's reply up to its parent as the Actor that started the tree", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     // The child that replies runs the result of its own child first.
     const replyAfterResult = async (conversationId: string, text: string) => {
       // The result waits out its batch window.
       vi.setSystemTime(Date.now() + 60_000);
-      harness.onRun(async (run) => await finishRun(run, { finalText: text }));
+      harness.onRun(
+        async (run) =>
+          await finishRun(getAppContext(), run, { finalText: text }),
+      );
       await harness.processUntilRun(conversationId);
       harness.onRun(undefined);
       return harness.runs.at(-1)!;
@@ -77,7 +80,9 @@ describe("nested child agents", () => {
       }
       harness.onRun(
         async (run) =>
-          await finishRun(run, { finalText: "Grand helper fact: 42." }),
+          await finishRun(getAppContext(), run, {
+            finalText: "Grand helper fact: 42.",
+          }),
       );
       await harness.drain(grandHelper);
 
@@ -120,7 +125,7 @@ describe("nested child agents", () => {
 
   it("sends a child's reply as a message while its own child agent works", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const sendReply = async (
       sender: string,
       parentConversationId: string,
@@ -180,12 +185,14 @@ describe("nested child agents", () => {
 
   it("reports a Task after its helper ends its work", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     const endWith = async (
       conversationId: string,
-      answer: Parameters<typeof finishRun>[1],
+      answer: Parameters<typeof finishRun>[2],
     ) => {
-      harness.onRun(async (run) => await finishRun(run, answer));
+      harness.onRun(
+        async (run) => await finishRun(getAppContext(), run, answer),
+      );
       await harness.drain(conversationId);
       harness.onRun(undefined);
     };

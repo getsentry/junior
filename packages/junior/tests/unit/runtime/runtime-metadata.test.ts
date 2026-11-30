@@ -11,19 +11,19 @@ describe("deployment commit SHA", () => {
   });
 
   it("returns version from VERCEL_GIT_COMMIT_SHA", () => {
-    useConfig({ deployment: { commitSha: "abc123" } });
+    useConfig(getAppContext(), { deployment: { commitSha: "abc123" } });
     expect(getAppContext().config.deployment.commitSha).toBe("abc123");
   });
 
   it("omits version when VERCEL_GIT_COMMIT_SHA is missing", () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", undefined);
-    useConfig();
+    useConfig(getAppContext());
     expect(getAppContext().config.deployment.commitSha).toBeUndefined();
   });
 
   it("treats blank VERCEL_GIT_COMMIT_SHA as missing", () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "   ");
-    useConfig();
+    useConfig(getAppContext());
     expect(getAppContext().config.deployment.commitSha).toBeUndefined();
   });
 });

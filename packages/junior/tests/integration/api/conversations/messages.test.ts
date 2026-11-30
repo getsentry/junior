@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createConversationRoutes } from "@/api/conversations/routes";
@@ -20,10 +20,7 @@ import {
   juniorIdentities,
   juniorTurnInbox,
 } from "@/db/schema";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../../fixtures/conversation";
+import { createConversationFixture } from "../../../fixtures/conversation";
 import {
   SLACK_DESTINATION,
   createConversationWorkQueueTestAdapter,
@@ -34,7 +31,7 @@ import { signedInViewer } from "../../../fixtures/user";
 function apiFor(email: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(email));
+    context.set("viewer", await signedInViewer(getAppContext(), email));
     await next();
   });
   app.route(
@@ -62,13 +59,9 @@ async function join(email: string, conversationId: string) {
 }
 
 describe("conversation messages API", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("takes Messages only from Participants: a reader of a public conversation Joins first", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const post = async (conversationId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
         `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -125,7 +118,8 @@ describe("conversation messages API", () => {
   });
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
-    const { conversationStore } = await createConversationFixture();
+    const { conversationStore } =
+      await createConversationFixture(getAppContext());
     // Slack returned no email for the person who started these threads, so
     // their Slack Identity has no User.
     const starter = {
@@ -170,7 +164,10 @@ describe("conversation messages API", () => {
         ),
       );
     expect(starterIdentity).toEqual({ email: null, userId: null });
-    const newcomer = await signedInViewer("newcomer@example.com");
+    const newcomer = await signedInViewer(
+      getAppContext(),
+      "newcomer@example.com",
+    );
     const newcomerRoots = await getAppContext()
       .sql.db()
       .select({
@@ -182,7 +179,7 @@ describe("conversation messages API", () => {
   });
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
-    const { actor } = await createConversationFixture();
+    const { actor } = await createConversationFixture(getAppContext());
     await resolveActorIdentityId(getAppContext(), getAppContext().sql, {
       email: "cleo@example.com",
       fullName: "Cleo Person",
@@ -238,17 +235,13 @@ describe("conversation messages on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("gives a core input the privacy of its dashboard conversation", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const sourceOf = async (visibility: "private" | "public") => {
       const { conversationId } = await createAndEnqueueConversation(
         getAppContext(),

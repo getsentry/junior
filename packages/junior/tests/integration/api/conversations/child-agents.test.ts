@@ -44,12 +44,12 @@ describe("conversation child agents API", () => {
   function spawn(
     conversationStore: ConversationStore,
     args: Omit<
-      Parameters<typeof startChildAgent>[0],
+      Parameters<typeof startChildAgent>[1],
       "actor" | "conversationStore" | "queue"
     >,
   ) {
     vi.useFakeTimers({ now: args.nowMs, toFake: ["Date"] });
-    return startChildAgent({
+    return startChildAgent(getAppContext(), {
       actor: slackSpawnInput.actor,
       conversationStore,
       queue: createConversationWorkQueueTestAdapter(),
@@ -58,7 +58,8 @@ describe("conversation child agents API", () => {
   }
 
   it("returns child agent state from each child's Conversation", async () => {
-    const { conversationStore } = await prepareSlackParentConversation();
+    const { conversationStore } =
+      await prepareSlackParentConversation(getAppContext());
     const reviewer = await spawn(conversationStore, {
       agentName: "reviewer",
       idempotencyKey: "child-agents-reviewer",
@@ -203,7 +204,8 @@ describe("conversation child agents API", () => {
   });
 
   it("returns the agent tree of a nested child Conversation", async () => {
-    const { conversationStore } = await prepareSlackParentConversation();
+    const { conversationStore } =
+      await prepareSlackParentConversation(getAppContext());
     const reviewer = await spawn(conversationStore, {
       agentName: "reviewer",
       idempotencyKey: "agent-tree-reviewer",
@@ -270,9 +272,10 @@ describe("conversation child agents API", () => {
   });
 
   it("redacts child agent content from viewers without private access", async () => {
-    const { conversationStore } = await prepareParentConversation();
+    const { conversationStore } =
+      await prepareParentConversation(getAppContext());
     vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
-    const child = await startChildAgent({
+    const child = await startChildAgent(getAppContext(), {
       actor: spawnInput.actor,
       agentConfig: { agentType: "reviewer", fork: true },
       agentName: "private-reviewer",

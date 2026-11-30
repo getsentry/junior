@@ -1,12 +1,9 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
-import {
-  closeConversationFixture,
-  webTestActor,
-} from "../fixtures/conversation";
+import { webTestActor } from "../fixtures/conversation";
 import { storeConversationMetadataFixture } from "../fixtures/conversation-metadata";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 
@@ -49,10 +46,6 @@ function modelInputText(agent: { snapshot(): { messages: unknown[] } }) {
 }
 
 describe("related conversations", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("shows open work on the same topic on a person's first Turn only", async () => {
     await recordOpenConversation({
       channelId: "CKAFKA",
@@ -71,7 +64,7 @@ describe("related conversations", () => {
       rerank: (_query, document) =>
         /consumer lag/i.test(document) ? 0.9 : 0.1,
     });
-    const agent = await createAgent();
+    const agent = await createAgent(getAppContext());
 
     await agent.run("Can you fix the Kafka consumer lag?");
 
@@ -135,7 +128,7 @@ describe("related conversations", () => {
     mockRetrievalModels({
       rerank: (_query, document) => (/new tabs/i.test(document) ? 0.9 : 0.1),
     });
-    const agent = await createAgent();
+    const agent = await createAgent(getAppContext());
 
     await agent.run("Open external links in new tabs");
 
@@ -155,7 +148,7 @@ describe("related conversations", () => {
       title: "Kafka consumer lag",
     });
     const rerankRequests = mockRetrievalModels({ rerank: () => undefined });
-    const agent = await createAgent();
+    const agent = await createAgent(getAppContext());
 
     await agent.run("Can you fix the Kafka consumer lag?");
 

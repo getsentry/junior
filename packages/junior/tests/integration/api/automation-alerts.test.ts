@@ -27,7 +27,6 @@ import {
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { measureSql } from "../../fixtures/sql-budget";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../fixtures/conversation";
@@ -111,7 +110,7 @@ function alertApi(fixture: ConversationFixture, viewer: User) {
     }),
   );
   return {
-    ...api(fixture, viewer),
+    ...api(getAppContext(), fixture, viewer),
     /** The open alerts of an Automation. */
     alerts: async (automationId: string) => {
       const response = await app.request(
@@ -181,20 +180,19 @@ describe("Automation alerts", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createConversationFixture();
+    fixture = await createConversationFixture(getAppContext());
     // Record the public and private channels as Destinations.
-    await conversation(ROOT, "public");
+    await conversation(getAppContext(), ROOT, "public");
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
-    await closeConversationFixture();
   });
 
   it("puts an Automation that needs attention in its creator's Inbox as an item", async () => {
-    const creator = await user("creator@example.com");
-    const reader = await user("reader@example.com");
+    const creator = await user(getAppContext(), "creator@example.com");
+    const reader = await user(getAppContext(), "reader@example.com");
     const asCreator = alertApi(fixture, creator);
     const task = scheduled(creator, {
       status: "blocked",
@@ -206,7 +204,12 @@ describe("Automation alerts", () => {
       task,
     );
     // An item that a Conversation owns is not an Automation alert.
-    await addItem(ROOT, [creator], "Approve the digest rollout");
+    await addItem(
+      getAppContext(),
+      ROOT,
+      [creator],
+      "Approve the digest rollout",
+    );
 
     const [blocked] = await asCreator.alerts(task.id);
     expect(blocked).toMatchObject({
@@ -327,7 +330,7 @@ describe("Automation alerts", () => {
   });
 
   it("runs again or pauses an Automation from its failed-run alert", async () => {
-    const creator = await user("creator@example.com");
+    const creator = await user(getAppContext(), "creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const task = scheduled(creator);
     await saveScheduledAutomation(
@@ -437,9 +440,9 @@ describe("Automation alerts", () => {
   });
 
   it("keeps the alert of a private Destination from other people", async () => {
-    await conversation(PRIVATE_ROOT, "private");
-    const creator = await user("creator@example.com");
-    const reader = await user("reader@example.com");
+    await conversation(getAppContext(), PRIVATE_ROOT, "private");
+    const creator = await user(getAppContext(), "creator@example.com");
+    const reader = await user(getAppContext(), "reader@example.com");
     const task = scheduled(creator, {
       conversationAccess: { audience: "channel", visibility: "private" },
       destination: { ...PUBLIC_CHANNEL, channelId: "CPRIVATE" },
@@ -465,7 +468,7 @@ describe("Automation alerts", () => {
   });
 
   it("adds the alert of an Automation that needed attention before alerts at the next heartbeat", async () => {
-    const creator = await user("creator@example.com");
+    const creator = await user(getAppContext(), "creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const task = scheduled(creator, {
       status: "blocked",
@@ -500,7 +503,7 @@ describe("Automation alerts", () => {
     // unavailable and each heartbeat checks its alert.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const creator = await user("creator@example.com");
+    const creator = await user(getAppContext(), "creator@example.com");
     const asCreator = alertApi(fixture, creator);
     const unavailable = (id: string) =>
       createEventAutomation(getAppContext(), getAppContext().sql.db(), {
@@ -543,7 +546,7 @@ describe("Automation alerts", () => {
   it("syncs the alert of an event trigger with the plugins at each heartbeat", async () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const creator = await user("creator@example.com");
+    const creator = await user(getAppContext(), "creator@example.com");
     const asCreator = alertApi(fixture, creator);
     await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
       id: "event_digest",

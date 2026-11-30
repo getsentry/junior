@@ -28,7 +28,7 @@ function corruptLocalOAuthState(state: string): string {
 
 describe("local OAuth relay", () => {
   it("redirects a signed provider callback to the owning loopback server", async () => {
-    useConfig({ secrets: { juniorSecret: "test-secret" } });
+    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
     const state = await createLocalOAuthState(getAppContext(), 43123);
     const request = new Request(
       `https://junior.example.com/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(state)}`,
@@ -43,7 +43,7 @@ describe("local OAuth relay", () => {
   });
 
   it("rejects tampered and already-relayed state", async () => {
-    useConfig({ secrets: { juniorSecret: "test-secret" } });
+    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
     const state = await createLocalOAuthState(getAppContext(), 43123);
     const tampered = corruptLocalOAuthState(state);
 

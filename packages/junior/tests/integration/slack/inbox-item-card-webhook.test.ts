@@ -54,13 +54,13 @@ describe("Slack webhook: Inbox item cards", () => {
   afterEach(tearDownInboxItemCards);
 
   it("closes an item everywhere on the first click in a Slack card", async () => {
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await slackThread(OTHER_THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
+    const { click, state } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    await slackThread(getAppContext(), OTHER_THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
 
-    const { item } = await addItem(ana, {
+    const { item } = await addItem(getAppContext(), ana, {
       assignees: ["everyone"],
       questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
@@ -89,7 +89,10 @@ describe("Slack webhook: Inbox item cards", () => {
     // the item no longer offers.
     const shipIt = buttonValue(posts[0], "junior_review_item:choice:0");
     const changeChoices = async (labels: string[]) => {
-      await updateItem(ana, { id: item.id, questions: shipQuestions(labels) });
+      await updateItem(getAppContext(), ana, {
+        id: item.id,
+        questions: shipQuestions(labels),
+      });
     };
     await changeChoices(["Hold", "Wait"]);
     await click({
@@ -204,7 +207,7 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("records a click in the Automation run that owns the card thread", async () => {
-    const { click, state } = inboxItemCardHarness();
+    const { click, state } = inboxItemCardHarness(getAppContext());
     // An Automation run owns this Slack thread under its own id.
     const run = "scheduled-automation:auto-1:run-1";
     await getAppContext().stores.conversations.recordActivity({
@@ -226,8 +229,9 @@ describe("Slack webhook: Inbox item cards", () => {
       providerDestinationId: "C123",
       providerTenantId: "T123",
     });
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
     const { item } = await addItem(
+      getAppContext(),
       ana,
       {
         assignees: ["ana@example.com"],
@@ -288,10 +292,10 @@ describe("Slack webhook: Inbox item cards", () => {
         }),
       ]),
     });
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await linkSlackUser("ana@example.com", "U123");
-    await ownedPluginInboxItems({
+    const { click, state } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await ownedPluginInboxItems(getAppContext(), {
       conversationId: THREAD,
       plugin: "deploys",
       show: createInboxItemShow(getAppContext(), createSlackAdapterFixture),
@@ -349,8 +353,8 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("posts one card in a thread that a linked child agent shares", async () => {
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
+    const { click, state } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
     // A child agent shares the thread of its parent.
     const child = "agent:card-child";
     await getAppContext().stores.conversations.createChild({
@@ -360,15 +364,15 @@ describe("Slack webhook: Inbox item cards", () => {
       parentConversationId: THREAD,
       source: "internal",
     });
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
     const input = {
       assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
     // The child adds the item first, and the parent links it later. The
     // thread keeps one card.
-    const added = await addItem(ana, input, child);
-    const { item } = await updateItem(ana, {
+    const added = await addItem(getAppContext(), ana, input, child);
+    const { item } = await updateItem(getAppContext(), ana, {
       id: added.item.id,
       conversation_ids: [child, THREAD],
     });
@@ -395,8 +399,8 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("posts no card in a detached thread until it attaches again", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
+    inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
     // A child agent's item reads the detach of its root.
     const child = "agent:detached-child";
     await getAppContext().stores.conversations.createChild({
@@ -407,17 +411,20 @@ describe("Slack webhook: Inbox item cards", () => {
       source: "internal",
     });
     await pauseConversationDelivery(getAppContext(), THREAD);
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
     const input = {
       assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     };
-    const { item } = await addItem(ana, input, child);
-    await updateItem(ana, { id: item.id, conversation_ids: [child, THREAD] });
+    const { item } = await addItem(getAppContext(), ana, input, child);
+    await updateItem(getAppContext(), ana, {
+      id: item.id,
+      conversation_ids: [child, THREAD],
+    });
     expect(slackApiOutbox.messages()).toHaveLength(0);
 
     await resumeConversationDelivery(getAppContext(), THREAD);
-    await updateItem(ana, {
+    await updateItem(getAppContext(), ana, {
       id: item.id,
       questions: [{ ...SHIP_QUESTION, question: "Ship release 1.2.3 now?" }],
     });
@@ -425,10 +432,10 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("shows each question of a card with its own choices", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await addItem(ana, {
+    inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await addItem(getAppContext(), ana, {
       assignees: ["everyone"],
       questions: [
         {
@@ -471,10 +478,12 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("lists the related links that a stored item has below its body", async () => {
-    patchConfig({ dashboard: { baseURL: "https://junior.example" } });
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await slackThread(OTHER_THREAD, "public");
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example" },
+    });
+    inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    await slackThread(getAppContext(), OTHER_THREAD, "public");
     const related = [
       { label: "Canary [errors]", url: "https://example.com/canary" },
       // The same link again shows once.
@@ -540,15 +549,15 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("orders a card Dismiss, Snooze, then the answer, with Snooze in the dashboard", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    const { item } = await addItem(ana, {
+    inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    const { item } = await addItem(getAppContext(), ana, {
       assignees: ["everyone"],
       questions: [SHIP_QUESTION],
     });
@@ -575,15 +584,15 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("keeps a long answer inside the Slack limits of a card", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const { queue } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    const { item } = await addItem(ana, {
+    const { queue } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    const { item } = await addItem(getAppContext(), ana, {
       assignees: ["ana@example.com"],
       questions: [SHIP_QUESTION],
     });
@@ -611,12 +620,12 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("shortens the body of a long item to fit Slack's markdown limit", async () => {
-    inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
+    inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
     const question = (id: string) =>
       `Which checks of ${id} should block the release? `.repeat(22).trim();
-    await addItem(ana, {
+    await addItem(getAppContext(), ana, {
       assignees: ["everyone"],
       questions: ["a", "b", "c", "d"].map((id) => ({
         question: question(id),
@@ -642,7 +651,7 @@ describe("Slack webhook: Inbox item cards", () => {
   // classifier eval `inbox-item-replies.eval.ts` checks it with the real model.
   // These cases cover the rules that apply before or after that choice.
   it("keeps a question open when the person who replies may not answer it", async () => {
-    const { reply, state } = inboxItemCardHarness({
+    const { reply, state } = inboxItemCardHarness(getAppContext(), {
       allowedDomains: ["example.com"],
     });
     const emails: Record<string, string> = {
@@ -658,12 +667,12 @@ describe("Slack webhook: Inbox item cards", () => {
         );
       }),
     );
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
 
     // The agent asks without naming anyone, so the question goes to Ana.
-    const { item } = await addItem(ana, {
+    const { item } = await addItem(getAppContext(), ana, {
       questions: [SHIP_QUESTION],
     });
     expect(item.assignees).toEqual(["ana@example.com"]);
@@ -735,11 +744,11 @@ describe("Slack webhook: Inbox item cards", () => {
   });
 
   it("delivers a question that a reply closed again when the reply is retried", async () => {
-    const { postInDashboard, queue } = inboxItemCardHarness();
-    await slackThread(THREAD, "public");
-    await slackThread(OTHER_THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    const { item } = await addItem(ana, {
+    const { postInDashboard, queue } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "public");
+    await slackThread(getAppContext(), OTHER_THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    const { item } = await addItem(getAppContext(), ana, {
       questions: [SHIP_QUESTION],
       conversation_ids: [OTHER_THREAD],
     });

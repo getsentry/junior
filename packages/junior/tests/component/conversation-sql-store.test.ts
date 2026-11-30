@@ -1460,7 +1460,7 @@ ORDER BY metric
   });
 
   it("reports stale running SQL execution status as working", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       vi.useFakeTimers({ now: 302_000 });
@@ -1493,7 +1493,7 @@ ORDER BY metric
   });
 
   it("reads an idle SQL execution with no Turn as idle", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       vi.useFakeTimers({ now: 2_000 });
@@ -1529,7 +1529,7 @@ ORDER BY metric
   });
 
   it("keeps fresh SQL progress over stale turn-session state", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       vi.useFakeTimers({ now: 600_000 });

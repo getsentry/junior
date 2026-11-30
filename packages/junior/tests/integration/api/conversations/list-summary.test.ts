@@ -10,7 +10,7 @@ import { expectSqlBudget } from "../../../fixtures/sql-budget";
 
 describe("conversation list API summaries", () => {
   test("shows the latest summary only where private content is visible", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, getAppContext().state);

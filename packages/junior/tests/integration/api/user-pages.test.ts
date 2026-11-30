@@ -170,7 +170,7 @@ describe("plugin user page API", () => {
   });
 
   test("passes only identities linked to the authenticated viewer", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);

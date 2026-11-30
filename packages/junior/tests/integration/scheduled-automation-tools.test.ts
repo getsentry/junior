@@ -1839,7 +1839,9 @@ describe("Scheduled automation tools", () => {
   });
 
   it("uses JUNIOR_TIMEZONE when the creator has no timezone", async () => {
-    useConfig({ deployment: { timezone: "America/New_York" } });
+    useConfig(getAppContext(), {
+      deployment: { timezone: "America/New_York" },
+    });
     queueSlackTimezone("UNOZONE", "");
 
     const created = await createTask(
@@ -1865,7 +1867,7 @@ describe("Scheduled automation tools", () => {
   });
 
   it("rejects invalid default timezones", async () => {
-    useConfig({ deployment: { timezone: "not/a-zone" } });
+    useConfig(getAppContext(), { deployment: { timezone: "not/a-zone" } });
     queueSlackTimezone("UBADDEFAULT", "");
 
     await expect(

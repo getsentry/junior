@@ -80,25 +80,35 @@ describe("cache warming gap segments", () => {
 
   it("records each gap in the segment of the Turn that started the idle period", async () => {
     vi.useFakeTimers();
-    await endTurn(false);
+    await endTurn(getAppContext(), false);
     // Nobody returned within the idle horizon of the first Turn.
     vi.advanceTimersByTime(56 * MINUTE);
     await runCacheWarmup(getAppContext(), scheduledHorizon());
 
     // A person starts the second Turn and returns 7 minutes after it ends.
-    await endTurn(true);
+    await endTurn(getAppContext(), true);
     vi.advanceTimersByTime(7 * MINUTE);
-    await endTurn(true);
+    await endTurn(getAppContext(), true);
 
-    expect(await segmentGaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
-    expect(await segmentGaps("user:2-3:none")).toEqual([7 * MINUTE]);
-    expect(await segmentGaps("user:1:none")).toEqual([]);
+    expect(await segmentGaps(getAppContext(), "system:1:none")).toEqual([
+      NO_REPLY_GAP_MS,
+    ]);
+    expect(await segmentGaps(getAppContext(), "user:2-3:none")).toEqual([
+      7 * MINUTE,
+    ]);
+    expect(await segmentGaps(getAppContext(), "user:1:none")).toEqual([]);
     // The Conversation's own gaps are kept per segment too.
     expect(
-      await segmentGaps(`conversation:${conversationId}:system:1:none`),
+      await segmentGaps(
+        getAppContext(),
+        `conversation:${conversationId}:system:1:none`,
+      ),
     ).toEqual([NO_REPLY_GAP_MS]);
     expect(
-      await segmentGaps(`conversation:${conversationId}:user:2-3:none`),
+      await segmentGaps(
+        getAppContext(),
+        `conversation:${conversationId}:user:2-3:none`,
+      ),
     ).toEqual([7 * MINUTE]);
   });
 
@@ -117,18 +127,26 @@ describe("cache warming gap segments", () => {
       };
       await clearGaps();
       try {
-        await endTurnWithAnswerTool(toolName, "automation");
+        await endTurnWithAnswerTool(getAppContext(), toolName, "automation");
         // A final response of an Automation run starts none either.
-        await endTurn(false, conversationId, context, "automation");
+        await endTurn(
+          getAppContext(),
+          false,
+          conversationId,
+          context,
+          "automation",
+        );
         expect(mocks.sendCacheWarmup).not.toHaveBeenCalled();
 
-        await endTurnWithAnswerTool(toolName, "child_agent");
+        await endTurnWithAnswerTool(getAppContext(), toolName, "child_agent");
         scheduledWarmup();
         // The parent returns 4 minutes after the answer tool call.
         vi.advanceTimersByTime(4 * MINUTE);
-        await endTurn(false);
+        await endTurn(getAppContext(), false);
 
-        expect(await segmentGaps("system:1:none")).toEqual([4 * MINUTE]);
+        expect(await segmentGaps(getAppContext(), "system:1:none")).toEqual([
+          4 * MINUTE,
+        ]);
       } finally {
         await clearGaps();
       }
@@ -141,6 +159,7 @@ describe("cache warming gap segments", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     mocks.sendCacheWarmup.mockClear();
     await endTurn(
+      getAppContext(),
       true,
       `${automationConversationId}:reply`,
       context,
@@ -179,17 +198,21 @@ describe("cache warming gap segments", () => {
                 resourceType: "pull_request",
               })
             : undefined;
-      if (pending === "child") await startChildAgent();
+      if (pending === "child") await startChildAgent(getAppContext());
       const segment = `system:1:none:${pending === "child" ? "child" : "automation"}`;
       try {
-        await endTurn(false, id, context, "automation");
+        await endTurn(getAppContext(), false, id, context, "automation");
         scheduledWarmup();
         // The Watch or the child's result starts a Turn 4 minutes later.
         vi.setSystemTime(Date.now() + 4 * MINUTE);
-        await endTurn(false, id);
+        await endTurn(getAppContext(), false, id);
 
-        expect(await segmentGaps(segment)).toEqual([4 * MINUTE]);
-        expect(await segmentGaps("system:1:none")).toEqual([4 * MINUTE]);
+        expect(await segmentGaps(getAppContext(), segment)).toEqual([
+          4 * MINUTE,
+        ]);
+        expect(await segmentGaps(getAppContext(), "system:1:none")).toEqual([
+          4 * MINUTE,
+        ]);
       } finally {
         if (watch)
           await cancelWatch(getAppContext(), {
@@ -242,7 +265,7 @@ describe("cache warming gap segments", () => {
 
     // The pull request merged a minute before the Turn ended, and nobody
     // came back in the idle horizon.
-    await endTurn(false, workConversationId);
+    await endTurn(getAppContext(), false, workConversationId);
     vi.advanceTimersByTime(56 * MINUTE);
     await runCacheWarmup(getAppContext(), scheduledHorizon());
 
@@ -258,9 +281,9 @@ describe("cache warming gap segments", () => {
       conversationId: workConversationId,
       lastSeenAt: new Date(conversation!.lastActivityAtMs).toISOString(),
     });
-    await endTurn(false, workConversationId);
+    await endTurn(getAppContext(), false, workConversationId);
     vi.advanceTimersByTime(3 * MINUTE);
-    await endTurn(false, workConversationId);
+    await endTurn(getAppContext(), false, workConversationId);
     // A child that starts after the archive is not archived itself, like the
     // children of a root that auto-archive archived. It still counts as
     // archived.
@@ -269,14 +292,20 @@ describe("cache warming gap segments", () => {
       kind: "task",
       parentConversationId: workConversationId,
     });
-    await endTurn(false, childConversationId);
+    await endTurn(getAppContext(), false, childConversationId);
     vi.advanceTimersByTime(2 * MINUTE);
-    await endTurn(false, childConversationId);
+    await endTurn(getAppContext(), false, childConversationId);
 
-    expect(await segmentGaps("system:1:done")).toEqual([NO_REPLY_GAP_MS]);
-    expect(await segmentGaps("archived:open")).toEqual([3 * MINUTE]);
-    expect(await segmentGaps("archived:none")).toEqual([2 * MINUTE]);
-    expect(await segmentGaps("system:2-3:open")).toEqual([]);
+    expect(await segmentGaps(getAppContext(), "system:1:done")).toEqual([
+      NO_REPLY_GAP_MS,
+    ]);
+    expect(await segmentGaps(getAppContext(), "archived:open")).toEqual([
+      3 * MINUTE,
+    ]);
+    expect(await segmentGaps(getAppContext(), "archived:none")).toEqual([
+      2 * MINUTE,
+    ]);
+    expect(await segmentGaps(getAppContext(), "system:2-3:open")).toEqual([]);
   });
 
   it("warms a segment with no gaps of its own with the gaps of its parent", async () => {
@@ -323,10 +352,10 @@ describe("cache warming gap segments", () => {
       mockTitleModel("", {
         onRequest: (request) => warmupRequests.push(request),
       });
-      await endTurn(true, openWorkConversationId);
+      await endTurn(getAppContext(), true, openWorkConversationId);
       await runCacheWarmup(getAppContext(), scheduledWarmup());
 
-      expect(await segmentGaps("user:1:open")).toEqual([]);
+      expect(await segmentGaps(getAppContext(), "user:1:open")).toEqual([]);
       // Without the parent's gaps, the empty segment would skip the warmup.
       expect(warmupRequests).toHaveLength(1);
     } finally {
@@ -338,7 +367,7 @@ describe("cache warming gap segments", () => {
 
   it("does not record a no-reply gap after a reply recorded the real gap", async () => {
     vi.useFakeTimers();
-    await endTurn(true);
+    await endTurn(getAppContext(), true);
     const horizon = scheduledHorizon();
     vi.advanceTimersByTime(7 * MINUTE);
 
@@ -348,12 +377,14 @@ describe("cache warming gap segments", () => {
     const get = state.get.bind(state);
     vi.spyOn(state, "get").mockImplementationOnce(async (key) => {
       const value = await get(key);
-      await endTurn(true);
+      await endTurn(getAppContext(), true);
       return value;
     });
     await runCacheWarmup(getAppContext(), horizon);
 
-    expect(await segmentGaps("user:1:none")).toEqual([7 * MINUTE]);
+    expect(await segmentGaps(getAppContext(), "user:1:none")).toEqual([
+      7 * MINUTE,
+    ]);
   });
 
   it("drops a warmup that arrives after the cache expired without counting a miss", async () => {
@@ -367,7 +398,7 @@ describe("cache warming gap segments", () => {
       );
     }
     mocks.sendCacheWarmup.mockClear();
-    await endTurn(true);
+    await endTurn(getAppContext(), true);
     const warmup = mocks.sendCacheWarmup.mock.calls
       .map(([, sent]) => sent as CacheWarmupMessage)
       .find((sent) => sent.kind === "warmup");
@@ -395,7 +426,7 @@ describe("cache warming gap segments", () => {
     }
     mocks.sendCacheWarmup.mockClear();
     try {
-      await endTurn(true);
+      await endTurn(getAppContext(), true);
       const warmup = scheduledWarmup();
       // The person replies. The warmup comes due before the model call ends.
       const reply = createCacheWarmingRecorder(
@@ -441,7 +472,7 @@ describe("cache warming gap segments", () => {
       }
     });
     try {
-      await endTurn(true);
+      await endTurn(getAppContext(), true);
       expect(scheduledHorizon().conversationId).toBe(conversationId);
     } finally {
       mocks.sendCacheWarmup.mockImplementation(async () => {});
@@ -518,7 +549,7 @@ describe("cache warming gap segments", () => {
       }
 
       // The next idle period lost its image, so its warmup sends nothing.
-      await endTurn(true, conversationId, imageContext);
+      await endTurn(getAppContext(), true, conversationId, imageContext);
       const next = scheduledWarmup();
       await state.delete(imageKey);
       await runCacheWarmup(getAppContext(), next);
@@ -532,7 +563,7 @@ describe("cache warming gap segments", () => {
       // Images over their limit store nothing, so the idle period gets no
       // warmup.
       mocks.sendCacheWarmup.mockClear();
-      await endTurn(true, conversationId, {
+      await endTurn(getAppContext(), true, conversationId, {
         ...imageContext,
         messages: [
           ...imageContext.messages,

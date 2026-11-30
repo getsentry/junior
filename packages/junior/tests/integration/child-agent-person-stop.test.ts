@@ -30,22 +30,24 @@ describe("a person's stop of a child agent", () => {
     {
       input: "new parent work",
       send: (harness: Harness, threadId: string) =>
-        message(harness, threadId, "call-2"),
+        message(getAppContext(), harness, threadId, "call-2"),
       text: "Check it again.",
     },
     {
       input: "a person's message",
       send: (harness: Harness, threadId: string) =>
-        sendPersonMessage(harness, threadId, "person-1"),
+        sendPersonMessage(getAppContext(), harness, threadId, "person-1"),
       text: "What did you find?",
     },
   ])(
     "runs only $input after a person stops a Thread with a waiting task",
     async ({ send, text }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
-        const threadId = await spawn(harness, "call-1", { kind: "thread" });
+        const threadId = await spawn(getAppContext(), harness, "call-1", {
+          kind: "thread",
+        });
         vi.setSystemTime(1_800_000_001_000);
         await stopConversation(getAppContext(), {
           conversationId: threadId,
@@ -56,7 +58,7 @@ describe("a person's stop of a child agent", () => {
 
         vi.setSystemTime(1_800_000_002_000);
         await send(harness, threadId);
-        harness.onRun(finishRun);
+        harness.onRun((run) => finishRun(getAppContext(), run));
         await harness.drain(threadId);
 
         expect(harness.runs).toHaveLength(1);
@@ -79,9 +81,11 @@ describe("a person's stop of a child agent", () => {
     "tells the parent once that a person stopped a $kind while it $when",
     async ({ kind, when }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
-        const taskId = await spawn(harness, `call-${kind}`, { kind });
+        const taskId = await spawn(getAppContext(), harness, `call-${kind}`, {
+          kind,
+        });
         const [parentMessage] = (
           (
             await getConversationWorkState({
@@ -121,7 +125,7 @@ describe("a person's stop of a child agent", () => {
         } else {
           harness.onRun(async (run) => {
             await stopTask();
-            return await finishRun(run);
+            return await finishRun(getAppContext(), run);
           });
           await harness.drain(taskId);
         }
@@ -163,18 +167,18 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once when a person stops a person's Turn in a Thread", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await spawn(harness, "call-person", {
+      const threadId = await spawn(getAppContext(), harness, "call-person", {
         kind: "thread",
       });
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(threadId);
       vi.setSystemTime(1_800_000_001_000);
-      await sendPersonMessage(harness, threadId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
       harness.onRun(async (run) => {
         // The person's Turn has a saved record with the person's Actor.
-        await commitRunInput(run);
+        await commitRunInput(getAppContext(), run);
         vi.setSystemTime(1_800_000_002_000);
         await stopConversation(getAppContext(), {
           conversationId: threadId,
@@ -182,7 +186,7 @@ describe("a person's stop of a child agent", () => {
           queue: harness.queue,
           state: harness.state,
         });
-        return await finishRun(run);
+        return await finishRun(getAppContext(), run);
       });
       await harness.drain(threadId);
 
@@ -214,9 +218,9 @@ describe("a person's stop of a child agent", () => {
 
   it("shows the parent's next Turn that a person stopped a Task", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const taskId = await spawn(harness, "call-report");
+      const taskId = await spawn(getAppContext(), harness, "call-report");
       vi.setSystemTime(1_800_000_001_000);
       await stopConversation(getAppContext(), {
         conversationId: taskId,
@@ -226,7 +230,7 @@ describe("a person's stop of a child agent", () => {
       });
 
       vi.setSystemTime(1_800_000_061_000);
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.processUntilRun(slackParentConversationId);
 
       const parentRuns = harness.runs.filter(
@@ -241,9 +245,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once that a person stopped a Task when a retry follows a failed report", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const taskId = await spawn(harness, "call-1");
+      const taskId = await spawn(getAppContext(), harness, "call-1");
       // The first stop fails when it appends its report to the parent.
       let failed = false;
       const failingParentMailbox = new Proxy(harness.state, {
@@ -291,9 +295,9 @@ describe("a person's stop of a child agent", () => {
 
   it("tells the parent once when a worker takes the task between a stop and its redelivery", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const taskId = await spawn(harness, "call-1");
+      const taskId = await spawn(getAppContext(), harness, "call-1");
       // The first delivery reports the stop, then fails before it saves it.
       let reported = false;
       let failed = false;

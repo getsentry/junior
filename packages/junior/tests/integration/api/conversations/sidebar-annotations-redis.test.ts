@@ -68,8 +68,8 @@ describe("conversation list card reads", () => {
     );
     try {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      await linkGitHubMember();
-      const alice = await signedInViewer("alice@example.com");
+      await linkGitHubMember(getAppContext());
+      const alice = await signedInViewer(getAppContext(), "alice@example.com");
       const store = getAppContext().stores.conversations;
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
@@ -111,6 +111,7 @@ describe("conversation list card reads", () => {
         rows += count;
         // A live read keeps each object, as a webhook does.
         await readLiveCards(
+          getAppContext(),
           alice,
           Array.from({ length: rows }, (_, index) => urlOf(index)),
         );
@@ -159,11 +160,13 @@ describe("conversation list card reads", () => {
 
   test("reads the Conversation cards of a page that has no kept cards in the same SQL statements for any number of rows", async () => {
     await createApp();
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     const store = getAppContext().stores.conversations;
     // Kept cards belong to one viewer, so a new viewer has none.
     const readPage = async (count: number, email: string) => {
-      const viewer = await signedInViewer(email);
+      const viewer = await signedInViewer(getAppContext(), email);
       const ids = Array.from(
         { length: count },
         (_, index) => `slack:C123:${email}-${index}`,

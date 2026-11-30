@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -14,7 +14,6 @@ import { openConversationProjection } from "@/chat/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
   juniorAttachments,
   juniorConversations,
@@ -150,8 +149,6 @@ function visibleEvents(detail: { events: Array<{ data: unknown }> }) {
 }
 
 describe("conversation forks", () => {
-  afterEach(closeConversationFixture);
-
   it("forks a delivered reply once and preserves its old history version", async () => {
     const source = "local:web:fork-source";
     const reply = await storeAnsweredTurn(source, {

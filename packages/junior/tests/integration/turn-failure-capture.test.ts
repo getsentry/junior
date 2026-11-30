@@ -107,7 +107,7 @@ function stepContext(conversationId: string) {
 
 describe("the failure reports of a core Turn's steps", () => {
   it("reports a step's failure through the host, and the step's spans and reports carry its log context", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(getAppContext(), {
       tools: failingTools(
         [new Error("The tools could not be built")],
         [sendTool([])],

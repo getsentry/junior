@@ -41,7 +41,7 @@ const EMPTY_INPUT = { type: "object", properties: {} } as const;
 async function startHarness(conversationId?: string) {
   const executed: string[] = [];
   const app = getAppContext();
-  const harness = await createTurnHarness({
+  const harness = await createTurnHarness(getAppContext(), {
     conversationId,
     tools: async (turn) => ({
       definitions: [
@@ -105,20 +105,18 @@ const CREATOR_ID = "U777";
 // Fires a timer Watch that CREATOR_ID set, through the heartbeat on the core
 // Turn engine.
 async function fireTimer(harness: TurnHarness) {
-  patchConfig({ turnEngine: "core" });
-  await createTimerWatch(getAppContext(), {
+  const app = patchConfig(getAppContext(), { turnEngine: "core" });
+  await createTimerWatch(app, {
     conversationId: harness.conversationId,
     creatorUserId: CREATOR_ID,
     toolCallId: randomUUID(),
     afterMs: 0,
     intent: "Send the digest.",
   });
-  await harness.withAppQueue(() =>
-    runTimerWatchHeartbeat(getAppContext(), {
-      nowMs: Date.now(),
-      queue: createConversationWorkQueueTestAdapter(),
-    }),
-  );
+  await runTimerWatchHeartbeat(harness.withAppQueue(app), {
+    nowMs: Date.now(),
+    queue: createConversationWorkQueueTestAdapter(),
+  });
 }
 
 // Runs the waiting Events once their batching window ends. Placement reads
@@ -311,7 +309,7 @@ describe("core Turn tool review", () => {
     await fireTimer(harness);
     // The secret changes after the first timer's intake, so its subject no
     // longer verifies. The second timer's subject does.
-    patchConfig({
+    patchConfig(getAppContext(), {
       secrets: { ...getAppContext().config.secrets, juniorSecret: "rotated" },
     });
     await fireTimer(harness);
@@ -339,6 +337,7 @@ describe("core Turn tool review", () => {
 
   it("shows Guardian the creator of a creator-mode Automation run as the credential subject", async () => {
     const dispatch = await createAgentDispatchTestRecord(
+      getAppContext(),
       `creator-run-${randomUUID()}`,
       bindScheduledAutomationCredentialSubject(getAppContext(), {
         plugin: "scheduler",
@@ -358,16 +357,14 @@ describe("core Turn tool review", () => {
       callReply("send", "call-1"),
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
-    patchConfig({ turnEngine: "core" });
+    const app = patchConfig(getAppContext(), { turnEngine: "core" });
 
     // The run's mailbox send. The harness made its Conversation.
-    await harness.withAppQueue(() =>
-      appendAndEnqueueInboundMessage(getAppContext(), {
-        message: buildAgentDispatchInboundMessage(dispatch),
-        queue: createConversationWorkQueueTestAdapter(),
-        state: getAppContext().state,
-      }),
-    );
+    await appendAndEnqueueInboundMessage(harness.withAppQueue(app), {
+      message: buildAgentDispatchInboundMessage(dispatch),
+      queue: createConversationWorkQueueTestAdapter(),
+      state: app.state,
+    });
     await harness.runUntilIdle();
 
     expect(executed).toEqual(["call-1"]);

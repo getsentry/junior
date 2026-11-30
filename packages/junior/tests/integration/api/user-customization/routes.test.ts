@@ -42,7 +42,7 @@ describe("user customization API", () => {
   });
 
   it("saves, reads, and clears only the viewer's own text", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,

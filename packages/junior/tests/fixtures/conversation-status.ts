@@ -1,5 +1,5 @@
 /** Shared setup for the Conversation status and tree state tests. */
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { ask } from "./questions";
 import { eq, max } from "drizzle-orm";
@@ -67,9 +67,12 @@ export const failingAgentRunner: AgentRunner = {
 };
 
 /** The newest Event seq of the Conversation. */
-export async function lastSeq(conversationId: string): Promise<number> {
-  const [row] = await getAppContext()
-    .sql.db()
+export async function lastSeq(
+  app: AppContext,
+  conversationId: string,
+): Promise<number> {
+  const [row] = await app.sql
+    .db()
     .select({ seq: max(juniorConversationEvents.seq) })
     .from(juniorConversationEvents)
     .where(eq(juniorConversationEvents.conversationId, conversationId));
@@ -78,16 +81,17 @@ export async function lastSeq(conversationId: string): Promise<number> {
 
 /** Store a Message by the root's actor that starts no Turn. */
 export async function recordStarterMessage(
+  app: AppContext,
   conversationId: string,
 ): Promise<void> {
-  const [root] = await getAppContext()
-    .sql.db()
+  const [root] = await app.sql
+    .db()
     .select({ actorIdentityId: juniorConversations.actorIdentityId })
     .from(juniorConversations)
     .where(eq(juniorConversations.conversationId, conversationId));
-  const seq = (await lastSeq(conversationId)) + 1;
-  await getAppContext()
-    .sql.db()
+  const seq = (await lastSeq(app, conversationId)) + 1;
+  await app.sql
+    .db()
     .insert(juniorConversationEvents)
     .values({
       actorIdentityId: root!.actorIdentityId,
@@ -111,9 +115,12 @@ export function detailPath(conversationId: string): string {
 }
 
 /** Wire Conversation work and the dashboard API as the web test viewer. */
-export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
-  const work = await createConversationWorkHarness(agentRunner);
-  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
+export async function createStatusFixture(
+  appContext: AppContext,
+  agentRunner = neverRunAgentRunner(),
+) {
+  const work = await createConversationWorkHarness(appContext, agentRunner);
+  const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected the web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
   const app = new Hono<JuniorApiEnv>();
@@ -124,11 +131,11 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: appContext,
       conversationWorkQueue: work.queue,
     }),
   );
-  const conversationStore = getAppContext().stores.conversations;
+  const conversationStore = appContext.stores.conversations;
   const services = { conversationStore, queue: work.queue, state: work.state };
   const request = async (path: string, init?: RequestInit) =>
     await app.request(`http://localhost${path}`, init);
@@ -150,14 +157,14 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
     start: async (idempotencyKey: string) =>
       (
         await createAndEnqueueConversation(
-          getAppContext(),
+          appContext,
           { actor, idempotencyKey, message: "Check the release." },
           services,
         )
       ).conversationId,
     send: async (conversationId: string, idempotencyKey: string) =>
       await appendAndEnqueueWebMessage(
-        getAppContext(),
+        appContext,
         { actor, conversationId, idempotencyKey, message: "Try again." },
         services,
       ),
@@ -238,12 +245,13 @@ export async function recordDashboardRoot(
 
 /** Record one assistant reply. */
 export async function recordAnswer(
+  app: AppContext,
   conversationId: string,
   n: number,
   createdAtMs = Date.now(),
   source?: "slack",
 ): Promise<void> {
-  await getAppContext().stores.events.append(conversationId, [
+  await app.stores.events.append(conversationId, [
     {
       data: {
         type: "message",
@@ -259,18 +267,19 @@ export async function recordAnswer(
 
 /** Ask one question as the agent of `conversationId` does. */
 export async function addItem(
+  app: AppContext,
   conversationId: string,
   input: Record<string, unknown>,
 ): Promise<string> {
   const tool = createAskUserQuestionTool(
     {
-      app: getAppContext(),
+      app: app,
       conversationId,
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
     },
     createSlackInboxItemToolServices(
-      getAppContext(),
+      app,
       createConversationWorkQueueTestAdapter,
     ),
   );
@@ -282,8 +291,8 @@ export async function addItem(
 }
 
 /** Start a Watch on a deployment for `conversationId`. */
-export async function watchDeployment(conversationId: string) {
-  return await createWatch(getAppContext(), {
+export async function watchDeployment(app: AppContext, conversationId: string) {
+  return await createWatch(app, {
     conversationId,
     events: ["deployment.succeeded"],
     expiresAtMs: Date.now() + 3_600_000,

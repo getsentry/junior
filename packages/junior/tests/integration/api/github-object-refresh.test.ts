@@ -18,13 +18,14 @@ import {
 import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-queue";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
+import { getAppContext } from "@/app/context";
 
 const DASHBOARD = "https://junior.example.com";
 const BOT_EMAIL = "41898282+junior-test[bot]@users.noreply.github.com";
 
 describe("GitHub pull request cache refresh", () => {
   beforeEach(() => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: DASHBOARD,
       },
@@ -69,9 +70,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -176,9 +177,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const urls = [35, 34].map((number) => `${GITHUB_REPO}/pull/${number}`);
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -229,9 +230,9 @@ describe("GitHub pull request cache refresh", () => {
     );
     const queries = stubGraphql({ cards: [34, 35, 36].map(cardNode) });
     const app = await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const urls = [34, 35, 36].map((number) => `${GITHUB_REPO}/pull/${number}`);
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -291,9 +292,9 @@ describe("GitHub pull request cache refresh", () => {
       cards: (asked) => (asked.length > 13 ? 502 : nodes),
     });
     await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const urls = numbers.map((number) => `${GITHUB_REPO}/pull/${number}`);
 
     const cards = (await read(...urls)).objects;
@@ -352,9 +353,9 @@ describe("GitHub pull request cache refresh", () => {
       }),
     );
     const app = await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
     vi.setSystemTime(start);
@@ -396,9 +397,9 @@ describe("GitHub pull request cache refresh", () => {
     );
     stubGraphql({});
     await createGitHubApp();
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -452,9 +453,9 @@ describe("GitHub pull request cache refresh", () => {
     const queries = stubGraphql({ patches: [patch] });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -500,9 +501,9 @@ describe("GitHub pull request cache refresh", () => {
     );
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -543,9 +544,9 @@ describe("GitHub pull request cache refresh", () => {
     stubGraphql({});
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
     vi.setSystemTime(start);
@@ -603,9 +604,9 @@ describe("GitHub pull request cache refresh", () => {
     const queries = stubGraphql({ cards: () => [answers.shift()!] });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -672,9 +673,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -728,9 +729,9 @@ describe("GitHub pull request cache refresh", () => {
     );
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -788,9 +789,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -839,9 +840,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");
@@ -891,9 +892,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");
@@ -950,9 +951,9 @@ describe("GitHub pull request cache refresh", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    patchConfig({ dashboard: { baseURL: DASHBOARD } });
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    patchConfig(getAppContext(), { dashboard: { baseURL: DASHBOARD } });
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse("2026-01-02T06:00:00Z");

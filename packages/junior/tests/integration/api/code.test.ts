@@ -39,7 +39,7 @@ describe("code API", () => {
   });
 
   test("reports code changes across hosting services", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -153,7 +153,7 @@ describe("code API", () => {
   });
 
   test("counts and lists code changes by state, past one page", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -316,7 +316,7 @@ describe("code API", () => {
   });
 
   test("reports one repository with its conversations and Workspaces", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     vi.setSystemTime(new Date("2026-08-24T12:00:00.000Z"));
     try {
       await migrateSchema(fixture.sql);
@@ -434,7 +434,7 @@ describe("code API", () => {
   });
 
   test("lets a plugin read its code changes by repository, state, and age, and rename the repository", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const github = createPluginCodeChanges(getAppContext(), "github");

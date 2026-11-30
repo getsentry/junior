@@ -27,7 +27,7 @@ describe("Conversation lineage", () => {
   let store: SqlStore;
 
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(getAppContext());
     await migrateSchema(fixture.sql);
     store = createSqlStore(fixture.sql, getAppContext().state);
     await store.recordActivity({

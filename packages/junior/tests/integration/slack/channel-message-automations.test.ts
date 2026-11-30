@@ -120,7 +120,7 @@ async function postChannelMessage(input: {
 describe("Slack channel-message automations", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(getAppContext());
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
@@ -147,6 +147,7 @@ describe("Slack channel-message automations", () => {
   it("runs for new top-level messages in its own channel and replies in their threads", async () => {
     const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -260,6 +261,7 @@ describe("Slack channel-message automations", () => {
   it("runs for bot posts only when its match names the bot", async () => {
     const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -311,6 +313,7 @@ describe("Slack channel-message automations", () => {
   it("runs for app integration posts that have no user only when its match names the bot ID", async () => {
     const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -407,6 +410,7 @@ describe("Slack channel-message automations", () => {
 
   it("runs for app integration posts only when Slack places the bot in this workspace", async () => {
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -493,6 +497,7 @@ describe("Slack channel-message automations", () => {
   it("runs for thread replies only when its match names the thread location", async () => {
     const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -556,6 +561,7 @@ describe("Slack channel-message automations", () => {
   it("watches only the channel where the automation posts", async () => {
     const catalog = buildEventCatalog(getAppContext());
     const channelContext = context(
+      getAppContext(),
       "U123",
       "C123",
       "public",
@@ -657,7 +663,14 @@ describe("Slack channel-message automations", () => {
         createAutomationTool(
           getAppContext(),
           automationToolContext(
-            context("U123", "D123", "private", undefined, TEAM_ID),
+            context(
+              getAppContext(),
+              "U123",
+              "D123",
+              "private",
+              undefined,
+              TEAM_ID,
+            ),
           ),
           catalog,
         ),

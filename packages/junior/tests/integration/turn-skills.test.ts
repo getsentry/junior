@@ -42,8 +42,8 @@ const DEPLOY_CHECKLIST = {
   disableModelInvocation: true,
 };
 
-async function useSkills(skills: Parameters<typeof installTestSkills>[0]) {
-  cleanups.push(await installTestSkills(skills));
+async function useSkills(skills: Parameters<typeof installTestSkills>[1]) {
+  cleanups.push(await installTestSkills(getAppContext(), skills));
 }
 
 function loadSkillCall(skillName: string, id: string): AssistantMessage {
@@ -81,7 +81,9 @@ async function storedSections() {
 describe("the skills of a core Turn", () => {
   it("loads a skill that the request fits from the host, with no sandbox", async () => {
     await useSkills([RELEASE_NOTES]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
 
     const result = await runLoadSkillTurn(
       "Write the release notes.",
@@ -112,7 +114,9 @@ describe("the skills of a core Turn", () => {
 
   it("fails an unknown skill with an error that names the loadable skills", async () => {
     await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
 
     const result = await runLoadSkillTurn(
       "Write the changelog.",
@@ -129,7 +133,9 @@ describe("the skills of a core Turn", () => {
 
   it("loads a manual-only skill only after a person invokes it, then for the rest of the Conversation", async () => {
     await useSkills([DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
 
     const plainWords = await runLoadSkillTurn(
       "Use the deploy-checklist skill.",
@@ -160,7 +166,9 @@ describe("the skills of a core Turn", () => {
 
   it("does not unlock a manual-only skill from text that no person typed", async () => {
     await useSkills([DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
     await setModelReplies([
       loadSkillCall("deploy-checklist", "call-1"),
       reply("Done."),
@@ -182,7 +190,9 @@ describe("the skills of a core Turn", () => {
 
   it("lists the model's skills in the system prompt, and sends a changed list once", async () => {
     await useSkills([RELEASE_NOTES, DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
     await setModelReplies([reply("One."), reply("Two.")]);
     await harness.send({ text: "First." });
     await harness.runUntilIdle();

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { recordCodeChange } from "@/chat/code/store";
@@ -25,7 +26,7 @@ describe("Guardian call facts", () => {
   let fixture: ReturnType<typeof createConfiguredJuniorSqlFixture>;
 
   beforeEach(async () => {
-    fixture = createConfiguredJuniorSqlFixture();
+    fixture = createConfiguredJuniorSqlFixture(getAppContext());
     await migrateSchema(fixture.sql);
     await recordCodeChange(fixture.sql.db(), "github", ownPullRequest);
   });

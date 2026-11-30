@@ -85,7 +85,7 @@ async function anaChange(args: {
 }
 
 async function cardApi(email: string) {
-  const viewer = await signedInViewer(email);
+  const viewer = await signedInViewer(getAppContext(), email);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -106,7 +106,7 @@ describe("person card API", () => {
   beforeEach(async () => {
     // The GitHub plugin builds the code links.
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: DASHBOARD,
       },

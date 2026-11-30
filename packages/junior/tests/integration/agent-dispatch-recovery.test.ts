@@ -47,8 +47,12 @@ describe("agent dispatch recovery", () => {
   });
 
   it("projects a failed turn's diagnostic and runs a turn again after a thrown error", async () => {
-    const dispatch = await createDispatch("model-failure-detail");
+    const dispatch = await createDispatch(
+      getAppContext(),
+      "model-failure-detail",
+    );
     const agentRunner = createModelAgentRunner(
+      getAppContext(),
       createModelStream([
         {
           type: "error",
@@ -62,8 +66,10 @@ describe("agent dispatch recovery", () => {
       ]),
     );
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, runtime, state } =
-      await createConversationWorkHarness(agentRunner);
+    const { queue, run, runtime, state } = await createConversationWorkHarness(
+      getAppContext(),
+      agentRunner,
+    );
     await expect(
       runtime.runDispatchTurn(dispatch, {
         ack: vi.fn(async () => {}),
@@ -91,7 +97,7 @@ describe("agent dispatch recovery", () => {
     });
 
     // A paused run whose resume fails ends the dispatch on that delivery.
-    const unresumable = await createDispatch("resume-failure");
+    const unresumable = await createDispatch(getAppContext(), "resume-failure");
     await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId: getDispatchConversationId(unresumable),
@@ -111,7 +117,7 @@ describe("agent dispatch recovery", () => {
     });
     // A thrown runtime error fails the turn without a dispatch outcome, so
     // the next delivery runs it again.
-    const interrupted = await createDispatch("thrown-error");
+    const interrupted = await createDispatch(getAppContext(), "thrown-error");
     runAgent.mockRejectedValueOnce(new Error("Sandbox setup failed"));
 
     for (const replayed of [dispatch, unresumable, interrupted]) {
@@ -155,6 +161,7 @@ describe("agent dispatch recovery", () => {
 
   it("resumes dispatch work after a timeout and ends it at its reply", async () => {
     const dispatch = await createDispatch(
+      getAppContext(),
       "resume",
       {
         type: "user",
@@ -180,6 +187,7 @@ describe("agent dispatch recovery", () => {
       { ...destination, threadTs: "1700000000.000300" },
     );
     const agentRunner = createModelAgentRunner(
+      getAppContext(),
       createModelStream([
         { type: "toolCall", name: "systemTime", arguments: {} },
         // The host deadline aborts this request, so the Turn pauses.
@@ -199,8 +207,10 @@ describe("agent dispatch recovery", () => {
       ]),
     );
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, state } =
-      await createConversationWorkHarness(agentRunner);
+    const { queue, run, state } = await createConversationWorkHarness(
+      getAppContext(),
+      agentRunner,
+    );
 
     const requestBudgetMs =
       (getAppContext().config.functionMaxDurationSeconds -
@@ -283,8 +293,9 @@ describe("agent dispatch recovery", () => {
       now: 1_800_000_000_000,
       toFake: ["Date", "setInterval", "clearInterval"],
     });
-    const dispatch = await createDispatch("killed-worker");
+    const dispatch = await createDispatch(getAppContext(), "killed-worker");
     const { killWorker, queue, state } = await createConversationWorkHarness(
+      getAppContext(),
       neverRunAgentRunner(),
     );
 
@@ -294,7 +305,7 @@ describe("agent dispatch recovery", () => {
       await killWorker(
         queue.takeMessageFor(getDispatchConversationId(dispatch)),
       );
-      await runHeartbeatAfterLeasesExpire(queue);
+      await runHeartbeatAfterLeasesExpire(getAppContext(), queue);
     }
 
     await expect(
@@ -306,7 +317,10 @@ describe("agent dispatch recovery", () => {
   });
 
   it("repairs a pending mailbox append without owning execution recovery", async () => {
-    const dispatch = await createDispatch("mailbox-append-repair");
+    const dispatch = await createDispatch(
+      getAppContext(),
+      "mailbox-append-repair",
+    );
     const queue = createConversationWorkQueueTestAdapter();
     const nowMs = Date.now();
     await expect(

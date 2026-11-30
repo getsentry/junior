@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 
@@ -12,8 +12,11 @@ export function testViewer(email: string): User {
  * reads Participant rows by User id, so a viewer that must match a
  * Participant needs this, not `testViewer`.
  */
-export async function signedInViewer(email: string): Promise<User> {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+export async function signedInViewer(
+  app: AppContext,
+  email: string,
+): Promise<User> {
+  const viewer = await resolveViewerUser(app, email);
   if (!viewer) throw new Error(`Expected a viewer for ${email}`);
   return viewer;
 }

@@ -42,7 +42,7 @@ async function createGitHubApp() {
     pluginTaskQueue: tasks.pluginTaskQueue,
     waitUntil: waitUntil.fn,
   }));
-  await prepareSlackParentConversation();
+  await prepareSlackParentConversation(getAppContext());
   await migratePluginSchemas(getAppContext().sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
@@ -522,7 +522,7 @@ describe("a GitHub issue of a renamed repository", () => {
       "264270552+sentry-junior[bot]@users.noreply.github.com",
     );
     await createGitHubApp();
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
@@ -536,7 +536,9 @@ describe("a GitHub issue of a renamed repository", () => {
   /** Create issue #4254 of `getsentry/junior` from the person's Turn. */
   async function createIssue(): Promise<void> {
     // The footer that links the issue to its Conversation needs a link.
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     await runTool(
       "github_createIssue",
       {

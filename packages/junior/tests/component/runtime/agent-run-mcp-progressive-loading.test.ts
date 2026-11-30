@@ -858,7 +858,11 @@ describe("executeAgentRun progressive MCP loading", () => {
       threadTs: "1712345.0001",
       turnId: "turn-1",
     });
-    await recordTurnStart(context.conversationId, context.turnId);
+    await recordTurnStart(
+      getAppContext(),
+      context.conversationId,
+      context.turnId,
+    );
 
     const firstError = await executeAgentRun(getAppContext(), context);
 
@@ -1616,7 +1620,11 @@ describe("executeAgentRun progressive MCP loading", () => {
       threadTs: "1712345.0004",
       turnId: "turn-4",
     });
-    await recordTurnStart(context.conversationId, context.turnId);
+    await recordTurnStart(
+      getAppContext(),
+      context.conversationId,
+      context.turnId,
+    );
 
     const firstError = await executeAgentRun(getAppContext(), context);
 

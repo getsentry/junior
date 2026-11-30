@@ -10,7 +10,7 @@ useAppContext();
 let originalBotConfig: BotConfig;
 
 beforeEach(() => {
-  originalBotConfig = { ...useConfig().config.bot };
+  originalBotConfig = { ...useConfig(getAppContext()).config.bot };
 });
 
 describe("createApp model config", () => {

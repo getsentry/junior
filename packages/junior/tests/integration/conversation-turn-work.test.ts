@@ -27,7 +27,6 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  closeConversationFixture,
   createConversationFixture,
   requireConversationTurn,
 } from "../fixtures/conversation";
@@ -36,13 +35,12 @@ import { createModelStream } from "../fixtures/model-stream";
 
 describe("Conversation mailbox Turn work", () => {
   afterEach(async () => {
-    await closeConversationFixture();
     vi.restoreAllMocks();
   });
 
   it("derives a durable create id and returns the same conversation on retry", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const expectedConversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "create-1",
@@ -103,7 +101,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("runs a public web Message with public Source visibility", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -145,14 +143,14 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Stored only in Junior." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     const background: Promise<unknown>[] = [];
     await expect(
@@ -246,7 +244,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("feeds private source visibility into the agent run, also for a root with none", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -291,14 +289,14 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Private reply stays in Junior." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     for (const conversationId of [
       accepted.conversationId,
@@ -319,7 +317,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("reports a lost lease when cancelled input acknowledgement fails", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -345,14 +343,14 @@ describe("Conversation mailbox Turn work", () => {
     const agentRuns: AgentRun[] = [];
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Cancelled Turn must not reach the agent." },
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     await expect(
       run({
@@ -378,7 +376,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("resumes a paused dashboard Turn before a deferred event, and compacts it after the yield", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const accepted = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -419,7 +417,7 @@ describe("Conversation mailbox Turn work", () => {
     let dashboardStarted = false;
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         if (run.turnId === dashboardTurnId && !dashboardStarted) {
           dashboardStarted = true;
@@ -442,7 +440,7 @@ describe("Conversation mailbox Turn work", () => {
         );
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     await expect(
       processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
@@ -490,7 +488,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("runs and resumes a event with a local Destination", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "event-root-1",
@@ -552,7 +550,7 @@ describe("Conversation mailbox Turn work", () => {
     let firstRun = true;
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         if (firstRun) {
           firstRun = false;
@@ -572,7 +570,7 @@ describe("Conversation mailbox Turn work", () => {
         ]);
       }),
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     await expect(
       processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
@@ -665,7 +663,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("delivers a resumed event from the Conversation Location", async () => {
     const { conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversationId = "slack:C123";
     const destination = {
       platform: "slack" as const,
@@ -715,7 +713,7 @@ describe("Conversation mailbox Turn work", () => {
     }));
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         if (firstRun) {
           firstRun = false;
@@ -730,7 +728,7 @@ describe("Conversation mailbox Turn work", () => {
       }),
       deliverMessage,
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     await expect(
       processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
@@ -771,7 +769,7 @@ describe("Conversation mailbox Turn work", () => {
 
   it("keeps dashboard input in Junior without abandoning a Slack auth pause", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversationId = "slack:C1200:1712345.1200";
     const slackDestination = {
       platform: "slack" as const,
@@ -874,7 +872,7 @@ describe("Conversation mailbox Turn work", () => {
     const deliverMessage = vi.fn(async () => ({}));
     const worker = createConversationTurnWorker(
       getAppContext(),
-      createModelAgentRunnerForRun((run) => {
+      createModelAgentRunnerForRun(getAppContext(), (run) => {
         agentRuns.push(run);
         return createModelStream([
           { type: "text", text: "Dashboard-only reply." },
@@ -882,7 +880,7 @@ describe("Conversation mailbox Turn work", () => {
       }),
       deliverMessage,
     );
-    const run = requireConversationTurn(worker);
+    const run = requireConversationTurn(getAppContext(), worker);
 
     await expect(
       processConversationQueueMessage(getAppContext(), queue.takeMessage(), {

@@ -58,7 +58,7 @@ describe("user customization tool", () => {
       Object.keys(createTools([], {}, runtime));
     expect(toolNames(context())).not.toContain("updateUserCustomization");
 
-    patchConfig({
+    patchConfig(getAppContext(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,
@@ -80,7 +80,7 @@ describe("user customization tool", () => {
   });
 
   it("replaces the current user's text and rejects people without a user", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       experimental: {
         ...SUITE_EXPERIMENTAL,
         "user-customization": true,

@@ -32,7 +32,7 @@ function createRuntime(
   } = {},
 ) {
   const services = args.services ?? {};
-  return createTestChatRuntime({
+  return createTestChatRuntime(getAppContext(), {
     queue: args.queue,
     services: {
       ...services,
@@ -125,7 +125,7 @@ describe("bot handlers (integration)", () => {
     const conversationId = "slack:C9TIMEDUP:1700000000.000";
     const destination = slackDestination("C9TIMEDUP");
     const activeSessionId = "turn_msg-duplicate";
-    await recordTurnStart(conversationId, activeSessionId);
+    await recordTurnStart(getAppContext(), conversationId, activeSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId,
       destination,
@@ -177,7 +177,7 @@ describe("bot handlers (integration)", () => {
     const conversationId = "slack:C9TIMEFAIL:1700000000.000";
     const destination = slackDestination("C9TIMEFAIL");
     const activeSessionId = "turn_msg-original";
-    await recordTurnStart(conversationId, activeSessionId);
+    await recordTurnStart(getAppContext(), conversationId, activeSessionId);
     await upsertTurnRecord(getAppContext(), {
       conversationId,
       destination,

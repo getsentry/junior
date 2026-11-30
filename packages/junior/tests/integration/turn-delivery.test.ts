@@ -134,7 +134,7 @@ describe("Turn delivery", () => {
   let harness: TurnHarness;
 
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
   });
 
   afterEach(async () => {
@@ -628,7 +628,7 @@ describe("Turn delivery with a test step", () => {
   let recording: ReturnType<typeof createRecordingDelivery>;
 
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(getAppContext());
     ({ turnId } = engine);
     recording = createRecordingDelivery();
     engine.queue.mount(
@@ -652,7 +652,7 @@ describe("Turn delivery with a test step", () => {
 
   /** Runs a step whose reply `text` misses an input that arrives during it. */
   function advanceStaleStep(text: string) {
-    const step = stepWith([reply(text)]);
+    const step = stepWith(getAppContext(), [reply(text)]);
     // The reply is dropped, and the Turn runs the step again.
     return engine.advance({
       ...step,
@@ -676,7 +676,9 @@ describe("Turn delivery with a test step", () => {
     await deliver();
     expect(recording.sends()).toEqual([]);
 
-    await engine.advance(stepWith([reply("Three, and none failed.")]));
+    await engine.advance(
+      stepWith(getAppContext(), [reply("Three, and none failed.")]),
+    );
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",
     });

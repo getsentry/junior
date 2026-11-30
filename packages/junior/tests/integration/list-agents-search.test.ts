@@ -69,10 +69,10 @@ describe("listAgents query", () => {
     });
     const requester = await recordPublic("CREQUEST", "Planning");
     // An older child agent of the requester still ranks first.
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     let child: string;
     try {
-      child = await startChildAgent({
+      child = await startChildAgent(getAppContext(), {
         actor: slackSpawnInput.actor,
         conversationStore: harness.conversationStore,
         idempotencyKey: "launch-child",
@@ -88,14 +88,17 @@ describe("listAgents query", () => {
     }
     // Its person takes part in this one. It matches the query less closely
     // than the other public match and still ranks before it.
-    const person = await signedInViewer("list-agents-person@example.com");
+    const person = await signedInViewer(
+      getAppContext(),
+      "list-agents-person@example.com",
+    );
     const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
     });
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -190,7 +193,7 @@ describe("listAgents query", () => {
       key: "getsentry/junior#1805",
       url: "https://github.com/getsentry/junior/pull/1805",
     });
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -239,7 +242,9 @@ describe("listAgents query", () => {
     });
 
     // Without the dashboard, the Slack thread is the link.
-    const withoutDashboard = patchConfig({ dashboard: undefined });
+    const withoutDashboard = patchConfig(getAppContext(), {
+      dashboard: undefined,
+    });
     queueSlackApiResponse("chat.getPermalink", {
       body: chatGetPermalinkOk({
         permalink:
@@ -299,7 +304,7 @@ describe("listAgents query", () => {
       }),
     ]);
 
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
@@ -445,7 +450,7 @@ describe("listAgents query", () => {
       return conversationId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation({
+      await seedMcpAutomation(getAppContext(), {
         email: "list-agents-runs@example.com",
         id,
         instruction: "Post the digest.",

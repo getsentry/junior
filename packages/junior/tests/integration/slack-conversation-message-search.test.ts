@@ -108,7 +108,7 @@ describe("searchConversationMessages", () => {
     });
 
     // With the dashboard, its link replaces the Slack thread link.
-    const dashboardApp = patchConfig({
+    const dashboardApp = patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },

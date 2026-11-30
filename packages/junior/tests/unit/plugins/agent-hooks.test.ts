@@ -2231,7 +2231,7 @@ describe("getPluginTools channel resolution", () => {
   });
 
   it("exposes the dashboard conversation link outside Slack", () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },

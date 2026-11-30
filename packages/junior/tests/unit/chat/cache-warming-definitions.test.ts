@@ -157,7 +157,7 @@ describe("cache warming definitions", () => {
   beforeEach(() => {
     // Deployments load their config from env, and they share one Redis.
     vi.stubEnv("JUNIOR_STATE_ADAPTER", "redis");
-    useConfig();
+    useConfig(getAppContext());
     installTestAppContext();
   });
 

@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createUserLookupTool } from "@/chat/tools/user-lookup";
@@ -13,10 +13,10 @@ export async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 /** Build `userLookup` for the test workspace with Slack and GitHub. */
-export function lookupTool() {
+export function lookupTool(app: AppContext) {
   const teamId = parseSlackTeamId("T0TEST");
   if (!teamId) throw new Error("invalid test team id");
-  return createUserLookupTool(getAppContext(), teamId, ["slack", "github"], {
+  return createUserLookupTool(app, teamId, ["slack", "github"], {
     fetch: async () => {
       throw new Error("userLookup tests make no provider requests");
     },
@@ -27,37 +27,31 @@ export function lookupTool() {
  * Store a Slack person who linked a GitHub account, and return their Slack
  * Identity.
  */
-export async function seedLinkedIdentities(input: {
-  githubId: string;
-  githubHandle: string;
-  slackUserId: string;
-  slackHandle: string;
-}) {
-  const slackIdentity = await upsertIdentity(
-    getAppContext(),
-    getAppContext().sql,
-    {
-      kind: "user",
-      provider: "slack",
-      providerTenantId: "T0TEST",
-      providerSubjectId: input.slackUserId,
-      email: `${input.slackHandle}@sentry.io`,
-      emailVerified: true,
-      displayName: input.slackHandle,
-      handle: input.slackHandle,
-    },
-  );
+export async function seedLinkedIdentities(
+  app: AppContext,
+  input: {
+    githubId: string;
+    githubHandle: string;
+    slackUserId: string;
+    slackHandle: string;
+  },
+) {
+  const slackIdentity = await upsertIdentity(app, app.sql, {
+    kind: "user",
+    provider: "slack",
+    providerTenantId: "T0TEST",
+    providerSubjectId: input.slackUserId,
+    email: `${input.slackHandle}@sentry.io`,
+    emailVerified: true,
+    displayName: input.slackHandle,
+    handle: input.slackHandle,
+  });
   if (!slackIdentity.userId) throw new Error("missing linked user");
-  await upsertLinkedIdentity(
-    getAppContext(),
-    getAppContext().sql,
-    slackIdentity.userId,
-    {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: input.githubId,
-      handle: input.githubHandle,
-    },
-  );
+  await upsertLinkedIdentity(app, app.sql, slackIdentity.userId, {
+    kind: "user",
+    provider: "github",
+    providerSubjectId: input.githubId,
+    handle: input.githubHandle,
+  });
   return slackIdentity;
 }

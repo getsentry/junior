@@ -49,7 +49,7 @@ async function recordConversation(participants: string[]) {
       .values({
         lastMessageAt: new Date("2026-01-02T03:04:05.000Z"),
         rootConversationId: CONVERSATION_ID,
-        userId: (await signedInViewer(email)).id,
+        userId: (await signedInViewer(getAppContext(), email)).id,
       });
   }
 }
@@ -69,7 +69,9 @@ async function attachAs(
   url: string,
   conversationId = CONVERSATION_ID,
 ) {
-  const response = await apiAs(await signedInViewer(email)).request(
+  const response = await apiAs(
+    await signedInViewer(getAppContext(), email),
+  ).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/annotations`,
     {
       body: JSON.stringify({ url }),
@@ -160,7 +162,7 @@ describe("attach a linked object", () => {
     expect(JSON.stringify(annotations)).not.toContain("Launch <plan>");
 
     // Bob takes part, but cannot open the object, so he sees only the link.
-    const bob = apiAs(await signedInViewer("bob@example.com"));
+    const bob = apiAs(await signedInViewer(getAppContext(), "bob@example.com"));
     const path = `http://localhost/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`;
     for (const url of [path, `${path}/events?event=0&limit=50`]) {
       const response = await bob.request(url);
@@ -197,7 +199,9 @@ describe("attach a linked object", () => {
   it("attaches nothing for a viewer who cannot see the object or write to the Conversation", async () => {
     // Bob is a participant, but cannot see the object. He gets no card and
     // no Attach, even though `resolve` would return it.
-    const card = await apiAs(await signedInViewer("bob@example.com")).request(
+    const card = await apiAs(
+      await signedInViewer(getAppContext(), "bob@example.com"),
+    ).request(
       `http://localhost/api/objects?url=${encodeURIComponent(DOC_URL)}`,
     );
     expect(await card.json()).toEqual({ objects: [] });

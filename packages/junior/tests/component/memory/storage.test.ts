@@ -714,7 +714,7 @@ describe("memory plugin storage", () => {
   });
 
   it("defaults memory extraction to the host default model", () => {
-    useConfig({}, { AI_MEMORY_MODEL: undefined });
+    useConfig(getAppContext(), {}, { AI_MEMORY_MODEL: undefined });
 
     expect(memoryRegistration(getAppContext()).model).toEqual({
       structuredModel: "default",
@@ -953,7 +953,11 @@ describe("memory plugin storage", () => {
   });
 
   it("uses AI_MEMORY_MODEL as the memory plugin model default", async () => {
-    useConfig({}, { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" });
+    useConfig(
+      getAppContext(),
+      {},
+      { AI_MEMORY_MODEL: "anthropic/claude-sonnet-4.6" },
+    );
 
     expect(memoryRegistration(getAppContext()).model).toEqual({
       structuredModelId: "anthropic/claude-sonnet-4.6",

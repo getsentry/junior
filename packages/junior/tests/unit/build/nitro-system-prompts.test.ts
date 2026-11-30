@@ -159,7 +159,7 @@ describe("juniorNitro system prompts", () => {
       sections.find((section) => section.name === "identity");
 
     expect(named.config).toContain('export const botName = "jr";');
-    useConfig({ bot: { userName: "jr" } });
+    useConfig(getAppContext(), { bot: { userName: "jr" } });
     for (const platform of ["slack", "local"] as const) {
       const sections = table[platform].conversation;
       // The runtime builds the same prompt when its bot name is `jr`.

@@ -54,7 +54,7 @@ function contextBlocks(call: ModelCall | undefined): string[] {
 
 describe("the Turn context of a core Turn", () => {
   it("comes before the person's input, which is a current instruction", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies([reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
 
@@ -78,7 +78,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("wraps local CLI input as an instruction with no author, as main does", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies([reply("Hi.")]);
     await harness.send({
       text: "Hello from the terminal.",
@@ -95,7 +95,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows a note saved between two Turns to the second Turn only", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
@@ -124,7 +124,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("tells the next Turn that the previous Turn failed", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies([modelRejected(), reply("Three.")]);
     const failed = await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
@@ -145,7 +145,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows an open To-do review once, so plugins see their earlier contributions", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies(
       Array.from({ length: 5 }, (_, index) => reply(`Reply ${index + 1}.`)),
     );
@@ -182,7 +182,9 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("is not added again in the step after a tool call", async () => {
-    harness = await createTurnHarness({ tools: [sendTool([])] });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: [sendTool([])],
+    });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
     await harness.send({ text: "Send it." });
 
@@ -196,7 +198,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows the notes once, also when an input arrives in the running Turn", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(getAppContext(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -221,7 +223,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("shows the notes when the Turn's first step closes an earlier Turn's tool calls", async () => {
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(getAppContext(), {
       tools: [sendTool([])],
       leaseMs: ONE_STEP_LEASE_MS,
     });
@@ -252,7 +254,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("asks plugins only what the person typed, not a carried Event", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     const embedded = mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
@@ -284,7 +286,9 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("acts for the person when a carried Event is newer than the person's input", async () => {
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
     mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Looking.")]);
     const event = await harness.append({
@@ -320,7 +324,7 @@ describe("the Turn context of a core Turn", () => {
   });
 
   it("sends a runtime input, such as an answer, as written, and asks what it asks", async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     const embedded = mockEmbeddings(() => [1, 0]);
     await setModelReplies([reply("Deploying.")]);
     const answer =
