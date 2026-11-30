@@ -11,22 +11,11 @@ related:
 
 The Notion plugin uses Notion's hosted MCP server so Slack users can search, query, comment on, create, update, and move content from their own Notion account context.
 
-Junior exposes a deliberately limited Notion tool surface:
-
-- `notion-search`
-- `notion-fetch`
-- `notion-query-data-sources`
-- `notion-get-comments`
-- `notion-get-teams`
-- `notion-get-async-task`
-- `notion-create-pages`
-- `notion-update-page`
-- `notion-create-comment`
-- `notion-move-pages`
-
-Broader administrative or destructive operations stay out of scope. Notion
-MCP has no tool to edit share settings, so Junior changes who can see a page
-only by moving it to a new parent.
+Junior exposes every tool that Notion's MCP server lists. Read tools, such
+as `notion-search`, `notion-fetch`, and `notion-query-data-sources`, skip
+action review. Every other tool goes through it, also tools that Notion adds
+later. Notion MCP has no tool to edit share settings, so Junior changes who
+can see a page only by moving it to a new parent.
 
 Notion search is still title-biased. Requests work best when users search for the exact page or data source title they want to open.
 
@@ -81,10 +70,11 @@ can read and write Notion too.
 If the dashboard is not available, run `junior service-account connect notion`
 on a machine with a browser and the deployment `REDIS_URL`.
 
-The service account can use every Notion tool except `notion-move-pages`. To
-move pages, Junior still asks the person to connect their own Notion account,
-because a move changes who can see the moved pages. After they connect, Junior
-uses their account for all Notion tools.
+The service account can use the read tools, `notion-create-pages`,
+`notion-update-page`, and `notion-create-comment`. For any other tool, such
+as moving or deleting pages, Junior asks the person to connect their own
+Notion account, because those tools can change who can see pages or remove
+them. After they connect, Junior uses their account for all Notion tools.
 
 To remove the account, click **Disconnect** on the Admin page, or run
 `junior service-account disconnect notion`. Then
@@ -97,7 +87,7 @@ per-user OAuth.
 To stop people from connecting their own Notion accounts, turn off user
 OAuth in your plugin list. Then everyone uses the shared account, and Junior
 never sends a Notion connect link. Junior hides the Notion tools that the
-service account does not list, so moving pages is not available:
+service account does not list, such as moving pages:
 
 ```ts title="plugins.ts"
 export const plugins = defineJuniorPlugins([notionPlugin()], {
@@ -138,7 +128,7 @@ connect, and it never uses the service account.
 
 - Junior defaults to read-only lookup unless the user explicitly asks to create, edit, or move Notion content.
 - Write tools go through Junior's normal MCP action review path.
-- Database deletion, schema redesign, and other broad administrative operations stay out of scope.
+- Junior deletes, restores, or changes a database schema only when the user explicitly asks for that change.
 - Permission failures remain user-scoped. Junior can only act on Notion content the authenticated user can access.
 - With a service account, anyone who can talk to Junior can read what that account can read, and create or update pages and add comments where that account can.
 - Each successful tool call emits the `mcp.tool_call.completed` audit event. `app.credential.account` shows whether the service account or the person's own account made the call. See [Audit events](/extend/build-a-plugin/#audit-events).

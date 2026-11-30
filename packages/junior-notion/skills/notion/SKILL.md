@@ -24,15 +24,9 @@ Use this skill for Notion search, fetch, and limited write workflows.
 
 3. Use the live Notion tool surface:
 
-- Prefer these allowlisted operations when present:
-  - search, fetch, and query data sources
-  - get teams
-  - get and create comments
-  - create pages, update page, and get async task
-  - move pages
-- Discover the current write tool before promising a write, and copy only fields justified by its live schema.
+- Every tool that Notion's MCP server lists is available. Discover the tool you need before you promise a write, and copy only fields justified by its live schema.
 - Do not claim write support if the needed operation is unavailable.
-- Do not use broader administrative or destructive Notion operations even if they appear in discovery.
+- Delete, trash, restore, and schema changes need an explicit request for that exact change.
 
 4. Search Notion:
 
@@ -79,4 +73,3 @@ Use this skill for Notion search, fetch, and limited write workflows.
 - For scoped requests like "US holidays" or "2026 holidays", apply the user's scope when reading the fetched content and state any assumption you made if the source mixes multiple geos or years.
 - If search returns no accessible matches, say that no accessible pages or data sources matched and note that the content may be outside the user's Notion permissions or poorly matched by title.
 - If content retrieval fails for the top result, return the best matching Notion URL and explain that the result could not be fetched for summarization.
-- Leave database deletion, schema redesign, and other broad administrative operations out of scope.
