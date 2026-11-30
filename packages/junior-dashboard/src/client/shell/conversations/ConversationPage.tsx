@@ -406,6 +406,13 @@ export function ConversationPage(props: {
     { conversation, detail: conversationDetail },
     spaceRoot ? rootSpace : undefined,
   );
+  // A Space root's archive is its Space's.
+  const archived = Boolean(menuState.conversation?.archivedAt);
+  const archivePending = spaceRoot
+    ? spaceActions.pending.archive
+    : archive.isPending;
+  const restore = () =>
+    spaceRoot ? spaceActions.archive(false) : setArchived(false);
   const indicatorState = conversation
     ? statusIndicatorState(conversation)
     : undefined;
@@ -701,7 +708,7 @@ export function ConversationPage(props: {
           header={
             <ConversationHeader
               agentTree={conversationDetail?.agentTree}
-              archived={Boolean(menuState.conversation?.archivedAt)}
+              archived={archived}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[
@@ -755,15 +762,11 @@ export function ConversationPage(props: {
               menu={{
                 actions: {
                   archive: () => {
-                    if (spaceRoot) {
-                      spaceActions.archive(!menuState.conversation?.archivedAt);
-                    } else if (conversation?.archivedAt) {
-                      setArchived(false);
-                    } else if (!conversation!.parentConversationId) {
+                    if (archived) restore();
+                    else if (spaceRoot) spaceActions.archive(true);
+                    else if (!conversation!.parentConversationId)
                       setArchived(true);
-                    } else {
-                      setConfirmChildArchive(true);
-                    }
+                    else setConfirmChildArchive(true);
                   },
                   continueInSlack: () => setContinueInSlackOpen(true),
                   delivery: (paused) => delivery.mutate(paused),
@@ -786,9 +789,7 @@ export function ConversationPage(props: {
                       )
                   : undefined,
                 pending: {
-                  archive: spaceRoot
-                    ? spaceActions.pending.archive
-                    : archive.isPending,
+                  archive: archivePending,
                   delivery: delivery.isPending,
                   pin: pin.isPending,
                   subscription: subscription.isPending,
@@ -922,6 +923,8 @@ export function ConversationPage(props: {
               conversationId={conversationId}
               joining={subscription.isPending}
               onJoin={() => subscription.mutate(true)}
+              onRestore={archived ? restore : undefined}
+              restoring={archivePending}
               detail={detail}
               focusRequest={replyFocusRequest}
               hasNewerPage={Boolean(history.newer)}
