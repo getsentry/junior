@@ -24,12 +24,14 @@ struct ConversationScreen: View {
       ConversationComposer(model: model)
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
       details
         .background(Tokens.bgElevated)
         .inspectorColumnWidth(min: 300, ideal: 340, max: 400)
     }
+    // Outside the inspector, on the view that the stack pushes, so the push
+    // does not show the system bar and its Back.
+    .toolbar(.hidden, for: .navigationBar)
     // Measured around the panel, so opening it does not change where it shows.
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .task { await model.open(app) }
