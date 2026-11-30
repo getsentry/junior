@@ -543,6 +543,29 @@ export class SqlStore implements ConversationStore {
       }
     });
   }
+  async failLostExecution(args: { conversationId: string }): Promise<void> {
+    const conversation = juniorConversations;
+    // One transaction, so a failed status write also leaves the execution
+    // active for the next heartbeat to retry.
+    await this.executor.transaction(async () => {
+      const db = this.executor.db();
+      const failed = await db
+        .update(conversation)
+        .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
+        .where(
+          and(
+            eq(conversation.conversationId, args.conversationId),
+            conversationIsActiveSql(conversation),
+          ),
+        )
+        .returning({ conversationId: conversation.conversationId });
+      await setConversationStatus(
+        db,
+        failed.map((row) => row.conversationId),
+        { status: "failed", replaces: "working" },
+      );
+    });
+  }
   async listByActivity(
     args: {
       limit?: number;
