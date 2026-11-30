@@ -44,6 +44,24 @@ export interface ToolHookResult {
   input: Record<string, unknown>;
 }
 
+/** The input that a tool runs with: the hooks' input, with their env merged. */
+export function toolExecutionInput({
+  env,
+  input,
+}: ToolHookResult): Record<string, unknown> {
+  if (Object.keys(env).length === 0) return input;
+  const inputEnv = input["env"];
+  return {
+    ...input,
+    env: {
+      ...(inputEnv && typeof inputEnv === "object" && !Array.isArray(inputEnv)
+        ? inputEnv
+        : undefined),
+      ...env,
+    },
+  };
+}
+
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];

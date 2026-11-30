@@ -23,6 +23,7 @@ export async function compat__writeInputsRead(
 ): Promise<void> {
   const messages = inputs.map((input) => {
     const messageId = compat__personMessageId(input.inputId);
+    const payload = turnInputPayloadSchema.parse(input.payload);
     return {
       idempotencyKey: `message:${messageId}`,
       createdAtMs: input.sentAt.getTime(),
@@ -30,8 +31,13 @@ export async function compat__writeInputsRead(
         type: "message" as const,
         messageId,
         role: "user" as const,
-        text: turnInputPayloadSchema.parse(input.payload).text,
-        authorIdentityId: input.actorIdentityId,
+        text: payload.text,
+        // As main's `toConversationMessage`, a bot's message names no author
+        // until it gets its own bot Identity (getsentry/junior#2439).
+        // Guardian and activity reads count a message with one as a person's.
+        ...(payload.authorIsBot
+          ? undefined
+          : { authorIdentityId: input.actorIdentityId }),
       },
     };
   });
