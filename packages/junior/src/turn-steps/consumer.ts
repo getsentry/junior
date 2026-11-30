@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // Runs the core Turn engine on this deployment: the queue consumer of wakes,
 // with the host's prompt layouts and model settings, and the model client,
 // bot settings and tools that the host passes in.
@@ -21,7 +22,7 @@ import {
 import { createWakeConsumer } from "@/core/turn/wake";
 import { compat__touchDetailAfterStep } from "./compat__detail-version";
 import { compat__writeInputsRead } from "./compat__inputs-read";
-import { turnPlacementRules } from "./placement-rules";
+import { createTurnPlacementRules } from "./placement-rules";
 import { recordSlackActivity } from "./slack-activity";
 import { hydrateTurnVisionContext } from "./vision-context";
 import {
@@ -81,7 +82,7 @@ export async function turnWakeConsumer(
     bot,
   });
   const telemetry = stepTelemetry(engineCtx, bot);
-  const vision = createVisionContextService({
+  const vision = createVisionContextService(getAppContext(), {
     bot,
     completeText,
     downloadFile: downloadPrivateSlackFile,
@@ -93,7 +94,7 @@ export async function turnWakeConsumer(
         engineCtx,
         { conversationId: message.conversationId },
         {
-          placement: turnPlacementRules,
+          placement: createTurnPlacementRules(app),
           client,
           prompt,
           modelSettings,

@@ -1,3 +1,5 @@
+import { getAppContext } from "@/app/context";
+import type { JuniorSqlExecutor } from "@/db/db";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -11,7 +13,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { readSlackAttachmentSource } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
@@ -51,7 +53,7 @@ function chunkedBody(count: number): ReadableStream<Uint8Array> {
 /** Record a large Slack file the way ingest does: a row with no object. */
 async function recordLargeSlackFile(args: {
   conversationId?: string;
-  db: ReturnType<typeof getSqlExecutor>;
+  db: JuniorSqlExecutor;
   fileId: string;
   storage: ReturnType<typeof createMemoryAttachmentStorage>;
 }) {
@@ -94,7 +96,7 @@ describe("loadAttachment tool", () => {
 
   it("restores a stored attachment to the sandbox", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,
@@ -132,7 +134,7 @@ describe("loadAttachment tool", () => {
 
   it("writes a large attachment to the sandbox in bounded parts", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const data = Buffer.alloc(20 * MIB);
     for (let offset = 0; offset < data.byteLength; offset += MIB) {
@@ -176,7 +178,7 @@ describe("loadAttachment tool", () => {
 
   it("keeps the loaded copy and removes parts when a reload ends early", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const data = Buffer.alloc(20 * MIB, 1);
     const stored = await storeAttachment({
@@ -227,7 +229,7 @@ describe("loadAttachment tool", () => {
 
   it("stores a large Slack file on its first load and reads storage after", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -304,7 +306,7 @@ describe("loadAttachment tool", () => {
         await memory.put(input);
       },
     };
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -352,12 +354,12 @@ describe("loadAttachment tool", () => {
   it.each([
     {
       name: "purge-marked",
-      purge: async (db: ReturnType<typeof getSqlExecutor>) =>
+      purge: async (db: JuniorSqlExecutor) =>
         await requestAttachmentDeletion(db, [CONVERSATION_ID], 2),
     },
     {
       name: "in a purged conversation",
-      purge: async (db: ReturnType<typeof getSqlExecutor>) => {
+      purge: async (db: JuniorSqlExecutor) => {
         await db
           .db()
           .update(juniorConversations)
@@ -369,7 +371,7 @@ describe("loadAttachment tool", () => {
     "does not store a row that is $name by the time its bytes are written",
     async ({ purge }) => {
       const memory = createMemoryAttachmentStorage();
-      const db = getSqlExecutor();
+      const db = getAppContext().sql;
       // The purge commits after the load read the row, while the bytes
       // stream to storage.
       const storage = {
@@ -421,7 +423,7 @@ describe("loadAttachment tool", () => {
 
   it("refuses a Slack file over the file limit before it downloads it", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -454,7 +456,7 @@ describe("loadAttachment tool", () => {
 
   it("reports a deleted Slack file as a tool error", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await recordLargeSlackFile({
       db,
@@ -497,7 +499,7 @@ describe("loadAttachment tool", () => {
 
   it("loads an attachment of its parent Conversation", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     const parentConversationId = "slack:D-load-attachment:parent";
     const childConversationId = "slack:D-load-attachment:parent:child";
     await getConversationStore().recordActivity({
@@ -542,7 +544,7 @@ describe("loadAttachment tool", () => {
 
   it("starts a Slack download only from a row this conversation can read", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     // Private, in another tree and at another Destination.
     const otherConversationId = "slack:D-load-attachment:other";
@@ -585,7 +587,7 @@ describe("loadAttachment tool", () => {
 
   it("refuses an attachment over the file limit before it reads storage", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,
@@ -620,7 +622,7 @@ describe("loadAttachment tool", () => {
 
   it("fails instead of writing a truncated file when storage returns fewer bytes than expected", async () => {
     const storage = createMemoryAttachmentStorage();
-    const db = getSqlExecutor();
+    const db = getAppContext().sql;
     await recordConversation();
     const stored = await storeAttachment({
       conversationId: CONVERSATION_ID,

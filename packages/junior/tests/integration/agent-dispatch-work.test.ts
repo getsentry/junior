@@ -37,7 +37,7 @@ import {
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import { getUserMessageInstructionText } from "@/chat/pi/transcript";
-import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationStore, getDb } from "@/chat/db";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import { createModelStream } from "../fixtures/model-stream";
@@ -255,7 +255,7 @@ describe("agent dispatch conversation work", () => {
 
   it("replies in the run's thread on later Watch, child result, and person Turns", async () => {
     const creatorIdentityId = (
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: destination.teamId,

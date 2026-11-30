@@ -193,7 +193,10 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 
 /** Create lazy run-scoped access to a conversation's durable sandbox. */
 export function createSandbox(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "queue" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state"
+  >,
   options: SandboxOptions,
 ): SandboxAccess {
   const traceContext = options.traceContext ?? {};

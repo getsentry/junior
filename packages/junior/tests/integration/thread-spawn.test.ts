@@ -128,7 +128,7 @@ async function expectStopped(harness: Harness, conversationIds: string[]) {
   const runCount = harness.runs.length;
   for (const conversationId of conversationIds) {
     await expect(
-      getConversationStoppedAtMs(conversationId),
+      getConversationStoppedAtMs(getAppContext(), conversationId),
     ).resolves.toBeDefined();
     await harness.drain(conversationId);
   }
@@ -364,7 +364,9 @@ describe("Thread spawn and archive", () => {
       await expect(archivedAtMs(harness, thread)).resolves.toBe(atMs);
       await expect(archivedAtMs(harness, child)).resolves.toBe(atMs);
       // The archive stops the Task and ends its Turn, with no result.
-      await expect(getConversationStoppedAtMs(child)).resolves.toBeDefined();
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), child),
+      ).resolves.toBeDefined();
       await processing;
       harness.onRun(undefined);
       await expect(loadTurnEvents(child)).resolves.toContainEqual(

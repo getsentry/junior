@@ -95,7 +95,10 @@ async function prepareSummary(
   messages: PiMessage[],
   overrides: { historyVersion?: number } = {},
 ) {
-  const committed = await commitMessages({ conversationId, messages });
+  const committed = await commitMessages(getAppContext(), {
+    conversationId,
+    messages,
+  });
   await getConversationEventStore().append(conversationId, [
     {
       createdAtMs: Date.now(),
@@ -118,7 +121,10 @@ async function requestSummary(
   messages: PiMessage[],
   requestedAtMs = Date.now(),
 ) {
-  const committed = await commitMessages({ conversationId, messages });
+  const committed = await commitMessages(getAppContext(), {
+    conversationId,
+    messages,
+  });
   await getConversationEventStore().append(conversationId, [
     {
       createdAtMs: requestedAtMs,
@@ -173,7 +179,7 @@ describe("background compaction swap", () => {
       user("<runtime-turn-context>\nNew context.\n</runtime-turn-context>", 11),
       assistant("Read that too.", 12),
     ];
-    const committed = await commitMessages({
+    const committed = await commitMessages(getAppContext(), {
       conversationId,
       messages: [...firstTurn, ...afterMark],
     });
@@ -236,7 +242,10 @@ describe("background compaction swap", () => {
 
     // A later commit, such as a resumed Turn, appends to the swapped history.
     const reply = assistant("The checksum is in the deploy log.", 14);
-    await commitMessages({ conversationId, messages: [...messages, reply] });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: [...messages, reply],
+    });
     expect(
       (await loadConversationProjection({ conversationId })).messages,
     ).toEqual([...messages, reply]);
@@ -258,7 +267,7 @@ describe("background compaction swap", () => {
       user("<current-instruction>And the rollback?</current-instruction>", 7),
       assistant("Read that too.", 8),
     ];
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [...summarized, ...kept],
     });
@@ -304,7 +313,7 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-2", "ok", 7),
     ];
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [...summarized, ...turn],
     });
@@ -364,7 +373,7 @@ describe("background compaction swap", () => {
       ),
       assistant("Read it.", 4),
     ];
-    const committed = await commitMessages({
+    const committed = await commitMessages(getAppContext(), {
       conversationId,
       messages: [...earlier, ...afterMark],
     });
@@ -601,7 +610,10 @@ describe("background compaction swap", () => {
   it("discards a summary when the kept history stays above the target", async () => {
     const conversationId = "local:web:swap-over-target";
     await prepareSummary(conversationId, firstTurn.slice(0, 1));
-    await commitMessages({ conversationId, messages: firstTurn });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: firstTurn,
+    });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(
@@ -660,7 +672,7 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-1", "ok", 3),
     ];
-    await commitMessages({ conversationId, messages: turn });
+    await commitMessages(getAppContext(), { conversationId, messages: turn });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(
@@ -688,7 +700,10 @@ describe("background compaction swap", () => {
     const context = [
       user("<runtime-turn-context>Slack</runtime-turn-context>", 1),
     ];
-    await commitMessages({ conversationId, messages: context });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: context,
+    });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(
@@ -736,7 +751,10 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-1", "ok", summaryAt + 2),
     ];
-    await commitMessages({ conversationId, messages: history(370_000) });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: history(370_000),
+    });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
     const args = {
       contextWindowTokens: getAppContext().config.bot.contextWindowTokens,
@@ -778,7 +796,10 @@ describe("background compaction swap", () => {
       } as PiMessage,
       toolResult("call-2", "ok", summaryAt + 2),
     ];
-    await commitMessages({ conversationId, messages: history });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: history,
+    });
     const summarize = vi.fn(async () => ({ summary: "Fresh summary." }));
 
     const result = await compactWithPreparedSummary(

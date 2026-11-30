@@ -1,5 +1,4 @@
 import { getAppContext } from "@/app/context";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createUserLookupTool } from "@/chat/tools/user-lookup";
@@ -34,7 +33,7 @@ export async function seedLinkedIdentities(input: {
   slackUserId: string;
   slackHandle: string;
 }) {
-  const slackIdentity = await upsertIdentity(getSqlExecutor(), {
+  const slackIdentity = await upsertIdentity(getAppContext().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: "T0TEST",
@@ -45,7 +44,7 @@ export async function seedLinkedIdentities(input: {
     handle: input.slackHandle,
   });
   if (!slackIdentity.userId) throw new Error("missing linked user");
-  await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
+  await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
     kind: "user",
     provider: "github",
     providerSubjectId: input.githubId,

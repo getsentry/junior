@@ -88,7 +88,7 @@ export async function recordChildAgentEnded(
 ): Promise<void> {
   // Only a child agent stores an agent config. Its parent messages are the
   // only input with these markers.
-  if (!(await readAgentConfig(childConversationId))) {
+  if (!(await readAgentConfig(app, childConversationId))) {
     return;
   }
   const work = await getConversationWorkState({

@@ -13,7 +13,6 @@ import { createJuniorApi } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { linkSlackUser } from "./slack-user";
@@ -96,7 +95,7 @@ export function stubGitHubApp() {
 /** Link alice@example.com to the GitHub account that sees the repository. */
 export async function linkGitHubMember() {
   const alice = await linkSlackUser("alice@example.com", "UALICE");
-  await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+  await upsertLinkedIdentity(getAppContext().sql, alice.id, {
     handle: "alice_acme",
     kind: "user",
     provider: "github",
@@ -144,7 +143,7 @@ export async function createGitHubApp(
     plugins: defineJuniorPlugins([githubPlugin()]),
   });
   // Webhooks record lifecycles in the plugin's tables.
-  await migratePluginSchemas(getSqlExecutor(), [
+  await migratePluginSchemas(getAppContext().sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
       pluginName: "github",

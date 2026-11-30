@@ -7,7 +7,6 @@ import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -235,7 +234,7 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("removes only the disconnected provider account identity", async () => {
-    const slackIdentity = await upsertIdentity(getSqlExecutor(), {
+    const slackIdentity = await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -244,13 +243,13 @@ describe("Slack webhook: App Home events", () => {
       emailVerified: true,
     });
     if (!slackIdentity.userId) throw new Error("missing test user");
-    await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
+    await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
       kind: "user",
       provider: "github",
       providerSubjectId: "github-1",
       handle: "alice-one",
     });
-    await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
+    await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
       kind: "user",
       provider: "github",
       providerSubjectId: "github-2",
@@ -290,8 +289,8 @@ describe("Slack webhook: App Home events", () => {
     await waitUntil.flush();
     expect(userTokenStore.delete).toHaveBeenCalledWith("U123", "github");
     await expect(
-      getSqlExecutor()
-        .db()
+      getAppContext()
+        .sql.db()
         .select({ subjectId: juniorIdentities.providerSubjectId })
         .from(juniorIdentities)
         .where(
@@ -304,7 +303,7 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("does not remove an identity owned by another user", async () => {
-    const owner = await upsertIdentity(getSqlExecutor(), {
+    const owner = await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -312,7 +311,7 @@ describe("Slack webhook: App Home events", () => {
       email: "owner@example.com",
       emailVerified: true,
     });
-    await upsertIdentity(getSqlExecutor(), {
+    await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -321,7 +320,7 @@ describe("Slack webhook: App Home events", () => {
       emailVerified: true,
     });
     if (!owner.userId) throw new Error("missing identity owner");
-    await upsertLinkedIdentity(getSqlExecutor(), owner.userId, {
+    await upsertLinkedIdentity(getAppContext().sql, owner.userId, {
       kind: "user",
       provider: "github",
       providerSubjectId: "github-owner",
@@ -361,8 +360,8 @@ describe("Slack webhook: App Home events", () => {
     await waitUntil.flush();
     expect(userTokenStore.delete).toHaveBeenCalledWith("U123", "github");
     await expect(
-      getSqlExecutor()
-        .db()
+      getAppContext()
+        .sql.db()
         .select({ subjectId: juniorIdentities.providerSubjectId })
         .from(juniorIdentities)
         .where(

@@ -3,7 +3,6 @@ import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getSqlExecutor } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   executeTool,
@@ -78,8 +77,8 @@ describe("userLookup", () => {
 
       expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
       await expect(
-        getSqlExecutor()
-          .db()
+        getAppContext()
+          .sql.db()
           .select({ id: juniorIdentities.providerSubjectId })
           .from(juniorIdentities)
           .where(eq(juniorIdentities.providerSubjectId, "U039RR91S")),
@@ -179,7 +178,7 @@ describe("userLookup", () => {
     });
 
     it("uses a stored identity before asking Slack", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -203,7 +202,7 @@ describe("userLookup", () => {
     });
 
     it("throws when several stored identities share an email", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -213,7 +212,7 @@ describe("userLookup", () => {
         displayName: "One",
         handle: "one",
       });
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -602,7 +601,7 @@ describe("userLookup", () => {
     });
 
     it("uses the latest trusted provider handle", async () => {
-      const slackIdentity = await upsertIdentity(getSqlExecutor(), {
+      const slackIdentity = await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: "T0TEST",
@@ -612,13 +611,13 @@ describe("userLookup", () => {
         handle: "dcramer",
       });
       if (!slackIdentity.userId) throw new Error("missing linked user");
-      await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
+      await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
         kind: "user",
         provider: "github",
         providerSubjectId: "12345",
         handle: "old-login",
       });
-      await upsertLinkedIdentity(getSqlExecutor(), slackIdentity.userId, {
+      await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
         kind: "user",
         provider: "github",
         providerSubjectId: "12345",
@@ -718,7 +717,7 @@ describe("userLookup", () => {
     });
 
     it("does not return provider identities without a linked Slack identity", async () => {
-      await upsertIdentity(getSqlExecutor(), {
+      await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "github",
         providerSubjectId: "orphan",

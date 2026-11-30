@@ -67,12 +67,12 @@ describe("context compaction projection reset", () => {
       })(),
     ];
 
-    const firstCommit = await commitMessages({
+    const firstCommit = await commitMessages(getAppContext(), {
       conversationId,
       messages: priorMessages,
     });
     await expect(
-      commitMessages({
+      commitMessages(getAppContext(), {
         conversationId,
         messages: [...priorMessages, user("What did it find?", 3)],
       }),
@@ -138,7 +138,7 @@ describe("context compaction projection reset", () => {
       6,
     );
     // The Turn commits its context and instruction before the agent compacts.
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [...history, context, prompt],
       newMessageProvenance: { authority: "instruction", actor: alice },
@@ -199,7 +199,10 @@ describe("context compaction projection reset", () => {
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
-    await commitMessages({ conversationId, messages: original });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: original,
+    });
 
     await expect(
       compactActiveContextIfNeeded(
@@ -422,7 +425,10 @@ describe("context compaction projection reset", () => {
       await import("@/chat/conversations/projection");
     const conversationId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
-    await commitMessages({ conversationId, messages: original });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: original,
+    });
 
     await expect(
       compactActiveContextIfNeeded(

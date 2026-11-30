@@ -26,7 +26,7 @@ import { requireViewer } from "../viewer";
  * web Actor id and the credential subject for the viewer's Conversations.
  */
 export function createConnectionRoutes(options: {
-  app: Pick<AppContext, "catalog" | "state">;
+  app: Pick<AppContext, "catalog" | "sql" | "state">;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 

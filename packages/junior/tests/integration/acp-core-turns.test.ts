@@ -19,7 +19,7 @@ import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { placeInputs } from "@/core/turn/schedule";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { turnPlacementRules } from "@/turn-steps/placement-rules";
+import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { patchConfig } from "../fixtures/config";
 import {
@@ -209,7 +209,11 @@ describe("ACP prompts on the core Turn engine", () => {
     }
     // Placement gives the input a queued Turn, and the stop comes before
     // any worker claims it.
-    await placeInputs(engineCtx, conversationId, turnPlacementRules);
+    await placeInputs(
+      engineCtx,
+      conversationId,
+      createTurnPlacementRules(getAppContext()),
+    );
     await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
       "cancelled",
     );

@@ -492,6 +492,7 @@ describe("Workspace tools", () => {
     );
     if (!value) throw new Error("Workspace snapshot profile is missing");
     await setWorkspaceSnapshotBuild(
+      getAppContext(),
       workspace.id,
       {
         id: "55555555-5555-4555-8555-555555555555",

@@ -1,5 +1,6 @@
 import { and, asc, gte, lte, sql } from "drizzle-orm";
 import { getDb } from "@/chat/db";
+import type { JuniorDatabase } from "@/db/db";
 import { juniorStats } from "@/db/schema";
 
 export interface Stat {
@@ -37,12 +38,20 @@ export async function addStats(
   amounts: Array<StatKey & { count: number; date?: string }>,
   options: { nowMs?: number } = {},
 ): Promise<void> {
+  await insertStats(getDb(), amounts, options);
+}
+
+async function insertStats(
+  db: JuniorDatabase,
+  amounts: Array<StatKey & { count: number; date?: string }>,
+  options: { nowMs?: number } = {},
+): Promise<void> {
   const date = utcDate(options.nowMs ?? Date.now());
   const values = amounts
     .filter((amount) => amount.count !== 0)
     .map((amount) => ({ ...amount, date: amount.date ?? date }));
   if (!values.length) return;
-  await getDb()
+  await db
     .insert(juniorStats)
     .values(values)
     .onConflictDoUpdate({

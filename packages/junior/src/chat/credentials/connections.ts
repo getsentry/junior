@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
-import { getSqlExecutor } from "@/chat/db";
 import { deleteProviderIdentityForUser } from "@/chat/identities/sql";
 import type {
   StoredTokens,
@@ -116,7 +115,7 @@ export async function startConnection(
  * identity that the connection linked to the viewer's User.
  */
 export async function disconnectConnection(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,
@@ -124,7 +123,7 @@ export async function disconnectConnection(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account) {
     await deleteProviderIdentityForUser(
-      getSqlExecutor(),
+      app.sql,
       userId,
       provider,
       tokens.account.id,

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
@@ -157,6 +158,7 @@ describe("slack channel tools", () => {
 
     await executeTool(
       createSlackSendFilesTool(
+        getAppContext(),
         context,
         createToolState(),
         createMaterializeFile({

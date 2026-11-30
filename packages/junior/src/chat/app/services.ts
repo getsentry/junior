@@ -45,7 +45,7 @@ export function createJuniorRuntimeServices(
   overrides: JuniorRuntimeServiceOverrides = {},
 ): JuniorRuntimeServices {
   const { bot } = app.config;
-  const visionContext = createVisionContextService({
+  const visionContext = createVisionContextService(app, {
     attachmentStorage: overrides.visionContext?.attachmentStorage,
     bot,
     completeText: overrides.visionContext?.completeText ?? completeText,

@@ -161,7 +161,11 @@ describe("conversation status", () => {
     expect(stopped.status).toBe(200);
     await expect(fixture.status(conversationId)).resolves.toBe("stopped");
     // New work ends the stop. The next Turn, not the resume, sets working.
-    await resumeConversationTree(conversationId, Date.now() + 1000);
+    await resumeConversationTree(
+      getAppContext(),
+      conversationId,
+      Date.now() + 1000,
+    );
     await expect(fixture.status(conversationId)).resolves.toBe("idle");
   });
 

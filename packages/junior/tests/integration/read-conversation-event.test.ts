@@ -281,7 +281,7 @@ describe("readConversationEvent", () => {
         timestamp,
       }) as PiMessage;
     const earlier = [ask("Start the deploy.", 1)];
-    const marked = await commitMessages({
+    const marked = await commitMessages(getAppContext(), {
       conversationId: CURRENT_CONVERSATION_ID,
       messages: earlier,
     });
@@ -312,7 +312,10 @@ describe("readConversationEvent", () => {
       } as PiMessage,
       ask("What was the last checksum?", 6),
     ];
-    await commitMessages({ conversationId: CURRENT_CONVERSATION_ID, messages });
+    await commitMessages(getAppContext(), {
+      conversationId: CURRENT_CONVERSATION_ID,
+      messages,
+    });
 
     const swap = await compactWithPreparedSummary(
       {

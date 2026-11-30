@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { getSqlExecutor } from "@/chat/db";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
@@ -381,7 +380,7 @@ describe("findLinkedHandle", () => {
     });
 
     // A second Slack user with the same verified email joins the same User.
-    await upsertIdentity(getSqlExecutor(), {
+    await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T0TEST",

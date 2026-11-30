@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { getSqlExecutor } from "@/chat/db";
 import { renderTodoDelta } from "@/chat/todos/prompt";
 import { listTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { parseTodoRef } from "@/chat/todos/tool-output";
@@ -197,7 +196,7 @@ describe("updateTodos", () => {
 
       // A person's status that the agent replaces shows in the result, since
       // no later To-do delta can show it.
-      await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
+      await setTodoStatusByUser(getAppContext(), getAppContext().sql, {
         conversationId: parentConversationId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
@@ -274,7 +273,7 @@ describe("updateTodos", () => {
       expect(
         await listTodos(
           getAppContext(),
-          getSqlExecutor(),
+          getAppContext().sql,
           parentConversationId,
         ),
       ).toEqual([]);
@@ -306,7 +305,7 @@ describe("updateTodos", () => {
         ...(
           await listTodos(
             getAppContext(),
-            getSqlExecutor(),
+            getAppContext().sql,
             parentConversationId,
           )
         ).map((todo) => todo.version),
@@ -339,7 +338,7 @@ describe("updateTodos", () => {
       // The parent sees the child's change in its next To-do delta.
       const parentTodos = await listTodos(
         getAppContext(),
-        getSqlExecutor(),
+        getAppContext().sql,
         parentConversationId,
       );
       expect(parentTodos.map((todo) => [todo.title, todo.status])).toEqual([
@@ -411,7 +410,7 @@ describe("updateTodos", () => {
 
       const parentTodos = await listTodos(
         getAppContext(),
-        getSqlExecutor(),
+        getAppContext().sql,
         parentConversationId,
       );
       expect(

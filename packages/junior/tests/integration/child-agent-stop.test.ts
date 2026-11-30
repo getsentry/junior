@@ -195,7 +195,7 @@ describe("stopping child agents", () => {
         harness.message(childId, "after-stop", "short task"),
       ).resolves.toEqual({ delivery: "started" });
       await expect(
-        getConversationStoppedAtMs(childId),
+        getConversationStoppedAtMs(getAppContext(), childId),
       ).resolves.toBeUndefined();
       await expect(listAgents()).resolves.toEqual([
         expect.objectContaining({
@@ -264,7 +264,7 @@ describe("stopping child agents", () => {
       // The parent gives the child a new task in the same Turn.
       await harness.message(childId, "after-loop-stop", "short task");
       await expect(
-        getConversationStoppedAtMs(childId),
+        getConversationStoppedAtMs(getAppContext(), childId),
       ).resolves.toBeUndefined();
       // The stopped Turn's retry sends the dropped reply again.
       await sendLateReply();

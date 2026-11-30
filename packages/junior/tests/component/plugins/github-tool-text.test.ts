@@ -4,7 +4,7 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { closeDb, getSqlExecutor } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -24,7 +24,7 @@ describe("GitHub tool text", () => {
 
   it("sends no Slack mention syntax to GitHub", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const linked = await upsertIdentity(getSqlExecutor(), {
+    const linked = await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -32,13 +32,13 @@ describe("GitHub tool text", () => {
       email: "requester@example.com",
       emailVerified: true,
     });
-    await upsertLinkedIdentity(getSqlExecutor(), linked.userId!, {
+    await upsertLinkedIdentity(getAppContext().sql, linked.userId!, {
       kind: "user",
       provider: "github",
       providerSubjectId: "gh-requester",
       handle: "Requester",
     });
-    await upsertIdentity(getSqlExecutor(), {
+    await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",

@@ -12,6 +12,7 @@
  * warmups of periods with no return count too. A tool wait counts as an idle
  * period (`tool-wait.ts`).
  */
+import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";

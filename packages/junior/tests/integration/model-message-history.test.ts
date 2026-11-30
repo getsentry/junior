@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { inboxItemListSchema } from "@/api/schema";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getDb } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { changeTodos, setTodoStatusByUser } from "@/chat/todos/store";
 
@@ -135,7 +135,7 @@ describe("model message history", () => {
       timestamp: Date.now(),
     };
     const firstHistory = await agent.agentHistory();
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId: agent.conversationId(),
       messages: [...firstHistory, saved],
     });
@@ -263,7 +263,7 @@ describe("model message history", () => {
     });
     const {
       todos: [, send, approve],
-    } = await changeTodos(getAppContext(), getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getAppContext().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {
@@ -284,7 +284,7 @@ describe("model message history", () => {
     const second = agent.snapshot();
     expect(deltas(newText(first, second))).toBe(0);
 
-    await setTodoStatusByUser(getAppContext(), getSqlExecutor(), {
+    await setTodoStatusByUser(getAppContext(), getAppContext().sql, {
       conversationId: agent.conversationId(),
       id: send!.id,
       nowMs: Date.now(),
@@ -335,7 +335,7 @@ describe("model message history", () => {
     const self = { conversationId: agent.conversationId() };
     const {
       todos: [open],
-    } = await changeTodos(getAppContext(), getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getAppContext().sql, {
       conversationId: agent.conversationId(),
       nowMs: Date.now(),
       change: {

@@ -7,7 +7,6 @@ import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { loadInputAttachments } from "@/chat/attachments/model-input";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
-import { getSqlExecutor } from "@/chat/db";
 import {
   createConversationFixture,
   closeConversationFixture,
@@ -179,7 +178,7 @@ describe("web attachment input", () => {
 
     // Like Slack: a small image goes to the model, other files point to
     // loadAttachment.
-    const input = await loadInputAttachments({
+    const input = await loadInputAttachments(getAppContext(), {
       attachments: pending.messages[0].attachments,
       conversationId: accepted.conversationId,
       storage,
@@ -263,7 +262,7 @@ describe("web attachment input", () => {
         method: "POST",
       })
     ).json();
-    const [input] = await loadInputAttachments({
+    const [input] = await loadInputAttachments(getAppContext(), {
       attachments: [
         {
           id: uploadId,
@@ -280,7 +279,7 @@ describe("web attachment input", () => {
 
     expect(storage.objects.size).toBe(2);
     await collectAttachmentUploadGarbage({
-      db: getSqlExecutor(),
+      db: getAppContext().sql,
       nowMs: Date.now() + 25 * HOUR_MS,
       storage,
     });

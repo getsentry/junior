@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore, getSqlExecutor } from "@/chat/db";
+import { closeDb, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -40,7 +40,7 @@ async function slackPerson(args: {
   teamId?: string;
   userId: string;
 }) {
-  await resolveActorIdentityId(getSqlExecutor(), {
+  await resolveActorIdentityId(getAppContext().sql, {
     ...(args.email ? { email: args.email } : undefined),
     fullName: args.fullName,
     platform: "slack",
@@ -119,7 +119,7 @@ async function slackUser(args: {
   userId: string;
   userName?: string;
 }) {
-  await resolveActorIdentityId(getSqlExecutor(), {
+  await resolveActorIdentityId(getAppContext().sql, {
     email: args.email,
     fullName: args.fullName,
     platform: "slack",

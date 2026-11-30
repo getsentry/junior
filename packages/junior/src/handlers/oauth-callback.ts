@@ -47,13 +47,12 @@ import {
 } from "@/chat/task-execution/turn-wake";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
-import { getSqlExecutor } from "@/chat/db";
 import {
   findUserByVerifiedEmails,
   upsertLinkedIdentity,
 } from "@/chat/identities/sql";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { readIdentityById } from "@/chat/plugins/viewer";
+import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
@@ -103,17 +102,15 @@ function oauthTokenErrorAttributes(
 
 /** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
+  app: Pick<AppContext, "sql">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
   // Dashboard sign-in verified the web actor email.
   const identityActor =
     actor.platform === "web" ? actor : await slackProfileActor(actor);
-  const identityId = await resolveActorIdentityId(
-    getSqlExecutor(),
-    identityActor,
-  );
+  const identityId = await resolveActorIdentityId(app.sql, identityActor);
   return identityId
-    ? (await readIdentityById(identityId))?.user?.id
+    ? (await readIdentityByIdFromSql(app.sql.db(), identityId))?.user?.id
     : undefined;
 }
 
@@ -143,14 +140,17 @@ async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
  * user links the account when the actor has no user, and is saved on the
  * identity when it matches the actor's user.
  */
-async function linkOAuthAccountIdentity(args: {
-  account: PluginProviderAccount;
-  actor: SlackActor | WebActor;
-  provider: string;
-  verifiedEmails: string[];
-}): Promise<void> {
-  const executor = getSqlExecutor();
-  const actorUserId = await resolveOAuthActorUserId(args.actor);
+async function linkOAuthAccountIdentity(
+  app: Pick<AppContext, "sql">,
+  args: {
+    account: PluginProviderAccount;
+    actor: SlackActor | WebActor;
+    provider: string;
+    verifiedEmails: string[];
+  },
+): Promise<void> {
+  const executor = app.sql;
+  const actorUserId = await resolveOAuthActorUserId(app, args.actor);
   const emailMatch = await findUserByVerifiedEmails(
     executor,
     args.verifiedEmails,
@@ -438,7 +438,7 @@ export async function GET(
   ) {
     await runBestEffort(
       async () => {
-        await linkOAuthAccountIdentity({
+        await linkOAuthAccountIdentity(app, {
           account,
           actor: linkActor,
           provider,

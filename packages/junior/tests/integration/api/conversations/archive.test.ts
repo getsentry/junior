@@ -19,7 +19,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -492,7 +491,7 @@ describe("conversation archive API", () => {
       "thread-archive-message",
       {
         authorIdentityId: await resolveActorIdentityId(
-          getSqlExecutor(),
+          getAppContext().sql,
           webActorFromUser(otherViewer),
         ),
         text: "picking this back up",

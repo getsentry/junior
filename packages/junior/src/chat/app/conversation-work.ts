@@ -172,6 +172,7 @@ export function createConversationWork(
   ): Promise<ConversationWorkerResult> => {
     // New work ends a stop or a limit hold, on a root or a child.
     await resumeForPersonInput(
+      options.app,
       context.conversationId,
       context.attempt.messages,
     );

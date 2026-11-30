@@ -13,7 +13,6 @@ import {
   getConversationEventStore,
   getConversationStore,
   getDb,
-  getSqlExecutor,
 } from "@/chat/db";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
@@ -176,7 +175,7 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
  * the note key are the change key.
  */
 async function recordInboxItemChange(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: {
     change: RecordedChange;
     conversationId: string;
@@ -196,7 +195,7 @@ async function recordInboxItemChange(
   }
   // The dashboard finds the person, and their photo, by this Identity.
   const authorIdentityId = await resolveActorIdentityId(
-    getSqlExecutor(),
+    app.sql,
     webActorFromUser(change.user),
     args.nowMs,
   );

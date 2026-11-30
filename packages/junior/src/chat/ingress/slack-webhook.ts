@@ -29,7 +29,7 @@ import {
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationStore, getSqlExecutor } from "@/chat/db";
+import { getConversationStore } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   appendAndEnqueueInboundMessage,
@@ -200,6 +200,7 @@ function shouldIgnoreMessage(message: Message): boolean {
  * those bots start Turns.
  */
 async function bindSlackAuthorIdentity(
+  app: Pick<AppContext, "sql">,
   message: Message,
   installation: SlackInstallationContext,
   allowedBotUserIds: readonly string[],
@@ -216,7 +217,7 @@ async function bindSlackAuthorIdentity(
   bindMessageAuthorIdentityId(
     message,
     await resolveActorIdentityId(
-      getSqlExecutor(),
+      app.sql,
       createSlackActor(teamId, userId, null),
     ),
   );
@@ -438,6 +439,7 @@ async function routeParsedMessage(
   }
 
   await bindSlackAuthorIdentity(
+    app,
     message,
     args.installation,
     args.allowedBotUserIds,
@@ -482,7 +484,7 @@ async function routeParsedMessage(
   // A mention in the thread attaches a detached Conversation again.
   if (
     route === "mention" &&
-    (await resumeConversationDelivery(conversationId))
+    (await resumeConversationDelivery(app, conversationId))
   ) {
     await pushConversationInboxItemsNow(app, conversationId);
   }
@@ -676,7 +678,7 @@ async function handleSlackEvent(args: {
         }
 
         if (event.type === "link_shared") {
-          await unfurlDashboardConversationLinks({
+          await unfurlDashboardConversationLinks(args.services.app, {
             event,
             channelScope,
             state,
@@ -820,6 +822,7 @@ async function persistSlackMentionWithLock(
 ): Promise<void> {
   const { message, threadId } = normalizeMessageThreadId(args.message);
   await bindSlackAuthorIdentity(
+    args.services.app,
     message,
     args.installation,
     args.services.app.config.trust.allowedBotUserIds,

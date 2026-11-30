@@ -4,7 +4,7 @@ import {
   commitMessages,
   loadConversationProjection,
 } from "@/chat/conversations/projection";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
@@ -115,7 +115,7 @@ describe("compaction with a caller's write", () => {
   it("gives the swap's plan, fenced on its History version, and writes nothing", async () => {
     const conversationId = "local:web:compaction-write-swap";
     const history = turn(OVERSIZED_TEXT);
-    const committed = await commitMessages({
+    const committed = await commitMessages(getAppContext(), {
       conversationId,
       messages: history,
     });
@@ -161,7 +161,10 @@ describe("compaction with a caller's write", () => {
   it("gives a summary's plan with its cost and writes nothing", async () => {
     const conversationId = "local:web:compaction-write-summary";
     const history = turn(OVERSIZED_TEXT);
-    await commitMessages({ conversationId, messages: history });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: history,
+    });
     const { plans, write } = keepingWrite();
 
     const result = await compactWithPreparedSummary(
@@ -184,7 +187,10 @@ describe("compaction with a caller's write", () => {
   it("counts messages appended later toward the trigger, and leaves them out", async () => {
     const conversationId = "local:web:compaction-write-appended";
     const history = turn("x".repeat(1_000_000));
-    await commitMessages({ conversationId, messages: history });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: history,
+    });
     const appended = user("y".repeat(480_000), 5);
     const summarize = vi.fn(async () => ({ summary: SUMMARY }));
 
@@ -214,7 +220,10 @@ describe("compaction with a caller's write", () => {
 
   it("reads core's agent history as main's committed history", async () => {
     const conversationId = "local:web:compaction-write-core-history";
-    await commitMessages({ conversationId, messages: turn("checksum 1f") });
+    await commitMessages(getAppContext(), {
+      conversationId,
+      messages: turn("checksum 1f"),
+    });
     const projection = await loadConversationProjection({ conversationId });
     await getConversationEventStore().replaceHistory(conversationId, {
       createdAtMs: Date.now(),
@@ -236,7 +245,7 @@ describe("compaction with a caller's write", () => {
       },
     });
     const replaced = await loadConversationProjection({ conversationId });
-    await commitMessages({
+    await commitMessages(getAppContext(), {
       conversationId,
       messages: [
         ...replaced.messages,
@@ -246,7 +255,7 @@ describe("compaction with a caller's write", () => {
     });
 
     const core = await loadAgentHistory(
-      { executor: getSqlExecutor() },
+      { executor: getAppContext().sql },
       conversationId,
     );
     const { replacementSeq: _replacementSeq, ...main } =

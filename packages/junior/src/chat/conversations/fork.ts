@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { User } from "@sentry/junior-plugin-api";
@@ -14,11 +15,6 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "./web-input";
-import {
-  getConversationEventStore,
-  getConversationStore,
-  getSqlExecutor,
-} from "@/chat/db";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
@@ -95,14 +91,17 @@ export class ConversationForkError extends Error {}
  *
  * Retries with the same requester and key return the same Conversation.
  */
-export async function forkConversation(input: {
-  sourceConversationId: string;
-  messageId: string;
-  viewer: User;
-  idempotencyKey: string;
-  /** Start a hidden, read-only Quick question about this selected text. */
-  quickQuestion?: { quote: string } | undefined;
-}): Promise<{ conversationId: string }> {
+export async function forkConversation(
+  app: Pick<AppContext, "sql" | "stores">,
+  input: {
+    sourceConversationId: string;
+    messageId: string;
+    viewer: User;
+    idempotencyKey: string;
+    /** Start a hidden, read-only Quick question about this selected text. */
+    quickQuestion?: { quote: string } | undefined;
+  },
+): Promise<{ conversationId: string }> {
   const conversationId = createConversationId({
     actorEmail: input.viewer.email,
     idempotencyKey: JSON.stringify([
@@ -111,9 +110,9 @@ export async function forkConversation(input: {
       input.idempotencyKey,
     ]),
   });
-  const executor = getSqlExecutor();
-  const events = getConversationEventStore();
-  const store = getConversationStore();
+  const executor = app.sql;
+  const events = app.stores.events;
+  const store = app.stores.conversations;
   // The source lock keeps the fork point stable against appends and
   // compaction. Both locks share one transaction, so a fork row exists only
   // with its complete history. A retry finds that row and returns it.
@@ -177,6 +176,7 @@ export async function forkConversation(input: {
       await recordWebConversationActivity({
         actor: webActorFromUser(input.viewer),
         conversationId,
+        conversationStore: store,
         nowMs,
         // A Quick question is the asker's own side thread.
         rootVisibility:
@@ -196,7 +196,7 @@ export async function forkConversation(input: {
           detailVersion: nextDetailVersion,
         })
         .where(eq(juniorConversations.conversationId, conversationId));
-      await copyForkEvents({
+      await copyForkEvents(app, {
         sourceConversationId: source.conversationId,
         conversationId,
         boundarySeq: boundary.seq,
@@ -230,8 +230,11 @@ export async function forkConversation(input: {
  * Keep a Quick question as a fork: show it in lists, and tell the model that
  * the read-only rule ended. Repeats and other Conversations change nothing.
  */
-export async function keepQuickQuestion(conversationId: string): Promise<void> {
-  const executor = getSqlExecutor();
+export async function keepQuickQuestion(
+  app: Pick<AppContext, "sql" | "stores">,
+  conversationId: string,
+): Promise<void> {
+  const executor = app.sql;
   return withConversationEventLock(executor, conversationId, async () => {
     const kept = await executor
       .db()
@@ -246,7 +249,7 @@ export async function keepQuickQuestion(conversationId: string): Promise<void> {
       .returning({ conversationId: juniorConversations.conversationId });
     if (!kept.length) return;
     const nowMs = Date.now();
-    await getConversationEventStore().append(conversationId, [
+    await app.stores.events.append(conversationId, [
       {
         idempotencyKey: QUICK_QUESTION_KEPT_NOTE_KEY,
         createdAtMs: nowMs,
@@ -271,15 +274,18 @@ export async function keepQuickQuestion(conversationId: string): Promise<void> {
  * The copy spans every history version, because the transcript does. Only
  * the columns that pick rows are read; the insert copies payloads in SQL.
  */
-async function copyForkEvents(args: {
-  sourceConversationId: string;
-  conversationId: string;
-  boundarySeq: number;
-  messageId: string;
-}): Promise<void> {
+async function copyForkEvents(
+  app: Pick<AppContext, "sql">,
+  args: {
+    sourceConversationId: string;
+    conversationId: string;
+    boundarySeq: number;
+    messageId: string;
+  },
+): Promise<void> {
   const e = juniorConversationEvents;
   // Message and Turn events store these fields as plain JSON keys.
-  const rows = await getSqlExecutor()
+  const rows = await app.sql
     .db()
     .select({
       seq: e.seq,
@@ -334,7 +340,7 @@ async function copyForkEvents(args: {
 
   // Later rows keep the history version of the fork point. A later source
   // compaction is not copied, so its version must not become current.
-  const db = getSqlExecutor().db();
+  const db = app.sql.db();
   await db.insert(e).select(
     db
       .select({
@@ -361,7 +367,7 @@ async function copyForkEvents(args: {
         ),
       ),
   );
-  await copyMessageLinks(getSqlExecutor(), {
+  await copyMessageLinks(app.sql, {
     conversationId: args.conversationId,
     seqs,
     sourceConversationId: args.sourceConversationId,

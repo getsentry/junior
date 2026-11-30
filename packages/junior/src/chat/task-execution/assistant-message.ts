@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/chat/conversations/cards";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Location } from "@/chat/conversations/location";
@@ -32,19 +33,22 @@ export type DeliverMessage = (input: {
 }) => Promise<DeliveryResult>;
 
 /** Store one assistant Message and its Agent history. */
-export async function commitAssistantMessage(args: {
-  /** The bot name, as the author of the Message. */
-  assistantName: string;
-  cards?: MessageCard[];
-  agentMessage?: AssistantMessage;
-  conversation: ThreadConversationState;
-  conversationId: string;
-  deliveryResult?: DeliveryResult;
-  sessionId: string;
-  source?: "slack" | "web";
-  text: string;
-  userMessageId: string;
-}): Promise<void> {
+export async function commitAssistantMessage(
+  app: Pick<AppContext, "sql">,
+  args: {
+    /** The bot name, as the author of the Message. */
+    assistantName: string;
+    cards?: MessageCard[];
+    agentMessage?: AssistantMessage;
+    conversation: ThreadConversationState;
+    conversationId: string;
+    deliveryResult?: DeliveryResult;
+    sessionId: string;
+    source?: "slack" | "web";
+    text: string;
+    userMessageId: string;
+  },
+): Promise<void> {
   const conversationMessageId = recordDeliveredAssistantMessage({
     assistantName: args.assistantName,
     cards: args.cards,
@@ -63,7 +67,7 @@ export async function commitAssistantMessage(args: {
   }
   try {
     await persistWithRetry(() =>
-      commitAcceptedReply({
+      commitAcceptedReply(app, {
         ...(args.agentMessage
           ? { agentMessage: args.agentMessage }
           : undefined),

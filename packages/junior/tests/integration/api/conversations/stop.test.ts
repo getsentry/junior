@@ -263,12 +263,12 @@ describe("conversation stop API", () => {
     ).toMatchObject({ status: "no_work" });
     await expectChildAgentStopped(child, state);
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBeDefined();
     // The finished child's session ends too, so no watch or queued input
     // starts it again.
     await expect(
-      getConversationStoppedAtMs(done.childConversationId),
+      getConversationStoppedAtMs(getAppContext(), done.childConversationId),
     ).resolves.toBeDefined();
   });
 
@@ -299,7 +299,7 @@ describe("conversation stop API", () => {
     ).resolves.toBe("cancelled");
     await expectChildAgentStopped(child, state);
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBeDefined();
   });
 
@@ -357,17 +357,18 @@ describe("conversation stop API", () => {
     // The stop ends the sessions of the child and the agents below it, but
     // not of its parent.
     await expect(
-      getConversationStoppedAtMs(child.childConversationId),
+      getConversationStoppedAtMs(getAppContext(), child.childConversationId),
     ).resolves.toBeDefined();
     const childStoppedAtMs = await getConversationStoppedAtMs(
+      getAppContext(),
       child.childConversationId,
     );
     expect(childStoppedAtMs).toBeDefined();
     await expect(
-      getConversationStoppedAtMs(helper.childConversationId),
+      getConversationStoppedAtMs(getAppContext(), helper.childConversationId),
     ).resolves.toBe(childStoppedAtMs);
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBeUndefined();
 
     // A late stop message for the root was sent before the child's stop. The
@@ -386,16 +387,20 @@ describe("conversation stop API", () => {
       state,
     });
     await expect(
-      getConversationStoppedAtMs(created.conversationId),
+      getConversationStoppedAtMs(getAppContext(), created.conversationId),
     ).resolves.toBe(rootStopAtMs);
-    await resumeConversationTree(created.conversationId, rootStopAtMs + 1);
+    await resumeConversationTree(
+      getAppContext(),
+      created.conversationId,
+      rootStopAtMs + 1,
+    );
     for (const conversationId of [
       child.childConversationId,
       helper.childConversationId,
     ]) {
-      await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
-        childStoppedAtMs,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), conversationId),
+      ).resolves.toBe(childStoppedAtMs);
     }
   });
 
@@ -480,7 +485,10 @@ describe("conversation stop API", () => {
     expect(response.status).toBe(200);
     const stoppedAtMs = clock();
     await expect(
-      getConversationStoppedAtMs(grandchild.childConversationId),
+      getConversationStoppedAtMs(
+        getAppContext(),
+        grandchild.childConversationId,
+      ),
     ).resolves.toBe(stoppedAtMs);
 
     // The child's run sees the stop later and stops its own child agents.
@@ -492,13 +500,20 @@ describe("conversation stop API", () => {
       state,
     );
     await expect(
-      getConversationStoppedAtMs(grandchild.childConversationId),
+      getConversationStoppedAtMs(
+        getAppContext(),
+        grandchild.childConversationId,
+      ),
     ).resolves.toBe(stoppedAtMs);
 
     // After a person's input to the root ends the stop of the tree, a late
     // cascade does not stop the grandchild again.
     clock.mockReturnValue(clock() + 1_000);
-    await resumeConversationTree(created.conversationId, clock());
+    await resumeConversationTree(
+      getAppContext(),
+      created.conversationId,
+      clock(),
+    );
     clock.mockReturnValue(clock() + 1_000);
     await stopChildAgentsOf(
       getAppContext(),
@@ -506,7 +521,10 @@ describe("conversation stop API", () => {
       state,
     );
     await expect(
-      getConversationStoppedAtMs(grandchild.childConversationId),
+      getConversationStoppedAtMs(
+        getAppContext(),
+        grandchild.childConversationId,
+      ),
     ).resolves.toBeUndefined();
   });
 
@@ -550,7 +568,9 @@ describe("conversation stop API", () => {
     // When the child's run sees the stop, its cascade still stops that child
     // agent, with the child's stop.
     await expect(processing).resolves.toMatchObject({ status: "completed" });
-    await expect(getConversationStoppedAtMs(missed)).resolves.toBe(stoppedAtMs);
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), missed),
+    ).resolves.toBe(stoppedAtMs);
   });
 
   it("stops a child agent that a stopped root spawned before its run saw the stop", async () => {
@@ -595,9 +615,17 @@ describe("conversation stop API", () => {
     lateStop.toolCallDone.resolve();
     await expect(processing).resolves.toMatchObject({ status: "completed" });
 
-    await expect(getConversationStoppedAtMs(missed)).resolves.toBe(stoppedAtMs);
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), missed),
+    ).resolves.toBe(stoppedAtMs);
     // A person's input to the root ends the stop of that child agent too.
-    await resumeConversationTree(created.conversationId, stoppedAtMs + 2_000);
-    await expect(getConversationStoppedAtMs(missed)).resolves.toBeUndefined();
+    await resumeConversationTree(
+      getAppContext(),
+      created.conversationId,
+      stoppedAtMs + 2_000,
+    );
+    await expect(
+      getConversationStoppedAtMs(getAppContext(), missed),
+    ).resolves.toBeUndefined();
   });
 });

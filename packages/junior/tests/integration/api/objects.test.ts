@@ -1,14 +1,10 @@
+import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
@@ -116,13 +112,13 @@ describe("object links API", () => {
 
   it("resolves a person link and a mailto link to a known person", async () => {
     const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(getAppContext().sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
       providerSubjectId: "1001",
     });
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(getAppContext().sql, alice.id, {
       avatarUrl: "https://lh3.googleusercontent.com/a/alice",
       kind: "user",
       provider: "google",
@@ -131,7 +127,7 @@ describe("object links API", () => {
     await linkSlackUser("carol@example.com", "UCAROL");
     // No Slack Identity and no User name: another Identity names the person.
     const dave = await resolveViewerUserFromSql(getDb(), "dave@example.com");
-    await upsertLinkedIdentity(getSqlExecutor(), dave!.id, {
+    await upsertLinkedIdentity(getAppContext().sql, dave!.id, {
       displayName: "Dave Example",
       kind: "user",
       provider: "google",
@@ -184,7 +180,7 @@ describe("object links API", () => {
     // App setup reads the dashboard URL from the environment.
     patchConfig({ dashboard: { baseURL: DASHBOARD } });
     const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(getAppContext().sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -308,7 +304,7 @@ describe("object links API", () => {
       patchConfig({ dashboard: { baseURL: DASHBOARD } });
       await linkGitHubMember();
       const bob = await linkSlackUser("bob@example.com", "UBOB");
-      await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
+      await upsertLinkedIdentity(getAppContext().sql, bob.id, {
         handle: "outsider",
         kind: "user",
         provider: "github",
@@ -509,7 +505,7 @@ describe("object links API", () => {
     );
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const bob = await linkSlackUser("bob@example.com", "UBOB");
-    await upsertLinkedIdentity(getSqlExecutor(), bob.id, {
+    await upsertLinkedIdentity(getAppContext().sql, bob.id, {
       handle: "outsider",
       kind: "user",
       provider: "github",
@@ -801,7 +797,7 @@ describe("object links API", () => {
 
   it("serves a person card from the identity cache to every viewer", async () => {
     const alice = await linkSlackUser("alice@example.com", "UALICE");
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(getAppContext().sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -835,7 +831,7 @@ describe("object links API", () => {
       (await resolve(personUrl)).objects.get(personUrl)?.facts;
     expect(await handle()).not.toHaveProperty("githubHandle");
 
-    await upsertLinkedIdentity(getSqlExecutor(), alice.id, {
+    await upsertLinkedIdentity(getAppContext().sql, alice.id, {
       handle: "alice_acme",
       kind: "user",
       provider: "github",
@@ -844,7 +840,7 @@ describe("object links API", () => {
     expect(await handle()).toMatchObject({ githubHandle: "alice_acme" });
 
     await deleteProviderIdentityForUser(
-      getSqlExecutor(),
+      getAppContext().sql,
       alice.id,
       "github",
       "1001",

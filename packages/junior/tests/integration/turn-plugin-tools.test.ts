@@ -17,7 +17,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getAppContext } from "@/app/context";
-import { getSqlExecutor } from "@/chat/db";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTodos } from "@/db/schema";
 import { findStepToolPlan } from "@/turn-steps/tool-plan";
@@ -204,8 +203,8 @@ describe("the plugin tools of a core Turn", () => {
     await expect(toolResults()).resolves.toMatchObject([
       { toolName: "todos_updateTodos", isError: false },
     ]);
-    const todos = await getSqlExecutor()
-      .db()
+    const todos = await getAppContext()
+      .sql.db()
       .select({ title: juniorTodos.title })
       .from(juniorTodos)
       .where(eq(juniorTodos.conversationId, harness.conversationId));

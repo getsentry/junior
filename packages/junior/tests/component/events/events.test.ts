@@ -6,7 +6,7 @@ import type { StateAdapter } from "chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   createEventAutomation,
@@ -231,7 +231,7 @@ describe("event delivery", () => {
       const queue = createConversationWorkQueueTestAdapter();
       const nowMs = Date.now();
       eventAutomationId = `evt_webhook_bridge_${nowMs}`;
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: SLACK_DESTINATION.teamId,

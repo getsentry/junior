@@ -28,7 +28,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -231,7 +231,7 @@ describe("spawn and messageAgent", () => {
       // rolled back, so no child Conversation names this parent.
       let childId: string | undefined;
       await expect(
-        getSqlExecutor().withLock("spawn-rolls-back", async () => {
+        getAppContext().sql.withLock("spawn-rolls-back", async () => {
           childId = await spawn(harness, "call-1");
           throw new Error("The spawn's transaction failed.");
         }),
@@ -406,7 +406,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
         "Check it again.",
       ]);
-      await expect(readAgentConfig(childId)).resolves.toEqual({
+      await expect(readAgentConfig(getAppContext(), childId)).resolves.toEqual({
         agentType: "explore",
       });
     } finally {
@@ -429,9 +429,9 @@ describe("spawn and messageAgent", () => {
         conversationId: childId,
         delivery: "started",
       });
-      await expect(getConversationStoppedAtMs(childId)).resolves.toBe(
-        undefined,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toBe(undefined);
       // The stop skipped the task. It stays skipped.
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([
         "Check it again.",
@@ -456,7 +456,7 @@ describe("spawn and messageAgent", () => {
       const release = deferred();
       // An Event append writes the child's row under the child's lock.
       const writer = withConversationEventLock(
-        getSqlExecutor(),
+        getAppContext().sql,
         childId,
         async () => {
           locked.resolve();
@@ -481,9 +481,9 @@ describe("spawn and messageAgent", () => {
         conversationId: childId,
         delivery: "started",
       });
-      await expect(getConversationStoppedAtMs(childId)).resolves.toBe(
-        undefined,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toBe(undefined);
     } finally {
       await harness.close();
     }
@@ -518,9 +518,9 @@ describe("spawn and messageAgent", () => {
       // A replay of the dropped message is not new work.
       vi.setSystemTime(1_800_000_001_000);
       await message(harness, childId, "call-2");
-      await expect(getConversationStoppedAtMs(childId)).resolves.toEqual(
-        expect.any(Number),
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toEqual(expect.any(Number));
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([]);
     } finally {
       await harness.close();
@@ -650,15 +650,19 @@ describe("spawn and messageAgent", () => {
           ),
         ).resolves.toEqual({ conversation_id: childId, delivery: "noted" });
       }
-      await expect(getConversationStoppedAtMs(childId)).resolves.toBe(
-        1_800_000_000_000,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toBe(1_800_000_000_000);
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([]);
 
       // A person writes to the parent, which ends the stop of the tree. The
       // parent's next message starts the child, and its Turn shows the note.
       vi.setSystemTime(1_800_000_002_000);
-      await resumeConversationTree(slackParentConversationId, Date.now());
+      await resumeConversationTree(
+        getAppContext(),
+        slackParentConversationId,
+        Date.now(),
+      );
       await message(harness, childId, "call-3");
       harness.onRun(finishRun);
       await harness.processUntilRun(childId);
@@ -732,9 +736,9 @@ describe("spawn and messageAgent", () => {
         harness.state,
       );
 
-      await expect(getConversationStoppedAtMs(childId)).resolves.toBe(
-        1_799_999_999_000,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toBe(1_799_999_999_000);
       await harness.drain(childId);
       expect(harness.runs).toEqual([]);
     } finally {
@@ -757,7 +761,7 @@ describe("spawn and messageAgent", () => {
       // A person resumes only the Thread. Its reply starts a parent Turn
       // while the parent's stop stays.
       vi.setSystemTime(1_800_000_001_000);
-      await resumeConversationTree(threadId, Date.now());
+      await resumeConversationTree(getAppContext(), threadId, Date.now());
       vi.setSystemTime(1_800_000_002_000);
       await startParentTurn("parent-turn-2");
 
@@ -780,7 +784,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
       ]);
       await expect(
-        getConversationStoppedAtMs(slackParentConversationId),
+        getConversationStoppedAtMs(getAppContext(), slackParentConversationId),
       ).resolves.toBe(1_800_000_000_000);
     } finally {
       await harness.close();
@@ -815,9 +819,9 @@ describe("spawn and messageAgent", () => {
         conversationId: childId,
         delivery: "noted",
       });
-      await expect(getConversationStoppedAtMs(childId)).resolves.toBe(
-        1_800_000_001_000,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), childId),
+      ).resolves.toBe(1_800_000_001_000);
       await expect(spawn(harness, "call-3")).rejects.toBeInstanceOf(
         AgentStoppedError,
       );
@@ -844,7 +848,11 @@ describe("spawn and messageAgent", () => {
       });
       // A person resumes the parent before its run sees the stop request.
       vi.setSystemTime(1_800_000_002_000);
-      await resumeConversationTree(slackParentConversationId, Date.now());
+      await resumeConversationTree(
+        getAppContext(),
+        slackParentConversationId,
+        Date.now(),
+      );
 
       await expect(message(harness, childId, "call-2")).resolves.toEqual({
         conversationId: childId,
@@ -875,7 +883,7 @@ describe("spawn and messageAgent", () => {
       // A person resumes only the Thread. Then the parent's run sees its
       // stop late.
       vi.setSystemTime(1_800_000_002_000);
-      await resumeConversationTree(threadId, Date.now());
+      await resumeConversationTree(getAppContext(), threadId, Date.now());
       await sendPersonMessage(harness, threadId, "person-1");
       await stopChildAgentsOf(
         getAppContext(),
@@ -883,9 +891,9 @@ describe("spawn and messageAgent", () => {
         harness.state,
       );
 
-      await expect(getConversationStoppedAtMs(threadId)).resolves.toBe(
-        undefined,
-      );
+      await expect(
+        getConversationStoppedAtMs(getAppContext(), threadId),
+      ).resolves.toBe(undefined);
       harness.onRun(finishRun);
       await harness.drain(threadId);
       expect(

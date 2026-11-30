@@ -7,12 +7,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { personCardReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
@@ -48,7 +43,7 @@ async function anaTurn(args: {
     visibility: args.visibility,
   });
   await getConversationStore().recordExecution({
-    actorIdentityId: await resolveActorIdentityId(getSqlExecutor(), {
+    actorIdentityId: await resolveActorIdentityId(getAppContext().sql, {
       email: ana.email,
       fullName: ana.fullName,
       platform: "slack",

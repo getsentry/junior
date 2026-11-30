@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getSqlExecutor } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "@/chat/slack/limits";
 import { sendSlackReply } from "@/chat/slack/reply";
@@ -387,7 +387,7 @@ describe("sendSlackReply", () => {
 
   it("formats plugin references with the Location config and known people", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const slack = await upsertIdentity(getSqlExecutor(), {
+    const slack = await upsertIdentity(getAppContext().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -395,7 +395,7 @@ describe("sendSlackReply", () => {
       email: "requester@example.com",
       emailVerified: true,
     });
-    await upsertLinkedIdentity(getSqlExecutor(), slack.userId!, {
+    await upsertLinkedIdentity(getAppContext().sql, slack.userId!, {
       kind: "user",
       provider: "github",
       providerSubjectId: "gh-requester",

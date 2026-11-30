@@ -119,7 +119,7 @@ async function commitTurn(
   summary: "ready" | "running",
   summaryText = SUMMARY,
 ) {
-  const committed = await commitMessages({
+  const committed = await commitMessages(getAppContext(), {
     conversationId,
     messages: history,
   });

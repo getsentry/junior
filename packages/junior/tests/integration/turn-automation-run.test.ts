@@ -9,7 +9,6 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlConversationEventStore } from "@/chat/conversations/sql/history";
-import { getSqlExecutor } from "@/chat/db";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -79,8 +78,8 @@ async function runDispatch(
 }
 
 async function outboxStates(conversationId: string) {
-  const rows = await getSqlExecutor()
-    .db()
+  const rows = await getAppContext()
+    .sql.db()
     .select({
       destinationKey: juniorTurnOutbox.destinationKey,
       state: juniorTurnOutbox.state,
@@ -93,10 +92,9 @@ async function outboxStates(conversationId: string) {
 }
 
 async function replyMessages(conversationId: string) {
-  const history =
-    await createSqlConversationEventStore(getSqlExecutor()).loadCurrentHistory(
-      conversationId,
-    );
+  const history = await createSqlConversationEventStore(
+    getAppContext().sql,
+  ).loadCurrentHistory(conversationId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],
   );
@@ -200,8 +198,8 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
     await run.advanceTime(60);
     // The harness moves only its own Conversation's retry times.
-    await getSqlExecutor()
-      .db()
+    await getAppContext()
+      .sql.db()
       .update(juniorTurnOutbox)
       .set({
         nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - interval '60 seconds'`,

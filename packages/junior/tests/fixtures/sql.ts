@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { juniorConversations } from "@/db/schema";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
@@ -18,7 +19,7 @@ import {
   type JuniorPostgresDatabaseFixture,
   hasJuniorPostgresTestDatabase as hasJuniorPostgresTestDatabaseFixture,
 } from "./postgres/fixture";
-import { closeDb, getSqlExecutor } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { applyMigrations } from "@/db/migrate";
 export type JuniorSqlConversationInsert =
@@ -138,7 +139,7 @@ export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgres
 /** Use the product-configured SQL connection for API boundary tests. */
 export function createConfiguredJuniorSqlFixture(): LocalJuniorSqlFixture {
   return {
-    sql: getSqlExecutor(),
+    sql: getAppContext().sql,
     close: closeDb,
   };
 }

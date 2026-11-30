@@ -61,14 +61,9 @@ export function createAppStores(
   };
 }
 
-/** Return the app SQL executor for SQL-specific queries and transactions. */
-export function getSqlExecutor(): JuniorSqlExecutor {
-  return getAppContext().sql;
-}
-
 /** Return the app Drizzle database. */
 export function getDb(): JuniorDatabase {
-  return getSqlExecutor().db();
+  return getAppContext().sql.db();
 }
 
 /** Return the SQL-backed conversation store. */

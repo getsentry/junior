@@ -709,7 +709,7 @@ async function committedEarlierTurn(
   turnId: string,
   messages: PiMessage[],
 ): Promise<AgentHistory> {
-  await commitMessages({ conversationId, messages });
+  await commitMessages(getAppContext(), { conversationId, messages });
   await recordTurnStart(conversationId, turnId);
   const projection = await loadConversationProjection({ conversationId });
   return { messages: projection.messages, seqs: projection.seqs };

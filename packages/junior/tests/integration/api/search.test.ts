@@ -9,12 +9,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/chat/conversations/sql/store";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { recordCodeChange } from "@/chat/code/store";
 import { closeInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { reembedMemories } from "@/chat/memory/reembed";
@@ -49,7 +44,7 @@ const UNRELATED_VECTOR = [0, 1, ...Array<number>(1_534).fill(0)];
 
 /** Store a person with a Slack account in `T123`, and return their User. */
 async function person(args: { email: string; slackUserId: string }) {
-  await createSqlStore(getSqlExecutor()).recordActivity({
+  await createSqlStore(getAppContext().sql).recordActivity({
     actor: {
       email: args.email,
       platform: "slack",
@@ -205,7 +200,7 @@ async function todos(
   rows: readonly { status: TodoStatus; title: string }[],
 ) {
   for (const row of rows) {
-    await changeTodos(getAppContext(), getSqlExecutor(), {
+    await changeTodos(getAppContext(), getAppContext().sql, {
       conversationId,
       nowMs: Date.now(),
       change: {

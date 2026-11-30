@@ -108,7 +108,7 @@ export async function commitForkHistory(
   if (messages.length === 0) {
     return;
   }
-  await commitMessages({
+  await commitMessages(app, {
     conversationId: args.childConversationId,
     messages,
     provenance: messages.map(() => contextProvenance),

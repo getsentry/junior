@@ -3,7 +3,7 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import {
   createEventAutomation,
   deleteEventAutomation,
@@ -30,7 +30,7 @@ describe("event automation match data", () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-event-test");
     try {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-      const creator = await upsertIdentity(getSqlExecutor(), {
+      const creator = await upsertIdentity(getAppContext().sql, {
         kind: "user",
         provider: "slack",
         providerTenantId: SLACK_DESTINATION.teamId,

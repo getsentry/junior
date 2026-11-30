@@ -70,7 +70,7 @@ export async function withSenderActors(
         logDroppedParentMessage(entry.message, parentMessage);
         return undefined;
       }
-      const text = await parentMessageText(entry.message, parentMessage);
+      const text = await parentMessageText(app, entry.message, parentMessage);
       return {
         ...entry,
         actor: parentMessage.actor,

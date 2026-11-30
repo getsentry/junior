@@ -9,7 +9,6 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { getAppContext } from "@/app/context";
-import { getSqlExecutor } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import { findTurnRequester } from "@/turn-steps/requester";
@@ -124,7 +123,7 @@ async function runLookup(
  */
 const reviewedLookup: AdvanceTurnOptions["tools"] = async (turn) => {
   const app = getAppContext();
-  const ctx = { executor: getSqlExecutor() };
+  const ctx = { executor: getAppContext().sql };
   return {
     definitions: [{ ...lookupTool(), sequential: true }],
     hooks: turnToolHooks({

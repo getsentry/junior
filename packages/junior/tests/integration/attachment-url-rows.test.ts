@@ -10,7 +10,7 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore } from "@/chat/db";
 import { urlAttachmentId } from "@/chat/conversations/message-links";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
@@ -37,7 +37,7 @@ describe("url Attachments", () => {
       const storage = createMemoryAttachmentStorage();
       const file = await storeAttachment({
         conversationId,
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         file: {
           data: Buffer.from("chart"),
           filename: "chart.png",
@@ -75,14 +75,14 @@ describe("url Attachments", () => {
         await readLiveAttachment({
           attachmentId: urlId,
           conversationId,
-          db: getSqlExecutor(),
+          db: getAppContext().sql,
         }),
       ).toBeNull();
       // Slack matches files by their Slack file id.
       expect(
         await matchSlackAttachments({
           conversationId,
-          db: getSqlExecutor(),
+          db: getAppContext().sql,
           providerIds: ["F1"],
         }),
       ).toEqual([]);
@@ -107,7 +107,7 @@ describe("url Attachments", () => {
       // its message.
       const later = nowMs + 31 * DAY_MS;
       await collectAttachmentGarbage({
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         nowMs: later,
         storage,
       });
@@ -117,13 +117,13 @@ describe("url Attachments", () => {
       // A purge by a worker from before `url` rows only marks the row. The
       // next collection deletes the row and where messages use it.
       await requestAttachmentDeletion(
-        getSqlExecutor(),
+        getAppContext().sql,
         [conversationId],
         later,
       );
       expect(await uses()).toEqual([{ attachment_id: urlId }]);
       await collectAttachmentGarbage({
-        db: getSqlExecutor(),
+        db: getAppContext().sql,
         nowMs: later,
         storage,
       });

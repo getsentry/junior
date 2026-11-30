@@ -118,9 +118,9 @@ describe("conversation delivery API", () => {
     expect(
       conversationDeliveryResponseSchema.parse(await detached.json()),
     ).toEqual({ paused: true });
-    await expect(isConversationDeliveryPaused(conversationId)).resolves.toBe(
-      true,
-    );
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), conversationId),
+    ).resolves.toBe(true);
     await expect(
       readConversationDetail(getAppContext(), conversationId, {
         viewer: owner.viewer,
@@ -141,9 +141,9 @@ describe("conversation delivery API", () => {
     expect((await setDelivery(owner.app, conversationId, false)).status).toBe(
       200,
     );
-    await expect(isConversationDeliveryPaused(conversationId)).resolves.toBe(
-      false,
-    );
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), conversationId),
+    ).resolves.toBe(false);
   });
 
   it("reads a pause from the root, also under a Lead", async () => {
@@ -174,7 +174,11 @@ describe("conversation delivery API", () => {
 
     // A Lead's children are plain children, so its pause covers them.
     await pause(lead, new Date(1_000));
-    await expect(isConversationDeliveryPaused(thread)).resolves.toBe(true);
-    await expect(isConversationDeliveryPaused(task)).resolves.toBe(true);
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), thread),
+    ).resolves.toBe(true);
+    await expect(
+      isConversationDeliveryPaused(getAppContext(), task),
+    ).resolves.toBe(true);
   });
 });

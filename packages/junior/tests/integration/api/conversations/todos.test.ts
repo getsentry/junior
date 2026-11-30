@@ -4,12 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationTodosReportSchema } from "@/api/schema";
-import {
-  closeDb,
-  getConversationStore,
-  getDb,
-  getSqlExecutor,
-} from "@/chat/db";
+import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -60,7 +55,7 @@ describe("conversation To-dos API", () => {
     const self = { conversationId };
     const {
       todos: [draft, approve],
-    } = await changeTodos(getAppContext(), getSqlExecutor(), {
+    } = await changeTodos(getAppContext(), getAppContext().sql, {
       conversationId,
       nowMs: 1_000,
       change: {

@@ -8,7 +8,7 @@ import {
   workspaceListSchema,
   workspaceSchema,
 } from "@/api/schema";
-import { closeDb, getDb, getSqlExecutor } from "@/chat/db";
+import { closeDb, getDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   create as createSnapshotProfile,
@@ -414,7 +414,7 @@ describe("workspace admin API", () => {
   });
 
   it("rolls back recipe writes when repository replacement fails", async () => {
-    const executor = getSqlExecutor();
+    const executor = getAppContext().sql;
     const original = await createWorkspace(getAppContext(), {
       name: "original",
       setupScript: "pnpm install",
