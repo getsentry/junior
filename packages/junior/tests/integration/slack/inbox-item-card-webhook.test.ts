@@ -293,7 +293,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await ownedPluginInboxItems({
       conversationId: THREAD,
       plugin: "deploys",
-      show: createInboxItemShow(createSlackAdapterFixture),
+      show: createInboxItemShow(getAppContext(), createSlackAdapterFixture),
     }).upsert({
       askedIdentityIds: ["identity:U123"],
       assigneeIdentityIds: ["identity:U123"],
@@ -477,7 +477,7 @@ describe("Slack webhook: Inbox item cards", () => {
     ];
     // Agents stored related links before `askUserQuestion`, on a question
     // and on a notice.
-    const show = createInboxItemShow();
+    const show = createInboxItemShow(getAppContext());
     const stored = [
       {
         body: "The canary is green.",
@@ -585,7 +585,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await actOnInboxItem(getAppContext(), {
       action: "submit",
       answer: { requestId: item.id, other: "x".repeat(3_000), values: {} },
-      delivery: { queue, show: createInboxItemShow() },
+      delivery: { queue, show: createInboxItemShow(getAppContext()) },
       id: item.id,
       user: ana,
     });
@@ -677,7 +677,10 @@ describe("Slack webhook: Inbox item cards", () => {
         }),
         source: { kind: "slack" } as any,
       },
-      createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+      createSlackInboxItemToolServices(
+        getAppContext(),
+        createConversationWorkQueueTestAdapter,
+      ),
     ) as any;
     const unassigned = await unassignedTool.execute(
       unassignedTool.prepareArguments({ questions: [SHIP_QUESTION] }),

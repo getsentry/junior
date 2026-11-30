@@ -1,4 +1,5 @@
 /** Shared input and result shapes of the Automation tools. */
+import type { AppContext } from "@/app/context-types";
 import {
   ownedObjectAnnotationSchema,
   type AnnotatedObject,
@@ -203,6 +204,7 @@ export function compactAutomation(
 
 /** Return the result of a tool that changed one Automation, with its card. */
 export function automationToolResult(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,
@@ -210,12 +212,14 @@ export function automationToolResult(
 ) {
   return candidate.kind === "scheduled"
     ? scheduleAutomationToolResult(
+        app,
         conversationId,
         candidate.task,
         candidate.ownedByViewer,
         action,
       )
     : eventAutomationToolResult(
+        app,
         conversationId,
         candidate.task,
         catalog,

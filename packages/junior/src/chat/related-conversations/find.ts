@@ -4,6 +4,7 @@
  * work that someone already does. Search uses the access of the requester.
  * See `searchConversations`.
  */
+import type { AppContext } from "@/app/context-types";
 import type {
   UserPromptContext,
   UserPromptContribution,
@@ -109,11 +110,12 @@ async function toRelatedConversation(
 }
 
 async function rankRelatedConversations(
+  app: Pick<AppContext, "plugins">,
   ctx: UserPromptContext,
   conversationId: string,
   query: string,
 ): Promise<RelatedConversation[]> {
-  const results = await searchConversations(getDb(), {
+  const results = await searchConversations(app, getDb(), {
     embedder: ctx.embedder,
     requesterConversationId: conversationId,
     search: {
@@ -171,6 +173,7 @@ async function rankRelatedConversations(
  * requests get none.
  */
 export async function findRelatedConversations(
+  app: Pick<AppContext, "plugins">,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim().slice(0, MAX_QUERY_CHARS);
@@ -180,7 +183,12 @@ export async function findRelatedConversations(
   if (!(await isFirstRequest(ctx, ctx.conversationId))) return undefined;
   let related: RelatedConversation[];
   try {
-    related = await rankRelatedConversations(ctx, ctx.conversationId, query);
+    related = await rankRelatedConversations(
+      app,
+      ctx,
+      ctx.conversationId,
+      query,
+    );
   } catch (error) {
     // A provider message can echo the request or other summaries, so log
     // only its kind. Other failures reach the hook host, which logs them.

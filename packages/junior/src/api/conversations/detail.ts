@@ -255,7 +255,7 @@ async function readConversationDetailFromSql(
       : Promise.resolve([])
     ).then((live) =>
       live.map((annotation) => {
-        const previewImages = objectPreviewImages(annotation);
+        const previewImages = objectPreviewImages(app, annotation);
         return previewImages ? { ...annotation, previewImages } : annotation;
       }),
     ),
@@ -321,6 +321,7 @@ async function readConversationDetailFromSql(
         : undefined,
       canExposePayload
         ? listConversationSidebarAnnotations(
+            app,
             [conversationId],
             new Map([[conversationId, annotations]]),
           ).then((byConversation) => byConversation[conversationId])

@@ -355,7 +355,7 @@ async function startIdlePeriod(
   }
   // Read here, not on each model call: only a period that Junior can warm or
   // compact on idle records a gap.
-  const segmentState = await readSegmentState(conversationId, Date.now());
+  const segmentState = await readSegmentState(app, conversationId, Date.now());
   const segmentInput = { ...turn, ...segmentState };
   const parentSegment = parentGapSegment(segmentInput);
   return {

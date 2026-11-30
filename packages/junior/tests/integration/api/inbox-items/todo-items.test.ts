@@ -60,7 +60,8 @@ describe("To-dos for a person in the Inbox", () => {
     const tool = createUpdateTodosTool(
       getAppContext(),
       { conversationId },
-      createSlackInboxItemToolServices(() => fixture.queue).findMentionedUserId,
+      createSlackInboxItemToolServices(getAppContext(), () => fixture.queue)
+        .findMentionedUserId,
     );
     return async (input: unknown) =>
       (await tool.execute!(tool.prepareArguments!(input) as never, {})) as {

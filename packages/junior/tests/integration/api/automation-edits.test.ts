@@ -219,7 +219,11 @@ describe("Automation edit API", () => {
           "Edited again from Slack.",
         ]) {
           await execute(
-            createUpdateAutomationTool(slackToolContext(), getEventCatalog()),
+            createUpdateAutomationTool(
+              getAppContext(),
+              slackToolContext(),
+              getEventCatalog(),
+            ),
             {
               automation_id: id,
               instruction,

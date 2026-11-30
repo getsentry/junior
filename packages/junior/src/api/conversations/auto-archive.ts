@@ -269,11 +269,12 @@ async function selectCandidateRoots(
  * history read covers only roots with finished work.
  */
 async function selectDoneRoots(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
 ): Promise<string[]> {
-  const work = await listConversationWork(rootIds);
+  const work = await listConversationWork(app, rootIds);
   // A failed plugin may hide open work, so archive nothing in this page.
   if (work.failed) return [];
   const assigned = new Set(work.assignedIds);
@@ -339,6 +340,7 @@ async function archiveRoots(
 
 /** Archive every done conversation of one user and count the rows. */
 async function archiveUserDoneConversations(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: number; scanned: number }> {
@@ -355,7 +357,7 @@ async function archiveUserDoneConversations(
     archived += await archiveRoots(
       db,
       run,
-      await selectDoneRoots(db, rootIds, cutoffMs),
+      await selectDoneRoots(app, db, rootIds, cutoffMs),
     );
     if (rows.length < AUTO_ARCHIVE_PAGE_SIZE) break;
     after = rows.at(-1);
@@ -399,7 +401,7 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
  * many participant rows it checked and how many roots it archived.
  */
 export async function runAutoArchiveSweep(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: { nowMs: number },
 ): Promise<{ archived: number; scanned: number }> {
   const db = app.sql.db();
@@ -408,7 +410,7 @@ export async function runAutoArchiveSweep(
   let scanned = 0;
   for (const user of await selectAutoArchiveUsers(db)) {
     // oxlint-disable-next-line no-await-in-loop -- The sweep archives for one user at a time to keep database load low.
-    const result = await archiveUserDoneConversations(db, {
+    const result = await archiveUserDoneConversations(app, db, {
       graceHours: user.graceHours,
       kind: "scheduled",
       now,
@@ -430,11 +432,11 @@ export async function runAutoArchiveSweep(
  * off.
  */
 export async function archiveViewerDoneConversations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
 ): Promise<{ archived: number }> {
   const settings = await readUserSettings(app, viewer.id);
-  const { archived } = await archiveUserDoneConversations(app.sql.db(), {
+  const { archived } = await archiveUserDoneConversations(app, app.sql.db(), {
     graceHours:
       settings?.autoArchiveGraceHours ?? AUTO_ARCHIVE_DEFAULT_GRACE_HOURS,
     kind: "manual",

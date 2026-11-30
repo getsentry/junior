@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { PluginConversationToolContext } from "@sentry/junior-plugin-api";
 import {
   searchConversations,
@@ -15,6 +16,7 @@ const MAX_LIMIT = 25;
  * of `searchConversations` apply and its own tree is never a result.
  */
 export function createPluginConversations(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   plugin: string,
 ): PluginConversationToolContext {
@@ -41,7 +43,7 @@ export function createPluginConversations(
         rootsOnly: false,
       };
       const find = async (filters: Partial<ConversationSearch>) =>
-        await searchConversations(getDb(), {
+        await searchConversations(app, getDb(), {
           requesterConversationId: conversationId,
           search: { ...search, ...filters },
         });

@@ -144,8 +144,8 @@ function workspaceWriteTool(
   definition: (providers: [string, ...string[]]) => StaticZodToolDefinition,
 ): StaticToolEntry {
   return {
-    when: () => workspaceProviderNames() !== undefined,
-    definition: () => definition(workspaceProviderNames()!),
+    when: ({ app }) => workspaceProviderNames(app) !== undefined,
+    definition: ({ app }) => definition(workspaceProviderNames(app)!),
   };
 }
 
@@ -284,7 +284,8 @@ const CORE_TOOLS = {
   },
   userLookup: {
     when: slackOnly,
-    definition: () => userLookupToolDefinition(userLookupIdentityProviders()),
+    definition: ({ app }) =>
+      userLookupToolDefinition(userLookupIdentityProviders(app)),
   },
   slackListCreate: {
     when: slackOnly,

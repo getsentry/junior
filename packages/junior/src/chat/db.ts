@@ -6,6 +6,7 @@ import { createSqlConversationEventStore } from "@/chat/conversations/sql/histor
 import type { ConversationEventStore } from "@/chat/conversations/history";
 import { createSqlConversationMessageSearchStore } from "@/chat/conversations/sql/message-search";
 import type { ConversationMessageSearchStore } from "@/chat/conversations/message-search";
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 
@@ -49,11 +50,14 @@ export interface AppStores {
 }
 
 /** Build the SQL-backed stores of an app context. */
-export function createAppStores(sql: JuniorSqlExecutor): AppStores {
+export function createAppStores(
+  sql: JuniorSqlExecutor,
+  plugins: readonly PluginRegistration[],
+): AppStores {
   return {
     conversations: createSqlStore(sql),
     events: createSqlConversationEventStore(sql),
-    search: createSqlConversationMessageSearchStore(sql),
+    search: createSqlConversationMessageSearchStore(sql, plugins),
   };
 }
 

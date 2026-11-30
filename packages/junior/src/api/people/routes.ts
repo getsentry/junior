@@ -53,6 +53,7 @@ export function createPeopleRoutes(options: {
     async (context) => {
       const { identityId } = context.req.valid("param");
       const served = await readImage(
+        options.app,
         context.get("viewer"),
         { ref: identityId, source: "avatar" },
         AVATAR_WIDTH,
@@ -145,6 +146,7 @@ export function createPeopleRoutes(options: {
       jsonResponse(
         personCardReportSchema,
         await readPersonCard(
+          options.app,
           options.app.sql.db(),
           options.app.state,
           context.req.valid("param").email,
@@ -171,6 +173,7 @@ export function createPeopleRoutes(options: {
       return jsonResponse(
         codePersonReportSchema,
         await readPeopleCode(
+          options.app,
           options.app.sql.db(),
           email,
           cursor,

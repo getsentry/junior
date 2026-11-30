@@ -416,9 +416,9 @@ export function createListAgentsTool(
         );
       }
       const annotation = input.annotation
-        ? await resolveAnnotationFilter(db, input.annotation)
+        ? await resolveAnnotationFilter(db, input.annotation, app.plugins)
         : undefined;
-      const matches = await searchConversations(db, {
+      const matches = await searchConversations(app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
@@ -481,7 +481,7 @@ async function listTeamWithRuns(
     readConversationAutomationRun(context.conversationId),
   ]);
   if (!run) return { members };
-  const runs = await searchConversations(db, {
+  const runs = await searchConversations(app, db, {
     requesterConversationId: context.conversationId,
     search: {
       automationId: run.automationId,

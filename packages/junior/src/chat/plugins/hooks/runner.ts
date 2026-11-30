@@ -214,6 +214,7 @@ export function createPluginHookRunner(
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
+                app,
                 tool.conversationId,
                 plugin.manifest.name,
                 result.objectAnnotations,

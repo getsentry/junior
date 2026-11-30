@@ -269,9 +269,12 @@ describe("child agent spawn and result delivery", () => {
               type: "tool_result",
               toolName: "github_createPullRequest",
               details: {
-                objectCards: await saveObjectAnnotations(childId, "github", [
-                  { action: "created", ...change(key) },
-                ]),
+                objectCards: await saveObjectAnnotations(
+                  getAppContext(),
+                  childId,
+                  "github",
+                  [{ action: "created", ...change(key) }],
+                ),
               },
               isError: false,
             },

@@ -127,7 +127,7 @@ async function visibleRowItems(
       inRow &&
       (await canUserReadInboxItem(app, item, user))
     ) {
-      const links = await readSubjectLinks(app.sql.db(), [item]);
+      const links = await readSubjectLinks(app, app.sql.db(), [item]);
       return [
         {
           canAct: canActOnInboxItem(item, user.id),
@@ -164,7 +164,7 @@ async function visibleRowItems(
     request: row.request,
     subject: { id: row.subjectId, kind: row.subjectKind },
   }));
-  const links = await readSubjectLinks(app.sql.db(), items);
+  const links = await readSubjectLinks(app, app.sql.db(), items);
   return rows.map((row, index) => ({
     canAct: row.canAct,
     id: row.id,

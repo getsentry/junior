@@ -62,9 +62,11 @@ async function slackConversation(
   });
 }
 
-const services = createSlackInboxItemToolServices(
-  createConversationWorkQueueTestAdapter,
-);
+const services = () =>
+  createSlackInboxItemToolServices(
+    getAppContext(),
+    createConversationWorkQueueTestAdapter,
+  );
 
 function context(conversationId: string) {
   return {
@@ -76,7 +78,7 @@ function context(conversationId: string) {
 }
 
 async function update(conversationId: string, input: Record<string, unknown>) {
-  const tool = createUpdateInboxItemTool(context(conversationId), services);
+  const tool = createUpdateInboxItemTool(context(conversationId), services());
   return await (tool as any).execute((tool as any).prepareArguments(input), {});
 }
 
@@ -88,7 +90,7 @@ async function ask(
   question: string,
   input: { assignees: string[]; conversation_ids?: string[] },
 ) {
-  const tool = createAskUserQuestionTool(context(conversationId), services);
+  const tool = createAskUserQuestionTool(context(conversationId), services());
   const added = await (tool as any).execute(
     (tool as any).prepareArguments({
       assignees: input.assignees,

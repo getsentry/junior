@@ -24,7 +24,7 @@ export function createCodeRoutes(options: {
   app.get("/", async () =>
     jsonResponse(
       codeOverviewReportSchema,
-      await readCodeOverview(options.app.sql.db()),
+      await readCodeOverview(options.app, options.app.sql.db()),
     ),
   );
   app.get(
@@ -38,6 +38,7 @@ export function createCodeRoutes(options: {
     async (context) =>
       jsonResponse(codeChangeSearchReportSchema, {
         changes: await readCodeChangeSearchFromSql(
+          options.app,
           options.app.sql.db(),
           context.req.valid("query").q,
           context.get("viewer").id,
@@ -60,6 +61,7 @@ export function createCodeRoutes(options: {
       const { repositoryId } = context.req.valid("param");
       const { state } = context.req.valid("query");
       const report = await readCodeRepository(
+        options.app,
         options.app.sql.db(),
         repositoryId,
         { state },

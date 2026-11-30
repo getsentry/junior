@@ -198,6 +198,7 @@ const ERROR_STATUS = {
 // A question has no subject link or card. A snooze of it can still wait on
 // what its first related link names, such as a pull request.
 function subjectPayload(
+  app: Pick<AppContext, "plugins">,
   item: Pick<InboxItem, "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
   viewer: User,
@@ -215,7 +216,7 @@ function subjectPayload(
     viewer,
   );
   const actions = subjectKindActions(subject.kind, plugins);
-  const objectType = url && readLinkObjectType(url);
+  const objectType = url && readLinkObjectType(app, url);
   const snoozeUrl = url ?? questionLinks(item)[0];
   const resource =
     snoozeUrl && snoozeSubjectResource(getEventCatalog(), snoozeUrl);
@@ -302,6 +303,7 @@ function viewerSnoozePayload(snooze: ViewerInboxSnooze): InboxViewerSnooze {
 
 /** Build the API payload of one Inbox item for its viewer. */
 function inboxItemPayload(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -341,7 +343,7 @@ function inboxItemPayload(
     kind: item.kind,
     owner: item.owner,
     status: item.status,
-    subject: subjectPayload(item, views, viewer),
+    subject: subjectPayload(app, item, views, viewer),
     title: item.title,
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
@@ -381,7 +383,7 @@ function inboxItemPayload(
  * run at once.
  */
 async function inboxItemPayloads(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,
@@ -405,6 +407,7 @@ async function inboxItemPayloads(
   return items.map((item, index) => {
     const ask = asks.get(item.id);
     const shown = inboxItemPayload(
+      app,
       item,
       viewer,
       roots,
@@ -577,6 +580,7 @@ export function createInboxItemRoutes(services: {
       // Pull requests count a code change's own asks. A question that cites
       // one is a decision: its subject has no link.
       const links = await readSubjectLinks(
+        services.app,
         db,
         subjects.map((subject) => ({
           subject: { id: subject.subjectId, kind: subject.subjectKind },
@@ -584,7 +588,7 @@ export function createInboxItemRoutes(services: {
       );
       // The Automations badge counts the alerts that its To do lists.
       let automations = 0;
-      const linkTypes = readObjectLinkTypes();
+      const linkTypes = readObjectLinkTypes(services.app.plugins);
       let codeChanges = 0;
       let decisions = 0;
       let needsViewer = 0;
@@ -601,7 +605,8 @@ export function createInboxItemRoutes(services: {
         const url = links.get(subjectKey(key));
         if (
           codeChangeSubjectProvider(key.kind) ||
-          (url && readLinkObjectType(url, linkTypes) === "code_change")
+          (url &&
+            readLinkObjectType(services.app, url, linkTypes) === "code_change")
         ) {
           codeChanges += subject.total;
         }

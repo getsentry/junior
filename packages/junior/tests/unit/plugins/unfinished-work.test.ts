@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
@@ -53,7 +54,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork([
+      listConversationWork(getAppContext(), [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -72,7 +73,7 @@ describe("plugin unfinished work", () => {
       unfinishedIds: ["conversation-a", "conversation-b"],
     });
     await expect(
-      listUnfinishedWork([
+      listUnfinishedWork(getAppContext(), [
         "conversation-a",
         "conversation-b",
         "conversation-c",
@@ -115,7 +116,7 @@ describe("plugin unfinished work", () => {
     });
 
     await expect(
-      listConversationWork([
+      listConversationWork(getAppContext(), [
         "conversation-a",
         "conversation-b",
         "conversation-c",

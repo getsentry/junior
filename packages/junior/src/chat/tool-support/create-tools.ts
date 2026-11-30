@@ -169,7 +169,7 @@ function workspaceWriteTool(
   run: ToolRun,
   build: (providers: [string, ...string[]]) => AnyToolDefinition,
 ): AnyToolDefinition | undefined {
-  const providers = workspaceProviderNames();
+  const providers = workspaceProviderNames(run.context.app);
   return run.context.workspaces && providers ? build(providers) : undefined;
 }
 
@@ -279,6 +279,7 @@ const STATIC_TOOL_BINDERS = {
   // Runs have no person, so this read stays out of the Automation gate.
   listAutomationRuns: (run) =>
     createListAutomationRunsTool({
+      app: run.context.app,
       conversationId: run.context.conversationId,
       db: run.context.app.sql.db(),
       embedder: conversationSearchEmbedder(run),
@@ -398,7 +399,7 @@ const STATIC_TOOL_BINDERS = {
     createUserLookupTool(
       run.context.app,
       slackOf(run).teamId,
-      userLookupIdentityProviders(),
+      userLookupIdentityProviders(run.context.app),
       run.context.egress,
     ),
   slackListCreate: (run) => createSlackListCreateTool(run.state),
@@ -518,6 +519,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   createAutomation: (run) =>
     withDisabledReason(
       createAutomationTool(
+        run.context.app,
         run.automation,
         run.catalog,
         run.options.automationSkills ?? [],
@@ -527,6 +529,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   updateAutomation: (run) =>
     withDisabledReason(
       createUpdateAutomationTool(
+        run.context.app,
         run.automation,
         run.catalog,
         run.options.automationSkills ?? [],
@@ -713,6 +716,7 @@ export function createTools(
     automationDisabledReason: automationToolsDisabledReason(context),
     inboxItemServices: once(() =>
       createSlackInboxItemToolServices(
+        context.app,
         () => context.conversationWorkQueue ?? getVercelConversationWorkQueue(),
       ),
     ),

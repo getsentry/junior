@@ -21,7 +21,10 @@ import type {
 
 // Title work reads the in-flight titles and the title model of the installed
 // context.
-function titleContext(): Pick<AppContext, "config" | "conversationTitles"> {
+function titleContext(): Pick<
+  AppContext,
+  "config" | "plugins" | "conversationTitles"
+> {
   return getAppContext();
 }
 
@@ -47,7 +50,7 @@ async function ensureConversationTitle(args: {
     return pending;
   }
 
-  const work = ensureConversationTitleOnce({
+  const work = ensureConversationTitleOnce(app, {
     ...args,
     modelId: app.config.bot.fastModelId,
   }).finally(() => {
@@ -96,14 +99,17 @@ async function resolveTitleConfiguration(
   }
 }
 
-async function ensureConversationTitleOnce(args: {
-  conversation: ThreadConversationState;
-  conversationId: string;
-  conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
-  /** The bot's `fastModelId`, which writes the title. */
-  modelId: string;
-  nowMs?: number;
-}): Promise<string | undefined> {
+async function ensureConversationTitleOnce(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    conversation: ThreadConversationState;
+    conversationId: string;
+    conversationStore?: Pick<ConversationStore, "get" | "recordActivity">;
+    /** The bot's `fastModelId`, which writes the title. */
+    modelId: string;
+    nowMs?: number;
+  },
+): Promise<string | undefined> {
   const humanMessage = getThreadTitleSourceMessage(args.conversation);
   const runInputMessage = humanMessage
     ? undefined
@@ -137,7 +143,7 @@ async function ensureConversationTitleOnce(args: {
       // Run input is task boilerplate; only human messages link objects.
       const context =
         kind === "conversation"
-          ? await getPluginConversationTitleContext({
+          ? await getPluginConversationTitleContext(app, {
               configuration: await resolveTitleConfiguration(
                 stored?.destination,
               ),
