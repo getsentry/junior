@@ -31,6 +31,8 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
+    // A pin leads the row.
+    await expect(pinned.getByRole("img", { name: "Pinned" })).toBeVisible();
     // On hover, its `⋯` shows on the right.
     // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
