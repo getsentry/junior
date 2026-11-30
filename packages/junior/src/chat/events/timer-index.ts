@@ -1,7 +1,6 @@
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
-import { getDefaultRedisStateAdapterFor } from "@/chat/state/adapter";
+import { connectedRedisState } from "@/chat/state/adapter";
 
 /**
  * A sorted set of pending timers: ids with their fire times. Claims move a
@@ -33,11 +32,11 @@ export async function updateTimerIndex(
   index: TimerIndex,
   operation: Operation,
 ): Promise<string[]> {
-  const redis = await getDefaultRedisStateAdapterFor(state);
+  const redis = await connectedRedisState(state);
   if (redis) {
-    const prefix = getChatConfig().state.keyPrefix;
+    const prefix = redis.keyPrefix;
     const key = prefix ? `${prefix}:${index.key}` : index.key;
-    const client = redis.getClient();
+    const client = redis.adapter.getClient();
     if (operation.kind === "add") {
       await client.sendCommand([
         "ZADD",

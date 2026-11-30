@@ -109,7 +109,11 @@ const phone = (() => {
 })();
 
 async function person(email: string): Promise<User> {
-  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
+  const user = await resolveViewerUserFromSql(
+    getAppContext(),
+    getAppContext().sql.db(),
+    email,
+  );
   if (!user) throw new Error(`no user for ${email}`);
   return user;
 }

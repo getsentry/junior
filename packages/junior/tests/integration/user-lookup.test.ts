@@ -611,18 +611,28 @@ describe("userLookup", () => {
         handle: "dcramer",
       });
       if (!slackIdentity.userId) throw new Error("missing linked user");
-      await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "12345",
-        handle: "old-login",
-      });
-      await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "12345",
-        handle: "new-login",
-      });
+      await upsertLinkedIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        slackIdentity.userId,
+        {
+          kind: "user",
+          provider: "github",
+          providerSubjectId: "12345",
+          handle: "old-login",
+        },
+      );
+      await upsertLinkedIdentity(
+        getAppContext(),
+        getAppContext().sql,
+        slackIdentity.userId,
+        {
+          kind: "user",
+          provider: "github",
+          providerSubjectId: "12345",
+          handle: "new-login",
+        },
+      );
 
       await expect(
         executeTool(lookupTool(), { provider: "github", query: "old-login" }),

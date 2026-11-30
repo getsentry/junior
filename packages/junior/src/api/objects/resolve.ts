@@ -173,7 +173,7 @@ function coreLinkTypes(): ObjectLinkType[] {
       filters: [people, { scheme: "mailto" }],
       objectTypes: ["person"],
       owner: "junior",
-      resolve: (app, _viewer, url) => resolvePersonLink(app.sql.db(), url),
+      resolve: (app, _viewer, url) => resolvePersonLink(app, app.sql.db(), url),
     },
   ];
 }
@@ -254,7 +254,7 @@ function objectLinkContext(
     }),
     // The width of web page thumbnails, so every card looks the same.
     imagePath: (ref, version) => imagePath({ ref, source: name }, 640, version),
-    findPerson: (account) => resolvePersonByAccount(app.sql.db(), account),
+    findPerson: (account) => resolvePersonByAccount(app, app.sql.db(), account),
     log: createPluginLogger(name),
     plugin: { name },
     viewer,

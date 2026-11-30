@@ -102,7 +102,7 @@ function oauthTokenErrorAttributes(
 
 /** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
   // Dashboard sign-in verified the web actor email.
@@ -141,7 +141,7 @@ async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
  * identity when it matches the actor's user.
  */
 async function linkOAuthAccountIdentity(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     account: PluginProviderAccount;
     actor: SlackActor | WebActor;
@@ -160,7 +160,7 @@ async function linkOAuthAccountIdentity(
     throw new Error("OAuth account has no User to link");
   }
   const email = emailMatch?.userId === userId ? emailMatch.email : undefined;
-  await upsertLinkedIdentity(executor, userId, {
+  await upsertLinkedIdentity(app, executor, userId, {
     kind: "user",
     provider: args.provider,
     providerSubjectId: args.account.id,

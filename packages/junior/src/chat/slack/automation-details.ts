@@ -182,7 +182,7 @@ const detailsEventSchema = z.object({
 
 /** Answer a Work Object open or refresh with current, viewer-visible facts. */
 export async function presentSlackAutomationDetails(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   event: Record<string, unknown>,
   teamId: string | undefined,
 ): Promise<void> {

@@ -99,7 +99,7 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
  * never lists the requester's own run.
  */
 export function createListAutomationRunsTool(context: {
-  app: Pick<AppContext, "plugins">;
+  app: Pick<AppContext, "plugins" | "state">;
   conversationId: string;
   db: JuniorDatabase;
   /** Embeds a query to also match summaries by meaning. */

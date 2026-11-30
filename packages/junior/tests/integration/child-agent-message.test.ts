@@ -352,6 +352,7 @@ describe("messageAgent", () => {
       // The person behind the Slack Actor is a participant of one private
       // target. That does not let any other Conversation reach it.
       const ana = await resolveViewerUserFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "ana@example.com",
       );
@@ -508,6 +509,7 @@ describe("messageAgent", () => {
         visibility: "private",
       });
       const ana = await resolveViewerUserFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "ana@example.com",
       );

@@ -107,7 +107,7 @@ export function compactTask(task: ScheduledAutomation, isCreator: boolean) {
 
 /** Build the result of a tool that changed one scheduled automation, with its card. */
 export async function scheduleAutomationToolResult(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   conversationId: string,
   task: ScheduledAutomation,
   isCreator: boolean,

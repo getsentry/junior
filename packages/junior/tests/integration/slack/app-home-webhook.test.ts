@@ -243,18 +243,28 @@ describe("Slack webhook: App Home events", () => {
       emailVerified: true,
     });
     if (!slackIdentity.userId) throw new Error("missing test user");
-    await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "github-1",
-      handle: "alice-one",
-    });
-    await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "github-2",
-      handle: "alice-two",
-    });
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      slackIdentity.userId,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "github-1",
+        handle: "alice-one",
+      },
+    );
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      slackIdentity.userId,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "github-2",
+        handle: "alice-two",
+      },
+    );
 
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({
@@ -320,12 +330,17 @@ describe("Slack webhook: App Home events", () => {
       emailVerified: true,
     });
     if (!owner.userId) throw new Error("missing identity owner");
-    await upsertLinkedIdentity(getAppContext().sql, owner.userId, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "github-owner",
-      handle: "owner",
-    });
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      owner.userId,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "github-owner",
+        handle: "owner",
+      },
+    );
 
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({

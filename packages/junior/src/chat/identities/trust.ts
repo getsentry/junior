@@ -38,7 +38,6 @@ import {
   lookupSlackUserProfile,
   type SlackUserProfile,
 } from "@/chat/slack/users";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createCache } from "@/chat/state/cache";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
@@ -134,10 +133,11 @@ type ActiveMember = Pick<SlackUserProfile, "email" | "name" | "real_name">;
 // same author, so cache the lookup like Slack ingress does. Errors are not
 // cached.
 async function readActiveMember(
+  app: { state: StateAdapter },
   userId: SlackUserId,
   teamId: string,
 ): Promise<ActiveMember | null> {
-  return await createCache(getStateAdapter(), "core").getOrLoad(
+  return await createCache(app.state, "core").getOrLoad(
     `slack:active-member:${teamId}:${userId}`,
     async () => {
       const member = await lookupActiveSlackWorkspaceMember(
@@ -166,16 +166,19 @@ async function readActiveMember(
  * Slack email must also still be that address, so a stale stored email does
  * not match.
  */
-async function linkedMemberDecision(args: {
-  email?: string;
-  linked: LinkedSlackUser | undefined;
-  teamId: string;
-}): Promise<Decision> {
+async function linkedMemberDecision(
+  app: { state: StateAdapter },
+  args: {
+    email?: string;
+    linked: LinkedSlackUser | undefined;
+    teamId: string;
+  },
+): Promise<Decision> {
   const userId = parseSlackUserId(args.linked?.slackUserId);
   if (!args.linked || !userId) {
     return { trusted: false, reason: "no_single_link" };
   }
-  const member = await readActiveMember(userId, args.teamId);
+  const member = await readActiveMember(app, userId, args.teamId);
   if (!member) return { trusted: false, reason: "inactive_member" };
   if (args.email && member.email?.trim().toLowerCase() !== args.email) {
     return { trusted: false, reason: "email_changed" };
@@ -207,7 +210,7 @@ async function linkedMemberDecision(args: {
  * display names never match.
  */
 async function accountDecision(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     listed: boolean;
     provider: string;
@@ -221,7 +224,7 @@ async function accountDecision(
   if (!args.subjectId) return { trusted: false, reason: "unknown_author" };
   const teamId = await resolveBotSlackTeamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision({
+  return await linkedMemberDecision(app, {
     linked: await findLinkedSlackUser(app.sql, {
       provider: args.provider,
       providerSubjectId: args.subjectId,
@@ -271,14 +274,14 @@ export async function isTrustedSlackAuthor(args: {
 
 // A verified email must still be a valid email before any lookup.
 async function verifiedEmailDecision(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   value: string,
 ): Promise<Decision> {
   const email = parseEmail(value)?.email;
   if (!email) return { trusted: false, reason: "invalid_email" };
   const teamId = await resolveBotSlackTeamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision({
+  return await linkedMemberDecision(app, {
     email,
     linked: await findSlackUserByPrimaryEmail(app.sql, {
       normalizedEmail: email,
@@ -296,7 +299,7 @@ async function verifiedEmailDecision(
  * errors propagate.
  */
 export async function findTrustedUser(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   author: { provider: string; subjectId: string } | { verifiedEmail: string },
 ): Promise<
   | { status: "trusted"; user: LinkedSlackUser["user"] }
@@ -347,7 +350,7 @@ export type AuthorTrust =
  * so the Event still runs and the author's text stays context.
  */
 export async function resolveEventAuthor(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   event: Event,
 ): Promise<AuthorTrust> {
   const author = event.author;

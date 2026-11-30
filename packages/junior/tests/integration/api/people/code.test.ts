@@ -132,6 +132,7 @@ describe("people code API", () => {
       // Bob's Conversation opened it, but Alice asked for it, as in a Thread
       // that someone else started.
       const alice = await resolveViewerUserFromSql(
+        getAppContext(),
         fixture.sql.db(),
         "alice@example.com",
       );
@@ -268,6 +269,7 @@ describe("people code API", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
+        getAppContext(),
         fixture.sql.db(),
         "alice@example.com",
       );

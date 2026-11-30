@@ -121,8 +121,18 @@ describe("service accounts API", () => {
     for (const email of [ADMIN, OTHER_ADMIN, PERSON]) {
       await resolveViewerUser(getAppContext(), email);
     }
-    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
-    await setUserAdminFromSql(getAppContext().sql.db(), OTHER_ADMIN, true);
+    await setUserAdminFromSql(
+      getAppContext(),
+      getAppContext().sql.db(),
+      ADMIN,
+      true,
+    );
+    await setUserAdminFromSql(
+      getAppContext(),
+      getAppContext().sql.db(),
+      OTHER_ADMIN,
+      true,
+    );
   });
 
   afterEach(async () => {

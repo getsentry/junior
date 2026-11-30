@@ -395,12 +395,17 @@ describe("sendSlackReply", () => {
       email: "requester@example.com",
       emailVerified: true,
     });
-    await upsertLinkedIdentity(getAppContext().sql, slack.userId!, {
-      kind: "user",
-      provider: "github",
-      providerSubjectId: "gh-requester",
-      handle: "Requester",
-    });
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      slack.userId!,
+      {
+        kind: "user",
+        provider: "github",
+        providerSubjectId: "gh-requester",
+        handle: "Requester",
+      },
+    );
 
     await sendSlackReply(getAppContext(), {
       channelId: "C123",

@@ -123,6 +123,7 @@ export async function disconnectConnection(
   const tokens = await userTokenStore.get(userId, provider);
   if (tokens?.account) {
     await deleteProviderIdentityForUser(
+      app,
       app.sql,
       userId,
       provider,

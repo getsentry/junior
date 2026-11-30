@@ -44,11 +44,16 @@ export async function seedLinkedIdentities(input: {
     handle: input.slackHandle,
   });
   if (!slackIdentity.userId) throw new Error("missing linked user");
-  await upsertLinkedIdentity(getAppContext().sql, slackIdentity.userId, {
-    kind: "user",
-    provider: "github",
-    providerSubjectId: input.githubId,
-    handle: input.githubHandle,
-  });
+  await upsertLinkedIdentity(
+    getAppContext(),
+    getAppContext().sql,
+    slackIdentity.userId,
+    {
+      kind: "user",
+      provider: "github",
+      providerSubjectId: input.githubId,
+      handle: input.githubHandle,
+    },
+  );
   return slackIdentity;
 }
