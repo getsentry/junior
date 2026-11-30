@@ -310,10 +310,15 @@ test("archiving a Space asks first and takes it out of the pane until a restore"
     name: "Billing migration",
   });
   await expect(pane).toHaveCount(0);
+  const archivedTag = page
+    .getByTestId("conversation-transcript")
+    .getByTitle("Archived", { exact: true });
+  await expect(archivedTag).toBeVisible();
 
   await page.getByRole("button", { name: "Conversation menu" }).click();
   await conversationMenuRow(page, "Restore").click();
   await expect(page.getByLabel("Continue this conversation")).toBeVisible();
+  await expect(archivedTag).toHaveCount(0);
 });
 
 test("creating a Space opens it", async ({ dashboard, page }) => {

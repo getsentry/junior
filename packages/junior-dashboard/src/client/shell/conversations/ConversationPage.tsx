@@ -701,6 +701,7 @@ export function ConversationPage(props: {
           header={
             <ConversationHeader
               agentTree={conversationDetail?.agentTree}
+              archived={Boolean(menuState.conversation?.archivedAt)}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[
