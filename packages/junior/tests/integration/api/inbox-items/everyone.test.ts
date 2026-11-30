@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -16,6 +15,9 @@ import {
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:CPUB:1.000001";
 
@@ -28,7 +30,7 @@ function api(fixture: ConversationFixture, viewer: User) {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       conversationWorkQueue: fixture.queue,
     }),
   );
@@ -41,7 +43,7 @@ async function addAsk(input: {
   key: string;
   nowMs: number;
 }): Promise<string> {
-  const created = await insertInboxItem(getAppContext().sql.db(), {
+  const created = await insertInboxItem(testApp().sql.db(), {
     owner: { id: CONVERSATION_ID, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
@@ -69,16 +71,16 @@ async function addAsk(input: {
 
 describe("inbox item with no assignees", () => {
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
-    const fixture = await createConversationFixture(getAppContext());
+    const fixture = await createConversationFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
       source: "slack",
       visibility: "public",
     });
-    const ana = await user(getAppContext(), "ana@example.com");
+    const ana = await user(testApp(), "ana@example.com");
     const unassigned = await addAsk({ assigneeUserIds: [], key: "a", nowMs });
     const anasAsk = await addAsk({
       assigneeUserIds: [ana.id],
@@ -105,16 +107,16 @@ describe("inbox item with no assignees", () => {
 
     // Everyone stays in the owner's workspace: a person of another
     // workspace does not get these items in their Inbox.
-    const carl = await user(getAppContext(), "carl@example.com", "T999");
+    const carl = await user(testApp(), "carl@example.com", "T999");
     expect(
       (await api(fixture, carl)("?for=viewer&sort=waiting")).items,
     ).toEqual([]);
 
     // Its Slack card names Everyone, as the card of an item for Everyone does.
-    const item = await getInboxItem(getAppContext().sql.db(), unassigned);
+    const item = await getInboxItem(testApp().sql.db(), unassigned);
     if (!item) throw new Error("the ask is missing");
     expect(
-      buildSlackInboxItemCard(getAppContext(), item, undefined).blocks[1],
+      buildSlackInboxItemCard(testApp(), item, undefined).blocks[1],
     ).toMatchObject({
       elements: expect.arrayContaining([
         { type: "mrkdwn", text: "For Everyone" },
@@ -125,19 +127,19 @@ describe("inbox item with no assignees", () => {
 
 describe("inbox item in a private Conversation", () => {
   it("cannot go to Everyone yet, and is only for the people who can see the Conversation", async () => {
-    const fixture = await createConversationFixture(getAppContext());
+    const fixture = await createConversationFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: privateId,
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "slack",
       visibility: "private",
     });
-    const ana = await user(getAppContext(), "ana@example.com");
-    const ben = await user(getAppContext(), "ben@example.com");
+    const ana = await user(testApp(), "ana@example.com");
+    const ben = await user(testApp(), "ben@example.com");
     // Ana takes part in the private Conversation. Ben does not.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -147,7 +149,7 @@ describe("inbox item in a private Conversation", () => {
       });
     const add = createAskUserQuestionTool(
       {
-        app: getAppContext(),
+        app: testApp(),
         conversationId: privateId,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${ana.id}` } as any,
@@ -155,7 +157,7 @@ describe("inbox item in a private Conversation", () => {
         }),
         source: { kind: "slack" } as any,
       },
-      createSlackInboxItemToolServices(getAppContext(), () => fixture.queue),
+      createSlackInboxItemToolServices(testApp(), () => fixture.queue),
     ) as any;
     const ask = (assignees?: string[]) =>
       add.execute(
@@ -199,22 +201,22 @@ describe("inbox item in a private Conversation", () => {
 
 describe("inbox item in a private Space", () => {
   it("is up for grabs for the Space's members, not for a member who left it", async () => {
-    const fixture = await createConversationFixture(getAppContext());
+    const fixture = await createConversationFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    const ana = await user(getAppContext(), "ana@example.com");
-    const ben = await user(getAppContext(), "ben@example.com");
-    const cy = await user(getAppContext(), "cy@example.com");
+    const ana = await user(testApp(), "ana@example.com");
+    const ben = await user(testApp(), "ben@example.com");
+    const cy = await user(testApp(), "cy@example.com");
     // Ana's private Space has Cy as a member. Ben joined it and left.
-    const space = await createSpace(getAppContext(), {
+    const space = await createSpace(testApp(), {
       creator: ana,
       instructions: null,
       name: "Launch",
       visibility: "private",
     });
-    const lead = await getSpaceRoot(getAppContext(), space.id);
+    const lead = await getSpaceRoot(testApp(), space.id);
     const privateId = lead.conversationId;
     // A Space's members are its Lead's Participants.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values(
@@ -224,8 +226,8 @@ describe("inbox item in a private Space", () => {
           userId: member.id,
         })),
       );
-    await leaveConversation(getAppContext(), ben, privateId);
-    const created = await insertInboxItem(getAppContext().sql.db(), {
+    await leaveConversation(testApp(), ben, privateId);
+    const created = await insertInboxItem(testApp().sql.db(), {
       owner: { id: privateId, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],

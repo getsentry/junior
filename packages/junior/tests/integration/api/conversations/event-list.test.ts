@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -10,9 +9,12 @@ import {
   type ConversationReportEvent,
 } from "@/api/schema";
 import { purgeConversation } from "@/chat/conversations/retention";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function recordConversation(conversationId: string): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1,
@@ -93,7 +95,7 @@ function turn(index: number, createdAtMs: number, replies = 1) {
 
 /** Read the default detail, then every earlier page through its cursors. */
 async function readDefaultDetailAndHistory(conversationId: string) {
-  const app = createJuniorApi({ app: getAppContext() });
+  const app = createJuniorApi({ app: testApp() });
   const response = await app.request(
     `http://localhost/api/conversations/${conversationId}`,
   );
@@ -116,7 +118,7 @@ describe("conversation event list API", () => {
   it("pages backward without gaps", async () => {
     const conversationId = "local:test:paged-events";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("message-1", 1),
       assistantMessage(2),
       message("message-2", 3),
@@ -140,7 +142,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -189,7 +191,7 @@ describe("conversation event list API", () => {
   it("opens the default detail at the third-latest Turn", async () => {
     const conversationId = "local:test:latest-turns";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(
+    await testApp().stores.events.append(
       conversationId,
       Array.from({ length: 5 }, (_, index) => turn(index, index * 10)).flat(),
     );
@@ -211,7 +213,7 @@ describe("conversation event list API", () => {
   it("opens the default detail at the start with fewer than three Turns", async () => {
     const conversationId = "local:test:latest-turns-short";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("before-turns", 0),
       ...turn(0, 10),
       ...turn(1, 20),
@@ -227,7 +229,7 @@ describe("conversation event list API", () => {
   it("caps default pages at 150 events when the latest Turns are longer", async () => {
     const conversationId = "local:test:latest-turns-long";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       ...turn(0, 0),
       ...turn(1, 10),
       ...turn(2, 20, 300),
@@ -243,7 +245,7 @@ describe("conversation event list API", () => {
     expect(history).toEqual(seqs(0, 614));
 
     // Event pages without a `limit` hold the same number of events.
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const readPage = async (query: string) =>
       conversationEventPageSchema.parse(
         await (
@@ -264,7 +266,7 @@ describe("conversation event list API", () => {
   it("opens the page around a linked event, Turn, or Message", async () => {
     const conversationId = "local:test:linked-events";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       ...Array.from({ length: 10 }, (_, index) =>
         message(`message-${index}`, index + 1),
       ),
@@ -282,7 +284,7 @@ describe("conversation event list API", () => {
       ),
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const readPage = async (query: string) => {
       const response = await app.request(
         `http://localhost/api/conversations/${conversationId}/events?${query}&limit=4`,
@@ -320,7 +322,7 @@ describe("conversation event list API", () => {
   it("keeps recorded models and call usage across page boundaries", async () => {
     const conversationId = "local:test:event-model";
     await recordConversation(conversationId);
-    const store = getAppContext().stores.events;
+    const store = testApp().stores.events;
     const initialModel = { modelId: "openai/gpt-5" };
     const nextModel = { modelId: "openai/gpt-5.6-sol" };
     const call = assistantMessage(2, 120);
@@ -364,7 +366,7 @@ describe("conversation event list API", () => {
         },
       })),
     ]);
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const read = async (limit: number) =>
       conversationDetailReportSchema.parse(
         await (
@@ -440,7 +442,7 @@ describe("conversation event list API", () => {
   it("reports privacy-safe Guardian decisions", async () => {
     const conversationId = "local:test:guardian-events";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         data: {
           type: "guardian_action_reviewed",
@@ -455,7 +457,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const response = await createJuniorApi({ app: getAppContext() }).request(
+    const response = await createJuniorApi({ app: testApp() }).request(
       `http://localhost/api/conversations/${conversationId}`,
     );
     expect(response.status).toBe(200);
@@ -480,13 +482,13 @@ describe("conversation event list API", () => {
     await recordConversation(conversationId);
     // The child kind comes from its row, so a Thread reads as one even when
     // its start is on an older page.
-    await getAppContext().stores.conversations.createChild({
+    await testApp().stores.conversations.createChild({
       childConversationId: "child-before-page",
       kind: "thread",
       nowMs: 2,
       parentConversationId: conversationId,
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         data: {
           type: "subagent_started",
@@ -508,7 +510,7 @@ describe("conversation event list API", () => {
       message("latest-message", 4),
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -544,7 +546,7 @@ describe("conversation event list API", () => {
   it("finds a subagent start that is more than one scan chunk older", async () => {
     const conversationId = "local:test:paged-subagent-far";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         data: {
           type: "subagent_started",
@@ -576,7 +578,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -603,7 +605,7 @@ describe("conversation event list API", () => {
   it("keeps a terminal tool observation self-contained when its start is older", async () => {
     const conversationId = "local:test:paged-tool";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         data: {
           type: "tool_execution_started",
@@ -626,7 +628,7 @@ describe("conversation event list API", () => {
       message("latest-message", 4),
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -665,12 +667,12 @@ describe("conversation event list API", () => {
     const secondConversationId = "internal:second-cursor-owner";
     await recordConversation(firstConversationId);
     await recordConversation(secondConversationId);
-    await getAppContext().stores.events.append(firstConversationId, [
+    await testApp().stores.events.append(firstConversationId, [
       message("first-message", 1),
       message("second-message", 2),
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${firstConversationId}?limit=1`,
     );
@@ -707,7 +709,7 @@ describe("conversation event list API", () => {
 
   it("preserves transcript redaction across history and update pages", async () => {
     const conversationId = "slack:C-private:paged-events";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -725,7 +727,7 @@ describe("conversation event list API", () => {
       title: "Private paged conversation",
       visibility: "private",
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("private-message-1", 1),
       {
         ...message("private-message-2", 2),
@@ -749,7 +751,7 @@ describe("conversation event list API", () => {
       },
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}?limit=1`,
     );
@@ -779,7 +781,7 @@ describe("conversation event list API", () => {
       redacted: true,
     });
 
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("private-message-3", 3),
     ]);
     const refreshedResponse = await app.request(
@@ -799,7 +801,7 @@ describe("conversation event list API", () => {
     const participantApi = new Hono<{ Variables: JuniorApiVariables }>();
     participantApi.use("*", async (context, next) => {
       const viewer = await resolveViewerUser(
-        getAppContext(),
+        testApp(),
         "participant@example.COM",
       );
       if (!viewer) {
@@ -808,7 +810,7 @@ describe("conversation event list API", () => {
       context.set("viewer", viewer);
       await next();
     });
-    participantApi.route("/", createJuniorApi({ app: getAppContext() }));
+    participantApi.route("/", createJuniorApi({ app: testApp() }));
 
     const participantHistoryResponse = await participantApi.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/events?before=${encodeURIComponent(detail.previousCursor)}`,
@@ -857,13 +859,13 @@ describe("conversation event list API", () => {
   it("returns expired history and detail after retention purge", async () => {
     const conversationId = "local:test:expired-paged-events";
     await recordConversation(conversationId);
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       message("expired-message-1", 1),
       assistantMessage(2, 5),
       message("expired-message-2", 3),
     ]);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const detailResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}?limit=1`,
     );
@@ -872,7 +874,7 @@ describe("conversation event list API", () => {
     );
     if (!detail.previousCursor) throw new Error("Expected a previous cursor");
 
-    await purgeConversation(getAppContext(), conversationId, { nowMs: 50 });
+    await purgeConversation(testApp(), conversationId, { nowMs: 50 });
 
     const historyResponse = await app.request(
       `http://localhost/api/conversations/${conversationId}/events?before=${encodeURIComponent(detail.previousCursor)}`,

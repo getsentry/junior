@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -12,16 +11,19 @@ import {
   mockTitleModel,
   type TitleModelRequest,
 } from "../../../fixtures/title-model";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -29,7 +31,7 @@ async function seedConversation(
   conversationId: string,
   visibility?: "public",
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1_000,
@@ -43,7 +45,7 @@ async function seedConversation(
     ["user", "CI failed on Safari. Can the reader review the new patch?"],
     ["assistant", "I pushed a Safari fix to PR #12. It waits on review."],
   ] as const;
-  await getAppContext().stores.events.append(
+  await testApp().stores.events.append(
     conversationId,
     messages.map(([role, text], index) => ({
       createdAtMs: 2_000 + index,
@@ -132,7 +134,7 @@ describe("conversation catch-up API", () => {
     ).toBe(404);
     expect(
       (
-        await postCatchUp(createJuniorApi({ app: getAppContext() }), publicId, {
+        await postCatchUp(createJuniorApi({ app: testApp() }), publicId, {
           afterSeq: 1,
           throughSeq: 3,
         })

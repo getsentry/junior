@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -30,6 +29,9 @@ import {
   MCP_CLIENT_NAME,
   MCP_MISMATCHED_CLIENT_ID,
 } from "../../../msw/handlers/mcp-client-metadata";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const ALL_SCOPES =
   "conversations:read conversations:manage conversations:write inbox_items:read automations:read";
@@ -68,12 +70,12 @@ describe("remote MCP HTTP", () => {
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",
@@ -291,7 +293,7 @@ describe("remote MCP HTTP", () => {
     const { app } = await createApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    const personal = await createPersonalToken(getAppContext(), {
+    const personal = await createPersonalToken(testApp(), {
       email: MCP_TEST_VIEWER,
       name: "MCP rejected token",
     });

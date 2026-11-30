@@ -1,8 +1,8 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createApp, defineJuniorPlugins } from "@/app";
+import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { personCardReportSchema } from "@/api/schema";
@@ -24,15 +24,18 @@ const ana = {
   teamId: "T123",
 } as const;
 
-async function anaTurn(args: {
-  atMs: number;
-  conversationId: string;
-  runId: string;
-  title: string;
-  visibility: "private" | "public";
-}) {
+async function anaTurn(
+  app: AppContext,
+  args: {
+    atMs: number;
+    conversationId: string;
+    runId: string;
+    title: string;
+    visibility: "private" | "public";
+  },
+) {
   const channelId = args.conversationId.split(":")[1]!;
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     actor: ana,
     conversationId: args.conversationId,
     destination: { channelId, platform: "slack", teamId: "T123" },
@@ -41,18 +44,14 @@ async function anaTurn(args: {
     title: args.title,
     visibility: args.visibility,
   });
-  await getAppContext().stores.conversations.recordExecution({
-    actorIdentityId: await resolveActorIdentityId(
-      getAppContext(),
-      getAppContext().sql,
-      {
-        email: ana.email,
-        fullName: ana.fullName,
-        platform: "slack",
-        teamId: ana.teamId,
-        userId: ana.slackUserId,
-      },
-    ),
+  await app.stores.conversations.recordExecution({
+    actorIdentityId: await resolveActorIdentityId(app, app.sql, {
+      email: ana.email,
+      fullName: ana.fullName,
+      platform: "slack",
+      teamId: ana.teamId,
+      userId: ana.slackUserId,
+    }),
     conversationId: args.conversationId,
     createdAtMs: args.atMs,
     execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
@@ -63,12 +62,15 @@ async function anaTurn(args: {
 }
 
 // A pull request from one of Ana's Conversations.
-async function anaChange(args: {
-  mergedAtMs?: number;
-  number: number;
-  openedAtMs: number;
-}) {
-  await recordCodeChange(getAppContext().sql.db(), "github", {
+async function anaChange(
+  app: AppContext,
+  args: {
+    mergedAtMs?: number;
+    number: number;
+    openedAtMs: number;
+  },
+) {
+  await recordCodeChange(app.sql.db(), "github", {
     conversationIds: ["slack:CPUB:1.000001"],
     ...(args.mergedAtMs ? { mergedAt: new Date(args.mergedAtMs) } : undefined),
     number: args.number,
@@ -84,16 +86,16 @@ async function anaChange(args: {
   });
 }
 
-async function cardApi(email: string) {
-  const viewer = await signedInViewer(getAppContext(), email);
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function cardApi(app: AppContext, email: string) {
+  const viewer = await signedInViewer(app, email);
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   return async (person: string) => {
-    const response = await app.request(
+    const response = await api.request(
       `http://localhost/api/people/${encodeURIComponent(person)}/card`,
     );
     expect(response.status).toBe(200);
@@ -103,10 +105,14 @@ async function cardApi(email: string) {
 }
 
 describe("person card API", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     // The GitHub plugin builds the code links.
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    patchConfig(getAppContext(), {
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    app = patchConfig(created.context, {
       dashboard: {
         baseURL: DASHBOARD,
       },
@@ -115,28 +121,28 @@ describe("person card API", () => {
 
   it("shows a person and the recent activity that the viewer may read", async () => {
     const now = Date.now();
-    await anaTurn({
+    await anaTurn(app, {
       atMs: now - 2 * HOUR_MS,
       conversationId: "slack:CPUB:1.000001",
       runId: "public-1",
       title: "Plan the launch",
       visibility: "public",
     });
-    await anaTurn({
+    await anaTurn(app, {
       atMs: now - HOUR_MS,
       conversationId: "slack:CPUB:1.000001",
       runId: "public-2",
       title: "Plan the launch",
       visibility: "public",
     });
-    await anaTurn({
+    await anaTurn(app, {
       atMs: now - HOUR_MS / 2,
       conversationId: "slack:GPRIV:1.000002",
       runId: "private-1",
       title: "Plan the reorg",
       visibility: "private",
     });
-    await anaTurn({
+    await anaTurn(app, {
       atMs: now - 10 * 24 * HOUR_MS,
       conversationId: "slack:CPUB:1.000003",
       runId: "old-1",
@@ -151,15 +157,15 @@ describe("person card API", () => {
       [13, 20],
       [14, 5],
     ] as const) {
-      await anaChange({
+      await anaChange(app, {
         mergedAtMs: now - mergedHoursAgo * HOUR_MS,
         number,
         openedAtMs: now - 40 * HOUR_MS,
       });
     }
-    await anaChange({ number: 15, openedAtMs: now - HOUR_MS });
+    await anaChange(app, { number: 15, openedAtMs: now - HOUR_MS });
 
-    const bob = await cardApi("bob@example.com");
+    const bob = await cardApi(app, "bob@example.com");
     // The card reads the User in two steps after a cache read, while the
     // recent Conversations, their access, and the merged changes run beside
     // it. The User reads can start after the first activity read ends.
@@ -231,7 +237,9 @@ describe("person card API", () => {
     });
 
     // Ana takes part in the private Conversation, so her card shows it.
-    const own = await (await cardApi("ana@example.com"))("ana@example.com");
+    const own = await (
+      await cardApi(app, "ana@example.com")
+    )("ana@example.com");
     expect(own.activity.recentConversations.map((item) => item.title)).toEqual([
       "Plan the reorg",
       "Plan the launch",
@@ -240,7 +248,9 @@ describe("person card API", () => {
   });
 
   it("shows no activity for a person Junior does not know", async () => {
-    const card = await (await cardApi("bob@example.com"))("nobody@example.com");
+    const card = await (
+      await cardApi(app, "bob@example.com")
+    )("nobody@example.com");
     expect(card).toEqual({
       activity: { recentConversations: [] },
       mergedChanges: [],

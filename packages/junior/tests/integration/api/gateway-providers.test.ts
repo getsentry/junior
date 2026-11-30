@@ -9,11 +9,7 @@ import {
   type MockInstance,
 } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import {
-  createAppContext,
-  getAppContext,
-  type AppContext,
-} from "@/app/context";
+import { createAppContext, type AppContext } from "@/app/context";
 import { gatewayProvidersSchema } from "@/api/schema";
 import { readChatConfig } from "@/chat/config";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
@@ -22,6 +18,9 @@ import type { Api, Model, StreamOptions } from "@/chat/pi/sdk";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { emulatedModelClient, setModelRules } from "../../fixtures/ai-emulator";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
 const MODEL_ID = readChatConfig(process.env).bot.modelId;
@@ -34,14 +33,14 @@ const SERVED: Record<string, string[]> = {
 };
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (c, next) => {
     c.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app;
 }
 
@@ -66,7 +65,7 @@ async function echoPayload(
   return (await options?.onPayload?.(payload, model)) ?? payload;
 }
 const sentBody = (modelId: string) =>
-  withEnabledGatewayProviders(getAppContext(), echoPayload)(
+  withEnabledGatewayProviders(testApp(), echoPayload)(
     resolveGatewayModel(modelId),
     {},
   );
@@ -74,24 +73,16 @@ const sentBody = (modelId: string) =>
 describe("gateway providers API", () => {
   beforeEach(async () => {
     // Stands in for the gateway endpoints list of each model.
-    const cache = createCache(
-      getAppContext().state,
-      "gateway-served-providers",
-    );
+    const cache = createCache(testApp().state, "gateway-served-providers");
     for (const [modelId, providers] of Object.entries(SERVED)) {
       await cache.getOrLoad(modelId, async () => ({
         value: providers,
         ttlMs: 60 * 60_000,
       }));
     }
-    await resolveViewerUser(getAppContext(), ADMIN);
-    await resolveViewerUser(getAppContext(), PERSON);
-    await setUserAdminFromSql(
-      getAppContext(),
-      getAppContext().sql.db(),
-      ADMIN,
-      true,
-    );
+    await resolveViewerUser(testApp(), ADMIN);
+    await resolveViewerUser(testApp(), PERSON);
+    await setUserAdminFromSql(testApp(), testApp().sql.db(), ADMIN, true);
   });
 
   afterEach(async () => {
@@ -147,7 +138,7 @@ describe("gateway providers API", () => {
   it("keeps the setting when the provider lookup fails", async () => {
     const admin = await authenticatedApi(ADMIN);
     await setEnabled(admin, ["anthropic"]);
-    await getAppContext().state.delete(
+    await testApp().state.delete(
       `${cacheKeyPrefix("gateway-served-providers")}${MODEL_ID}`,
     );
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -156,14 +147,14 @@ describe("gateway providers API", () => {
 
     expect((await setEnabled(admin, ["bedrock"])).status).toBe(500);
     expect(
-      await getAppContext().state.get("junior:gateway:enabled_providers"),
+      await testApp().state.get("junior:gateway:enabled_providers"),
     ).toEqual(["anthropic"]);
   });
 
   it("reuses the setting in process memory for a minute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const admin = await authenticatedApi(ADMIN);
-    const state = getAppContext().state;
+    const state = testApp().state;
     await setEnabled(admin, ["anthropic"]);
     const only = (providers: string[]) => ({
       model: MODEL_ID,
@@ -194,7 +185,7 @@ describe("gateway providers API", () => {
   it("sends each app's model calls through that app's own state", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     await setModelRules([{ reply: [{ type: "text", text: "ok" }] }]);
-    const testApp = getAppContext();
+    const baseApp = testApp();
     const reads = new Map<string, MockInstance<AppContext["state"]["get"]>>();
     const watch = (name: string, app: AppContext) => {
       reads.set(name, vi.spyOn(app.state, "get"));
@@ -204,9 +195,9 @@ describe("gateway providers API", () => {
       watch(
         name,
         createAppContext({
-          config: testApp.config,
-          env: testApp.env,
-          paths: testApp.paths,
+          config: baseApp.config,
+          env: baseApp.env,
+          paths: baseApp.paths,
         }),
       );
     // One model call of `app`: whether it failed, and the apps whose state
@@ -232,7 +223,7 @@ describe("gateway providers API", () => {
         .map(([name]) => name);
       return { failed: reply.failure !== undefined, read };
     };
-    watch("test", testApp);
+    watch("test", baseApp);
 
     const appA = newApp("A");
     try {
@@ -254,6 +245,6 @@ describe("gateway providers API", () => {
     } finally {
       await appA.close();
     }
-    expect(await modelCall(testApp)).toEqual({ failed: false, read: ["test"] });
+    expect(await modelCall(baseApp)).toEqual({ failed: false, read: ["test"] });
   });
 });

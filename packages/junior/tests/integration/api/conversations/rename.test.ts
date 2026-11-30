@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -9,16 +8,19 @@ import type { JuniorApiEnv } from "@/api/route";
 import { renameConversationResponseSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function authenticatedApi(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return { app, viewer };
 }
 
@@ -40,7 +42,7 @@ function rename(
 describe("conversation rename API", () => {
   it("lets a participant rename a conversation for every viewer", async () => {
     const conversationId = "local:test:rename";
-    const store = getAppContext().stores.conversations;
+    const store = testApp().stores.conversations;
     await store.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
@@ -51,7 +53,7 @@ describe("conversation rename API", () => {
     });
     const owner = await authenticatedApi("renamer@example.com");
     const reader = await authenticatedApi("reader@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -81,7 +83,7 @@ describe("conversation rename API", () => {
       renameConversationResponseSchema.parse(await response.json()),
     ).toEqual({ title: "Checkout fix" });
 
-    const feed = await readConversationFeed(getAppContext(), {
+    const feed = await readConversationFeed(testApp(), {
       viewer: owner.viewer,
     });
     expect(
@@ -101,7 +103,7 @@ describe("conversation rename API", () => {
       title: "Another generated title",
     });
     await expect(
-      readConversationDetail(getAppContext(), conversationId, {
+      readConversationDetail(testApp(), conversationId, {
         viewer: reader.viewer,
       }),
     ).resolves.toMatchObject({ displayTitle: "Checkout fix" });

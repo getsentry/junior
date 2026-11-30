@@ -9,7 +9,9 @@ import {
   appendMcpMessages,
   seedMcpConversation,
 } from "../../../../fixtures/mcp-tools";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 mockMcpDashboardConfig();
 
@@ -18,12 +20,12 @@ const OTHER_CONVERSATION_ID = "slack:C123:1700000000.000400";
 
 describe("listConversationMessages MCP tool", () => {
   it("pages back from the newest message with a cursor", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
       { role: "user", text: "Roll it back." },
@@ -56,26 +58,26 @@ describe("listConversationMessages MCP tool", () => {
   });
 
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: OTHER_CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
-    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
+    await appendMcpMessages(testApp(), CONVERSATION_ID, [
       { role: "user", text: "First." },
       { role: "assistant", text: "Second." },
     ]);
-    await seedMcpConversation(getAppContext(), {
+    await seedMcpConversation(testApp(), {
       conversationId: "slack:C123:1700000000.000500",
       email: MCP_TEST_VIEWER,
       title: "Second viewer incident",
     });
-    await appendMcpMessages(getAppContext(), "slack:C123:1700000000.000500", [
+    await appendMcpMessages(testApp(), "slack:C123:1700000000.000500", [
       { role: "user", text: "Third." },
       { role: "assistant", text: "Fourth." },
     ]);

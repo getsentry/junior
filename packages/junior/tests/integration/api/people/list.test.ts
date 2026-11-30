@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readPeopleListFromSql } from "@/api/people/list.query";
@@ -16,15 +15,18 @@ import {
   recordTurnStart,
 } from "../../../fixtures/turn-start";
 import { recordTurn, seedPeople, turnActorIdentityId } from "./fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("people list API", () => {
   test("serves a cached list and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
     const api = createJuniorApi({
-      app: getAppContext(),
+      app: testApp(),
       waitUntil: background.fn,
     });
     const readPeople = async () => {
@@ -74,11 +76,11 @@ describe("people list API", () => {
   test("lists people by shared verified actor identity", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await seedPeople(fixture);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const aliceActor = {
         email: "alice@example.com",
         fullName: "Alice Example",
@@ -149,9 +151,9 @@ describe("people list API", () => {
       }
 
       // One round of bounded reads, whatever the history length.
-      await seedDashboardScale(getAppContext());
+      await seedDashboardScale(testApp());
       const report = await expectSqlBudget(
-        () => readPeopleListFromSql(getAppContext().sql.db()),
+        () => readPeopleListFromSql(testApp().sql.db()),
         {
           statements: 4,
           serialRounds: 1,
@@ -238,11 +240,11 @@ describe("people list API", () => {
   test("attributes Turn spend to the Turn Actor", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const ana = {
         email: "ana@example.com",
         fullName: "Ana Example",
@@ -281,7 +283,7 @@ describe("people list API", () => {
         });
       }
 
-      const report = await readPeopleListFromSql(getAppContext().sql.db());
+      const report = await readPeopleListFromSql(testApp().sql.db());
       const person = (email: string) =>
         report.people.find((entry) => entry.actor.email === email);
       expect(person("ana@example.com")).toMatchObject({
@@ -309,10 +311,10 @@ describe("people list API", () => {
           updatedAtMs: Date.parse(at),
         });
       }
-      await recordTurnFailure(getAppContext(), "slack:C1:ana-own", "ana-own-2");
+      await recordTurnFailure(testApp(), "slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "ana@example.com",
       );
       // Recent order follows Ana's own last Turn, not Ben's later activity.
@@ -329,11 +331,7 @@ describe("people list API", () => {
       // in it, on the day of their last Turn, until a later Turn starts.
       const failed = async (email: string) => {
         const { activityDays, locations, totals } =
-          await readPeopleProfileFromSql(
-            getAppContext(),
-            getAppContext().sql.db(),
-            email,
-          );
+          await readPeopleProfileFromSql(testApp(), testApp().sql.db(), email);
         return {
           day: activityDays.find((entry) => entry.date === "2026-06-14")
             ?.failed,
@@ -341,7 +339,7 @@ describe("people list API", () => {
           totals: totals.failed,
         };
       };
-      await recordTurnFailure(getAppContext(), conversationId, "shared-failed");
+      await recordTurnFailure(testApp(), conversationId, "shared-failed");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 2,
         locations: [2],
@@ -352,7 +350,7 @@ describe("people list API", () => {
         locations: [1],
         totals: 1,
       });
-      await recordTurnStart(getAppContext(), conversationId, "shared-retry");
+      await recordTurnStart(testApp(), conversationId, "shared-retry");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 1,
         locations: [1],
@@ -367,14 +365,14 @@ describe("people list API", () => {
       const nowMs = Date.now();
       expect(
         await readPersonalSpendFromSql(
-          getAppContext().sql.db(),
+          testApp().sql.db(),
           "ana@example.com",
           nowMs,
         ),
       ).toMatchObject({ thirtyDaysUsd: 0.1 });
       expect(
         await readPersonalSpendFromSql(
-          getAppContext().sql.db(),
+          testApp().sql.db(),
           "ben@example.com",
           nowMs,
         ),

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { readConversationFeed } from "@/api/conversations/list";
@@ -7,15 +6,18 @@ import {
   juniorConversationParticipants,
   juniorConversations,
 } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function resolveViewer(email: string) {
-  const viewer = await resolveViewerUser(getAppContext(), email);
+  const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
   return viewer;
 }
 
 async function recordActivity(conversationId: string, nowMs: number) {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "local", conversationId },
     nowMs,
@@ -34,7 +36,7 @@ async function appendMessage(
 ): Promise<string> {
   const index = nextMessage++;
   const createdAtMs = 10_000 + index;
-  await getAppContext().stores.events.append(conversationId, [
+  await testApp().stores.events.append(conversationId, [
     {
       createdAtMs,
       data: {
@@ -54,8 +56,8 @@ async function feedSummary(
   conversationId: string,
 ) {
   const feeds = await Promise.all([
-    readConversationFeed(getAppContext(), { viewer }),
-    readConversationFeed(getAppContext(), { status: "archived", viewer }),
+    readConversationFeed(testApp(), { viewer }),
+    readConversationFeed(testApp(), { status: "archived", viewer }),
   ]);
   const summary = feeds
     .flatMap((feed) => feed.conversations)
@@ -69,7 +71,7 @@ describe("conversation feed last Message", () => {
     const conversationId = "local:test:last-message-progress";
     await recordActivity(conversationId, 1_000);
     const viewer = await resolveViewer("progress-reader@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -90,7 +92,7 @@ describe("conversation feed last Message", () => {
     const conversationId = "local:test:last-message-unstored";
     await recordActivity(conversationId, 1_000);
     const viewer = await resolveViewer("unstored-reader@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorConversationParticipants)
       .values({
@@ -100,7 +102,7 @@ describe("conversation feed last Message", () => {
       });
     const replyAt = await appendMessage(conversationId, {});
     // The append stores the time, so the feed reads no events for it.
-    const [stored] = await getAppContext()
+    const [stored] = await testApp()
       .sql.db()
       .select({ lastMessageAt: juniorConversations.lastMessageAt })
       .from(juniorConversations)
@@ -108,7 +110,7 @@ describe("conversation feed last Message", () => {
     expect(stored?.lastMessageAt?.toISOString()).toBe(replyAt);
 
     // Rows written before the stored time have none.
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorConversations)
       .set({ lastMessageAt: null })

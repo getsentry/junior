@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, test, vi } from "vitest";
 import { signedInViewer } from "../../../fixtures/user";
 import { eq } from "drizzle-orm";
@@ -31,13 +30,16 @@ import {
   seedPeople,
   turnActorIdentityId,
 } from "./fixture";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("people profile API", () => {
   test("validates and decodes profile identifiers", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const app = createJuniorApi({ app: getAppContext() });
+      const app = createJuniorApi({ app: testApp() });
 
       const invalid = await app.request("http://localhost/api/people/%20");
       expect(invalid.status).toBe(400);
@@ -60,8 +62,8 @@ describe("people profile API", () => {
   });
 
   test("derives child participation and visibility from its root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const rootConversationId = "slack:G-private:root";
     const childConversationId = "slack:C-public:child";
     const ownerChildConversationId = "slack:C-public:owner-child";
@@ -160,11 +162,11 @@ describe("people profile API", () => {
       }
 
       const rootReport = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "owner@example.com",
         {
-          viewer: await signedInViewer(getAppContext(), "owner@example.com"),
+          viewer: await signedInViewer(testApp(), "owner@example.com"),
         },
       );
       expect(rootReport.recentConversations).toHaveLength(2);
@@ -207,7 +209,7 @@ describe("people profile API", () => {
           tokens: 8,
         }),
       );
-      const directory = await readPeopleListFromSql(getAppContext().sql.db());
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(
         directory.people.find(
           (person) => person.actor.email === "owner@example.com",
@@ -217,11 +219,11 @@ describe("people profile API", () => {
       });
 
       const report = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "child@example.com",
         {
-          viewer: await signedInViewer(getAppContext(), "OWNER@example.com"),
+          viewer: await signedInViewer(testApp(), "OWNER@example.com"),
         },
       );
 
@@ -239,10 +241,10 @@ describe("people profile API", () => {
       });
       expect(report.recentConversations[0]).not.toHaveProperty("locationId");
       const detail = await readConversationDetail(
-        getAppContext(),
+        testApp(),
         childConversationId,
         {
-          viewer: await signedInViewer(getAppContext(), "owner@example.com"),
+          viewer: await signedInViewer(testApp(), "owner@example.com"),
         },
       );
       expect(detail).toMatchObject(report.recentConversations[0] ?? {});
@@ -277,10 +279,10 @@ describe("people profile API", () => {
       });
 
       const malformed = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "malformed@example.com",
-        { viewer: await signedInViewer(getAppContext(), "owner@example.com") },
+        { viewer: await signedInViewer(testApp(), "owner@example.com") },
       );
       expect(malformed.recentConversations).toEqual([
         expect.objectContaining({
@@ -297,14 +299,14 @@ describe("people profile API", () => {
   test("reads profiles case-insensitively from shared verified identity", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await seedPeople(fixture);
 
       const report = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "ALICE@example.com",
       );
 
@@ -365,8 +367,8 @@ describe("people profile API", () => {
       });
 
       const untrusted = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "untrusted@example.com",
       );
       expect(untrusted).toMatchObject({
@@ -379,8 +381,8 @@ describe("people profile API", () => {
       });
 
       const blank = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "  ",
       );
       expect(blank).toMatchObject({
@@ -394,8 +396,8 @@ describe("people profile API", () => {
 
       await seedDisplayNameBackfill(fixture);
       const backfilled = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "nameless@example.com",
       );
       expect(backfilled).toMatchObject({
@@ -416,8 +418,8 @@ describe("people profile API", () => {
   test("includes dashboard conversations without a Slack subject", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -431,7 +433,7 @@ describe("people profile API", () => {
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
-      await recordWebConversationActivity(getAppContext(), {
+      await recordWebConversationActivity(testApp(), {
         actor: webActor,
         conversationId: webConversationId,
         conversationStore: store,
@@ -440,7 +442,7 @@ describe("people profile API", () => {
 
       await store.recordExecution({
         actorIdentityId: await resolveActorIdentityId(
-          getAppContext(),
+          testApp(),
           fixture.sql,
           webActor,
         ),
@@ -453,8 +455,8 @@ describe("people profile API", () => {
       });
 
       const report = await readPeopleProfileFromSql(
-        getAppContext(),
-        getAppContext().sql.db(),
+        testApp(),
+        testApp().sql.db(),
         "web@example.com",
       );
       expect(report.totals.conversations).toBe(1);
@@ -467,7 +469,7 @@ describe("people profile API", () => {
         email: "web@example.com",
         fullName: "Web Example",
       });
-      const directory = await readPeopleListFromSql(getAppContext().sql.db());
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(directory.people.map((person) => person.actor)).toEqual([
         { email: "web@example.com", fullName: "Web Example" },
       ]);
@@ -480,8 +482,8 @@ describe("people profile API", () => {
   test("aggregates every actor conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
 
     try {
       await migrateSchema(fixture.sql);
@@ -573,8 +575,8 @@ describe("people profile API", () => {
       const report = await expectSqlBudget(
         () =>
           readPeopleProfileFromSql(
-            getAppContext(),
-            getAppContext().sql.db(),
+            testApp(),
+            testApp().sql.db(),
             "aggregate@example.com",
           ),
         { statements: 10, serialRounds: 2 },
@@ -592,7 +594,7 @@ describe("people profile API", () => {
         durationMs: 10_000,
         tokens: 15_000,
       });
-      const directory = await readPeopleListFromSql(getAppContext().sql.db());
+      const directory = await readPeopleListFromSql(testApp().sql.db());
       expect(directory.people).toEqual([
         expect.objectContaining({
           actor: expect.objectContaining({

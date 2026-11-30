@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -33,8 +33,8 @@ function object(objectType: "calendar_event" | "document", url: URL) {
   };
 }
 
-async function recordConversation(participants: string[]) {
-  await getAppContext().stores.conversations.recordActivity({
+async function recordConversation(app: AppContext, participants: string[]) {
+  await app.stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { channelId: "CPRIVATE", platform: "slack", teamId: "T123" },
     nowMs: Date.parse("2026-01-02T03:04:05.000Z"),
@@ -43,35 +43,37 @@ async function recordConversation(participants: string[]) {
     visibility: "private",
   });
   for (const email of participants) {
-    await getAppContext()
-      .sql.db()
+    await app.sql
+      .db()
       .insert(juniorConversationParticipants)
       .values({
         lastMessageAt: new Date("2026-01-02T03:04:05.000Z"),
         rootConversationId: CONVERSATION_ID,
-        userId: (await signedInViewer(getAppContext(), email)).id,
+        userId: (await signedInViewer(app, email)).id,
       });
   }
 }
 
-function apiAs(viewer: Awaited<ReturnType<typeof signedInViewer>>) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+function apiAs(
+  app: AppContext,
+  viewer: Awaited<ReturnType<typeof signedInViewer>>,
+) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
-  return app;
+  api.route("/", createJuniorApi({ app }));
+  return api;
 }
 
 async function attachAs(
+  app: AppContext,
   email: string,
   url: string,
   conversationId = CONVERSATION_ID,
 ) {
-  const response = await apiAs(
-    await signedInViewer(getAppContext(), email),
-  ).request(
+  const response = await apiAs(app, await signedInViewer(app, email)).request(
     `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/annotations`,
     {
       body: JSON.stringify({ url }),
@@ -82,23 +84,29 @@ async function attachAs(
   return { body: await response.text(), status: response.status };
 }
 
-async function nextTurnNotes(turnId: string, conversationId = CONVERSATION_ID) {
-  await createTurnLifecycle(getAppContext()).start({
+async function nextTurnNotes(
+  app: AppContext,
+  turnId: string,
+  conversationId = CONVERSATION_ID,
+) {
+  await createTurnLifecycle(app).start({
     conversationId,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],
     surface: "internal",
     turnId,
   });
-  return await loadTurnConversationNotes(getAppContext(), {
+  return await loadTurnConversationNotes(app, {
     conversationId,
     turnId,
   });
 }
 
 describe("attach a linked object", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({
+    ({ context: app } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -129,23 +137,23 @@ describe("attach a linked object", () => {
           ],
         }),
       ]),
-    });
-    await recordConversation(["alice@example.com", "bob@example.com"]);
+    }));
+    await recordConversation(app, ["alice@example.com", "bob@example.com"]);
   });
 
   it("saves only the link, once, and tells the next Turn how to read it", async () => {
-    expect(await attachAs("alice@example.com", DOC_URL)).toEqual({
+    expect(await attachAs(app, "alice@example.com", DOC_URL)).toEqual({
       body: JSON.stringify({ status: "attached" }),
       status: 200,
     });
     // A second attach of the same link, with a trailing slash, adds nothing.
-    expect(await attachAs("alice@example.com", `${DOC_URL}/`)).toEqual({
+    expect(await attachAs(app, "alice@example.com", `${DOC_URL}/`)).toEqual({
       body: JSON.stringify({ status: "unchanged" }),
       status: 200,
     });
 
     const annotations = await listConversationAnnotations(
-      getAppContext().sql.db(),
+      app.sql.db(),
       CONVERSATION_ID,
     );
     expect(annotations).toEqual([
@@ -162,7 +170,7 @@ describe("attach a linked object", () => {
     expect(JSON.stringify(annotations)).not.toContain("Launch <plan>");
 
     // Bob takes part, but cannot open the object, so he sees only the link.
-    const bob = apiAs(await signedInViewer(getAppContext(), "bob@example.com"));
+    const bob = apiAs(app, await signedInViewer(app, "bob@example.com"));
     const path = `http://localhost/api/conversations/${encodeURIComponent(CONVERSATION_ID)}`;
     for (const url of [path, `${path}/events?event=0&limit=50`]) {
       const response = await bob.request(url);
@@ -172,7 +180,7 @@ describe("attach a linked object", () => {
       expect(body).not.toContain("Launch <plan>");
     }
 
-    const notes = await nextTurnNotes("next-turn");
+    const notes = await nextTurnNotes(app, "next-turn");
     expect(notes).toHaveLength(1);
     const context = buildTurnContextPrompt({
       conversationNotes: notes,
@@ -187,8 +195,10 @@ describe("attach a linked object", () => {
   });
 
   it("attaches an object that no tool reads without naming a tool", async () => {
-    expect((await attachAs("alice@example.com", EVENT_URL)).status).toBe(200);
-    const notes = await nextTurnNotes("next-turn");
+    expect((await attachAs(app, "alice@example.com", EVENT_URL)).status).toBe(
+      200,
+    );
+    const notes = await nextTurnNotes(app, "next-turn");
     expect(notes).toEqual([
       expect.stringContaining(`(${EVENT_URL}) to this Conversation.`),
     ]);
@@ -200,33 +210,34 @@ describe("attach a linked object", () => {
     // Bob is a participant, but cannot see the object. He gets no card and
     // no Attach, even though `resolve` would return it.
     const card = await apiAs(
-      await signedInViewer(getAppContext(), "bob@example.com"),
+      app,
+      await signedInViewer(app, "bob@example.com"),
     ).request(
       `http://localhost/api/objects?url=${encodeURIComponent(DOC_URL)}`,
     );
     expect(await card.json()).toEqual({ objects: [] });
-    const denied = await attachAs("bob@example.com", DOC_URL);
+    const denied = await attachAs(app, "bob@example.com", DOC_URL);
     expect(denied.status).toBe(404);
     expect(denied.body).not.toContain("Launch");
     // Carol can see the object, but is not a participant.
-    expect((await attachAs("carol@example.com", DOC_URL)).status).toBe(404);
+    expect((await attachAs(app, "carol@example.com", DOC_URL)).status).toBe(
+      404,
+    );
     // No link type claims this URL.
     expect(
-      (await attachAs("alice@example.com", "https://unknown.test/d/1")).status,
+      (await attachAs(app, "alice@example.com", "https://unknown.test/d/1"))
+        .status,
     ).toBe(404);
 
     expect(
-      await listConversationAnnotations(
-        getAppContext().sql.db(),
-        CONVERSATION_ID,
-      ),
+      await listConversationAnnotations(app.sql.db(), CONVERSATION_ID),
     ).toEqual([]);
-    expect(await nextTurnNotes("next-turn")).toEqual([]);
+    expect(await nextTurnNotes(app, "next-turn")).toEqual([]);
   });
 
   it("attaches nothing to a Task, which takes no input from people", async () => {
     const taskId = "agent:object-attach-task";
-    await getAppContext().stores.conversations.createChild({
+    await app.stores.conversations.createChild({
       childConversationId: taskId,
       kind: "task",
       nowMs: Date.parse("2026-01-02T03:05:00.000Z"),
@@ -234,12 +245,10 @@ describe("attach a linked object", () => {
     });
 
     // Alice takes part in the root, so she takes part in the Task too.
-    expect((await attachAs("alice@example.com", DOC_URL, taskId)).status).toBe(
-      409,
-    );
     expect(
-      await listConversationAnnotations(getAppContext().sql.db(), taskId),
-    ).toEqual([]);
-    expect(await nextTurnNotes("task-turn", taskId)).toEqual([]);
+      (await attachAs(app, "alice@example.com", DOC_URL, taskId)).status,
+    ).toBe(409);
+    expect(await listConversationAnnotations(app.sql.db(), taskId)).toEqual([]);
+    expect(await nextTurnNotes(app, "task-turn", taskId)).toEqual([]);
   });
 });

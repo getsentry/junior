@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
@@ -18,13 +17,16 @@ import { createConversationFixture } from "../../../fixtures/conversation";
 import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { testViewer } from "../../../fixtures/user";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation pending messages API", () => {
   it("returns accepted web mailbox rows before history commit", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(getAppContext());
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
-      getAppContext(),
+      testApp(),
       {
         actor,
         idempotencyKey: "pending-web-1",
@@ -34,7 +36,7 @@ describe("conversation pending messages API", () => {
     );
     // The row names its author, so the client can read the author photo from
     // the Conversation authors before the Message reaches history.
-    const [author] = await getAppContext()
+    const [author] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
@@ -46,7 +48,7 @@ describe("conversation pending messages API", () => {
       )
       .limit(1);
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
     );
@@ -87,7 +89,7 @@ describe("conversation pending messages API", () => {
   });
 
   it("returns accepted slack interrupt mailbox rows with Slack mention tokens", async () => {
-    const { state } = await createConversationFixture(getAppContext());
+    const { state } = await createConversationFixture(testApp());
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({
         userId: "U123",
@@ -104,7 +106,7 @@ describe("conversation pending messages API", () => {
       }),
     });
     const conversationId = "slack:C123:1712345.0001";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
         platform: "slack",
@@ -123,7 +125,7 @@ describe("conversation pending messages API", () => {
       visibility: "public",
     });
 
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(testApp(), {
       message: {
         conversationId,
         createdAtMs: 3_000,
@@ -175,7 +177,7 @@ describe("conversation pending messages API", () => {
       state,
     });
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
     );
@@ -213,9 +215,9 @@ describe("conversation pending messages API", () => {
 
   it("redacts mailbox content for non-participants on private conversations", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(getAppContext());
+      await createConversationFixture(testApp());
     const accepted = await createAndEnqueueConversation(
-      getAppContext(),
+      testApp(),
       {
         actor,
         idempotencyKey: "pending-private-1",
@@ -230,7 +232,7 @@ describe("conversation pending messages API", () => {
       context.set("viewer", testViewer("stranger@example.com"));
       await next();
     });
-    app.route("/", createJuniorApi({ app: getAppContext() }));
+    app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/pending-messages`,
@@ -263,8 +265,8 @@ describe("conversation pending messages API", () => {
   });
 
   it("returns 404 for unknown conversations", async () => {
-    await createConversationFixture(getAppContext());
-    const app = createJuniorApi({ app: getAppContext() });
+    await createConversationFixture(testApp());
+    const app = createJuniorApi({ app: testApp() });
     const response = await app.request(
       "http://localhost/api/conversations/missing/pending-messages",
     );
@@ -273,9 +275,9 @@ describe("conversation pending messages API", () => {
 
   it("keeps append-only web continues visible in the mailbox snapshot", async () => {
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture(getAppContext());
+      await createConversationFixture(testApp());
     const created = await createAndEnqueueConversation(
-      getAppContext(),
+      testApp(),
       {
         actor,
         idempotencyKey: "pending-continue-root",
@@ -284,7 +286,7 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
     const continued = await appendAndEnqueueWebMessage(
-      getAppContext(),
+      testApp(),
       {
         actor,
         conversationId: created.conversationId,
@@ -294,7 +296,7 @@ describe("conversation pending messages API", () => {
       { conversationStore, queue, state },
     );
 
-    const app = createJuniorApi({ app: getAppContext() });
+    const app = createJuniorApi({ app: testApp() });
     const response = await app.request(
       `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/pending-messages`,
     );

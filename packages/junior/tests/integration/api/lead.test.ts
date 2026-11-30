@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -21,19 +20,21 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { juniorCodeRepositories } from "@/db/schema";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { signedInViewer } from "../../fixtures/user";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const queue = createConversationWorkQueueTestAdapter();
 
 function apiFor(email?: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    if (email)
-      context.set("viewer", await signedInViewer(getAppContext(), email));
+    if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
   app.route(
     "/",
-    createJuniorApi({ app: getAppContext(), conversationWorkQueue: queue }),
+    createJuniorApi({ app: testApp(), conversationWorkQueue: queue }),
   );
   return app;
 }
@@ -123,19 +124,19 @@ describe("Lead API", () => {
     );
 
     // ACP acts only in the person's own Conversations.
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     await expect(
-      createAcpConversations(getAppContext(), {
-        sql: getAppContext().sql,
-        eventStore: getAppContext().stores.events,
+      createAcpConversations(testApp(), {
+        sql: testApp().sql,
+        eventStore: testApp().stores.events,
         queue,
         state,
       }).prompt({
         conversationId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
-        user: await signedInViewer(getAppContext(), "lead-api-cy@example.com"),
+        user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
       }),
     ).resolves.toEqual({ status: "not_found" });
   });
@@ -143,17 +144,17 @@ describe("Lead API", () => {
   it("keeps the Lead out of the conversation lists", async () => {
     const email = "lead-api-lists@example.com";
     const api = apiFor(email);
-    const viewer = await signedInViewer(getAppContext(), email);
+    const viewer = await signedInViewer(testApp(), email);
     const spaceId = await createSpace(api, "Release notes");
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     // What a finished Run of the Lead writes, so the person's profile would
     // count it as a Conversation of theirs.
     const nowMs = Date.now();
-    await getAppContext().stores.conversations.recordExecution({
+    await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
-        getAppContext(),
-        getAppContext().sql,
+        testApp(),
+        testApp().sql,
         webActorFromUser(viewer),
       ),
       conversationId: leadId,
@@ -164,7 +165,7 @@ describe("Lead API", () => {
       updatedAtMs: nowMs,
     });
     const work = await createAndEnqueueConversation(
-      getAppContext(),
+      testApp(),
       {
         actor: webActorFromUser(viewer),
         idempotencyKey: "lead-api-lists-work",
@@ -186,7 +187,7 @@ describe("Lead API", () => {
     // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
     // A repository's search has no membership, so it leaves the Lead out.
-    await recordCodeChange(getAppContext().sql.db(), "github", {
+    await recordCodeChange(testApp().sql.db(), "github", {
       conversationIds: [leadId],
       number: 1,
       openedAt: new Date(nowMs),
@@ -199,7 +200,7 @@ describe("Lead API", () => {
       title: "Release notes",
       updatedAt: new Date(nowMs),
     });
-    const [repository] = await getAppContext()
+    const [repository] = await testApp()
       .sql.db()
       .select({ id: juniorCodeRepositories.id })
       .from(juniorCodeRepositories)

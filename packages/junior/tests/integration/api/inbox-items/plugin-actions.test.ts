@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
   type InboxItemActionHookContext,
@@ -32,13 +32,10 @@ const CONVERSATION_ID = "slack:CPUB:1.000001";
 
 /** A person in the Conversation, with a Slack Identity in workspace T123. */
 async function person(
+  app: AppContext,
   email: string,
 ): Promise<{ identityId: string; user: User }> {
-  const user = await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    email,
-  );
+  const user = await resolveViewerUserFromSql(app, app.sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const identity = {
     id: `identity:slack:${email}`,
@@ -46,8 +43,8 @@ async function person(
     providerSubjectId: `U-${email}`,
     providerTenantId: "T123",
   };
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorIdentities)
     .values({
       ...identity,
@@ -56,8 +53,8 @@ async function person(
       updatedAt: new Date(1),
       userId: user.id,
     });
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorConversationParticipants)
     .values({
       lastMessageAt: new Date(1),
@@ -67,27 +64,27 @@ async function person(
   return { identityId: identity.id, user: { ...user, identities: [identity] } };
 }
 
-function api(fixture: ConversationFixture, viewer: User) {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (context, next) => {
+function api(app: AppContext, fixture: ConversationFixture, viewer: User) {
+  const api = new Hono<{ Variables: JuniorApiVariables }>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route(
+  api.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: app,
       conversationWorkQueue: fixture.queue,
     }),
   );
   return {
     act: (id: string, body: unknown) =>
-      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
+      api.request(`http://localhost/api/inbox-items/${id}/actions`, {
         body: JSON.stringify(body),
         headers: { "content-type": "application/json" },
         method: "POST",
       }),
-    get: (id: string) => app.request(`http://localhost/api/inbox-items/${id}`),
+    get: (id: string) => api.request(`http://localhost/api/inbox-items/${id}`),
   };
 }
 
@@ -99,7 +96,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     >
   > = [];
   const watching: boolean[] = [];
-  await createApp({
+  const created = await createApp({
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         inboxSubjects: [
@@ -146,16 +143,16 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       }),
     ]),
   });
-  const fixture = await createConversationFixture(getAppContext());
-  await getAppContext().stores.conversations.recordActivity({
+  const fixture = await createConversationFixture(created.context);
+  await created.context.stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
     visibility: "public",
   });
-  const ana = await person("ana@example.com");
-  const items = ownedPluginInboxItems(getAppContext(), {
+  const ana = await person(created.context, "ana@example.com");
+  const items = ownedPluginInboxItems(created.context, {
     conversationId: CONVERSATION_ID,
     plugin: "deploys",
     show: async () => {},
@@ -170,8 +167,10 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   await items.upsert(notice);
 
   // The kind's action is a button: the item waits on Ana and asks nothing.
-  const [row] = await getAppContext().sql.db().select().from(juniorInboxItems);
-  const shown = await (await api(fixture, ana.user).get(row!.id)).json();
+  const [row] = await created.context.sql.db().select().from(juniorInboxItems);
+  const shown = await (
+    await api(created.context, fixture, ana.user).get(row!.id)
+  ).json();
   expect(shown).toMatchObject({
     canAct: true,
     kind: "action",
@@ -181,10 +180,14 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   });
   expect(shown.request).toBeUndefined();
   expect(
-    (await api(fixture, ana.user).act(row!.id, { action: "done" })).status,
+    (
+      await api(created.context, fixture, ana.user).act(row!.id, {
+        action: "done",
+      })
+    ).status,
   ).toBe(400);
 
-  const response = await api(fixture, ana.user).act(row!.id, {
+  const response = await api(created.context, fixture, ana.user).act(row!.id, {
     action: "done",
     id: "resume",
   });
@@ -201,27 +204,30 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       subject: { id: "api", kind: "deploy_stopped" },
     },
   ]);
-  expect(await getInboxItem(getAppContext().sql.db(), row!.id)).toMatchObject({
+  expect(await getInboxItem(created.context.sql.db(), row!.id)).toMatchObject({
     closeAction: "resume",
     closedBy: { userId: ana.user.id },
     status: "done",
   });
   expect(watching).toEqual([false, true]);
   // A retry of the same action calls the plugin again.
-  await api(fixture, ana.user).act(row!.id, { action: "done", id: "resume" });
+  await api(created.context, fixture, ana.user).act(row!.id, {
+    action: "done",
+    id: "resume",
+  });
   expect(actions).toHaveLength(2);
 
   // An item from before kinds had actions asks with a choice. Its pick
   // runs the action that the old label names by id, and its history reads
   // the same.
   await items.upsert(notice);
-  const [legacy] = await getAppContext()
-    .sql.db()
+  const [legacy] = await created.context.sql
+    .db()
     .select()
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.status, "open"));
-  await getAppContext()
-    .sql.db()
+  await created.context.sql
+    .db()
     .update(juniorInboxItems)
     .set({
       request: {
@@ -237,7 +243,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       },
     })
     .where(eq(juniorInboxItems.id, legacy!.id));
-  await api(fixture, ana.user).act(legacy!.id, {
+  await api(created.context, fixture, ana.user).act(legacy!.id, {
     action: "submit",
     answer: { values: { choice: ["Resume"] } },
   });
@@ -249,8 +255,8 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   // The item history keeps each Resume, also after a new ask opens, so the
   // plugin keeps no record of what Ana did.
   await items.upsert(notice);
-  const [asked] = await getAppContext()
-    .sql.db()
+  const [asked] = await created.context.sql
+    .db()
     .select()
     .from(juniorInboxItems)
     .where(eq(juniorInboxItems.status, "open"));
@@ -270,7 +276,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     },
   ]);
   expect(
-    await listWatches(getAppContext(), { conversationId: CONVERSATION_ID }),
+    await listWatches(created.context, { conversationId: CONVERSATION_ID }),
   ).toEqual([
     expect.objectContaining({
       events: ["deploy.stopped"],
@@ -280,12 +286,12 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   ]);
   // The plugin does the work, so the Conversation only records the actions.
   const conversation = await getConversation({
-    state: getAppContext().state,
+    state: created.context.state,
     conversationId: CONVERSATION_ID,
   });
   expect(conversation?.execution.pendingMessages ?? []).toEqual([]);
   const messages = projectConversationMessages(
-    await getAppContext().stores.events.loadMessageHistory(CONVERSATION_ID),
+    await created.context.stores.events.loadMessageHistory(CONVERSATION_ID),
   );
   expect(
     messages.filter((message) =>

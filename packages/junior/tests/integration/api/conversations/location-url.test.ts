@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
@@ -6,11 +5,14 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { juniorConversations } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("conversation Location URL", () => {
   test("returns a link for a viewable Slack Location", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     const conversationId = "slack:C123:location-url";
     const locationUrl =
       "https://example.slack.com/archives/C123/p1700000000000100?thread_ts=1700000000.000100&cid=C123";
@@ -41,7 +43,7 @@ describe("conversation Location URL", () => {
         .where(eq(juniorConversations.conversationId, conversationId));
 
       await expect(
-        readConversationFeedFromSql(getAppContext()),
+        readConversationFeedFromSql(testApp()),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -72,7 +74,7 @@ describe("conversation Location URL", () => {
         .where(eq(juniorConversations.conversationId, conversationId));
 
       await expect(
-        readConversationFeedFromSql(getAppContext()),
+        readConversationFeedFromSql(testApp()),
       ).resolves.toMatchObject({
         conversations: [
           expect.objectContaining({
@@ -101,7 +103,7 @@ describe("conversation Location URL", () => {
         visibility: "private",
       });
       const privateSummary = (
-        await readConversationFeedFromSql(getAppContext())
+        await readConversationFeedFromSql(testApp())
       ).conversations.find(
         (conversation) =>
           conversation.conversationId === "slack:D123:1700000000.000200",
@@ -114,14 +116,10 @@ describe("conversation Location URL", () => {
       });
 
       // Instances share found domains, so a new instance skips team.info.
-      await expect(
-        getAppContext().state.get("slack-team-domain:T123"),
-      ).resolves.toBe("example");
-      await getAppContext().state.set(
-        "slack-team-domain:T456",
-        "shared",
-        60_000,
+      await expect(testApp().state.get("slack-team-domain:T123")).resolves.toBe(
+        "example",
       );
+      await testApp().state.set("slack-team-domain:T456", "shared", 60_000);
       await store.recordActivity({
         conversationId: "slack:C456:1700000000.000300",
         destination: {
@@ -141,7 +139,7 @@ describe("conversation Location URL", () => {
         visibility: "public",
       });
       const sharedSummary = (
-        await readConversationFeedFromSql(getAppContext())
+        await readConversationFeedFromSql(testApp())
       ).conversations.find(
         (conversation) =>
           conversation.conversationId === "slack:C456:1700000000.000300",

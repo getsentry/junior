@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
 import { readConversationStatsFromSql } from "@/api/conversations/stats.query";
@@ -10,6 +9,9 @@ import { createSqlStore } from "@/chat/conversations/sql/store";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const NOW_MS = Date.parse("2026-06-15T12:00:00.000Z");
 const DAY_MS = 86_400_000;
@@ -50,8 +52,8 @@ describe("money totals in micro-USD", () => {
 
   test("match the float totals within half a micro-USD per stored amount", async () => {
     vi.useFakeTimers({ now: NOW_MS, toFake: ["Date"] });
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
-    const store = createSqlStore(fixture.sql, getAppContext().state);
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       const actorIdentityId = await turnActorIdentityId(fixture, ALICE);
@@ -84,11 +86,7 @@ describe("money totals in micro-USD", () => {
           source: "slack",
           updatedAtMs: atMs,
         });
-        await recordWarmupCost(
-          getAppContext(),
-          "anthropic/claude-opus-5.5",
-          costUsd,
-        );
+        await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", costUsd);
       }
 
       const expected = microUsdTotal(costs);
@@ -98,16 +96,16 @@ describe("money totals in micro-USD", () => {
       expect(Math.abs(expected - floatTotal(costs))).toBeLessThanOrEqual(bound);
 
       const spend = await readPersonalSpendFromSql(
-        getAppContext().sql.db(),
+        testApp().sql.db(),
         ALICE.email,
         NOW_MS,
       );
       expect(spend.sevenDaysUsd).toBe(expected);
 
-      const people = await readPeopleListFromSql(getAppContext().sql.db());
+      const people = await readPeopleListFromSql(testApp().sql.db());
       expect(people.people[0]?.windows[7].costUsd).toBe(expected);
 
-      const stats = await readConversationStatsFromSql(getAppContext());
+      const stats = await readConversationStatsFromSql(testApp());
       expect(
         microUsdTotal(stats.metricDays.map((day) => day.costUsd ?? 0)),
       ).toBe(expected);
@@ -115,7 +113,7 @@ describe("money totals in micro-USD", () => {
         microUsdTotal(costs.filter((_, index) => index % 6 === 0)),
       );
 
-      const savings = await readCacheWarmingSavings(getAppContext(), 7, NOW_MS);
+      const savings = await readCacheWarmingSavings(testApp(), 7, NOW_MS);
       expect(savings.totals.warmupCostUsd).toBe(expected);
     } finally {
       await fixture.close();

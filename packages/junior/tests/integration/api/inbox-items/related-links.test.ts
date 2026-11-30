@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { user } from "../../../fixtures/slack-viewer";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import type { User } from "@sentry/junior-plugin-api";
@@ -21,6 +21,9 @@ import {
   type ConversationFixture,
 } from "../../../fixtures/conversation";
 import { createConversationWorkQueueTestAdapter } from "../../../fixtures/conversation-work";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const ROLLOUT_ID = "slack:CPUB:1.000001";
 const LATENCY_ID = "slack:CPUB:1.000002";
@@ -46,12 +49,13 @@ const REQUEST = {
 };
 
 async function slackConversation(
+  app: AppContext,
   conversationId: string,
   channelId: string,
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -62,13 +66,13 @@ async function slackConversation(
 
 const services = () =>
   createSlackInboxItemToolServices(
-    getAppContext(),
+    testApp(),
     createConversationWorkQueueTestAdapter,
   );
 
 function context(conversationId: string) {
   return {
-    app: getAppContext(),
+    app: testApp(),
     conversationId,
     resolveActorIdentity: async () => undefined,
     source: { kind: "scheduled_automation" as const },
@@ -110,6 +114,7 @@ let legacyCount = 0;
 // An item that an agent stored before `askUserQuestion`, when an ask or a
 // notice could carry related links. Its stored links still show.
 async function legacyItem(
+  app: AppContext,
   conversationId: string,
   assignee: User,
   item: {
@@ -120,7 +125,7 @@ async function legacyItem(
   },
 ) {
   legacyCount += 1;
-  return (await insertInboxItem(getAppContext().sql.db(), {
+  return (await insertInboxItem(app.sql.db(), {
     assignedToEveryone: false,
     assigneeUserIds: [assignee.id],
     body: "Stored before askUserQuestion.",
@@ -134,26 +139,26 @@ async function legacyItem(
   }))!;
 }
 
-function api(fixture: ConversationFixture, viewer: User) {
-  const app = new Hono<{ Variables: JuniorApiVariables }>();
-  app.use("*", async (request, next) => {
+function api(app: AppContext, fixture: ConversationFixture, viewer: User) {
+  const api = new Hono<{ Variables: JuniorApiVariables }>();
+  api.use("*", async (request, next) => {
     request.set("viewer", viewer);
     await next();
   });
-  app.route(
+  api.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: app,
       conversationWorkQueue: fixture.queue,
     }),
   );
   return (path: string) =>
-    app.request(`http://localhost/api/inbox-items${path}`);
+    api.request(`http://localhost/api/inbox-items${path}`);
 }
 
 describe("inbox item related links", () => {
   it("shows a question's related links and the open work it links", async () => {
-    const fixture = await createConversationFixture(getAppContext());
+    const fixture = await createConversationFixture(testApp());
     for (const id of [
       ROLLOUT_ID,
       LATENCY_ID,
@@ -161,11 +166,17 @@ describe("inbox item related links", () => {
       OTHER_ID,
       SMOKE_ID,
     ]) {
-      await slackConversation(id, "CPUB", "public");
+      await slackConversation(testApp(), id, "CPUB", "public");
     }
-    await slackConversation(OTHER_TENANT_ID, "CEXT", "public", "T999");
-    const ana = await user(getAppContext(), "ana@example.com");
-    await user(getAppContext(), "ben@example.com");
+    await slackConversation(
+      testApp(),
+      OTHER_TENANT_ID,
+      "CEXT",
+      "public",
+      "T999",
+    );
+    const ana = await user(testApp(), "ana@example.com");
+    await user(testApp(), "ben@example.com");
     const links = [
       { label: "Release", url: RELEASE_URL },
       {
@@ -179,7 +190,7 @@ describe("inbox item related links", () => {
         note: "p95 rose after payments-v42.",
       },
     ];
-    const rolloutItem = await legacyItem(ROLLOUT_ID, ana, {
+    const rolloutItem = await legacyItem(testApp(), ROLLOUT_ID, ana, {
       conversationIds: [ROLLOUT_ID, ROLLBACK_ID],
       kind: "action",
       request: { ...REQUEST, related: links },
@@ -196,7 +207,7 @@ describe("inbox item related links", () => {
     const hold = await ask(ROLLBACK_ID, "Hold the payments-v42 deploy", {
       assignees: ["ana@example.com"],
     });
-    await legacyItem(SMOKE_ID, ana, {
+    await legacyItem(testApp(), SMOKE_ID, ana, {
       kind: "action",
       request: {
         ...REQUEST,
@@ -216,10 +227,13 @@ describe("inbox item related links", () => {
     // once: the linked work and the access of the linked Conversations.
     // More items do not add statements.
     const list = await (
-      await expectSqlBudget(() => api(fixture, ana)("?sort=waiting"), {
-        statements: 9,
-        serialRounds: 5,
-      })
+      await expectSqlBudget(
+        () => api(testApp(), fixture, ana)("?sort=waiting"),
+        {
+          statements: 9,
+          serialRounds: 5,
+        },
+      )
     ).json();
     const rollout = list.items.find(
       (item: { id: string }) => item.id === added.item.id,
@@ -236,7 +250,9 @@ describe("inbox item related links", () => {
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
     // The single read has the same related work.
-    const single = await (await api(fixture, ana)(`/${added.item.id}`)).json();
+    const single = await (
+      await api(testApp(), fixture, ana)(`/${added.item.id}`)
+    ).json();
     expect(single.related).toEqual(rollout.related);
 
     // New questions keep the stored related links.
@@ -257,24 +273,26 @@ describe("inbox item related links", () => {
 
   it("keeps a stored notice's pull request link off its card", async () => {
     // The GitHub plugin's link types read pull request links.
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const fixture = await createConversationFixture(getAppContext());
-    await slackConversation(ROLLOUT_ID, "CPUB", "public");
-    const ana = await user(getAppContext(), "ana@example.com");
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const fixture = await createConversationFixture(created.context);
+    await slackConversation(created.context, ROLLOUT_ID, "CPUB", "public");
+    const ana = await user(created.context, "ana@example.com");
     const links = [{ label: "The pull request", url: PR_URL }];
     // A stored notice asks nothing, so its request holds only related links.
-    const merged = await legacyItem(ROLLOUT_ID, ana, {
+    const merged = await legacyItem(created.context, ROLLOUT_ID, ana, {
       kind: "notice",
       request: { related: links },
       title: "The payments-v42 pull request merged",
     });
-    const rollout = await legacyItem(ROLLOUT_ID, ana, {
+    const rollout = await legacyItem(created.context, ROLLOUT_ID, ana, {
       kind: "action",
       request: { ...REQUEST, related: links },
       title: "Roll out payments-v42?",
     });
 
-    const list = await (await api(fixture, ana)("")).json();
+    const list = await (await api(created.context, fixture, ana)("")).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);
     // The notice's related link does not decide its card, as for a
@@ -288,18 +306,20 @@ describe("inbox item related links", () => {
     expect(listed(merged.id).related).toBeUndefined();
     // Only the question is a decision. A question that links a pull
     // request is not a pull request's own ask.
-    expect(await (await api(fixture, ana)("/count")).json()).toMatchObject({
+    expect(
+      await (await api(created.context, fixture, ana)("/count")).json(),
+    ).toMatchObject({
       decisions: 1,
       codeChanges: 0,
     });
   });
 
   it("keeps a quiet Conversation's related work next to a busy one on the page", async () => {
-    const fixture = await createConversationFixture(getAppContext());
+    const fixture = await createConversationFixture(testApp());
     for (const id of [ROLLOUT_ID, LATENCY_ID, BUSY_ID]) {
-      await slackConversation(id, "CPUB", "public");
+      await slackConversation(testApp(), id, "CPUB", "public");
     }
-    const ana = await user(getAppContext(), "ana@example.com");
+    const ana = await user(testApp(), "ana@example.com");
     // The related question is older than every question in the busy
     // Conversation.
     const rose = await ask(LATENCY_ID, "Checkout p95 rose after payments-v42", {
@@ -307,7 +327,7 @@ describe("inbox item related links", () => {
     });
     const start = Date.now();
     for (let index = 1; index <= 210; index += 1) {
-      await insertInboxItem(getAppContext().sql.db(), {
+      await insertInboxItem(testApp().sql.db(), {
         owner: { id: BUSY_ID, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
@@ -332,10 +352,13 @@ describe("inbox item related links", () => {
     // The busy Conversation keeps only its own newest candidates, so the
     // quiet one on the same page still finds its older related question.
     const list = await (
-      await expectSqlBudget(() => api(fixture, ana)("?sort=waiting"), {
-        statements: 8,
-        serialRounds: 5,
-      })
+      await expectSqlBudget(
+        () => api(testApp(), fixture, ana)("?sort=waiting"),
+        {
+          statements: 8,
+          serialRounds: 5,
+        },
+      )
     ).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);

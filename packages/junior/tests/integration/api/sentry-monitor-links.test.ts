@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
@@ -268,8 +268,8 @@ function fakeSentry(projects: Record<string, string[]>) {
   return { queries };
 }
 
-async function connectSentry(viewer: User, name: string) {
-  await createUserTokenStore(getAppContext()).set(viewer.id, "sentry", {
+async function connectSentry(app: AppContext, viewer: User, name: string) {
+  await createUserTokenStore(app).set(viewer.id, "sentry", {
     accessToken: `${name}-token`,
     expiresAt: Date.now() + 3_600_000,
     refreshToken: `${name}-refresh`,
@@ -277,15 +277,15 @@ async function connectSentry(viewer: User, name: string) {
   });
 }
 
-async function readCards(viewer: User, urls: string[]) {
-  const app = new Hono<JuniorApiEnv>();
-  app.use("*", async (context, next) => {
+async function readCards(app: AppContext, viewer: User, urls: string[]) {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app }));
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await app.request(`http://localhost/api/objects?${query}`);
+  const response = await api.request(`http://localhost/api/objects?${query}`);
   expect(response.status).toBe(200);
   const body = await response.text();
   return {
@@ -295,12 +295,14 @@ async function readCards(viewer: User, urls: string[]) {
 }
 
 describe("Sentry monitor link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("SENTRY_READ_TOKEN", ORG_READ_TOKEN);
-    await createApp({
+    ({ context: app } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([sentryPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -310,9 +312,9 @@ describe("Sentry monitor link cards", () => {
   it("draws a metric alert card with its trend from the viewer's own read", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [LATENCY_URL]);
+    const { objects } = await readCards(app, alice, [LATENCY_URL]);
 
     expect(objects).toEqual([
       {
@@ -366,14 +368,14 @@ describe("Sentry monitor link cards", () => {
   it("draws a cron job and an uptime check from each URL form", async () => {
     fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const urls = [
       "https://sentry.io/organizations/sentry/monitors/102/",
       "https://sentry.sentry.io/alerts/rules/crons/checkout/nightly-export/details/",
       "https://sentry.sentry.io/alerts/rules/uptime/checkout/103/details/",
     ];
 
-    const { body, objects } = await readCards(alice, urls);
+    const { body, objects } = await readCards(app, alice, urls);
 
     const cron = {
       type: "monitor",
@@ -413,9 +415,9 @@ describe("Sentry monitor link cards", () => {
   it("draws no trend for a metric alert on a Discover dataset", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://sentry.sentry.io/monitors/104/",
     ]);
 
@@ -429,9 +431,9 @@ describe("Sentry monitor link cards", () => {
   it("shows no card for a monitor that checks no schedule", async () => {
     fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    const { objects } = await readCards(alice, [
+    const { objects } = await readCards(app, alice, [
       "https://sentry.sentry.io/monitors/105/",
     ]);
 
@@ -442,12 +444,14 @@ describe("Sentry monitor link cards", () => {
     const { queries } = fakeSentry({ alice: ["11"], bob: ["99"] });
     const alice = testViewer("alice@example.com");
     const bob = testViewer("bob@example.com");
-    await connectSentry(alice, "alice");
-    await connectSentry(bob, "bob");
+    await connectSentry(app, alice, "alice");
+    await connectSentry(app, bob, "bob");
 
     // Alice's cached monitor must not reach Bob.
-    expect((await readCards(alice, [LATENCY_URL])).objects).toHaveLength(1);
-    const { body, objects } = await readCards(bob, [LATENCY_URL]);
+    expect((await readCards(app, alice, [LATENCY_URL])).objects).toHaveLength(
+      1,
+    );
+    const { body, objects } = await readCards(app, bob, [LATENCY_URL]);
 
     expect(objects).toEqual([]);
     for (const text of ["Checkout latency", "p95(span.duration)", "Alerting"]) {
@@ -460,9 +464,9 @@ describe("Sentry monitor link cards", () => {
 
   it("shows no monitor to a viewer who has not connected Sentry", async () => {
     const { queries } = fakeSentry({ alice: ["11"], carol: ["11"] });
-    await connectSentry(testViewer("alice@example.com"), "alice");
+    await connectSentry(app, testViewer("alice@example.com"), "alice");
 
-    const { objects } = await readCards(testViewer("carol@example.com"), [
+    const { objects } = await readCards(app, testViewer("carol@example.com"), [
       LATENCY_URL,
     ]);
 
@@ -473,10 +477,10 @@ describe("Sentry monitor link cards", () => {
   it("reads each viewer's monitor once a minute", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
 
-    await readCards(alice, [LATENCY_URL]);
-    const { objects } = await readCards(alice, [LATENCY_URL]);
+    await readCards(app, alice, [LATENCY_URL]);
+    const { objects } = await readCards(app, alice, [LATENCY_URL]);
 
     expect(objects).toHaveLength(1);
     expect(queries).toHaveLength(2);
@@ -484,12 +488,14 @@ describe("Sentry monitor link cards", () => {
 });
 
 describe("Sentry alert link cards", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     vi.stubEnv("SENTRY_READ_TOKEN", ORG_READ_TOKEN);
-    await createApp({
+    ({ context: app } = await createApp({
       dashboard: { disabled: true },
       plugins: defineJuniorPlugins([sentryPlugin()]),
-    });
+    }));
   });
 
   afterEach(async () => {
@@ -499,13 +505,13 @@ describe("Sentry alert link cards", () => {
   it("draws an alert card from each URL form with the viewer's own read", async () => {
     const { queries } = fakeSentry({ alice: ["11"] });
     const alice = testViewer("alice@example.com");
-    await connectSentry(alice, "alice");
+    await connectSentry(app, alice, "alice");
     const urls = [
       ALERT_URL,
       "https://sentry.io/organizations/sentry/monitors/alerts/301/",
     ];
 
-    const { body, objects } = await readCards(alice, urls);
+    const { body, objects } = await readCards(app, alice, urls);
 
     expect(objects.map(({ object }) => object)).toEqual(
       urls.map((url) => ({
@@ -543,12 +549,12 @@ describe("Sentry alert link cards", () => {
     const { queries } = fakeSentry({ alice: ["11"], bob: ["99"] });
     const alice = testViewer("alice@example.com");
     const bob = testViewer("bob@example.com");
-    await connectSentry(alice, "alice");
-    await connectSentry(bob, "bob");
+    await connectSentry(app, alice, "alice");
+    await connectSentry(app, bob, "bob");
 
     // Alice's cached alert must not reach Bob.
-    expect((await readCards(alice, [ALERT_URL])).objects).toHaveLength(1);
-    const { body, objects } = await readCards(bob, [ALERT_URL]);
+    expect((await readCards(app, alice, [ALERT_URL])).objects).toHaveLength(1);
+    const { body, objects } = await readCards(app, bob, [ALERT_URL]);
 
     expect(objects).toEqual([]);
     expect(body).not.toContain("New UI feedback");

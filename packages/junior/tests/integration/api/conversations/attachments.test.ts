@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { describe, expect, it } from "vitest";
@@ -23,6 +22,9 @@ import {
   queueSlackApiResponse,
   queueSlackPrivateFileDownload,
 } from "../../../msw/handlers/slack-api";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function apiWithViewer(
   email: string | undefined,
@@ -31,14 +33,14 @@ function apiWithViewer(
   const app = new Hono<JuniorApiEnv>();
   if (email) {
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer(getAppContext(), email));
+      context.set("viewer", await signedInViewer(testApp(), email));
       await next();
     });
   }
   app.route(
     "/api/conversations",
     createConversationRoutes({
-      app: getAppContext(),
+      app: testApp(),
       attachmentStorage: storage,
       queue: createConversationWorkQueueTestAdapter(),
       waitUntil: () => undefined,
@@ -53,7 +55,7 @@ async function recordPendingSlackFile(
   visibility: "private" | "public" = "public",
 ) {
   const conversationId = `slack:C-${visibility}:pending-${slackFileId}`;
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: {
       channelId: "CPENDING",
@@ -68,7 +70,7 @@ async function recordPendingSlackFile(
   const storage = createMemoryAttachmentStorage();
   const stored = await storeAttachment({
     conversationId,
-    db: getAppContext().sql,
+    db: testApp().sql,
     file: {
       bytes: 30_000_000,
       deferred: true,
@@ -84,7 +86,7 @@ async function recordPendingSlackFile(
 describe("conversation attachment API", () => {
   it("returns attachment bytes for public conversations", async () => {
     const conversationId = "slack:C-public:attachment";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",
@@ -99,7 +101,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.from("hello image"),
         filename: "chart.png",
@@ -122,7 +124,7 @@ describe("conversation attachment API", () => {
 
   it("serves one byte range so media players can play and seek", async () => {
     const conversationId = "slack:C-public:video-attachment";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",
@@ -137,7 +139,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.from("0123456789"),
         filename: "demo.mp4",
@@ -187,7 +189,7 @@ describe("conversation attachment API", () => {
 
     const empty = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.alloc(0),
         filename: "empty.mp4",
@@ -212,7 +214,7 @@ describe("conversation attachment API", () => {
 
   it("returns attachment bytes only to private-conversation participants", async () => {
     const conversationId = "slack:C-private:attachment";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: {
         email: "participant@example.com",
         platform: "slack",
@@ -233,7 +235,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.from("secret"),
         filename: "notes.txt",
@@ -242,7 +244,7 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         createdAtMs: 2,
         data: {
@@ -369,7 +371,7 @@ describe("conversation attachment API", () => {
   it("shows a large Slack file as pending in the transcript until it is stored", async () => {
     const { conversationId, storage, stored } =
       await recordPendingSlackFile("FDEFERRED");
-    await getAppContext().stores.events.append(conversationId, [
+    await testApp().stores.events.append(conversationId, [
       {
         createdAtMs: 2,
         data: {
@@ -404,14 +406,14 @@ describe("conversation attachment API", () => {
     const attachment = await readLiveAttachment({
       attachmentId: stored.id,
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
     });
     await storeDeferredAttachment({
       attachment: {
         ...attachment!,
         source: { provider: "slack", id: "FDEFERRED" },
       },
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: { bytes: 5, open: async () => new Blob(["bytes"]).stream() },
       storage,
     });
@@ -472,7 +474,7 @@ describe("conversation attachment API", () => {
       expect.objectContaining({ url }),
     ]);
     expect(storage.objects.size).toBe(0);
-    const [row] = await getAppContext()
+    const [row] = await testApp()
       .sql.db()
       .select({
         sha256: juniorAttachments.sha256,
@@ -563,7 +565,7 @@ describe("conversation attachment API", () => {
 
   it("hides purge-marked attachments", async () => {
     const conversationId = "slack:C-public:purged-attachment";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "CPUBLIC",
@@ -578,7 +580,7 @@ describe("conversation attachment API", () => {
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
       conversationId,
-      db: getAppContext().sql,
+      db: testApp().sql,
       file: {
         data: Buffer.from("gone"),
         filename: "old.txt",
@@ -586,7 +588,7 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await getAppContext()
+    await testApp()
       .sql.db()
       .update(juniorAttachments)
       .set({ deleteRequestedAt: new Date(2) })

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { spaceSchema } from "@/api/schema";
 import { setConversationArchive } from "@/api/conversations/archive";
@@ -16,10 +15,13 @@ import {
   startConversation,
   startThread,
 } from "../../fixtures/spaces-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Space archive API", () => {
   it("stops and archives the Lead's tree when a Space is archived", async () => {
-    const ana = apiFor(getAppContext(), "spaces-archive-ana@example.com");
+    const ana = apiFor(testApp(), "spaces-archive-ana@example.com");
     const space = await createSpace(ana, "Short project");
     const first = await startConversation(ana, "short-first", {
       spaceId: space.id,
@@ -32,12 +34,12 @@ describe("Space archive API", () => {
     });
     const outside = await startConversation(ana, "short-outside");
     const thread = await startThread(
-      getAppContext(),
+      testApp(),
       first,
       "local:spaces-archive-thread",
     );
     const archiveConversation = async (conversationId: string) => {
-      const conversation = await getAppContext().stores.conversations.get({
+      const conversation = await testApp().stores.conversations.get({
         conversationId,
       });
       return await request(
@@ -64,25 +66,21 @@ describe("Space archive API", () => {
         .map((row) => row.conversationId)
         .sort(),
     ).toEqual([first, second, done].sort());
+    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
+    expect(await getConversationStoppedAtMs(testApp(), second)).toBeDefined();
     expect(
-      await getConversationStoppedAtMs(getAppContext(), first),
-    ).toBeDefined();
-    expect(
-      await getConversationStoppedAtMs(getAppContext(), second),
-    ).toBeDefined();
-    expect(
-      await getConversationStoppedAtMs(getAppContext(), outside),
+      await getConversationStoppedAtMs(testApp(), outside),
     ).toBeUndefined();
     expect(
       (
-        await getAppContext().stores.conversations.get({
+        await testApp().stores.conversations.get({
           conversationId: outside,
         })
       )?.archivedAtMs,
     ).toBeUndefined();
     expect(
       (
-        await getAppContext().stores.conversations.get({
+        await testApp().stores.conversations.get({
           conversationId: thread,
         })
       )?.archivedAtMs,
@@ -100,8 +98,8 @@ describe("Space archive API", () => {
 
     // A raced second archive keeps the first time, so restore still
     // brings back what the archive archived.
-    const lead = await getSpaceRoot(getAppContext(), space.id);
-    await setConversationArchive(getAppContext(), {
+    const lead = await getSpaceRoot(testApp(), space.id);
+    await setConversationArchive(testApp(), {
       applyToChildren: true,
       archived: true,
       conversationId: lead.conversationId,
@@ -121,10 +119,8 @@ describe("Space archive API", () => {
 
     // A retry after a failed stop stops the tree again, though the stop
     // added activity after what the page saw.
-    await resumeConversationTree(getAppContext(), first, Date.now());
-    expect(
-      await getConversationStoppedAtMs(getAppContext(), first),
-    ).toBeUndefined();
+    await resumeConversationTree(testApp(), first, Date.now());
+    expect(await getConversationStoppedAtMs(testApp(), first)).toBeUndefined();
     expect(
       (
         await request(
@@ -139,16 +135,12 @@ describe("Space archive API", () => {
         )
       ).status,
     ).toBe(200);
-    expect(
-      await getConversationStoppedAtMs(getAppContext(), first),
-    ).toBeDefined();
+    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
 
     // A second Space archive stops the Space again too.
-    await resumeConversationTree(getAppContext(), first, Date.now());
+    await resumeConversationTree(testApp(), first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    expect(
-      await getConversationStoppedAtMs(getAppContext(), first),
-    ).toBeDefined();
+    expect(await getConversationStoppedAtMs(testApp(), first)).toBeDefined();
 
     // A restore of the Lead as any root restores the Space row too.
     expect(

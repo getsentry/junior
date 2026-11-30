@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
@@ -9,6 +8,9 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { createTools } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "local:preview-handoff:current";
 const PREVIEW_URL = "https://sb-handoff.vercel.run";
@@ -23,7 +25,7 @@ async function unused(): Promise<never> {
 }
 
 async function viewer(email: string) {
-  const user = await resolveViewerUser(getAppContext(), email);
+  const user = await resolveViewerUser(testApp(), email);
   if (!user) throw new Error(`missing viewer for ${email}`);
   return user;
 }
@@ -40,7 +42,7 @@ async function createPreviewAs(
     [],
     {},
     {
-      app: getAppContext(),
+      app: testApp(),
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
       egress: {
@@ -76,7 +78,7 @@ function createToken(email: string, previewOrigin: string) {
     c.set("viewer", await viewer(email));
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: testApp() }));
   return app.request("http://localhost/api/personal-tokens", {
     body: JSON.stringify({ name: "Live preview", previewOrigin }),
     headers: { "content-type": "application/json" },
@@ -123,7 +125,7 @@ describe("personal token handoff to a Preview", () => {
     const expired = await createToken("owner@example.com", PREVIEW_URL);
 
     await renewPreviewOrigins(
-      getAppContext(),
+      testApp(),
       { previewUrls: () => [PREVIEW_URL] },
       async () => await viewer("owner@example.com"),
     );
