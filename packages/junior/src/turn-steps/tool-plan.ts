@@ -1,6 +1,8 @@
 // The plan of main's tools for one step of a core Turn. The step's tools
 // make it once, and the step's prompt reads it, so the prompt names the same
-// disabled tools and guidance as the tool list that the step sends.
+// disabled tools and guidance as the tool list that the step sends. Closing
+// the step's tools removes it; the weak key also drops a plan whose step's
+// tools were never returned, so core never closed them.
 import type { AppContext } from "@/app/context-types";
 import { planTools, type ToolPlan } from "@/chat/agent/tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -18,6 +20,11 @@ export function planStepTools(
   const plan = planTools(tools);
   app.stepToolPlans.set(turn, plan);
   return plan;
+}
+
+/** Removes the plan of the step of `turn`, when the step's tools close. */
+export function forgetStepTools(app: StepToolPlans, turn: ClaimedTurn): void {
+  app.stepToolPlans.delete(turn);
 }
 
 /**

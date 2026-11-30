@@ -16,9 +16,16 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
+import { getAppContext } from "@/app/context";
 import { getSqlExecutor } from "@/chat/db";
+import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTodos } from "@/db/schema";
-import { setModelReplies } from "../fixtures/ai-emulator";
+import { findStepToolPlan } from "@/turn-steps/tool-plan";
+import {
+  modelRejected,
+  setModelReplies,
+  setModelRules,
+} from "../fixtures/ai-emulator";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -46,10 +53,25 @@ const READ_ONLY = {
 
 let harness: TurnHarness;
 
+// The claim of each step that the harness built tools for.
+let stepClaims: ClaimedTurn[];
+
 async function startHarness(plugins: PluginRegistration[] = []) {
   await createApp({ plugins: defineJuniorPlugins(plugins) });
-  harness = await createTurnHarness({ tools: hostTurnTools() });
+  const tools = hostTurnTools();
+  stepClaims = [];
+  harness = await createTurnHarness({
+    tools: (claim, inputs) => {
+      stepClaims.push(claim);
+      return tools(claim, inputs);
+    },
+  });
   onTestFinished(() => harness.close());
+}
+
+// No step's tool plan outlives its step.
+function plansLeft() {
+  return stepClaims.filter((claim) => findStepToolPlan(getAppContext(), claim));
 }
 
 function callReply(name: string, args: JsonObject = {}) {
@@ -267,8 +289,10 @@ describe("the plugin tools of a core Turn", () => {
       },
     ]);
     // The step's tools build main's plugin tools once, and its prompt reads
-    // that plan.
+    // that plan, which ends with the step.
     expect(builds).toBe(turn.stepSeq);
+    expect(stepClaims).toHaveLength(turn.stepSeq);
+    expect(plansLeft()).toEqual([]);
     expect(await harness.history()).toContainEqual(
       turnContext(
         "<disabled-tools>",
@@ -276,6 +300,21 @@ describe("the plugin tools of a core Turn", () => {
         "</disabled-tools>",
       ),
     );
+  });
+
+  it("drops the step's tool plan when its model request fails", async () => {
+    await startHarness([catalogPlugin()]);
+    // The model rejects the request, which fails the step and the Turn.
+    await setModelRules([modelRejected()]);
+    const { turnId } = await harness.send({ text: "Look it up." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+    });
+    expect(stepClaims.length).toBeGreaterThan(0);
+    expect(plansLeft()).toEqual([]);
   });
 
   it("refuses a disabled catalog tool and an unknown name, and searchTools lists a source", async () => {

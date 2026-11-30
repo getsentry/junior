@@ -66,7 +66,7 @@ import { findTurnRequester } from "./requester";
 import { findTurnSkills } from "./skills";
 import { buildTurnToolContext } from "./tool-context";
 import { turnToolHooks, type PreparedCall } from "./tool-hooks";
-import { planStepTools } from "./tool-plan";
+import { forgetStepTools, planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import type { TurnContextDeps } from "./turn-context";
 
@@ -458,6 +458,9 @@ async function turnTools(
       },
       workspace: sandbox.workspace,
     }),
-    close: () => sandbox.close(),
+    close: () => {
+      forgetStepTools(deps.app, turn);
+      sandbox.close();
+    },
   };
 }
