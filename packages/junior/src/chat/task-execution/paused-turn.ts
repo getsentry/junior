@@ -152,7 +152,7 @@ async function persistCompletedReplyState(
 
 /** Mark the run record failed without masking the original paused-turn error. */
 async function failTurnBestEffort(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     turn: TurnRecord;
     errorMessage: string;
@@ -785,7 +785,7 @@ async function runNextPausedTurnInContext(
   options: PausedTurnOptions,
   runOptions: PausedTurnRunOptions,
 ): Promise<boolean> {
-  let summaries = await listTurnSummaries(conversationId);
+  let summaries = await listTurnSummaries(options.app, conversationId);
   const persisted = await getPersistedThreadState(options.app, conversationId);
   const conversation = coerceThreadConversationState(persisted);
   await hydrateConversationMessages({ conversation, conversationId });
@@ -843,7 +843,7 @@ async function runNextPausedTurnInContext(
       return false;
     }
     resumedTurnId = running.turnId;
-    summaries = await listTurnSummaries(conversationId);
+    summaries = await listTurnSummaries(options.app, conversationId);
   }
 
   /* oxlint-disable no-await-in-loop -- Run the first paused Turn that can resume, and stop there. */

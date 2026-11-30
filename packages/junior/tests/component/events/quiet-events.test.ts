@@ -38,7 +38,10 @@ async function pluginEvents(
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
   await createApp({
-    conversationWork: { queue, run: async () => ({ status: "completed" }) },
+    conversationWork: () => ({
+      queue,
+      run: async () => ({ status: "completed" }),
+    }),
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: { name: "demo", displayName: "Demo", description: "Demo" },

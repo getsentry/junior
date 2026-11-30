@@ -34,7 +34,7 @@ import {
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { projectConversationEvents } from "@/chat/pi/conversation-events";
 import type { AgentTurnUsage } from "@/chat/usage";
-import { getStateAdapter, getStateValues } from "@/chat/state/adapter";
+import { getStateValues } from "@/chat/state/adapter";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
@@ -60,11 +60,12 @@ const TURN_CURSOR_TERMINAL_TTL_MS = 60 * 60 * 1000;
 const TURN_CURSOR_MUTATION_LOCK_WAIT_MS = 10_000;
 
 async function withTurnCursorMutation<T>(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   turnId: string,
   run: (fence: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const result = await withLock(
     state,
@@ -393,10 +394,11 @@ function projectTurnSummary(record: StoredTurnRecord): TurnSummary {
 }
 
 async function appendTurnSummary(
+  app: Pick<AppContext, "state">,
   summary: TurnSummary,
   ttlMs: number,
 ): Promise<void> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.appendToList(
     turnCursorIndexKey(summary.conversationId),
     storeTurnSummary(summary),
@@ -551,10 +553,11 @@ function materializeTurnRecord(
 
 /** Read only the stored metadata record without materializing transcript logs. */
 async function getStoredTurnRecord(
+  app: Pick<AppContext, "state">,
   conversationId: string,
   turnId: string,
 ): Promise<StoredTurnRecord | undefined> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const value = await stateAdapter.get(turnCursorKey(conversationId, turnId));
   return value == null ? undefined : parseTurnRecord(value);
@@ -571,9 +574,10 @@ export type StoredTurnFields = Pick<
  * history. A missing cursor gives `undefined`.
  */
 export async function getStoredTurnFields(
+  app: Pick<AppContext, "state">,
   turns: ReadonlyArray<{ conversationId: string; turnId: string }>,
 ): Promise<Array<StoredTurnFields | undefined>> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const values = await getStateValues(
     stateAdapter,
@@ -586,12 +590,12 @@ export async function getStoredTurnFields(
 
 /** Read a materialized turn cursor for resume and history loading. */
 async function materializeStoredTurnRecord(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "state" | "stores">,
   conversationId: string,
   turnId: string,
   followCurrentReplacement: boolean,
 ): Promise<TurnRecord | undefined> {
-  const parsed = await getStoredTurnRecord(conversationId, turnId);
+  const parsed = await getStoredTurnRecord(app, conversationId, turnId);
   if (!parsed) {
     return undefined;
   }
@@ -639,7 +643,7 @@ async function materializeStoredTurnRecord(
 
 /** Read a turn record pinned to the history version containing its checkpoint. */
 export async function getTurnRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   turnId: string,
 ): Promise<TurnRecord | undefined> {
@@ -648,7 +652,7 @@ export async function getTurnRecord(
 
 /** Read a turn cursor for resume, following a newer committed replacement while unfinished. */
 export async function getTurnRecordForResume(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
   turnId: string,
 ): Promise<TurnRecord | undefined> {
@@ -724,7 +728,7 @@ function buildStoredRecord(args: {
 }
 
 async function setStoredRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor?: Actor | undefined;
     conversationStore?: ConversationStore | undefined;
@@ -749,7 +753,7 @@ async function setStoredRecord(
     fence: () => Promise<void>;
   },
 ): Promise<TurnRecord> {
-  const stateAdapter = getStateAdapter();
+  const stateAdapter = app.state;
   await stateAdapter.connect();
 
   const storedRecord = storedTurnRecordSchema.parse(args.record);
@@ -778,6 +782,7 @@ async function setStoredRecord(
   // window so a terminal write cannot expire unfinished siblings.
   await args.fence();
   await appendTurnSummary(
+    app,
     projectTurnSummary(storedRecord),
     turnCursorIndexTtlMs(args.indexTtlMs),
   );
@@ -797,7 +802,7 @@ async function setStoredRecord(
  * version it loaded, preventing stale resume callbacks from winning.
  */
 async function updateTurnState(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     existing: TurnRecord;
     errorMessage?: string | undefined;
@@ -828,10 +833,11 @@ async function updateTurnState(
 }
 
 async function writeTurnState(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Parameters<typeof updateTurnState>[1],
 ): Promise<TurnRecord | undefined> {
   const parsed = await getStoredTurnRecord(
+    app,
     args.existing.conversationId,
     args.existing.turnId,
   );
@@ -894,7 +900,7 @@ async function writeTurnState(
  * `TurnAlreadyFinishedError`.
  */
 export async function upsertTurnRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     channelName?: string | undefined;
     conversationId: string;
@@ -934,6 +940,7 @@ export async function upsertTurnRecord(
   },
 ): Promise<TurnRecord> {
   return await withTurnCursorMutation(
+    app,
     args.conversationId,
     args.turnId,
     async (fence) => await upsertTurnRecordLocked(app, args, fence),
@@ -941,11 +948,12 @@ export async function upsertTurnRecord(
 }
 
 async function upsertTurnRecordLocked(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: Parameters<typeof upsertTurnRecord>[1],
   fence: () => Promise<void>,
 ): Promise<TurnRecord> {
   const existingRecord = await getStoredTurnRecord(
+    app,
     args.conversationId,
     args.turnId,
   );
@@ -969,7 +977,7 @@ async function upsertTurnRecordLocked(
   );
   const existingDispatchId =
     existingRecord?.dispatchId ??
-    (await listTurnSummaries(args.conversationId)).find(
+    (await listTurnSummaries(app, args.conversationId)).find(
       (summary) => summary.turnId === args.turnId,
     )?.dispatchId;
   if (
@@ -1129,10 +1137,11 @@ type TurnSummaryWrite = {
 
 /** Record turn metadata without storing conversation messages. */
 export async function recordTurnSummary(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: TurnSummaryWrite,
 ): Promise<void> {
   await withTurnCursorMutation(
+    app,
     args.conversationId,
     args.turnId,
     async (fence) => await recordTurnSummaryOwned(app, args, fence),
@@ -1140,11 +1149,15 @@ export async function recordTurnSummary(
 }
 
 async function recordTurnSummaryOwned(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: TurnSummaryWrite,
   fence: () => Promise<void>,
 ): Promise<void> {
-  const stored = await getStoredTurnRecord(args.conversationId, args.turnId);
+  const stored = await getStoredTurnRecord(
+    app,
+    args.conversationId,
+    args.turnId,
+  );
   const conversationStore = args.conversationStore ?? app.stores.conversations;
   const conversation = await conversationStore.get({
     conversationId: args.conversationId,
@@ -1154,7 +1167,7 @@ async function recordTurnSummaryOwned(
     conversation,
     args.turnId,
   );
-  const priorSummary = (await listTurnSummaries(args.conversationId)).find(
+  const priorSummary = (await listTurnSummaries(app, args.conversationId)).find(
     (summary) => summary.turnId === args.turnId,
   );
   const finishedSummary =
@@ -1223,11 +1236,14 @@ async function recordTurnSummaryOwned(
     },
   });
   await fence();
-  await appendTurnSummary(summary, ttlMs);
+  await appendTurnSummary(app, summary, ttlMs);
 }
 
-async function readTurnSummaries(key: string): Promise<TurnSummary[]> {
-  const stateAdapter = getStateAdapter();
+async function readTurnSummaries(
+  app: Pick<AppContext, "state">,
+  key: string,
+): Promise<TurnSummary[]> {
+  const stateAdapter = app.state;
   await stateAdapter.connect();
   const values = await stateAdapter.getList(key);
   const summaries = new Map<string, TurnSummary>();
@@ -1252,9 +1268,10 @@ async function readTurnSummaries(key: string): Promise<TurnSummary[]> {
 
 /** List retained turn recovery projections for one conversation. */
 export async function listTurnSummaries(
+  app: Pick<AppContext, "state">,
   conversationId: string,
 ): Promise<TurnSummary[]> {
-  return readTurnSummaries(turnCursorIndexKey(conversationId));
+  return readTurnSummaries(app, turnCursorIndexKey(conversationId));
 }
 
 /**
@@ -1265,7 +1282,7 @@ export async function listTurnSummaries(
  * it and signals the worker.
  */
 export async function abandonTurnRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     turnId: string;
@@ -1274,6 +1291,7 @@ export async function abandonTurnRecord(
   },
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
+    app,
     args.conversationId,
     args.turnId,
     async (fence) => {
@@ -1305,7 +1323,7 @@ export async function abandonTurnRecord(
 
 /** Mark an unfinished turn cursor as completed after delivery was accepted. */
 export async function completeTurnRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     expectedVersion: number;
@@ -1314,6 +1332,7 @@ export async function completeTurnRecord(
   },
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
+    app,
     args.conversationId,
     args.turnId,
     async (fence) => {
@@ -1344,7 +1363,7 @@ export async function completeTurnRecord(
 
 /** Mark an unfinished turn cursor as failed so it cannot resume. */
 export async function failTurnRecord(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     expectedVersion: number;
@@ -1353,6 +1372,7 @@ export async function failTurnRecord(
   },
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
+    app,
     args.conversationId,
     args.turnId,
     async (fence) => {

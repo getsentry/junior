@@ -161,7 +161,6 @@ describe("Conversation mailbox Turn work", () => {
         conversationStore,
         queue,
         run,
-        state,
         waitUntil: (task) => {
           background.push(task);
         },
@@ -309,7 +308,6 @@ describe("Conversation mailbox Turn work", () => {
           conversationStore,
           queue,
           run,
-          state,
         }),
       ).resolves.toMatchObject({ status: "completed" });
       expect(agentRuns.at(-1)?.source).toEqual(
@@ -451,7 +449,6 @@ describe("Conversation mailbox Turn work", () => {
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
     await expect(compactions()).resolves.toBe(0);
@@ -473,7 +470,6 @@ describe("Conversation mailbox Turn work", () => {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -584,7 +580,6 @@ describe("Conversation mailbox Turn work", () => {
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
     await expect(
@@ -604,7 +599,6 @@ describe("Conversation mailbox Turn work", () => {
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -743,7 +737,6 @@ describe("Conversation mailbox Turn work", () => {
         queue,
         run,
         softYieldAfterMs: 0,
-        state,
       }),
     ).resolves.toEqual({ status: "yielded" });
     const pausedTurn = await getTurnRecord(
@@ -762,7 +755,6 @@ describe("Conversation mailbox Turn work", () => {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toEqual({ status: "completed" });
 
@@ -896,7 +888,6 @@ describe("Conversation mailbox Turn work", () => {
         conversationStore,
         queue,
         run,
-        state,
       }),
     ).resolves.toMatchObject({ status: "completed" });
 

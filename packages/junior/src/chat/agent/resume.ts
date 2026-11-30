@@ -104,7 +104,7 @@ function boundaryKey(messages: PiMessage[]): string {
 
 /** Create resume state for one slice. */
 export function createResumeState(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ResumeStateArgs,
 ) {
   let beforeMessageCount = 0;

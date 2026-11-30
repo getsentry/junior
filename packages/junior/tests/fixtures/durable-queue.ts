@@ -67,7 +67,9 @@ export async function expectTerminalTurn(
     turnId: expected.turnId,
   });
   expect(record?.errorMessage ?? "").toContain(expected.error ?? "");
-  await expect(listTurnSummaries(CONVERSATION_ID)).resolves.toEqual(
+  await expect(
+    listTurnSummaries(getAppContext(), CONVERSATION_ID),
+  ).resolves.toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         state: expected.state,
@@ -110,7 +112,9 @@ export async function expectNextTurn(
   ts: string,
 ): Promise<void> {
   const priorTurns = new Set(
-    (await listTurnSummaries(CONVERSATION_ID)).map((turn) => turn.turnId),
+    (await listTurnSummaries(getAppContext(), CONVERSATION_ID)).map(
+      (turn) => turn.turnId,
+    ),
   );
   const priorReplies = q.replies();
   await q.send({
@@ -120,9 +124,9 @@ export async function expectNextTurn(
   });
   await expect(q.next()).resolves.toEqual({ status: "completed" });
 
-  const nextTurn = (await listTurnSummaries(CONVERSATION_ID)).find(
-    (turn) => !priorTurns.has(turn.turnId),
-  );
+  const nextTurn = (
+    await listTurnSummaries(getAppContext(), CONVERSATION_ID)
+  ).find((turn) => !priorTurns.has(turn.turnId));
   if (!nextTurn) throw new Error("Expected a new turn");
   expect(nextTurn).toMatchObject({ state: "completed" });
   await expectTerminalTurn(q, {
@@ -170,7 +174,7 @@ export async function expectAnotherPersonsTurn(
   expect(ended?.actor).toMatchObject({ userId: "U123" });
   expect(JSON.stringify(ended?.piMessages)).not.toContain(expected.otherText);
   const otherTurnId = "turn_1712345_0002";
-  const summaries = await listTurnSummaries(CONVERSATION_ID);
+  const summaries = await listTurnSummaries(getAppContext(), CONVERSATION_ID);
   expect(
     summaries.map((summary) => [summary.turnId, summary.state]).sort(),
   ).toEqual([
