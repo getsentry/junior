@@ -135,11 +135,14 @@ export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgres
   return await createEmptyPostgresJuniorSqlFixture();
 }
 
-/** Use the product-configured SQL connection for API boundary tests. */
+/**
+ * Use the test app's SQL connection for API boundary tests. The app owns the
+ * pool and closes it when the test ends, so `close` leaves it open.
+ */
 export function createConfiguredJuniorSqlFixture(): LocalJuniorSqlFixture {
   return {
     sql: getAppContext().sql,
-    close: () => getAppContext().sql.close(),
+    close: () => Promise.resolve(),
   };
 }
 

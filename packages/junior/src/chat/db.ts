@@ -12,18 +12,22 @@ import { createJuniorSqlExecutor } from "@/db/executor";
 
 /**
  * Build the SQL executor of an app context. It opens its pool on first use.
- * After `close`, the next use opens a new pool.
+ * After `close`, every use throws: a closed app must not open a new pool.
  */
 export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
   let current: JuniorSqlExecutor | undefined;
-  const open = (): JuniorSqlExecutor =>
-    (current ??= createJuniorSqlExecutor({
+  let closed = false;
+  const open = (): JuniorSqlExecutor => {
+    if (closed) throw new Error("sql pool is closed");
+    return (current ??= createJuniorSqlExecutor({
       connectionString: config.databaseUrl,
       driver: config.driver,
       statementTimeoutMs: config.statementTimeoutMs,
     }));
+  };
   return {
     close: async () => {
+      closed = true;
       const previous = current;
       current = undefined;
       await previous?.close();

@@ -5,7 +5,7 @@ import {
   defineJuniorPlugin,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { ingestEvent } from "@/chat/events/ingest";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
@@ -27,11 +27,6 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 describe("Watch Event people", () => {
-  afterEach(async () => {
-    await getAppContext().sql.close();
-    await getAppContext().state.close();
-  });
-
   it("mentions linked Event people and applies Watch guidance per event", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;

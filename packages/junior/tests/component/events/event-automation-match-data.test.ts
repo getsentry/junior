@@ -16,8 +16,6 @@ useDatabase();
 
 describe("event automation match data", () => {
   afterEach(async () => {
-    await getAppContext().sql.close();
-    await getAppContext().state.close();
     vi.restoreAllMocks();
   });
 
