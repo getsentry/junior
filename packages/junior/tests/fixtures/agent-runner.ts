@@ -1,3 +1,4 @@
+import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { getAppContext } from "@/app/context";
 import {
   createAgentRunner,
@@ -43,7 +44,12 @@ export const realAgentRunner: AgentRunner = {
 /** Create native Turn execution with a test AgentRunner. */
 export function createTestTurnExecution(agentRunner: AgentRunner): ExecuteTurn {
   return async (run, saveResult) =>
-    await executeTurn(agentRunner, run, saveResult);
+    await executeTurn(
+      agentRunner,
+      run,
+      saveResult,
+      getTurnLifecycle(getAppContext()),
+    );
 }
 
 /** The agent tool binders that the production runner gets. */

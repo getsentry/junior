@@ -25,12 +25,16 @@ export async function spawn(
   state: StateAdapter = harness.state,
   turnId?: string,
 ) {
-  const { childConversationId } = await bindSpawnAgent(parentRun(turnId), {
-    maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
-    conversationStore: harness.conversationStore,
-    queue: harness.queue,
-    state,
-  })!({ task: "Check the deploy.", ...input }, { toolCallId });
+  const { childConversationId } = await bindSpawnAgent(
+    getAppContext(),
+    parentRun(turnId),
+    {
+      maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+      conversationStore: harness.conversationStore,
+      queue: harness.queue,
+      state,
+    },
+  )!({ task: "Check the deploy.", ...input }, { toolCallId });
   return childConversationId;
 }
 
@@ -41,7 +45,7 @@ export async function message(
   toolCallId: string,
   turnId?: string,
 ) {
-  return await bindMessageAgent(parentRun(turnId), {
+  return await bindMessageAgent(getAppContext(), parentRun(turnId), {
     queue: harness.queue,
     state: harness.state,
   })!({ text: "Check it again.", to }, { toolCallId });

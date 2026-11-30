@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -111,6 +112,7 @@ function siblingLabel(sibling: ChildAgent): string {
  * sent at the same moment, so two siblings cannot each name the other.
  */
 function renderResultUnderLock(
+  app: Pick<AppContext, "sql" | "stores">,
   sender: ChildAgentSender,
   result: { output: string; status: AgentUpdateStatus },
 ): RenderInboundText {
@@ -119,6 +121,7 @@ function renderResultUnderLock(
       sender,
       result,
       await listUnreportedSiblingAgents(
+        app,
         sender.parentConversationId,
         sender.childConversationId,
         listChildMessages(parentInboundMessageIds, messageSenders),
@@ -251,17 +254,20 @@ const UPDATE_OUTCOMES = {
  * `messageKey` keys the message, so a repeat call is safe. The child's
  * markers end first.
  */
-export async function enqueueStarterUpdate(args: {
-  actor: Actor;
-  messageKey: string;
-  nowMs?: number;
-  queue: ConversationWorkQueue;
-  sender: ChildAgentSender;
-  state?: StateAdapter | undefined;
-  /** The child Turn that sent the update. */
-  turnId: string;
-  update: { status: StarterUpdateStatus; text: string };
-}): Promise<void> {
+export async function enqueueStarterUpdate(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    actor: Actor;
+    messageKey: string;
+    nowMs?: number;
+    queue: ConversationWorkQueue;
+    sender: ChildAgentSender;
+    state?: StateAdapter | undefined;
+    /** The child Turn that sent the update. */
+    turnId: string;
+    update: { status: StarterUpdateStatus; text: string };
+  },
+): Promise<void> {
   const nowMs = args.nowMs ?? Date.now();
   const senderId = args.sender.childConversationId;
   const { status } = args.update;
@@ -274,7 +280,7 @@ export async function enqueueStarterUpdate(args: {
   // child still works is a message, not its result, and does not count as
   // the child's answer for `waiting_on`.
   const stillWorks =
-    status === "done" && (await childAgentStillWorks(senderId));
+    status === "done" && (await childAgentStillWorks(app, senderId));
   const text = stillWorks
     ? renderMessageInput(args.sender, rendered.output)
     : renderResultInput(args.sender, rendered, []);
@@ -317,10 +323,11 @@ export async function enqueueStarterUpdate(args: {
         ? undefined
         : stillWorks
           ? text
-          : await renderResultUnderLock(args.sender, rendered)(
-              parentInboundMessageIds,
-              messageSenders,
-            ),
+          : await renderResultUnderLock(
+              app,
+              args.sender,
+              rendered,
+            )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
     queueDelayMs: EVENT_WAIT_MS,
     state: args.state,
@@ -332,9 +339,12 @@ export async function enqueueStarterUpdate(args: {
  * Its open markers end with `error`. Then the child tells its starter that
  * it failed, as a failed Turn does.
  */
-export function createEndStoppedChildWork(options: {
-  queue: ConversationWorkQueue;
-}): (
+export function createEndStoppedChildWork(
+  app: Pick<AppContext, "sql" | "stores">,
+  options: {
+    queue: ConversationWorkQueue;
+  },
+): (
   conversationId: string,
   inboundMessageIds: readonly string[],
 ) => Promise<void> {
@@ -348,7 +358,7 @@ export function createEndStoppedChildWork(options: {
     if (!conversation || !sender) {
       return;
     }
-    const turns = await listActiveMailboxTurns(conversationId);
+    const turns = await listActiveMailboxTurns(app, conversationId);
     // A Turn reports when it records its end, before it acks its input, so
     // a lost worker can follow a result that the parent already has. Its
     // Turn id comes from its record or, before the first save, from its
@@ -375,6 +385,7 @@ export function createEndStoppedChildWork(options: {
     }
     const [turn] = turns;
     await publishAgentUpdate(
+      app,
       conversationId,
       {
         type: "turn_failed",

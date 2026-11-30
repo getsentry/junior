@@ -207,6 +207,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       getTurnRecord(
+        getAppContext(),
         accepted.conversationId,
         conversationTurnIdForMessage(accepted.messageId),
       ),
@@ -447,7 +448,7 @@ describe("Conversation mailbox Turn work", () => {
     ).resolves.toEqual({ status: "yielded" });
     await expect(compactions()).resolves.toBe(0);
     await expect(
-      getTurnRecord(accepted.conversationId, dashboardTurnId),
+      getTurnRecord(getAppContext(), accepted.conversationId, dashboardTurnId),
     ).resolves.toMatchObject({
       resumeReason: "yield",
       state: "paused",
@@ -475,10 +476,10 @@ describe("Conversation mailbox Turn work", () => {
     ]);
     await expect(compactions()).resolves.toBe(1);
     await expect(
-      getTurnRecord(accepted.conversationId, dashboardTurnId),
+      getTurnRecord(getAppContext(), accepted.conversationId, dashboardTurnId),
     ).resolves.toMatchObject({ state: "completed" });
     await expect(
-      getTurnRecord(accepted.conversationId, resourceTurnId),
+      getTurnRecord(getAppContext(), accepted.conversationId, resourceTurnId),
     ).resolves.toMatchObject({ state: "completed" });
   }, 10_000);
 
@@ -578,7 +579,9 @@ describe("Conversation mailbox Turn work", () => {
         state,
       }),
     ).resolves.toEqual({ status: "yielded" });
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,
       resumeReason: "yield",
       source,
@@ -618,7 +621,9 @@ describe("Conversation mailbox Turn work", () => {
         events: [{ instructions: "Fix the failed checks on the PR." }],
       });
     }
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       actor: EVENT_SYSTEM_ACTOR,
       source,
       state: "completed",
@@ -733,7 +738,11 @@ describe("Conversation mailbox Turn work", () => {
         state,
       }),
     ).resolves.toEqual({ status: "yielded" });
-    const pausedTurn = await getTurnRecord(conversationId, turnId);
+    const pausedTurn = await getTurnRecord(
+      getAppContext(),
+      conversationId,
+      turnId,
+    );
     expect(pausedTurn).toMatchObject({
       source,
       state: "paused",
@@ -790,7 +799,7 @@ describe("Conversation mailbox Turn work", () => {
       visibility: "public",
     });
     const slackAuthTurnId = "turn-slack-auth";
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
@@ -908,6 +917,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       getTurnRecord(
+        getAppContext(),
         conversationId,
         conversationTurnIdForMessage(accepted.messageId),
       ),
@@ -916,7 +926,7 @@ describe("Conversation mailbox Turn work", () => {
       surface: "api",
     });
     await expect(
-      getTurnRecord(conversationId, slackAuthTurnId),
+      getTurnRecord(getAppContext(), conversationId, slackAuthTurnId),
     ).resolves.toMatchObject({
       resumeReason: "auth",
       state: "paused",

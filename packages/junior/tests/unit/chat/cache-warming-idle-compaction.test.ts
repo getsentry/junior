@@ -146,6 +146,7 @@ async function commitTurn(
 // one agent run does.
 async function endTurn(conversationId: string, requestContext = context) {
   const recorder = createCacheWarmingRecorder(
+    getAppContext(),
     conversationId,
     {
       userActor: true,

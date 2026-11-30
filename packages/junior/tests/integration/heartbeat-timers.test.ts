@@ -294,7 +294,7 @@ it("saves timers of a stopped root to its transcript until a person writes", asy
   // While the root is stopped, an event that already arrived, a later one,
   // and one of a watch set after the stop are saved to the transcript and
   // start no Turn. The watches stay as they are.
-  await stopConversation({ conversationId, queue });
+  await stopConversation(getAppContext(), { conversationId, queue });
   await expect(getConversationStoppedAtMs(conversationId)).resolves.toBe(
     clock(),
   );
@@ -387,7 +387,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   });
   clock.mockReturnValue(clock() + 1_000);
   await expect(
-    stopConversation({ conversationId, queue }),
+    stopConversation(getAppContext(), { conversationId, queue }),
   ).resolves.toMatchObject({ status: "requested" });
   await drain();
   expect(agentRuns).toHaveLength(0);
@@ -469,7 +469,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   // A person's stop of the root also stops the child, so its timer is
   // saved to its transcript and starts no Turn.
   clock.mockReturnValue(clock() + 1_000);
-  await stopConversation({ conversationId, queue });
+  await stopConversation(getAppContext(), { conversationId, queue });
   await drain();
   await expect(
     getConversationStoppedAtMs(child.childConversationId),
@@ -507,7 +507,10 @@ it("saves a stopped child's timers until a person writes to its root", async () 
 
   // A person's stop of only the child stays in effect when a person writes
   // to the root, because the root itself was not stopped.
-  await stopConversation({ conversationId: child.childConversationId, queue });
+  await stopConversation(getAppContext(), {
+    conversationId: child.childConversationId,
+    queue,
+  });
   await drain();
   clock.mockReturnValue(clock() + 1_000);
   await fixture.continue({
@@ -542,6 +545,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
   );
   clock.mockReturnValue(clock() + 1_000);
   await messageChildAgent(
+    getAppContext(),
     {
       actor: spawnInput.actor,
       childConversationId: child.childConversationId,
@@ -626,7 +630,10 @@ it("holds a timer that arrives while a stop of its root runs", async () => {
 
   // The stop and the delivery of the timer Event race. The Event is held
   // either way: saved once, with nothing left to run.
-  await Promise.all([stopConversation({ conversationId, queue }), drain()]);
+  await Promise.all([
+    stopConversation(getAppContext(), { conversationId, queue }),
+    drain(),
+  ]);
   await drain();
   expect(agentRuns).toHaveLength(0);
   await expect(
@@ -669,7 +676,7 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
       state,
     }),
   ).resolves.toEqual({ status: "claimed" });
-  await stopConversation({ conversationId, queue });
+  await stopConversation(getAppContext(), { conversationId, queue });
 
   // The Turn saves the running timer. The stop holds only the waiting one.
   expect(await pending()).toEqual([running]);

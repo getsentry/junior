@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -69,6 +70,7 @@ export async function startChildAgent(args: {
   title?: string;
 }): Promise<string> {
   const { childConversationId } = await spawnChildAgent(
+    getAppContext(),
     {
       actor: args.actor,
       ...args.agentConfig,

@@ -89,6 +89,7 @@ async function messageChild(
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
+    getAppContext(),
     {
       actor: slackSpawnInput.actor,
       childConversationId,
@@ -150,7 +151,7 @@ describe("Thread spawn and archive", () => {
     });
     try {
       const tool = createStartAgentTool(
-        bindSpawnAgent(parentRun, {
+        bindSpawnAgent(getAppContext(), parentRun, {
           maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
@@ -300,7 +301,7 @@ describe("Thread spawn and archive", () => {
         message: expect.stringContaining("is not a child agent"),
       });
       // listAgents shows the kind of each child.
-      const listed = await createListAgentsTool({
+      const listed = await createListAgentsTool(getAppContext(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {});
       expect(listed.agents).toEqual(
@@ -408,7 +409,7 @@ describe("Thread spawn and archive", () => {
       await expect(
         sendPersonMessage(harness, thread, "after-archive"),
       ).resolves.toMatchObject({ status: "accepted" });
-      await stopChildAgent({
+      await stopChildAgent(getAppContext(), {
         childConversationId: thread,
         parentConversationId: slackParentConversationId,
         state: harness.state,

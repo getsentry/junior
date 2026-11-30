@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
@@ -105,7 +106,7 @@ describe("agent dispatch worker contract", () => {
       `authority-${overrides.conversationId ?? "destination"}`,
     );
     const runTurn = vi.fn();
-    const worker = createAgentDispatchConversationWorker({
+    const worker = createAgentDispatchConversationWorker(getAppContext(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -120,7 +121,7 @@ describe("agent dispatch worker contract", () => {
   it("fails the dispatch when the runtime leaves no turn record", async () => {
     const dispatch = await createDispatch("missing-turn");
     const runTurn = vi.fn(async () => undefined);
-    const worker = createAgentDispatchConversationWorker({
+    const worker = createAgentDispatchConversationWorker(getAppContext(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -138,7 +139,7 @@ describe("agent dispatch worker contract", () => {
 
   it("blocks a system-credential dispatch that needs a sign-in", async () => {
     const dispatch = await createDispatch("system-credentials-auth");
-    const worker = createAgentDispatchConversationWorker({
+    const worker = createAgentDispatchConversationWorker(getAppContext(), {
       resumeTurn: vi.fn(),
       runTurn: vi.fn(async () => {
         throw new AuthorizationFlowDisabledError("plugin", "github");
@@ -160,7 +161,7 @@ describe("agent dispatch worker contract", () => {
   it("retries when the runtime leaves its turn running", async () => {
     const dispatch = await createDispatch("still-running");
     const runTurn = vi.fn(async () => {
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         actor: dispatch.actor,
         conversationId: getDispatchConversationId(dispatch),
         destination: dispatch.destination,
@@ -174,7 +175,7 @@ describe("agent dispatch worker contract", () => {
       });
       return undefined;
     });
-    const worker = createAgentDispatchConversationWorker({
+    const worker = createAgentDispatchConversationWorker(getAppContext(), {
       resumeTurn: vi.fn(),
       runTurn,
     });
@@ -200,7 +201,7 @@ describe("agent dispatch worker contract", () => {
       } else {
         await markDispatchRunning(dispatch.id);
       }
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         actor: dispatch.actor,
         conversationId,
         destination: dispatch.destination,
@@ -214,7 +215,7 @@ describe("agent dispatch worker contract", () => {
       });
       const runTurn = vi.fn();
       const resumeTurn = vi.fn(async () => {
-        await recordTurnSummary({
+        await recordTurnSummary(getAppContext(), {
           actor: dispatch.actor,
           conversationId,
           destination: dispatch.destination,
@@ -228,7 +229,7 @@ describe("agent dispatch worker contract", () => {
           surface: "api",
         });
       });
-      const worker = createAgentDispatchConversationWorker({
+      const worker = createAgentDispatchConversationWorker(getAppContext(), {
         resumeTurn,
         runTurn,
       });
@@ -249,7 +250,7 @@ describe("agent dispatch worker contract", () => {
 
   it("uses a delivery receipt without starting or resuming a turn", async () => {
     const dispatch = await createDispatch("delivery-receipt-fence");
-    await recordTurnSummary({
+    await recordTurnSummary(getAppContext(), {
       actor: dispatch.actor,
       conversationId: getDispatchConversationId(dispatch),
       destination: dispatch.destination,
@@ -264,7 +265,7 @@ describe("agent dispatch worker contract", () => {
     });
     const runTurn = vi.fn();
     const resumeTurn = vi.fn();
-    const worker = createAgentDispatchConversationWorker({
+    const worker = createAgentDispatchConversationWorker(getAppContext(), {
       resumeTurn,
       runTurn,
     });

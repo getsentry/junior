@@ -1550,7 +1550,7 @@ ORDER BY metric
         lastActivityAtMs: 600_000,
         updatedAtMs: 600_000,
       });
-      await upsertTurnRecord({
+      await upsertTurnRecord(getAppContext(), {
         source: createWebSource(CONVERSATION_ID),
         conversationStore: store,
         conversationId: CONVERSATION_ID,

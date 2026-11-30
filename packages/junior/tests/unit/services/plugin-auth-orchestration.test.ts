@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
@@ -124,7 +125,7 @@ describe("createPluginAuthOrchestration", () => {
     });
 
     const tokens = tokenStore();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       source: slackSource,
@@ -158,7 +159,7 @@ describe("createPluginAuthOrchestration", () => {
     });
 
     const tokens = tokenStore();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokens,
@@ -178,7 +179,7 @@ describe("createPluginAuthOrchestration", () => {
 
   it("returns AuthorizationFlowDisabledError when flow is disabled", async () => {
     const abortAgent = vi.fn();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent,
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -194,7 +195,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("returns AuthorizationFlowDisabledError when no actor and flow is disabled", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       interactiveAuthEnabled: false,
     });
@@ -216,7 +217,7 @@ describe("createPluginAuthOrchestration", () => {
       return { ok: true, delivery: { channelId: "D123" } };
     });
 
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent,
       actorId: "U123",
       userTokenStore: tokens,
@@ -237,7 +238,7 @@ describe("createPluginAuthOrchestration", () => {
 
   it("fails before starting oauth when pending auth cannot be recorded", async () => {
     const abortAgent = vi.fn();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent,
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_new",
@@ -259,7 +260,7 @@ describe("createPluginAuthOrchestration", () => {
   it("keeps the stored token when oauth start fails", async () => {
     startOAuthFlow.mockResolvedValue({ ok: false, error: "Missing base URL" });
 
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -278,7 +279,7 @@ describe("createPluginAuthOrchestration", () => {
       delivery: { channelId: "D123" },
     });
 
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userMessage: "Create the requested issue",
@@ -305,7 +306,7 @@ describe("createPluginAuthOrchestration", () => {
     });
 
     const tokens = tokenStore();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokens,
@@ -335,7 +336,7 @@ describe("createPluginAuthOrchestration", () => {
     });
     const recordPendingAuth = vi.fn();
 
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       conversationId: "slack:C123:1700000000.000000",
       sessionId: "run_new",
@@ -369,7 +370,7 @@ describe("createPluginAuthOrchestration", () => {
         sessionId: "run_new",
       }),
     );
-    expect(abandonTurnRecord).toHaveBeenCalledWith({
+    expect(abandonTurnRecord).toHaveBeenCalledWith(getAppContext(), {
       conversationId: "slack:C123:1700000000.000000",
       turnId: "run_old",
       errorMessage:
@@ -379,7 +380,7 @@ describe("createPluginAuthOrchestration", () => {
 
   it("throws PluginCredentialFailureError for signals without oauth authorization", async () => {
     // Installation-read grant has no authorization field — not user-OAuth-able.
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -411,7 +412,7 @@ describe("createPluginAuthOrchestration", () => {
       authorization: { type: "oauth" as const, provider: "linear" },
       createdAtMs: Date.now(),
     };
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -430,7 +431,7 @@ describe("createPluginAuthOrchestration", () => {
 
     // Without an actor, the missing actor wins over the missing OAuth config.
     await expectPluginCredentialFailure(
-      createPluginAuthOrchestration({
+      createPluginAuthOrchestration(getAppContext(), {
         abortAgent: vi.fn(),
       }).maybeHandleAuthSignal({ auth_required: unconfiguredSignal }),
       {
@@ -445,7 +446,7 @@ describe("createPluginAuthOrchestration", () => {
   it("asks for a direct message when no private channel takes the link", async () => {
     startOAuthFlow.mockResolvedValue({ ok: true });
     const abortAgent = vi.fn();
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent,
       actorId: "U123",
       source: slackSource,
@@ -463,7 +464,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("preserves auth signal messages when no oauth authorization is available", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -485,7 +486,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("preserves unavailable auth signal messages without starting oauth", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -508,7 +509,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("preserves no-oauth auth signal messages when authorization flow is disabled", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       interactiveAuthEnabled: false,
     });
@@ -529,7 +530,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("no-ops when no auth_required field is in the result", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
       actorId: "U123",
       userTokenStore: tokenStore(),
@@ -547,7 +548,7 @@ describe("createPluginAuthOrchestration", () => {
   });
 
   it("no-ops when result is empty", async () => {
-    const orchestration = createPluginAuthOrchestration({
+    const orchestration = createPluginAuthOrchestration(getAppContext(), {
       abortAgent: vi.fn(),
     });
 
@@ -578,7 +579,7 @@ describe("createPluginAuthOrchestration", () => {
         },
       },
     ]) {
-      const orchestration = createPluginAuthOrchestration({
+      const orchestration = createPluginAuthOrchestration(getAppContext(), {
         abortAgent: vi.fn(),
         actorId: "U123",
         userTokenStore: tokenStore(),

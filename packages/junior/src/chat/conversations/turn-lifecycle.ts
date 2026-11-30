@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import type {
@@ -5,7 +6,6 @@ import type {
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
 } from "./history";
-import { getConversationEventStore } from "@/chat/db";
 import { turnStartedKey } from "@/chat/conversations/turn-keys";
 import { turnEndStatus } from "@/chat/conversations/sql/stored-status";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
@@ -76,10 +76,11 @@ export interface TurnStart {
 
 /** Load the `turn_started` event of a Turn, when it started. */
 export async function loadTurnStart(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   turnId: string,
 ): Promise<TurnStart | undefined> {
-  const event = await getConversationEventStore().loadByIdempotencyKey(
+  const event = await app.stores.events.loadByIdempotencyKey(
     conversationId,
     turnStartedKey(turnId),
   );
@@ -97,6 +98,7 @@ export interface ConversationTurnLifecycle {
 
 /** Persist correlated turn lifecycle facts with retry-safe terminal exclusion. */
 export class ConversationTurnLifecycleService implements ConversationTurnLifecycle {
+  private readonly app: Pick<AppContext, "sql" | "stores">;
   private readonly events: ConversationEventStore;
   /** Delivers each Turn end to the starter and the Watches. */
   private readonly watchQueue: () => ConversationWorkQueue;
@@ -105,10 +107,12 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
   constructor(
     events: ConversationEventStore,
     options: {
+      app: Pick<AppContext, "sql" | "stores">;
       state?: StateAdapter | undefined;
       watchQueue: () => ConversationWorkQueue;
     },
   ) {
+    this.app = options.app;
     this.events = events;
     // Required: a lifecycle without a queue drops Turn ends that the
     // starter and Watches must hear.
@@ -217,6 +221,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
     if (stored?.data.type === "turn_failed") {
       const { failureCode } = stored.data;
       await publishAgentUpdate(
+        this.app,
         input.conversationId,
         { type: "turn_failed", turnId: input.turnId },
         {
@@ -242,6 +247,7 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
           inputs.every(isEventInboundMessageId),
       ));
     await publishAgentUpdate(
+      this.app,
       input.conversationId,
       { type: "turn", turnId: input.turnId },
       {
@@ -281,9 +287,12 @@ export function turnTerminalKey(turnId: string): string {
   return `turn:${turnId}:terminal`;
 }
 
-/** Return the Turn lifecycle that records Conversation events. */
-export function getTurnLifecycle(): ConversationTurnLifecycleService {
-  return new ConversationTurnLifecycleService(getConversationEventStore(), {
+/** Build the Turn lifecycle that records Conversation events for `app`. */
+export function getTurnLifecycle(
+  app: Pick<AppContext, "sql" | "stores">,
+): ConversationTurnLifecycleService {
+  return new ConversationTurnLifecycleService(app.stores.events, {
+    app,
     watchQueue: getVercelConversationWorkQueue,
   });
 }

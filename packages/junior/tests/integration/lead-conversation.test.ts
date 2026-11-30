@@ -94,6 +94,7 @@ async function startAgent(
   input: { task?: string; title?: string } = {},
 ) {
   const spawn = bindSpawnAgent(
+    getAppContext(),
     personRun(args.conversationId, args.person, args.turnId ?? "lead-turn"),
     {
       maxAgentDepth:
@@ -501,7 +502,7 @@ describe("Lead", () => {
     );
     const lifecycle = new ConversationTurnLifecycleService(
       getConversationEventStore(),
-      { watchQueue: () => harness.queue },
+      { app: getAppContext(), watchQueue: () => harness.queue },
     );
     const leadMailbox = async () =>
       (
@@ -622,6 +623,7 @@ describe("Lead", () => {
     const send = async (to: string, toolCallId: string) =>
       await createMessageAgentTool(
         bindMessageAgent(
+          getAppContext(),
           personRun(lead.conversationId, ana, "lead-steer-turn"),
           { queue, state },
         )!,
@@ -666,7 +668,7 @@ describe("Lead", () => {
     expect(states.get(lead.conversationId)?.treeState).toBe("working");
 
     // A stop of the Lead stops the whole Space tree.
-    await stopConversation({
+    await stopConversation(getAppContext(), {
       conversationId: lead.conversationId,
       queue: harness.queue,
       state: harness.state,

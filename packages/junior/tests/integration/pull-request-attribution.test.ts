@@ -102,17 +102,21 @@ async function prepare() {
   const spawn = async (run: AgentRun, toolCallId: string, name?: string) =>
     await runOf(
       (
-        await bindSpawnAgent(run, { maxAgentDepth: 3, queue, state })!(
+        await bindSpawnAgent(getAppContext(), run, {
+          maxAgentDepth: 3,
+          queue,
+          state,
+        })!(
           { ...(name ? { name } : undefined), task: "Open a pull request." },
           { toolCallId },
         )
       ).childConversationId,
     );
   const message = async (run: AgentRun, to: string, toolCallId: string) => {
-    const { conversationId } = await bindMessageAgent(run, { queue, state })!(
-      { text: "Fix the failing check.", to },
-      { toolCallId },
-    );
+    const { conversationId } = await bindMessageAgent(getAppContext(), run, {
+      queue,
+      state,
+    })!({ text: "Fix the failing check.", to }, { toolCallId });
     return await runOf(conversationId);
   };
 

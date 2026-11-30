@@ -230,6 +230,7 @@ export function createSignInHelpers(current: () => TurnHarness) {
   /** The person finishes the sign-in: the provider calls the callback. */
   async function completeSignIn(state: string) {
     const response = await oauthCallback(
+      getAppContext(),
       signInRequest(state),
       PROVIDER,
       testWaitUntil,

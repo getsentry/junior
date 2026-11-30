@@ -279,7 +279,7 @@ describe("conversation stop API", () => {
       queue,
       state,
     });
-    const conversations = createAcpConversations({
+    const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
       eventStore: getConversationEventStore(),
@@ -369,7 +369,7 @@ describe("conversation stop API", () => {
     // A late stop message for the root was sent before the child's stop. The
     // child keeps its later stop, also after input ends the root's stop.
     const rootStopAtMs = childStoppedAtMs! - 1_000;
-    await stopConversation({
+    await stopConversation(getAppContext(), {
       conversationId: created.conversationId,
       conversationStore,
       message: {
@@ -482,7 +482,11 @@ describe("conversation stop API", () => {
     // The child's run sees the stop later and stops its own child agents.
     // That does not move the stop of a Conversation that is already stopped.
     clock.mockReturnValue(clock() + 1_000);
-    await stopChildAgentsOf(child.child.childConversationId, state);
+    await stopChildAgentsOf(
+      getAppContext(),
+      child.child.childConversationId,
+      state,
+    );
     await expect(
       getConversationStoppedAtMs(grandchild.childConversationId),
     ).resolves.toBe(stoppedAtMs);
@@ -492,7 +496,11 @@ describe("conversation stop API", () => {
     clock.mockReturnValue(clock() + 1_000);
     await resumeConversationTree(created.conversationId, clock());
     clock.mockReturnValue(clock() + 1_000);
-    await stopChildAgentsOf(child.child.childConversationId, state);
+    await stopChildAgentsOf(
+      getAppContext(),
+      child.child.childConversationId,
+      state,
+    );
     await expect(
       getConversationStoppedAtMs(grandchild.childConversationId),
     ).resolves.toBeUndefined();
@@ -529,7 +537,7 @@ describe("conversation stop API", () => {
       state,
     });
     queue.takeMessageFor(missed);
-    await stopConversationTree([childConversationId], {
+    await stopConversationTree(getAppContext(), [childConversationId], {
       queue,
       state,
       stoppedAtMs,
@@ -574,7 +582,7 @@ describe("conversation stop API", () => {
       state,
     });
     queue.takeMessageFor(missed);
-    await stopConversationTree([created.conversationId], {
+    await stopConversationTree(getAppContext(), [created.conversationId], {
       queue,
       state,
       stoppedAtMs,

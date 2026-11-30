@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import type { CacheWarmupMessage } from "@/chat/cache-warming/queue";
 import { createApp } from "@/app";
-import type { AppContext } from "@/app/context";
+import { getAppContext, type AppContext } from "@/app/context";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
@@ -129,6 +129,7 @@ async function endTurn(
   mode: PromptMode = definitionsKey.mode,
 ) {
   const recorder = createCacheWarmingRecorder(
+    getAppContext(),
     id,
     { userActor, idleNeedsPendingWork: false },
     {

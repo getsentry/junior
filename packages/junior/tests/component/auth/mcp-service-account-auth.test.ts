@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientInformationMixed } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,7 +98,7 @@ function createManager(
   managedPlugin = plugin,
   authProviderFactory = unconnectedActorAuth,
 ) {
-  const mcpAuth = createMcpAuthOrchestration({
+  const mcpAuth = createMcpAuthOrchestration(getAppContext(), {
     abortAgent: vi.fn(),
     actorId: ACTOR_ID,
     conversationId: "conversation-service-account",

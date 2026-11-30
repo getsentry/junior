@@ -870,7 +870,11 @@ describe("executeAgentRun progressive MCP loading", () => {
     expect(agentInitialToolNames[0]).toContain("executeTool");
     expect(agentInitialToolNames[0]).not.toContain("mcp__demo__ping");
 
-    const pausedSessionRecord = await getTurnRecord("conversation-1", "turn-1");
+    const pausedSessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-1",
+      "turn-1",
+    );
     expect(pausedSessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "auth",
@@ -929,6 +933,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     // Generation completing is not delivery: the record stays resumable until
     // the destination boundary commits completion after Slack acceptance.
     const resumedSessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-1",
       "turn-1",
     );
@@ -974,7 +979,11 @@ describe("executeAgentRun progressive MCP loading", () => {
 
     // Generation completing is not delivery: the record stays at its running
     // safe boundary until the destination boundary commits completion.
-    const sessionRecord = await getTurnRecord("conversation-2", "turn-2");
+    const sessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-2",
+      "turn-2",
+    );
     expect(sessionRecord).toMatchObject({
       state: "running",
     });
@@ -1222,7 +1231,7 @@ describe("executeAgentRun progressive MCP loading", () => {
         timestamp: 1,
       },
     ] as PiMessage[];
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       piMessages: priorMessages,
@@ -1242,7 +1251,9 @@ describe("executeAgentRun progressive MCP loading", () => {
     ).catch((caught) => caught);
 
     expect(error).toBeInstanceOf(TurnSliceLimitExceededError);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       errorMessage: expect.stringContaining("execution limit"),
       state: "failed",
     });
@@ -1292,6 +1303,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     expect(firstError.status).toBe("awaiting_auth");
 
     const pausedSessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-restore-auth",
       "turn-restore-auth",
     );
@@ -1434,7 +1446,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       currentContext,
       currentPrompt,
     ] as PiMessage[];
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource("conversation-current-resume"),
       conversationId: "conversation-current-resume",
       turnId: "turn-current-resume",
@@ -1488,7 +1500,7 @@ describe("executeAgentRun progressive MCP loading", () => {
         timestamp: 1,
       },
     ] as PiMessage[];
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource("conversation-crash-retry"),
       conversationId: "conversation-crash-retry",
       turnId: "turn-crash-retry",
@@ -1611,7 +1623,11 @@ describe("executeAgentRun progressive MCP loading", () => {
     expect(firstError.status).toBe("awaiting_auth");
     expect(deliverPrivateMessageMock).toHaveBeenCalledTimes(1);
 
-    const pausedSessionRecord = await getTurnRecord("conversation-4", "turn-4");
+    const pausedSessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-4",
+      "turn-4",
+    );
     expect(pausedSessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "auth",
@@ -1624,6 +1640,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     // Generation completing is not delivery: the record stays resumable until
     // the destination boundary commits completion after Slack acceptance.
     const resumedSessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-4",
       "turn-4",
     );
@@ -1684,7 +1701,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       provider: "demo",
       credentialSubjectId: "U123",
     });
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource("conversation-5"),
       conversationId: "conversation-5",
       turnId: "turn-5",
@@ -1715,6 +1732,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     expect(firstError.status).toBe("awaiting_auth");
 
     const resumedSessionRecord = await getTurnRecord(
+      getAppContext(),
       "conversation-5",
       "turn-5",
     );
@@ -1741,7 +1759,11 @@ describe("executeAgentRun progressive MCP loading", () => {
 
     expect(firstError.status).toBe("awaiting_auth");
 
-    const pausedSessionRecord = await getTurnRecord("conversation-6", "turn-6");
+    const pausedSessionRecord = await getTurnRecord(
+      getAppContext(),
+      "conversation-6",
+      "turn-6",
+    );
     expect(pausedSessionRecord).toMatchObject({
       state: "paused",
       resumeReason: "auth",

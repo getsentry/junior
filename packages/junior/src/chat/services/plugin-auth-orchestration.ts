@@ -10,6 +10,7 @@
  * signal emitted by the egress proxy — never inferred from bash command text,
  * stdout patterns, or exit codes.
  */
+import type { AppContext } from "@/app/context-types";
 import type { Actor, Destination, Source } from "@sentry/junior-plugin-api";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { formatProviderLabel, startOAuthFlow } from "@/chat/oauth-flow";
@@ -179,6 +180,7 @@ export function privateLinkFailedMessage(providerLabel: string): string {
  * Start plugin OAuth from a sandbox egress auth signal and park the run.
  */
 export function createPluginAuthOrchestration(
+  app: Pick<AppContext, "sql" | "stores">,
   input: PluginAuthOrchestrationInput,
 ): PluginAuthOrchestration {
   let pendingPause: PluginAuthorizationPauseError | undefined;
@@ -253,7 +255,7 @@ export function createPluginAuthOrchestration(
           : Date.now(),
       };
       await recordPendingAuth(nextPendingAuth);
-      await abandonReplacedPendingAuth({
+      await abandonReplacedPendingAuth(app, {
         conversationId: input.conversationId,
         previousPendingAuth: input.pendingAuth,
         nextPendingAuth,

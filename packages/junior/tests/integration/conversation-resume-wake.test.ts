@@ -91,7 +91,7 @@ describe("Conversation resume wake routing", () => {
       platform: "local" as const,
       conversationId: accepted.conversationId,
     };
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId: accepted.conversationId,
@@ -111,7 +111,7 @@ describe("Conversation resume wake routing", () => {
       surface: "api",
     });
 
-    const resolved = await resolveMailboxTurnWork({
+    const resolved = await resolveMailboxTurnWork(getAppContext(), {
       attempt: emptyConversationTurnAttempt({
         conversationId: accepted.conversationId,
         destination,
@@ -133,7 +133,7 @@ describe("Conversation resume wake routing", () => {
       teamId: "T123",
       channelId: "C123",
     };
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       source: createWebSource(conversationId),
       mode: "paused",
@@ -153,7 +153,7 @@ describe("Conversation resume wake routing", () => {
       surface: "api",
     });
 
-    const resolved = await resolveMailboxTurnWork({
+    const resolved = await resolveMailboxTurnWork(getAppContext(), {
       attempt: emptyConversationTurnAttempt({ conversationId, destination }),
       conversationId,
       destination,

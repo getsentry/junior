@@ -106,7 +106,7 @@ function pipelineFor(
 }
 
 function turnCount() {
-  return createResumeState({
+  return createResumeState(getAppContext(), {
     maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },

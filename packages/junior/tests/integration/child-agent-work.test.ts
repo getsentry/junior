@@ -97,9 +97,9 @@ describe("child agent task work", () => {
       ]),
       {
         bindMessageAgent: (childRun) =>
-          bindMessageAgent(childRun, { queue: () => queue }),
+          bindMessageAgent(getAppContext(), childRun, { queue: () => queue }),
         bindSpawnAgent: (childRun) =>
-          bindSpawnAgent(childRun, {
+          bindSpawnAgent(getAppContext(), childRun, {
             maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
             queue: () => queue,
           }),
@@ -110,6 +110,7 @@ describe("child agent task work", () => {
       await createConversationWorkHarness(agentRunner);
     try {
       const { childConversationId } = await spawnChildAgent(
+        getAppContext(),
         {
           ...slackSpawnInput,
           idempotencyKey: "execute-1",
@@ -379,6 +380,7 @@ describe("child agent task work", () => {
       });
       await processChild();
       const helper = await spawnChildAgent(
+        getAppContext(),
         {
           ...slackSpawnInput,
           idempotencyKey: "helper-1",
@@ -388,7 +390,7 @@ describe("child agent task work", () => {
         },
         { conversationStore, queue, state },
       );
-      await enqueueStarterUpdate({
+      await enqueueStarterUpdate(getAppContext(), {
         actor: slackSpawnInput.actor,
         messageKey: "helper-reply",
         queue,
@@ -439,7 +441,7 @@ describe("child agent task work", () => {
       expect(definitions[2]).toEqual(definitions[0]);
       // A person's stop of the parent starts no parent Turn for the unread
       // reply.
-      await stopConversationAndChildAgents({
+      await stopConversationAndChildAgents(getAppContext(), {
         conversationId: slackParentConversationId,
         nowMs: Date.now(),
         state,
@@ -646,6 +648,7 @@ describe("child agent task work", () => {
       );
       try {
         const { childConversationId } = await spawnChildAgent(
+          getAppContext(),
           {
             ...spawnInput,
             idempotencyKey: "failed-result-1",
@@ -660,7 +663,7 @@ describe("child agent task work", () => {
           "failed-result-1",
         );
         if (replied) {
-          await enqueueStarterUpdate({
+          await enqueueStarterUpdate(getAppContext(), {
             actor: spawnInput.actor,
             messageKey: turnId,
             queue,
@@ -710,7 +713,7 @@ describe("child agent task work", () => {
         expect(
           (parentWork?.messages ?? []).map((message) => message.input.text),
         ).toEqual(parentMessages);
-        const { agents } = await createListAgentsTool({
+        const { agents } = await createListAgentsTool(getAppContext(), {
           conversationId: parentConversationId,
         }).execute!({}, {});
         expect(agents).toEqual([expect.objectContaining({ status })]);
@@ -809,6 +812,7 @@ describe("child agent task work", () => {
         await createConversationWorkHarness(agentRunner);
       try {
         const { childConversationId } = await spawnChildAgent(
+          getAppContext(),
           {
             ...spawnInput,
             idempotencyKey: "resume-1",
@@ -836,7 +840,11 @@ describe("child agent task work", () => {
         await expect(processChild(0)).resolves.toMatchObject({
           status: "yielded",
         });
-        const paused = (await getTurnRecord(childConversationId, turnId))!;
+        const paused = (await getTurnRecord(
+          getAppContext(),
+          childConversationId,
+          turnId,
+        ))!;
         expect(paused).toMatchObject({
           state: "paused",
           resumeReason: "yield",
@@ -850,17 +858,19 @@ describe("child agent task work", () => {
         });
         // The paused Turn has no answer yet. An earlier Turn's answer is
         // below its start.
-        const turnStart = await loadTurnStart(childConversationId, turnId);
+        const turnStart = await loadTurnStart(
+          getAppContext(),
+          childConversationId,
+          turnId,
+        );
         expect(
           savedTurnMessages(paused, turnStart).map(({ message }) => message),
         ).not.toContainEqual(expect.objectContaining({ toolName: "reply" }));
         if (stopBeforeWake) {
           // The stop request outlives the paused run. The stopped child
           // takes the resume wake and does not run again.
-          await createStopAgentTool(parentConversationId).execute!(
-            { conversation_id: childConversationId },
-            {},
-          );
+          await createStopAgentTool(getAppContext(), parentConversationId)
+            .execute!({ conversation_id: childConversationId }, {});
         }
         if (failedResumes > 0) {
           run.mockRejectedValue(new Error("resume unavailable"));
@@ -886,7 +896,7 @@ describe("child agent task work", () => {
         ).toEqual(parentMessages);
         // An ended child leaves no paused Turn that a later wake could resume.
         await expect(
-          getTurnRecord(childConversationId, turnId),
+          getTurnRecord(getAppContext(), childConversationId, turnId),
         ).resolves.not.toMatchObject({ state: "paused" });
         const projection = (
           await loadConversationProjection({

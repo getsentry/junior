@@ -560,7 +560,7 @@ export async function createConversationWorkHarness(
       const killed = new Promise<void>((resolve) => {
         killNextRun = async (run) => {
           if (killOptions.afterInputSaved) {
-            await saveTurnCheckpoint({
+            await saveTurnCheckpoint(getAppContext(), {
               actor: run.actor,
               conversationId: run.conversationId,
               messages: [

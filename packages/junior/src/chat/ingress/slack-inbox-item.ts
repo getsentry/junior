@@ -130,7 +130,7 @@ async function refreshCards(
  * closed, goes to the person as an ephemeral message.
  */
 async function act(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     action: InboxItemAction;
     answer?: (item: InboxItem) => UserInputAnswer;
@@ -272,7 +272,7 @@ async function openAnswerForm(
 
 /** Handle one click on an Inbox item card. */
 export async function handleSlackInboxItemClick(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     action: NonNullable<SlackInteractivePayload["actions"]>[number];
     click: SlackInboxItemClick;
@@ -332,7 +332,7 @@ export async function handleSlackInboxItemClick(
 
 /** Submit the answer of an Inbox item form. */
 export async function handleSlackInboxItemSubmission(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     payload: SlackInteractivePayload;
     services: SlackInboxItemServices;

@@ -177,7 +177,7 @@ export function createAskUserQuestionTool(
         item,
         nowMs: Date.now(),
       });
-      await publishWaiting(services, context.conversationId, item);
+      await publishWaiting(context.app, services, context.conversationId, item);
       return {
         awaits_answer: true as const,
         item: itemResult(item),
@@ -192,11 +192,13 @@ export function createAskUserQuestionTool(
  * is the item, so it reports each item once.
  */
 async function publishWaiting(
+  app: Pick<AppContext, "sql" | "stores">,
   services: InboxItemToolServices,
   conversationId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {
   await publishAgentUpdate(
+    app,
     conversationId,
     { type: "waiting", inboxItemId: item.id },
     {

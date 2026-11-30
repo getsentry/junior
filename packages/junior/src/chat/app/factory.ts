@@ -34,16 +34,13 @@ import {
 } from "@/chat/services/message-actor-identity";
 import { lookupSlackUser } from "@/chat/slack/user";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import {
-  createPausedTurns,
-  type PausedTurns,
-} from "@/chat/task-execution/turn-wake";
+import type { PausedTurns } from "@/chat/task-execution/turn-wake";
 
 export interface CreateSlackRuntimeOptions {
   app: AppContext;
   getSlackAdapter: () => SlackAdapter;
   now?: (() => number) | undefined;
-  pausedTurns?: PausedTurns;
+  pausedTurns: PausedTurns;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
   /** Keeps background work started by a turn alive. */
@@ -95,7 +92,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     app: options.app,
     executeTurn: services.executeTurn,
     getSlackAdapter: options.getSlackAdapter,
-    pausedTurns: options.pausedTurns ?? createPausedTurns(),
+    pausedTurns: options.pausedTurns,
     prepareTurnState,
     resolveUserAttachments: services.visionContext.resolveUserAttachments,
     sendPluginTask: options.sendPluginTask,
@@ -106,6 +103,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     PreparedTurnState,
     AssistantLifecycleEvent
   >({
+    app: options.app,
     assistantUserName: bot.userName,
     cancelWatches,
     getBotUserId: () => options.getSlackAdapter().botUserId,

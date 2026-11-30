@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { type HistoryReplacement } from "@/core/history/items";
 import { createConversationWorkQueueTestAdapter } from "../../fixtures/conversation-work";
 import { describe, expect, it } from "vitest";
@@ -172,6 +173,7 @@ describe("conversation turn lifecycle", () => {
   it("records start retries once with stable correlation", async () => {
     const store = new MemoryConversationEventStore();
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: getAppContext(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
     const input = {
@@ -201,6 +203,7 @@ describe("conversation turn lifecycle", () => {
   it("keeps the first terminal fact across retries and conflicts", async () => {
     const store = new MemoryConversationEventStore();
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: getAppContext(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
 
@@ -243,6 +246,7 @@ describe("conversation turn lifecycle", () => {
       throw appendError;
     };
     const lifecycle = new ConversationTurnLifecycleService(store, {
+      app: getAppContext(),
       watchQueue: createConversationWorkQueueTestAdapter,
     });
 

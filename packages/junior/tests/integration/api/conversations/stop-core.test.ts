@@ -93,7 +93,7 @@ describe("conversation stop API on the core Turn engine", () => {
       state,
     });
 
-    await stopConversationTree([created.conversationId], {
+    await stopConversationTree(getAppContext(), [created.conversationId], {
       queue,
       sentAtOrBeforeMs: stoppedAtMs,
       state,
@@ -341,7 +341,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const cutoffMs = waiting!.sentAt.getTime() - 1_000;
 
     await expect(
-      stopConversationTree([created.conversationId], {
+      stopConversationTree(getAppContext(), [created.conversationId], {
         sentAtOrBeforeMs: cutoffMs,
         stoppedAtMs: cutoffMs,
       }),
@@ -396,7 +396,7 @@ describe("conversation stop API on the core Turn engine", () => {
     // the stop's claim, and a retry does not apply the cutoff again. A save
     // callback that throws shows the order: the stop stays.
     await expect(
-      stopConversationTree([created.conversationId], {
+      stopConversationTree(getAppContext(), [created.conversationId], {
         onStopSaved: () => {
           throw new Error("after save");
         },

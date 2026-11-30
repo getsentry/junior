@@ -5,7 +5,6 @@ import type {
   ConversationTurnLifecycle,
   FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
@@ -53,7 +52,7 @@ export async function executeTurn(
   agentRunner: AgentRunner,
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,
-  lifecycle: ConversationTurnLifecycle = getTurnLifecycle(),
+  lifecycle: ConversationTurnLifecycle,
 ): Promise<TurnExecutionOutcome> {
   let outcome: AgentRunOutcome;
   try {

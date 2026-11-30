@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
@@ -26,6 +27,7 @@ async function createHarness() {
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
+        getAppContext(),
         {
           ...spawnInput,
           agentName,
@@ -49,7 +51,7 @@ async function createHarness() {
     conversationId: childConversationId,
     parentConversationId,
   };
-  const childListAgents = createListAgentsTool(childContext);
+  const childListAgents = createListAgentsTool(getAppContext(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
     childContext,
     findMentionedUserId,

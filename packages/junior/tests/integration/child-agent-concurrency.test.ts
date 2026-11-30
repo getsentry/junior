@@ -46,8 +46,9 @@ const baseInput = {
 };
 
 async function listAgents() {
-  return await createListAgentsTool({ conversationId: parentConversationId })
-    .execute!({}, {});
+  return await createListAgentsTool(getAppContext(), {
+    conversationId: parentConversationId,
+  }).execute!({}, {});
 }
 
 /** The child replies and results that reached a Conversation's mailbox. */
@@ -132,6 +133,7 @@ async function createHarness(
       input: string;
     }) =>
       await messageChildAgent(
+        getAppContext(),
         {
           ...baseInput,
           ...args,
@@ -148,6 +150,7 @@ async function createHarness(
       overrides: Partial<SpawnChildAgentInput> & { idempotencyKey: string },
     ) =>
       await spawnChildAgent(
+        getAppContext(),
         {
           ...baseInput,
           ...overrides,
@@ -396,7 +399,7 @@ describe("child agent identity and concurrency", () => {
       }
       // A child agent sees itself, its parent, and its sibling. Only the
       // sibling's updates do not reach it, so only the sibling offers a Watch.
-      const team = await createListAgentsTool({
+      const team = await createListAgentsTool(getAppContext(), {
         conversationId: successful.childConversationId,
         parentConversationId,
       }).execute!({}, {});
@@ -537,7 +540,10 @@ describe("child agent identity and concurrency", () => {
         nowMs: clock(),
         queue: harness.queue,
       });
-      const stopAgent = createStopAgentTool(parentConversationId);
+      const stopAgent = createStopAgentTool(
+        getAppContext(),
+        parentConversationId,
+      );
       await expect(
         stopAgent.execute!({ conversation_id: child.childConversationId }, {}),
       ).resolves.toMatchObject({ stopped: true });

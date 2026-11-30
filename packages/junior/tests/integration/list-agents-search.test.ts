@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { asc, eq } from "drizzle-orm";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { githubPlugin } from "@sentry/junior-github";
@@ -106,7 +107,7 @@ describe("listAgents query", () => {
       },
     });
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(getAppContext(), {
       conversationId: requester,
       resolvePersonUserId: async () => person.id,
     });
@@ -201,7 +202,7 @@ describe("listAgents query", () => {
       },
     });
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(getAppContext(), {
       channels,
       conversationId: "slack:CREQUEST:1700000000.900000",
     });
@@ -299,7 +300,7 @@ describe("listAgents query", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const publicTool = createListAgentsTool({
+    const publicTool = createListAgentsTool(getAppContext(), {
       conversationId: "local:test:current",
     });
     expect(publicTool.inputSchema["properties"]).not.toHaveProperty(
@@ -400,7 +401,7 @@ describe("listAgents query", () => {
       },
     ]);
 
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(getAppContext(), {
       conversationId: "local:test:embedding-requester",
       embedder,
     });
@@ -476,7 +477,9 @@ describe("listAgents query", () => {
       channelId: "CNEW",
       minutesAgo: 0,
     });
-    const tool = createListAgentsTool({ conversationId: currentRun });
+    const tool = createListAgentsTool(getAppContext(), {
+      conversationId: currentRun,
+    });
     const ids = (result: { agents: Array<{ conversation_id: string }> }) =>
       result.agents.map((agent) => agent.conversation_id);
 
@@ -531,7 +534,7 @@ describe("listAgents query", () => {
       state: "open",
       updatedAt: new Date("2026-07-02T12:00:00.000Z"),
     });
-    const tool = createListAgentsTool({
+    const tool = createListAgentsTool(getAppContext(), {
       conversationId: "local:test:rename-requester",
     });
     const found = async (annotation: string) =>

@@ -167,7 +167,7 @@ async function merge(): Promise<void> {
 
 /** Start the next Turn and return its runtime turn context. */
 async function nextTurnContext(turnId: string): Promise<string> {
-  await getTurnLifecycle().start({
+  await getTurnLifecycle(getAppContext()).start({
     conversationId: CONVERSATION_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],
@@ -323,7 +323,9 @@ describe("Quiet Events from GitHub", () => {
       nowMs: Date.now(),
       source: "slack",
     });
-    await stopConversationTree([CONVERSATION_ID], { stoppedAtMs: Date.now() });
+    await stopConversationTree(getAppContext(), [CONVERSATION_ID], {
+      stoppedAtMs: Date.now(),
+    });
 
     await merge();
 

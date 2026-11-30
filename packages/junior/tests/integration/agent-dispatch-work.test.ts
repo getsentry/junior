@@ -403,7 +403,7 @@ describe("agent dispatch conversation work", () => {
       nowMs: Date.now() - 120_000,
       parentConversationId: conversationId,
     });
-    await enqueueStarterUpdate({
+    await enqueueStarterUpdate(getAppContext(), {
       actor: { name: "automation-run", platform: "system" },
       nowMs: Date.now() - 60_000,
       queue,
@@ -638,9 +638,9 @@ describe("agent dispatch conversation work", () => {
     await processNext(0);
     const conversationId = getDispatchConversationId(lostDispatch);
     const turnId = getDispatchTurnId(lostDispatch.id);
-    const paused = await getTurnRecord(conversationId, turnId);
+    const paused = await getTurnRecord(getAppContext(), conversationId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       conversationId,
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
@@ -654,7 +654,9 @@ describe("agent dispatch conversation work", () => {
     });
     await processNext();
 
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "failed",
     });
     await expect(getDispatchRecord(lostDispatch.id)).resolves.toMatchObject({

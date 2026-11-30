@@ -194,7 +194,7 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
@@ -254,7 +254,7 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-yield";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
@@ -314,7 +314,7 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout-inactive";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
@@ -356,7 +356,7 @@ describe("plugin heartbeat", () => {
     const sessionId = "turn-timeout-no-active-work";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,

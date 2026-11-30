@@ -219,7 +219,7 @@ describe("run actor composition", () => {
     const conversationId = LOCAL_DESTINATION.conversationId;
     const sessionId = "turn-run-actors-batched";
 
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       source: createWebSource(conversationId),
       actor: RUN_ACTOR,
       conversationId,

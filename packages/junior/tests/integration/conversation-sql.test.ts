@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { fileURLToPath } from "node:url";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -842,7 +843,7 @@ CREATE TABLE junior_conversations (
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql);
 
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2400,
         cumulativeUsage: {
@@ -862,7 +863,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2_600,
         turnId: "dispatch:scheduler-run",
@@ -871,7 +872,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 3_000,
         cumulativeUsage: {
@@ -904,7 +905,7 @@ CREATE TABLE junior_conversations (
         source: "scheduler",
         updatedAtMs: Date.now(),
       });
-      await recordTurnSummary({
+      await recordTurnSummary(getAppContext(), {
         actor: {
           email: "person@example.com",
           fullName: "Person",

@@ -173,6 +173,7 @@ async function linkOAuthAccountIdentity(args: {
 
 /** Queue the pending Turn, including a newer Turn that reused this auth link. */
 async function wakeAuthorizedPluginTurn(
+  app: Pick<AppContext, "sql" | "stores">,
   stored: OAuthStatePayload,
   options: OAuthCallbackOptions,
 ): Promise<void> {
@@ -194,6 +195,7 @@ async function wakeAuthorizedPluginTurn(
   });
   const turnId = pendingAuth?.sessionId ?? stored.resumeSessionId;
   await wakeAuthorizedTurn(
+    app,
     {
       conversationId: stored.resumeConversationId,
       destination: stored.destination,
@@ -214,6 +216,7 @@ async function wakeAuthorizedPluginTurn(
 
 /** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
+  app: Pick<AppContext, "sql" | "stores">,
   request: Request,
   provider: string,
   waitUntil: WaitUntilFn,
@@ -530,6 +533,7 @@ export async function GET(
   if (resumesWebTurn) {
     waitUntil(async () => {
       const turn = await getTurnRecord(
+        app,
         stored.resumeConversationId!,
         stored.resumeSessionId!,
       );
@@ -566,7 +570,7 @@ export async function GET(
       );
     });
   } else if (resumesAgentTurn) {
-    await wakeAuthorizedPluginTurn(stored, options);
+    await wakeAuthorizedPluginTurn(app, stored, options);
   } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
     const { channelId, threadTs } = stored;
     waitUntil(() =>

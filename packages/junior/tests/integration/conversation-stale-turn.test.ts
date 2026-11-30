@@ -45,7 +45,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const { conversationId } = first;
     const destination = { platform: "local" as const, conversationId };
     const staleTurnId = conversationTurnIdForMessage(first.messageId);
-    await saveTurnCheckpoint({
+    await saveTurnCheckpoint(getAppContext(), {
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
       mode: "paused",
       conversationId,
@@ -97,17 +97,17 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       shouldYield: () => false,
       checkIn: async () => true,
     };
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(getAppContext(), context);
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     await expect(worker(context, resolved)).rejects.toThrow(
       "Run stops after the Turn starts",
     );
 
     await expect(
-      getTurnRecord(conversationId, staleTurnId),
+      getTurnRecord(getAppContext(), conversationId, staleTurnId),
     ).resolves.toMatchObject({ state: "abandoned" });
     await expect(
-      resolveMailboxTurnWork({
+      resolveMailboxTurnWork(getAppContext(), {
         ...context,
         attempt: emptyConversationTurnAttempt({ conversationId, destination }),
       }),
@@ -184,17 +184,24 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       shouldYield: () => false,
     });
 
-    const resolved = await resolveMailboxTurnWork(wake([message]));
+    const resolved = await resolveMailboxTurnWork(
+      getAppContext(),
+      wake([message]),
+    );
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     await expect(worker(wake([message]), resolved)).resolves.toEqual({
       status: "completed",
     });
 
     expect(agentRuns).toHaveLength(1);
-    await expect(getTurnRecord(conversationId, turnId)).resolves.toMatchObject({
+    await expect(
+      getTurnRecord(getAppContext(), conversationId, turnId),
+    ).resolves.toMatchObject({
       state: "failed",
     });
-    await expect(resolveMailboxTurnWork(wake([]))).resolves.toBeUndefined();
+    await expect(
+      resolveMailboxTurnWork(getAppContext(), wake([])),
+    ).resolves.toBeUndefined();
   }, 10_000);
 
   it("fails a Turn on its first attempt when a stored record fails its schema", async () => {
@@ -225,7 +232,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         destination,
         shouldYield: () => false,
       };
-      const resolved = await resolveMailboxTurnWork(context);
+      const resolved = await resolveMailboxTurnWork(getAppContext(), context);
       if (!resolved) throw new Error("Expected Conversation mailbox work");
       return {
         context,

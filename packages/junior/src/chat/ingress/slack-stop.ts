@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { ThreadImpl, type Message, type StateAdapter } from "chat";
 import {
@@ -60,20 +61,23 @@ export function slackStopButtonRequest(args: {
  * its `event_ts`. This replaces the old stop watermark's duplicate guard.
  * https://docs.slack.dev/reference/events/agent_session_stopped
  */
-export async function handleSlackStop(args: {
-  adapter: SlackAdapter;
-  canonicalThreadId: string;
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-  queue: ConversationWorkQueue;
-  /** The message or button press that asked for the stop. */
-  request?: StopRequest | undefined;
-  /** The Slack thread whose status the stop clears. */
-  slackThread?: { channelId: string; threadTs: string } | undefined;
-  state: StateAdapter;
-  /** The `stop` keyword message. Omit it for the native stop button. */
-  stopMessage?: { message: Message; stopReason: string };
-}): Promise<void> {
+export async function handleSlackStop(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    adapter: SlackAdapter;
+    canonicalThreadId: string;
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+    queue: ConversationWorkQueue;
+    /** The message or button press that asked for the stop. */
+    request?: StopRequest | undefined;
+    /** The Slack thread whose status the stop clears. */
+    slackThread?: { channelId: string; threadTs: string } | undefined;
+    state: StateAdapter;
+    /** The `stop` keyword message. Omit it for the native stop button. */
+    stopMessage?: { message: Message; stopReason: string };
+  },
+): Promise<void> {
   if (args.stopMessage) {
     await saveSkippedSlackMessage({
       conversationId: args.conversationId,
@@ -84,7 +88,7 @@ export async function handleSlackStop(args: {
   let duplicate = false;
   let stopped: StopConversationResult;
   try {
-    stopped = await stopConversation({
+    stopped = await stopConversation(app, {
       conversationId: args.conversationId,
       conversationStore: args.conversationStore,
       message: args.request,

@@ -967,7 +967,7 @@ describe("inbox item actions API", () => {
     ]);
     // The next Turn gets the dismiss as a note, so the agent does not keep
     // treating the item as open.
-    await getTurnLifecycle().start({
+    await getTurnLifecycle(getAppContext()).start({
       conversationId: "slack:CPUB:1.000001",
       createdAtMs: Date.now(),
       inputMessageIds: ["after-dismiss-message"],

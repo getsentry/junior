@@ -761,7 +761,7 @@ describe("remote ACP recovery", () => {
     const harness = await createConversationWebHarness(
       streamReplies("First Turn complete."),
     );
-    const conversations = createAcpConversations({
+    const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore: harness.conversationStore,
       eventStore: getConversationEventStore(),
@@ -811,7 +811,7 @@ describe("remote ACP recovery", () => {
     if (second.status !== "accepted") {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
-    await getTurnLifecycle().start({
+    await getTurnLifecycle(getAppContext()).start({
       conversationId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],

@@ -25,6 +25,7 @@ import {
   finishRun,
   startThread,
 } from "../fixtures/thread-input";
+import { getAppContext } from "@/app/context";
 
 describe("event search index of ended Turns", () => {
   afterEach(async () => {
@@ -83,6 +84,7 @@ describe("event search index of ended Turns", () => {
 
       // A Task whose every try fails.
       const { childConversationId: taskId } = await spawnChildAgent(
+        getAppContext(),
         {
           ...slackSpawnInput,
           idempotencyKey: `index-failed-task:${harness.agentName}`,

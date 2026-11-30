@@ -45,7 +45,6 @@ import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { withHeldInput } from "@/chat/conversations/held-input";
 import type { ConversationTurnFailureCode } from "@/chat/conversations/history";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { setTags } from "@/chat/logging";
 import {
   getTurnInputSpanAttributes,
@@ -181,11 +180,12 @@ export function createConversationTurnWorker(
   updates?: { queue: ConversationWorkQueue; state?: StateAdapter | undefined },
 ) {
   const lifecycle = updates
-    ? new ConversationTurnLifecycleService(getConversationEventStore(), {
+    ? new ConversationTurnLifecycleService(app.stores.events, {
+        app,
         state: updates.state,
         watchQueue: () => updates.queue,
       })
-    : getTurnLifecycle();
+    : getTurnLifecycle(app);
   return async (
     context: ConversationWorkerContext,
     resolved: MailboxTurnWork,
@@ -216,7 +216,7 @@ export function createConversationTurnWorker(
     let authorIdentityId: string | undefined;
     let webInputMessages: ConversationMessage[] = [];
 
-    const storedConversation = await getConversationStore().get({
+    const storedConversation = await app.stores.conversations.get({
       conversationId: context.conversationId,
     });
     const kind = storedConversation?.kind ?? "thread";
@@ -264,7 +264,7 @@ export function createConversationTurnWorker(
       conversationId: context.conversationId,
     });
     const savedTurn = isResume
-      ? await getTurnRecord(context.conversationId, turnId)
+      ? await getTurnRecord(app, context.conversationId, turnId)
       : undefined;
     let savedMessageIsEvent = false;
     if (isResume) {
@@ -443,7 +443,7 @@ export function createConversationTurnWorker(
         const completeCancelledTurn =
           async (): Promise<ConversationWorkerResult> => {
             try {
-              await completeCancelledConversationTurn({
+              await completeCancelledConversationTurn(app, {
                 acknowledge,
                 conversation,
                 conversationId: context.conversationId,
@@ -589,7 +589,7 @@ export function createConversationTurnWorker(
           // A second open Turn makes every later resume fail.
           if (
             !isResume &&
-            !(await supersedeOpenMailboxTurns({
+            !(await supersedeOpenMailboxTurns(app, {
               conversation,
               conversationId: context.conversationId,
               isStopped: () => Boolean(stopSignal?.aborted),
@@ -692,7 +692,7 @@ export function createConversationTurnWorker(
               durability: {
                 ...(webActor
                   ? {
-                      drainSteeringMessages: createWebSteeringDrain({
+                      drainSteeringMessages: createWebSteeringDrain(app, {
                         actor: webActor,
                         author,
                         context,
@@ -767,10 +767,11 @@ export function createConversationTurnWorker(
                 // Prefer the live checkpoint slice after yield/resume; first
                 // completion has no prior record and starts at slice 1.
                 const latest = await getTurnRecord(
+                  app,
                   context.conversationId,
                   turnId,
                 );
-                await saveTurnCheckpoint({
+                await saveTurnCheckpoint(app, {
                   mode: "completed",
                   conversationId: context.conversationId,
                   turnId,
@@ -881,7 +882,7 @@ export function createConversationTurnWorker(
             throw failure;
           }
 
-          await failConversationTurn({
+          await failConversationTurn(app, {
             conversation,
             conversationId: context.conversationId,
             failure,

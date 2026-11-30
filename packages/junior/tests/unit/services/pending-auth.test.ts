@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { abandonTurnRecord } = vi.hoisted(() => ({
   abandonTurnRecord: vi.fn(),
@@ -12,6 +13,9 @@ import {
   canReusePendingAuthLink,
 } from "@/chat/services/pending-auth";
 import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import { useAppContext } from "../../fixtures/app-context";
+
+useAppContext();
 
 const NOW = 1_700_000_000_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
@@ -162,13 +166,13 @@ describe("abandonReplacedPendingAuth", () => {
     const previousPendingAuth = pendingAuthState("run_old");
     const nextPendingAuth = pendingAuthState("run_new");
 
-    await abandonReplacedPendingAuth({
+    await abandonReplacedPendingAuth(getAppContext(), {
       conversationId: "conversation-1",
       previousPendingAuth,
       nextPendingAuth,
     });
 
-    expect(abandonTurnRecord).toHaveBeenCalledWith({
+    expect(abandonTurnRecord).toHaveBeenCalledWith(getAppContext(), {
       conversationId: "conversation-1",
       turnId: "run_old",
       errorMessage:

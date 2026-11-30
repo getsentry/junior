@@ -5,6 +5,7 @@
  * Only a Turn writes Conversation state. Warmups write only keys of their
  * idle period (`generation`), so an old idle period cannot change a newer one.
  */
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
@@ -269,6 +270,7 @@ async function recordGap(
 // Start the idle period of a Turn that ended. Return none for an ending that
 // starts no idle period.
 async function startIdlePeriod(
+  app: Pick<AppContext, "sql" | "stores">,
   state: ConnectedState,
   conversationId: string,
   request: ModelRequest,
@@ -279,6 +281,7 @@ async function startIdlePeriod(
 ): Promise<IdlePeriod | undefined> {
   // Read once here, not on each model call.
   const { watches, waitingOn } = await readPendingWork(
+    app,
     conversationId,
     request.context.messages,
     message,
@@ -424,6 +427,7 @@ async function recordSavings(
  * start the idle period of a Turn that it ends.
  */
 export async function recordModelCall(
+  app: Pick<AppContext, "sql" | "stores">,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
@@ -464,6 +468,7 @@ export async function recordModelCall(
   const endedTurns = previous?.endedTurns ?? 0;
   const nextIdle = turnEnding
     ? await startIdlePeriod(
+        app,
         state,
         conversationId,
         request,

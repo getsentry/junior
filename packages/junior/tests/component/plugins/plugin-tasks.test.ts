@@ -73,7 +73,7 @@ async function recordCompletedSession(args: {
 }): Promise<void> {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord({
+  await upsertTurnRecord(getAppContext(), {
     conversationId: args.conversationId,
     destination: {
       ...destination,
@@ -205,7 +205,7 @@ describe("plugin background tasks", () => {
     });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: runDestination,
       piMessages,
@@ -216,9 +216,12 @@ describe("plugin background tasks", () => {
       state: "completed",
       surface: "internal",
     });
-    expect(await getTurnRecord(runConversationId, runSessionId)).toBeDefined();
+    expect(
+      await getTurnRecord(getAppContext(), runConversationId, runSessionId),
+    ).toBeDefined();
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
@@ -319,7 +322,7 @@ describe("plugin background tasks", () => {
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
       piMessages: testPiMessages([
@@ -343,6 +346,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
@@ -444,7 +448,7 @@ describe("plugin background tasks", () => {
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -460,6 +464,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
@@ -552,7 +557,7 @@ describe("plugin background tasks", () => {
     vi.useFakeTimers({ now: completionMs });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -567,7 +572,7 @@ describe("plugin background tasks", () => {
       surface: "slack",
     });
     expect(
-      await getTurnRecord(slackConversationId, slackSessionId),
+      await getTurnRecord(getAppContext(), slackConversationId, slackSessionId),
     ).toMatchObject({ updatedAtMs: completionMs });
 
     vi.setSystemTime(completionMs + 10_000);
@@ -591,6 +596,7 @@ describe("plugin background tasks", () => {
     ]);
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
@@ -650,7 +656,7 @@ describe("plugin background tasks", () => {
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(runConversationId, runSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: runConversationId,
       destination: { ...destination, conversationId: runConversationId },
       piMessages: testPiMessages([
@@ -665,6 +671,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: runConversationId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
@@ -757,7 +764,7 @@ describe("plugin background tasks", () => {
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
     await recordTurnStart(slackConversationId, slackSessionId);
-    await upsertTurnRecord({
+    await upsertTurnRecord(getAppContext(), {
       conversationId: slackConversationId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
@@ -773,6 +780,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: slackConversationId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
@@ -824,6 +832,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: "local:test:failure", sessionId: "turn-1" },
       (message) => queue.send(message),
     );
@@ -874,6 +883,7 @@ describe("plugin background tasks", () => {
 
     await expect(
       scheduleSessionCompletedPluginTasks(
+        getAppContext(),
         { conversationId: "local:test:send-failure", sessionId: "turn-1" },
         async (message) => {
           attempted.push(message);
@@ -919,6 +929,7 @@ describe("plugin background tasks", () => {
     });
 
     await scheduleSessionCompletedPluginTasks(
+      getAppContext(),
       { conversationId: "local:test:missing", sessionId: "turn-1" },
       (message) => queue.send(message),
     );

@@ -38,7 +38,7 @@ function requireConversationTurn(
   return async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const resolved = await resolveMailboxTurnWork(context);
+    const resolved = await resolveMailboxTurnWork(getAppContext(), context);
     if (!resolved) throw new Error("Expected Conversation mailbox work");
     return await worker(context, resolved);
   };
@@ -253,7 +253,7 @@ describe("event wake delay", () => {
     // Each Turn keeps the Identity of its Actor, not of the event author.
     const turns = await Promise.all(
       agentRuns.map((agentRun) =>
-        getTurnRecord(conversationId, agentRun.turnId),
+        getTurnRecord(getAppContext(), conversationId, agentRun.turnId),
       ),
     );
     expect(turns.map((turn) => turn?.actorIdentityId)).toEqual(

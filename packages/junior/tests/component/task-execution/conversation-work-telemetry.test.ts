@@ -203,7 +203,7 @@ describe("conversation work telemetry", () => {
     await consumeConversationQueueMessage(queue.takeMessage(), {
       messageId: "msg_1",
       queue,
-      run: createSlackConversationWorker({
+      run: createSlackConversationWorker(getAppContext(), {
         getSlackAdapter: () => adapter,
         runNextPausedTurn: async () => false,
         runtime: {
@@ -267,7 +267,7 @@ describe("conversation work telemetry", () => {
       messageId: "msg_1",
       queue,
       run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(context);
+        const resolved = await resolveMailboxTurnWork(getAppContext(), context);
         if (!resolved) throw new Error("Expected Conversation mailbox work");
         return await worker(context, resolved);
       },
@@ -319,12 +319,12 @@ describe("conversation work telemetry", () => {
     };
     await Sentry.startNewTrace(() =>
       Sentry.startSpan({ name: "chat.turn", op: "chat.turn" }, () =>
-        saveTurnCheckpoint({ ...checkpoint, mode: "running" }),
+        saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode: "running" }),
       ),
     );
     // A later save from another trace, such as lost-worker recovery.
     await Sentry.startNewTrace(() =>
-      saveTurnCheckpoint({
+      saveTurnCheckpoint(getAppContext(), {
         maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
         ...checkpoint,
         mode: "paused",
@@ -355,7 +355,7 @@ describe("conversation work telemetry", () => {
           runNextPausedTurn(conversationId, {
             app: getAppContext(),
             agentRunner: doneAgentRunner,
-            pausedTurns: createPausedTurns(),
+            pausedTurns: createPausedTurns(getAppContext()),
             sendPluginTask: sendVercelPluginTask,
           }),
       ),

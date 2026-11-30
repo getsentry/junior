@@ -154,13 +154,16 @@ export function runInputCheckpoint(run: AgentRun) {
  * record, as a real run's Turn does.
  */
 export async function commitRunInput(run: AgentRun): Promise<void> {
-  await saveTurnCheckpoint({ ...runInputCheckpoint(run), mode: "running" });
+  await saveTurnCheckpoint(getAppContext(), {
+    ...runInputCheckpoint(run),
+    mode: "running",
+  });
   await run.durability?.onInputCommitted?.();
 }
 
 /** Pause a run's Turn at a yield, as the agent does between slices. */
 export async function yieldRun(run: AgentRun): Promise<AgentRunOutcome> {
-  const record = await saveTurnCheckpoint({
+  const record = await saveTurnCheckpoint(getAppContext(), {
     maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
     ...runInputCheckpoint(run),
     mode: "paused",
@@ -188,9 +191,9 @@ export async function finishRun(
   assistantText?: string,
 ): Promise<AgentRunOutcome> {
   const input = runInputCheckpoint(run);
-  await saveTurnCheckpoint({ ...input, mode: "running" });
+  await saveTurnCheckpoint(getAppContext(), { ...input, mode: "running" });
   await run.durability?.onInputCommitted?.();
-  await saveTurnCheckpoint({ ...input, mode: "completed" });
+  await saveTurnCheckpoint(getAppContext(), { ...input, mode: "completed" });
   const ending =
     "finalText" in answer
       ? {
@@ -237,6 +240,7 @@ export async function startThread(
   input: { kind?: "task" | "thread"; parentConversationId?: string } = {},
 ) {
   const created = await spawnChildAgent(
+    getAppContext(),
     {
       ...slackSpawnInput,
       kind: "thread",
@@ -287,12 +291,16 @@ export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
 }
 
 export async function spawnThread(harness: Harness, toolCallId: string) {
-  const { childConversationId } = await bindSpawnAgent(slackParentRun(), {
-    maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
-    conversationStore: harness.conversationStore,
-    queue: harness.queue,
-    state: harness.state,
-  })!(
+  const { childConversationId } = await bindSpawnAgent(
+    getAppContext(),
+    slackParentRun(),
+    {
+      maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+      conversationStore: harness.conversationStore,
+      queue: harness.queue,
+      state: harness.state,
+    },
+  )!(
     { kind: "thread", name: harness.agentName, task: "Check the deploy." },
     { toolCallId },
   );
@@ -410,6 +418,7 @@ export async function savePersonTurn(
     surface: "api" as const,
   };
   await saveTurnCheckpoint(
+    getAppContext(),
     mode === "running"
       ? { ...turn, mode }
       : {

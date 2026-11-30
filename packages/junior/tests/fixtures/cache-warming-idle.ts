@@ -4,6 +4,7 @@
  * captured. Each test file must mock `sendCacheWarmup` of
  * `@/chat/cache-warming/queue`.
  */
+import { getAppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import {
@@ -91,10 +92,15 @@ export async function endTurn(
   turnContext = context,
   mode: PromptMode = definitionsKey.mode,
 ) {
-  const recorder = createCacheWarmingRecorder(id, turnOf(userActor, mode), {
-    ...definitionsKey,
-    mode,
-  });
+  const recorder = createCacheWarmingRecorder(
+    getAppContext(),
+    id,
+    turnOf(userActor, mode),
+    {
+      ...definitionsKey,
+      mode,
+    },
+  );
   void recorder.wrap((() => undefined) as never)(model, turnContext, {});
   await recorder.record(finalReply);
 }
@@ -114,6 +120,7 @@ export async function endTurnWithAnswerTool(
   mode: PromptMode,
 ) {
   const recorder = createCacheWarmingRecorder(
+    getAppContext(),
     conversationId,
     turnOf(false, mode),
     {
@@ -145,6 +152,7 @@ export async function startChildAgent() {
   });
   // The child's task waits in its mailbox, so the child still runs.
   await spawnChildAgent(
+    getAppContext(),
     {
       actor: { name: "parent-agent", platform: "system" },
       idempotencyKey: "cache-warming-child",

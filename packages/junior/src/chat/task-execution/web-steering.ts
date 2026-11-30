@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { WebActor } from "@/chat/actor";
 import type { AgentSteeringMessage } from "@/chat/agent/types";
@@ -47,14 +48,17 @@ async function steeringMessageFromWeb(
  * participant stay pending and start their own Turn next, so they never act
  * with this Actor's credentials.
  */
-export function createWebSteeringDrain(args: {
-  actor: WebActor;
-  /** Transcript author of the Turn Actor. */
-  author: ConversationAuthor;
-  context: ConversationWorkerContext;
-  conversation: ThreadConversationState;
-  turnId: string;
-}) {
+export function createWebSteeringDrain(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    actor: WebActor;
+    /** Transcript author of the Turn Actor. */
+    author: ConversationAuthor;
+    context: ConversationWorkerContext;
+    conversation: ThreadConversationState;
+    turnId: string;
+  },
+) {
   const { actor, author, context, conversation, turnId } = args;
   return async (
     accept: (messages: AgentSteeringMessage[]) => Promise<void>,
@@ -86,7 +90,8 @@ export function createWebSteeringDrain(args: {
       // An earlier drain can save the messages in the Turn and fail before
       // the mailbox ack. Do not give them to the Turn again.
       const saved =
-        (await getTurnRecord(context.conversationId, turnId))?.piMessages ?? [];
+        (await getTurnRecord(app, context.conversationId, turnId))
+          ?.piMessages ?? [];
       const messages = withoutSavedSteeringMessages(
         saved,
         await mapBounded(joining, (message) =>

@@ -36,6 +36,7 @@ import { hasConversationStop } from "@/chat/task-execution/state";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import type { StateAdapter } from "chat";
 import { readProxyProperty } from "../../fixtures/proxy-property";
+import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 
 const CHANNEL_ID = "CSTEER";
 const THREAD_TS = "1712345.000100";
@@ -145,6 +146,7 @@ function ingress(
     queue,
     runtime: createSlackRuntime({
       app: getAppContext(),
+      pausedTurns: createPausedTurns(getAppContext()),
       getSlackAdapter: () => adapter,
       sendPluginTask: sendVercelPluginTask,
     }),
