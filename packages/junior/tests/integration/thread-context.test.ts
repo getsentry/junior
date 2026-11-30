@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   hydrateConversationMessages,
@@ -13,6 +12,9 @@ import {
   type ConversationMessage,
   type ThreadConversationState,
 } from "@/chat/state/conversation";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const CONVERSATION_ID = "slack:C123:1700000000.200000";
 
@@ -37,11 +39,11 @@ async function saveMessages(
   messages: ConversationMessage[],
 ): Promise<void> {
   conversation.messages.push(...messages);
-  await persistConversationMessages(getAppContext(), {
+  await persistConversationMessages(testApp(), {
     conversation,
     conversationId: CONVERSATION_ID,
   });
-  await hydrateConversationMessages(getAppContext(), {
+  await hydrateConversationMessages(testApp(), {
     conversation,
     conversationId: CONVERSATION_ID,
   });
@@ -52,7 +54,7 @@ async function startTurn(
   conversation: ThreadConversationState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
-  await createTurnLifecycle(getAppContext()).start({
+  await createTurnLifecycle(testApp()).start({
     conversationId: CONVERSATION_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
@@ -60,8 +62,8 @@ async function startTurn(
     threadContextThroughSeq: latestConversationMessageSeq(conversation),
     turnId: args.turnId,
   });
-  return await buildTurnThreadContext(getAppContext(), {
-    assistantName: getAppContext().config.bot.userName,
+  return await buildTurnThreadContext(testApp(), {
+    assistantName: testApp().config.bot.userName,
     conversation,
     conversationId: CONVERSATION_ID,
     excludeMessageIds: [args.inputMessageId],
@@ -72,7 +74,7 @@ async function startTurn(
 
 describe("Turn thread context", () => {
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: CONVERSATION_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
@@ -90,7 +92,7 @@ describe("Turn thread context", () => {
     });
     expect(first).toContain("chatter before the first mention");
     expect(first).not.toContain("first request");
-    await createTurnLifecycle(getAppContext()).complete({
+    await createTurnLifecycle(testApp()).complete({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       outcome: "success",
@@ -119,8 +121,8 @@ describe("Turn thread context", () => {
 
     // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
-      buildTurnThreadContext(getAppContext(), {
-        assistantName: getAppContext().config.bot.userName,
+      buildTurnThreadContext(testApp(), {
+        assistantName: testApp().config.bot.userName,
         conversation,
         conversationId: CONVERSATION_ID,
         excludeMessageIds: ["m-second"],
@@ -131,7 +133,7 @@ describe("Turn thread context", () => {
 
     // A failed Turn may not have its prompt in agent history, so the next
     // Turn still shows the Messages that the failed Turn covered.
-    await createTurnLifecycle(getAppContext()).fail({
+    await createTurnLifecycle(testApp()).fail({
       conversationId: CONVERSATION_ID,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",
@@ -152,10 +154,7 @@ describe("Turn thread context", () => {
     const between = conversation.messages.find(
       (message) => message.id === "m-between",
     );
-    const floor = await loadThreadContextTrimFloor(
-      getAppContext(),
-      CONVERSATION_ID,
-    );
+    const floor = await loadThreadContextTrimFloor(testApp(), CONVERSATION_ID);
     expect(floor).toBeDefined();
     expect(between?.seq).toBeGreaterThan(floor!);
   });

@@ -19,7 +19,9 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const REASON = "sign-in:github";
 // The host's note on the step after the wait clears.
@@ -32,7 +34,7 @@ let harness: TurnHarness;
 // the reason, an input of its group joins it, or it ends at `wait_until`.
 describe("a waiting Turn", () => {
   async function startHarness(tools: ToolDefinition[]) {
-    harness = await createTurnHarness(getAppContext(), { tools });
+    harness = await createTurnHarness(testApp(), { tools });
     onTestFinished(() => harness.close());
     return harness;
   }

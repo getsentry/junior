@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -6,6 +5,9 @@ import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -50,10 +52,10 @@ type LinkRow = {
 describe("attachment url fill migration", () => {
   it("fills the same url Attachments as the write path, for recent Conversations only", async () => {
     if (!backfill) throw new Error("Attachment url fill not found");
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
       const recentId = "slack:C123:recent";
       const oldId = "slack:C123:old";
       for (const conversationId of [recentId, oldId]) {
@@ -67,7 +69,7 @@ describe("attachment url fill migration", () => {
       const mentions = [undefined, false, true, "false", undefined];
       for (const [index, text] of texts.entries()) {
         const explicitMention = mentions[index % mentions.length];
-        await getAppContext().stores.events.append(recentId, [
+        await testApp().stores.events.append(recentId, [
           {
             createdAtMs: Date.now(),
             data: {
@@ -99,18 +101,18 @@ describe("attachment url fill migration", () => {
           },
         };
       };
-      await getAppContext().stores.events.append(recentId, [
+      await testApp().stores.events.append(recentId, [
         edit(0, "Edited to https://edited.example/zero only"),
         edit(2, "First edit https://edited.example/first"),
       ]);
-      await getAppContext().stores.events.append(recentId, [
+      await testApp().stores.events.append(recentId, [
         edit(
           2,
           "Second edit https://edited.example/second and https://edited.example/third",
         ),
         edit(5, "Edited away"),
       ]);
-      await getAppContext().stores.events.append(oldId, [
+      await testApp().stores.events.append(oldId, [
         {
           createdAtMs: Date.now(),
           data: {

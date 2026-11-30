@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
@@ -18,18 +17,21 @@ import {
 } from "../fixtures/child-agents";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { signedInViewer } from "../fixtures/user";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function createHarness() {
   const { conversationStore, fixture } =
-    await prepareParentConversation(getAppContext());
+    await prepareParentConversation(testApp());
   const work = await createConversationWorkHarness(
-    getAppContext(),
+    testApp(),
     neverRunAgentRunner(),
   );
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
-        getAppContext(),
+        testApp(),
         {
           ...spawnInput,
           agentName,
@@ -43,11 +45,11 @@ async function createHarness() {
     ).childConversationId;
   const childConversationId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
-    getAppContext(),
+    testApp(),
     () => work.queue,
   );
   const tool = createUpdateTodosTool(
-    getAppContext(),
+    testApp(),
     { conversationId: parentConversationId },
     findMentionedUserId,
   );
@@ -55,13 +57,13 @@ async function createHarness() {
     conversationId: childConversationId,
     parentConversationId,
   };
-  const childListAgents = createListAgentsTool(getAppContext(), childContext);
+  const childListAgents = createListAgentsTool(testApp(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
-    getAppContext(),
+    testApp(),
     childContext,
     findMentionedUserId,
   );
-  const publishChildTurn = createPublishChildTurn(getAppContext(), {
+  const publishChildTurn = createPublishChildTurn(testApp(), {
     queue: work.queue,
     state: work.state,
   });
@@ -98,10 +100,7 @@ describe("updateTodos", () => {
   it("keeps To-dos with their assignees across calls", async () => {
     const harness = await createHarness();
     try {
-      const reviewer = await signedInViewer(
-        getAppContext(),
-        "reviewer@example.com",
-      );
+      const reviewer = await signedInViewer(testApp(), "reviewer@example.com");
       const added = await harness.updateTodos({
         // One assignee can have more than one To-do in progress.
         add: [
@@ -201,7 +200,7 @@ describe("updateTodos", () => {
 
       // A person's status that the agent replaces shows in the result, since
       // no later To-do delta can show it.
-      await setTodoStatusByUser(getAppContext(), getAppContext().sql, {
+      await setTodoStatusByUser(testApp(), testApp().sql, {
         conversationId: parentConversationId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
@@ -276,11 +275,7 @@ describe("updateTodos", () => {
         /^The open To-dos would take \d+ characters, over the limit of 8000\. Close, remove, or shorten To-dos, then try again\.$/,
       );
       expect(
-        await listTodos(
-          getAppContext(),
-          getAppContext().sql,
-          parentConversationId,
-        ),
+        await listTodos(testApp(), testApp().sql, parentConversationId),
       ).toEqual([]);
 
       const { todos } = await harness.updateTodos({ add: big.slice(0, 4) });
@@ -308,11 +303,7 @@ describe("updateTodos", () => {
       const [draft, tests, brief] = todos;
       const seen = Math.max(
         ...(
-          await listTodos(
-            getAppContext(),
-            getAppContext().sql,
-            parentConversationId,
-          )
+          await listTodos(testApp(), testApp().sql, parentConversationId)
         ).map((todo) => todo.version),
       );
 
@@ -342,8 +333,8 @@ describe("updateTodos", () => {
 
       // The parent sees the child's change in its next To-do delta.
       const parentTodos = await listTodos(
-        getAppContext(),
-        getAppContext().sql,
+        testApp(),
+        testApp().sql,
         parentConversationId,
       );
       expect(parentTodos.map((todo) => [todo.title, todo.status])).toEqual([
@@ -414,8 +405,8 @@ describe("updateTodos", () => {
       });
 
       const parentTodos = await listTodos(
-        getAppContext(),
-        getAppContext().sql,
+        testApp(),
+        testApp().sql,
         parentConversationId,
       );
       expect(

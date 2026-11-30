@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
@@ -18,13 +17,16 @@ import type {
   WorkspaceSnapshotBuild,
 } from "@/chat/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 async function insertReadySnapshot(
   workspaceId: string,
   snapshot: WorkspaceSnapshot,
 ): Promise<void> {
   const now = new Date();
-  await getAppContext().sql.db().insert(juniorSnapshots).values({
+  await testApp().sql.db().insert(juniorSnapshots).values({
     id: randomUUID(),
     workspaceId,
     profileHash: snapshot.profileHash,
@@ -40,7 +42,7 @@ async function insertReadySnapshot(
 
 describe("Workspace snapshot store", () => {
   it("keeps one active build and updates only its immutable row", async () => {
-    const workspace = await createWorkspace(getAppContext(), {
+    const workspace = await createWorkspace(testApp(), {
       name: `snapshot-store-${randomUUID()}`,
       setupScript: "printf ready",
       repos: [],
@@ -57,13 +59,13 @@ describe("Workspace snapshot store", () => {
     };
 
     await expect(
-      setWorkspaceSnapshotBuild(getAppContext(), workspace.id, build, {
+      setWorkspaceSnapshotBuild(testApp(), workspace.id, build, {
         insertIfMissing: true,
       }),
     ).resolves.toBe(true);
     await expect(
       setWorkspaceSnapshotBuild(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           ...build,
@@ -76,7 +78,7 @@ describe("Workspace snapshot store", () => {
     const failedBuildId = randomUUID();
     await expect(
       setWorkspaceSnapshotBuild(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           ...build,
@@ -90,7 +92,7 @@ describe("Workspace snapshot store", () => {
     ).resolves.toBe(true);
     await expect(
       loadSnapshotsForProfile(
-        getAppContext().sql.db(),
+        testApp().sql.db(),
         workspace.id,
         build.profileHash,
       ),
@@ -104,7 +106,7 @@ describe("Workspace snapshot store", () => {
     });
     await expect(
       loadSnapshotsForProfile(
-        getAppContext().sql.db(),
+        testApp().sql.db(),
         workspace.id,
         build.profileHash,
       ),
@@ -114,7 +116,7 @@ describe("Workspace snapshot store", () => {
     });
     await expect(
       setWorkspaceSnapshot(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           id: "snapshot-wrong-owner",
@@ -128,7 +130,7 @@ describe("Workspace snapshot store", () => {
     ).resolves.toEqual({ written: false, replacedBuilderNames: [] });
     await expect(
       setWorkspaceSnapshot(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           id: "snapshot-failed-owner",
@@ -142,7 +144,7 @@ describe("Workspace snapshot store", () => {
     ).resolves.toEqual({ written: false, replacedBuilderNames: [] });
     await expect(
       setWorkspaceSnapshot(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           id: "snapshot-one",
@@ -159,7 +161,7 @@ describe("Workspace snapshot store", () => {
     });
 
     const state = await loadSnapshotsForProfile(
-      getAppContext().sql.db(),
+      testApp().sql.db(),
       workspace.id,
       build.profileHash,
     );
@@ -174,13 +176,13 @@ describe("Workspace snapshot store", () => {
       sandboxName: "builder-two",
     };
     await expect(
-      setWorkspaceSnapshotBuild(getAppContext(), workspace.id, nextBuild, {
+      setWorkspaceSnapshotBuild(testApp(), workspace.id, nextBuild, {
         insertIfMissing: true,
       }),
     ).resolves.toBe(true);
     await expect(
       setWorkspaceSnapshot(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           id: "snapshot-two",
@@ -196,7 +198,7 @@ describe("Workspace snapshot store", () => {
       replacedBuilderNames: ["builder-one"],
     });
     await expect(
-      invalidateReadySnapshot(getAppContext(), {
+      invalidateReadySnapshot(testApp(), {
         workspaceId: workspace.id,
         profileHash: build.profileHash,
         snapshotId: "snapshot-two",
@@ -209,13 +211,13 @@ describe("Workspace snapshot store", () => {
       sandboxName: "builder-three",
     };
     await expect(
-      setWorkspaceSnapshotBuild(getAppContext(), workspace.id, finalBuild, {
+      setWorkspaceSnapshotBuild(testApp(), workspace.id, finalBuild, {
         insertIfMissing: true,
       }),
     ).resolves.toBe(true);
     await expect(
       setWorkspaceSnapshot(
-        getAppContext(),
+        testApp(),
         workspace.id,
         {
           id: "snapshot-three",
@@ -228,11 +230,11 @@ describe("Workspace snapshot store", () => {
       ),
     ).resolves.toEqual({ written: true, replacedBuilderNames: [] });
     await expect(
-      clearWorkspaceSnapshots(getAppContext().sql.db(), workspace.id),
+      clearWorkspaceSnapshots(testApp().sql.db(), workspace.id),
     ).resolves.toEqual(["builder-three"]);
     await expect(
       loadSnapshotsForProfile(
-        getAppContext().sql.db(),
+        testApp().sql.db(),
         workspace.id,
         build.profileHash,
       ),
@@ -242,26 +244,24 @@ describe("Workspace snapshot store", () => {
       setupScript: workspace.setupScript,
       repos: workspace.repos,
     };
-    await updateWorkspace(getAppContext(), workspace.id, {
+    await updateWorkspace(testApp(), workspace.id, {
       name: workspace.name,
       setupScript: "printf changed",
       repos: [],
     });
     await expect(
       setWorkspaceSnapshotBuild(
-        getAppContext(),
+        testApp(),
         workspace.id,
         { ...finalBuild, id: randomUUID(), sandboxName: "stale-builder" },
         { insertIfMissing: true, expectedRecipe: previousRecipe },
       ),
     ).resolves.toBe(false);
 
-    await expect(deleteWorkspace(getAppContext(), workspace.id)).resolves.toBe(
-      true,
-    );
+    await expect(deleteWorkspace(testApp(), workspace.id)).resolves.toBe(true);
     await expect(
       setWorkspaceSnapshotBuild(
-        getAppContext(),
+        testApp(),
         workspace.id,
         { ...finalBuild, id: randomUUID(), sandboxName: "deleted-builder" },
         { insertIfMissing: true },

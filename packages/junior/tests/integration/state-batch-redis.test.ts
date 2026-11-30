@@ -7,7 +7,9 @@ import {
   getStateValues,
   setStateValues,
 } from "@/chat/state/adapter";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -34,7 +36,7 @@ afterAll(() => {
 
 describe("batched Redis state values", () => {
   it("uses the same keys and values as single reads and writes", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     const written = `written-${randomUUID()}`;
     const batched = `batched-${randomUUID()}`;
     await state.set(written, { seq: 1 }, 60_000);
@@ -48,7 +50,7 @@ describe("batched Redis state values", () => {
   });
 
   it("keeps each app state's batched keys under its own key prefix", async () => {
-    const config = getAppContext().config;
+    const config = testApp().config;
     const other = createAppState({
       ...config,
       state: { ...config.state, keyPrefix: `junior_test_${randomUUID()}` },
@@ -57,9 +59,9 @@ describe("batched Redis state values", () => {
       const key = `prefixed-${randomUUID()}`;
       await setStateValues(other, [{ key, value: { seq: 3 } }], 60_000);
 
-      await expect(
-        getStateValues(getAppContext().state, [key]),
-      ).resolves.toEqual([null]);
+      await expect(getStateValues(testApp().state, [key])).resolves.toEqual([
+        null,
+      ]);
       await expect(getStateValues(other, [key])).resolves.toEqual([{ seq: 3 }]);
       await expect(other.get(key)).resolves.toEqual({ seq: 3 });
     } finally {
@@ -68,7 +70,7 @@ describe("batched Redis state values", () => {
   });
 
   it("stores the images of a cache warming snapshot in one batch", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     const conversationId = `conversation-${randomUUID()}`;
     const image = {
       type: "image" as const,

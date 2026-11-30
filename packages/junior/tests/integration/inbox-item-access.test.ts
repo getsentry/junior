@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
@@ -13,6 +12,9 @@ import {
 } from "@/chat/inbox-items/store";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { juniorAutomations, juniorIdentities } from "@/db/schema";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const T123 = { provider: "slack", providerTenantId: "T123" };
 const T999 = { provider: "slack", providerTenantId: "T999" };
@@ -25,7 +27,7 @@ async function conversation(
   conversationId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await testApp().stores.conversations.recordActivity({
     conversationId,
     destination: {
       platform: "slack",
@@ -41,7 +43,7 @@ async function conversation(
 /** A Task under `parentConversationId`, which owns items of its own. */
 async function childTask(parentConversationId: string): Promise<string> {
   const childConversationId = `${parentConversationId}:task`;
-  await getAppContext().stores.conversations.createChild({
+  await testApp().stores.conversations.createChild({
     childConversationId,
     kind: "task",
     parentConversationId,
@@ -52,8 +54,8 @@ async function childTask(parentConversationId: string): Promise<string> {
 
 async function userId(email: string): Promise<string> {
   const user = await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
+    testApp(),
+    testApp().sql.db(),
     email,
   );
   if (!user) throw new Error(`no user for ${email}`);
@@ -74,12 +76,12 @@ async function addItem(input: {
     // Each run has its own channel, so it keeps its own visibility.
     ownerId = `slack:CRUN${input.key.replaceAll("-", "").toUpperCase()}:1.000001`;
     await conversation(ownerId, input.visibility);
-    await recordAutomationExecution(getAppContext(), input.automationId, {
+    await recordAutomationExecution(testApp(), input.automationId, {
       conversationId: ownerId,
       executionId: `run-${input.key}`,
     });
   }
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(testApp().sql.db(), {
     subject: { id: input.key, kind: "question" },
     owner: { id: ownerId, kind: "conversation" },
     assignedToEveryone: false,
@@ -118,7 +120,7 @@ describe("inbox item access", () => {
     const convertedChild = await childTask(CONVERTED_CONVERSATION);
     const ana = await userId("ana@example.com");
     const carl = await userId("carl@example.com");
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorIdentities)
       .values({
@@ -131,7 +133,7 @@ describe("inbox item access", () => {
         updatedAt: new Date(1),
         userId: carl,
       });
-    await getAppContext()
+    await testApp()
       .sql.db()
       .insert(juniorAutomations)
       .values({
@@ -244,20 +246,17 @@ describe("inbox item access", () => {
     ];
 
     const items = await Promise.all(
-      Object.values(ids).map((id) =>
-        getInboxItem(getAppContext().sql.db(), id),
-      ),
+      Object.values(ids).map((id) => getInboxItem(testApp().sql.db(), id)),
     );
     const actual: Record<string, { get: string[]; search: string[] }> = {};
     const wanted: Record<string, { get: string[]; search: string[] }> = {};
     for (const [label, reader, expected] of cases) {
       const expectedIds = expected.map((name) => ids[name]).sort();
       wanted[label] = { get: expectedIds, search: expectedIds };
-      const searched = await searchInboxItems(
-        getAppContext().sql.db(),
-        reader,
-        { limit: 10, statuses: ["open", "done", "dismissed"] },
-      );
+      const searched = await searchInboxItems(testApp().sql.db(), reader, {
+        limit: 10,
+        statuses: ["open", "done", "dismissed"],
+      });
       actual[label] = {
         get: items
           .filter((item) => item && canReadInboxItem(item, reader))
