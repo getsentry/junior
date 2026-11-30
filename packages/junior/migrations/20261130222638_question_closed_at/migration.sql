@@ -3,8 +3,7 @@ ALTER TABLE "junior_questions" ADD COLUMN "closed_at" timestamp with time zone;-
 -- one still closes and dismisses only the item while this release rolls
 -- out. This trigger copies the item's `closed_at` to its question when
 -- such a close lands. New code sets the question's `closed_at` in the same
--- transaction, so the trigger then changes nothing. A later release drops
--- it.
+-- transaction, so the trigger then changes nothing.
 CREATE OR REPLACE FUNCTION "junior_inbox_items_legacy_question_closed_at"()
 RETURNS trigger
 LANGUAGE plpgsql
