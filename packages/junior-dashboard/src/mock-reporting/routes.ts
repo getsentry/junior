@@ -132,6 +132,7 @@ import {
   createMockSpaceRoutes,
   mockSpaceForWork,
   startMockConversationInSpace,
+  withMockSpace,
 } from "./spaces";
 
 function viewerIdentity(viewer: User) {
@@ -382,7 +383,7 @@ export function createMockReportingApi(): Hono<{
         data.role === "assistant" &&
         data.messageId === body.data.messageId,
     );
-    if (!source?.canFork || !reply) {
+    if (!source || !withMockSpace(source).canFork || !reply) {
       return errorResponse("Conversation not found.", 404);
     }
     return jsonResponse(forkConversationResponseSchema, {
