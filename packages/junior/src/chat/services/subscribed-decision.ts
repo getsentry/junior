@@ -30,6 +30,8 @@ export type SubscribedReplyReason =
   (typeof SubscribedReplyReason)[keyof typeof SubscribedReplyReason];
 
 export interface SubscribedDecisionInput {
+  /** Author of the latest message, from the platform that delivered it. */
+  author?: { isBot: boolean; name?: string | undefined } | undefined;
   rawText: string;
   text: string;
   conversationContext?: string | undefined;
@@ -350,7 +352,17 @@ function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
   };
 }
 
-function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
+function describeAuthor(author: SubscribedDecisionInput["author"]): string {
+  if (!author) {
+    return "unknown";
+  }
+  return `${author.name ?? "unknown"} (${author.isBot ? "a bot" : "a person"})`;
+}
+
+function buildRouterPrompt(
+  input: SubscribedDecisionInput,
+  evidence: RouterEvidence,
+): string {
   const transcript =
     evidence.entries.length > 0
       ? evidence.entries
@@ -389,7 +401,8 @@ function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
     ">>> LATEST PRIOR ASSISTANT MESSAGE END",
     ">>> LATEST MESSAGE START",
     "Assess whether the assistant should reply to the exact latest message below.",
-    rawText.trim() || "[attachment-only message]",
+    `Author: ${describeAuthor(input.author)}`,
+    input.rawText.trim() || "[attachment-only message]",
     ">>> LATEST MESSAGE END",
   ]
     .filter((part): part is string => part !== undefined)
@@ -520,7 +533,7 @@ export async function decideSubscribedThreadReply(
   try {
     const result = await args.completeDecision({
       modelId: args.modelId,
-      state: buildRouterPrompt(rawText, evidence),
+      state: buildRouterPrompt(args.input, evidence),
       questions: buildSubscribedReplyRouterQuestions(args.botUserName),
       metadata: {
         modelId: args.modelId,

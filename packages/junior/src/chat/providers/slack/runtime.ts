@@ -375,6 +375,14 @@ function actorUserName(message: Message): string | undefined {
   return getMessageActorIdentity(message)?.userName;
 }
 
+function latestMessageAuthor(message: Message) {
+  const actor = getMessageActorIdentity(message);
+  return {
+    isBot: message.author.isBot === true,
+    name: actor?.fullName || actor?.userName || undefined,
+  };
+}
+
 /** Build the Slack event runtime that routes mentions and subscribed messages. */
 export function createSlackTurnRuntime<
   TPreparedState,
@@ -1121,6 +1129,7 @@ export function createSlackTurnRuntime<
 
           const decision: SubscribedReplyDecision =
             await deps.decideSubscribedReply({
+              author: latestMessageAuthor(message),
               rawText: combinedText.rawText,
               text: combinedText.userText,
               conversationContext:

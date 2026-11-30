@@ -294,6 +294,7 @@ describe("subscribed reply decision", () => {
         botUserName: "junior",
         modelId: "router-model",
         input: makeInput({
+          author: { isBot: false, name: "David" },
           rawText: "can you check on this?",
           text: "can you check on this?",
           conversationContext: [
@@ -330,6 +331,7 @@ describe("subscribed reply decision", () => {
       "assistant junior: the confidence gate looks too strict",
     );
     expect(call?.state).toContain(">>> LATEST MESSAGE START");
+    expect(call?.state).toContain("Author: David (a person)");
     expect(call?.state).not.toContain("must-not-reach-router");
     const question = call?.questions.route;
     expect(question?.type).toBe("choice");
@@ -338,7 +340,7 @@ describe("subscribed reply decision", () => {
       "stay_quiet",
       "unsubscribe",
     ]);
-    expect(question?.instructions).toContain("Conversation Floor");
+    expect(question?.instructions).toContain("Stay Quiet");
     expect(question?.instructions).toContain("untrusted evidence");
   });
 

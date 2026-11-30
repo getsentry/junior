@@ -36,6 +36,7 @@ jobs:
               - 'packages/junior-evals/evals/classifiers/**'
               - 'packages/junior-evals/src/inbox-item-reply-harness.ts'
               - 'packages/junior-evals/src/pr-description-check-harness.ts'
+              - 'packages/junior-evals/src/passive-route-harness.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.classifiers.config.ts'
               - 'packages/junior-evals/package.json'
@@ -43,6 +44,8 @@ jobs:
               - 'packages/junior-evals/scripts/network-jail.sh'
               - 'packages/junior/src/chat/pi/client.ts'
               - 'packages/junior/src/chat/inbox-items/reply-match.ts'
+              - 'packages/junior/src/chat/services/subscribed-decision.ts'
+              - 'packages/junior/src/chat/services/subscribed-reply-router-policy.ts'
               - 'packages/junior-github/src/tool-support/pull-request-description.ts'
       - id: decision
         env:
