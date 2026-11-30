@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
@@ -105,6 +106,7 @@ describe("agent resume", () => {
     };
     await saveTurnCheckpoint({
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      source: createWebSource(conversationId),
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -140,6 +142,7 @@ describe("agent resume", () => {
     };
     await saveTurnCheckpoint({
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      source: createWebSource(conversationId),
       mode: "paused",
       reason: "yield",
       conversationId,
@@ -209,6 +212,7 @@ describe("agent resume", () => {
     const conversationId = "local:test:input-commit-lost";
     const turnId = "turn-input-commit-lost";
     await saveTurnCheckpoint({
+      source: createWebSource(conversationId),
       mode: "running",
       conversationId,
       turnId,
@@ -239,6 +243,7 @@ describe("agent resume", () => {
     const turnId = "turn-auth-slice-limit";
     await saveTurnCheckpoint({
       maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+      source: createWebSource(conversationId),
       mode: "paused",
       reason: "auth",
       conversationId,

@@ -97,7 +97,7 @@ interface TurnCheckpointWrite {
   destinationVisibility?: ConversationPrivacy | undefined;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
-  source?: Source | undefined;
+  source: Source;
   surface?: AgentTurnSurface | undefined;
   /** Tool calls charged to this turn; survives history replacement. */
   cumulativeToolCallCount?: number | undefined;
@@ -225,6 +225,7 @@ function sharedWrite(
 ) {
   return {
     conversationId: args.conversationId,
+    source: args.source,
     turnId: args.turnId,
     ...definedProps({
       actor: args.actor,
@@ -233,7 +234,6 @@ function sharedWrite(
       destination: args.destination,
       destinationVisibility: args.destinationVisibility,
       dispatchId: args.dispatchId ?? latest?.dispatchId,
-      source: args.source,
       surface: args.surface ?? latest?.surface,
       traceContext: latest?.traceContext ?? traceContext,
       cumulativeToolCallCount:
@@ -462,6 +462,7 @@ export async function pauseLostWorkerTurn(
     sliceId: turn.sliceId,
     maxSlicesPerTurn,
     messages: turn.piMessages,
+    source: turn.source,
     lostWorkerResumeCount: (turn.lostWorkerResumeCount ?? 0) + 1,
     errorMessage: LOST_WORKER_RESUME_MESSAGE,
   });
