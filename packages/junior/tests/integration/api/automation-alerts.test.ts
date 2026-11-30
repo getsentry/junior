@@ -26,6 +26,7 @@ import {
   saveScheduledAutomation,
 } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
+import { measureSql } from "../../fixtures/sql-budget";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -456,6 +457,51 @@ describe("Automation alerts", () => {
     expect((await asCreator.dismiss(alert!.id)).status).toBe(200);
     await heartbeat();
     expect(await asCreator.alerts(task.id)).toEqual([]);
+  });
+
+  it("reads the alerts of every Automation at a heartbeat in the same statements", async () => {
+    // GitHub events are off without a webhook secret, so each trigger is
+    // unavailable and each heartbeat checks its alert.
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "");
+    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const creator = await user("creator@example.com");
+    const asCreator = alertApi(fixture, creator);
+    const unavailable = (id: string) =>
+      createEventAutomation(getDb(), {
+        id,
+        createdAtMs: NOW_MS,
+        createdBy: { slackUserId: `U-${creator.email}` },
+        creatorIdentityId: creator.identities.find(
+          (identity) => identity.provider === "slack",
+        )!.id,
+        credentialMode: "creator",
+        destination: PUBLIC_CHANNEL,
+        destinationVisibility: "public",
+        outcomes: [],
+        task: { kind: "instruction", instruction: "Post a digest of the PR." },
+        title: `PR digest ${id}`,
+        trigger: {
+          namespace: "github",
+          resourceType: "pull_request",
+          identifier: "GETSENTRY/JUNIOR#42",
+          label: "PR 42",
+          events: ["pull_request.merged"],
+        },
+      });
+    await unavailable("event_one");
+    await heartbeat();
+    const one = await measureSql(heartbeat);
+
+    // Each open alert is already right, so more of them read in the same
+    // statements and write nothing.
+    await unavailable("event_two");
+    await unavailable("event_three");
+    const three = await measureSql(heartbeat);
+    expect(three.sql.statements).toBe(one.sql.statements);
+    for (const id of ["event_one", "event_two", "event_three"]) {
+      const [alert] = await asCreator.alerts(id);
+      expect(alert!.body).toMatch(/^Trigger unavailable: /);
+    }
   });
 
   it("syncs the alert of an event trigger with the plugins at each heartbeat", async () => {
