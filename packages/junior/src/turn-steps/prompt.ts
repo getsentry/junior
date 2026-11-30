@@ -113,7 +113,7 @@ async function platformPromptLayout(
       },
     ],
     messages: [
-      capabilitySectionsFragment(),
+      capabilitySectionsFragment(deps.app),
       resumeNote,
       turnContextFragment(deps),
       inputs({ format: formatInput }),

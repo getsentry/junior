@@ -27,13 +27,15 @@ import {
   ACTOR,
   createTurnHarness,
   hostTurnTools,
+  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 
 // The plugin tools of a core Turn, as the app builds them: main's direct
-// plugin tools, the plugin hooks around every call, and a plugin tool's
-// sign-in through the host's gate. Only Slack and the model are fakes.
+// plugin tools, the catalog tools through `searchTools` and `executeTool`,
+// the plugin hooks around every call, and a plugin tool's sign-in through
+// the host's gate. Only Slack and the model are fakes.
 
 const READ_ONLY = {
   destructiveHint: false,
@@ -121,6 +123,46 @@ const hooksPlugin = defineJuniorPlugin({
   },
 });
 
+// A plugin with only catalog tools: one that needs review, and one that its
+// `disabledTools` hook turns off. `onBuild` counts each build of its tools.
+function catalogPlugin(onBuild: () => void = () => {}) {
+  return defineJuniorPlugin({
+    manifest: {
+      name: "catalog",
+      displayName: "Catalog",
+      description: "Catalog test tools",
+    },
+    hooks: {
+      tools: () => {
+        onBuild();
+        return {
+          lookup: definePluginTool({
+            approvalMode: "review",
+            annotations: READ_ONLY,
+            outputSchema: pluginToolOutputSchema,
+            description: "Look up a record.",
+            inputSchema: z.object({ id: z.string() }),
+            execute: (input) => ({ input }),
+          }),
+          locked: definePluginTool({
+            approvalMode: "approve",
+            annotations: READ_ONLY,
+            outputSchema: pluginToolOutputSchema,
+            description: "A locked tool.",
+            inputSchema: z.object({}),
+            execute: () => ({ ok: true }),
+          }),
+        };
+      },
+      disabledTools: () => ({ locked: "Locked in tests." }),
+      beforeToolExecute({ decision, tool }) {
+        if (tool.name !== "catalog_lookup") return;
+        decision.replaceInput({ id: `${String(tool.input["id"])}-hooked` });
+      },
+    },
+  });
+}
+
 describe("the plugin tools of a core Turn", () => {
   beforeEach(() => {
     resetSlackApiMockState();
@@ -154,7 +196,7 @@ describe("the plugin tools of a core Turn", () => {
     expect(reviews).toHaveLength(1);
   });
 
-  it("runs plugin hooks around each call, and gives no deferred plugin tool", async () => {
+  it("runs plugin hooks around each call, and names executeTool for a catalog tool", async () => {
     await startHarness([hooksPlugin]);
     await setModelReplies([
       callReply("hooks_echo", { text: "hi" }),
@@ -181,8 +223,101 @@ describe("the plugin tools of a core Turn", () => {
     );
     expect(time).toMatchObject({ toolName: "systemTime", isError: true });
     expect(JSON.stringify(time?.content)).toContain("Time is off limits.");
-    expect(hidden).toMatchObject({ toolName: "hooks_hidden", isError: true });
-    expect(JSON.stringify(hidden?.content)).toContain("hooks_hidden");
+    expect(hidden).toMatchObject({
+      toolName: "hooks_hidden",
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "`hooks_hidden` is a catalog tool, not in your tool list. Call executeTool with tool_name `hooks_hidden` and the same arguments.",
+        },
+      ],
+    });
+  });
+
+  it("runs a catalog tool through executeTool, with the hooks and review of that tool", async () => {
+    let builds = 0;
+    await startHarness([catalogPlugin(() => (builds += 1))]);
+    const reviews = mockGuardianModel(["allow"]);
+    await setModelReplies([
+      callReply("executeTool", {
+        tool_name: "catalog_lookup",
+        arguments: { id: "a1" },
+      }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "Look it up." });
+
+    await harness.runUntilIdle();
+
+    const turn = await harness.turn(turnId);
+    expect(turn.state).toBe("completed");
+    // Guardian decides the target tool and the input that the hook replaced.
+    expect(reviews).toEqual([
+      expect.objectContaining({
+        input: { id: "a1-hooked" },
+        tool: expect.objectContaining({ name: "catalog_lookup" }),
+      }),
+    ]);
+    await expect(toolResults()).resolves.toMatchObject([
+      {
+        toolName: "executeTool",
+        isError: false,
+        details: { input: { id: "a1-hooked" } },
+      },
+    ]);
+    // The step's tools build main's plugin tools once, and its prompt reads
+    // that plan.
+    expect(builds).toBe(turn.stepSeq);
+    expect(await harness.history()).toContainEqual(
+      turnContext(
+        "<disabled-tools>",
+        "`catalog_locked`: Locked in tests.",
+        "</disabled-tools>",
+      ),
+    );
+  });
+
+  it("refuses a disabled catalog tool and an unknown name, and searchTools lists a source", async () => {
+    await startHarness([catalogPlugin()]);
+    await setModelReplies([
+      callReply("executeTool", { tool_name: "catalog_locked" }),
+      callReply("executeTool", { tool_name: "catalog_lookp" }),
+      callReply("searchTools", { source: "catalog" }),
+      done,
+    ]);
+    const { turnId } = await harness.send({ text: "Try them." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const [locked, unknown, search] = await toolResults();
+    expect(locked).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "catalog_locked is disabled in this Turn. Locked in tests. Do not call it again in this Turn.",
+        },
+      ],
+    });
+    expect(unknown).toMatchObject({ isError: true });
+    expect(JSON.stringify(unknown?.content)).toContain(
+      "Call executeTool again with the exact name as tool_name.",
+    );
+    expect(JSON.stringify(unknown?.content)).toContain("catalog_lookup");
+    expect(search).toMatchObject({
+      isError: false,
+      details: {
+        source: "catalog",
+        tools: [
+          expect.objectContaining({ tool_name: "catalog_locked" }),
+          expect.objectContaining({ tool_name: "catalog_lookup" }),
+        ],
+      },
+    });
   });
 
   it("reviews the input that a hook replaced, which is the input that runs", async () => {

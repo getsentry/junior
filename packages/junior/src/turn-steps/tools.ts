@@ -1,8 +1,8 @@
 // The tools of each step of a core Turn: the current time, `loadSkill`, the
-// web tools, main's sandbox file and shell tools, and main's direct plugin
-// tools. The Turn's requester gives the credentials, and the sandbox starts
-// on the first call that needs it. Plugin hooks run around each call, and
-// main's Guardian reviews each call that needs review.
+// web tools, main's sandbox file and shell tools, main's plugin tools, and
+// main's catalog tools `searchTools` and `executeTool`. The Turn's requester
+// gives the credentials, and the sandbox starts on the first call that needs
+// it. Plugin hooks run around each call, and Guardian reviews it.
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";
@@ -22,7 +22,6 @@ import {
   type ToolHookResult,
 } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { planToolExposure } from "@/chat/tool-exposure";
 import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -31,11 +30,23 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
-import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import {
+  EXECUTE_TOOL_NAME,
+  prepareCatalogToolCall,
+  resolveCatalogToolCall,
+} from "@/chat/tool-support/catalog-tool-call";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+import {
+  disabledToolMessage,
+  type AnyToolDefinition,
+} from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
+import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import { createWriteFileTool } from "@/chat/tools/sandbox/write-file";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import { createSystemTimeTool } from "@/chat/tools/system-time";
@@ -54,7 +65,8 @@ import type { TurnLimits } from "./limits";
 import { findTurnRequester } from "./requester";
 import { findTurnSkills } from "./skills";
 import { buildTurnToolContext } from "./tool-context";
-import { turnToolHooks } from "./tool-hooks";
+import { turnToolHooks, type PreparedCall } from "./tool-hooks";
+import { planStepTools } from "./tool-plan";
 import { createTurnToolReview } from "./tool-review";
 import type { TurnContextDeps } from "./turn-context";
 
@@ -74,28 +86,54 @@ type RunTool = (
   context: ToolExecutionContext,
 ) => Promise<unknown>;
 
-// Main's plugin hooks of one step. As on main, `beforeToolExecute` runs
-// before review, so Guardian decides the input that runs. The call then
-// runs with that input and the hooks' env.
-function stepPluginHooks(pluginHooks: PluginHookRunner) {
-  const prepared = new Map<string, ToolHookResult>();
+type PreparedStepCall = PreparedCall & { before: ToolHookResult };
+
+// The call that each tool call of one step runs: its `executeTool` target,
+// or itself. As on main, a disabled tool fails before the plugin hooks, and
+// `beforeToolExecute` runs before review, so Guardian decides the input that
+// runs. The call then runs with that input and the hooks' env.
+function stepPluginHooks(
+  pluginHooks: PluginHookRunner,
+  catalogTools: Record<string, AnyToolDefinition>,
+) {
+  const prepared = new Map<string, PreparedStepCall>();
   return {
-    async prepareCall(call: ToolCall, tool: AnyToolDefinition) {
+    async prepareCall(
+      call: ToolCall,
+      tool: AnyToolDefinition,
+    ): Promise<PreparedCall> {
+      const target =
+        call.name === EXECUTE_TOOL_NAME
+          ? prepareCatalogToolCall(
+              resolveCatalogToolCall(call.arguments, catalogTools),
+            )
+          : {
+              toolName: call.name,
+              definition: tool,
+              arguments: toolInputSchema.parse(
+                tool.prepareArguments
+                  ? tool.prepareArguments(call.arguments)
+                  : call.arguments,
+              ),
+            };
+      const { toolName, definition } = target;
+      if (definition.disabledReason) {
+        throw new ToolInputError(
+          disabledToolMessage(toolName, definition.disabledReason),
+        );
+      }
       const before = await pluginHooks.beforeToolExecute({
-        name: call.name,
-        input: toolInputSchema.parse(
-          tool.prepareArguments
-            ? tool.prepareArguments(call.arguments)
-            : call.arguments,
-        ),
+        name: toolName,
+        input: target.arguments,
       });
-      prepared.set(call.id, before);
-      return before.input;
+      const result = { toolName, tool: definition, input: before.input };
+      prepared.set(call.id, { ...result, before });
+      return result;
     },
-    prepared(callId: string): ToolHookResult {
-      const before = prepared.get(callId);
-      if (!before) throw new Error(`Tool call ${callId} was not prepared`);
-      return before;
+    prepared(callId: string): PreparedStepCall {
+      const call = prepared.get(callId);
+      if (!call) throw new Error(`Tool call ${callId} was not prepared`);
+      return call;
     },
     afterToolExecute: pluginHooks.afterToolExecute,
   };
@@ -118,7 +156,7 @@ function coreTool(
     parameters: tool.inputSchema,
     replay: tool.annotations?.idempotentHint ? "safe" : "never",
     async execute(_args, context) {
-      const before = pluginHooks.prepared(context.callId);
+      const { before } = pluginHooks.prepared(context.callId);
       const result = normalizeToolResult(
         await run(toolExecutionInput(before), context),
         {
@@ -272,9 +310,8 @@ async function turnTools(
       { canSendFilesToActiveConversation: false },
     ),
   };
-  const pluginHooks = stepPluginHooks(pluginHookRunner);
-  const sandboxTools = Object.entries(SANDBOX_TOOLS).map(
-    ([name, create]) => [name, create()] as const,
+  const sandboxTools = Object.fromEntries(
+    Object.entries(SANDBOX_TOOLS).map(([name, create]) => [name, create()]),
   );
   const toolContext = await buildTurnToolContext(
     deps,
@@ -285,85 +322,140 @@ async function turnTools(
   // As on main, a Turn with an `only` list gets no plugin tools.
   const pluginTools = toolContext.listedTools?.only
     ? {}
-    : planToolExposure(
-        getPluginTools(
-          toolContext,
-          createPluginToolSandbox(sandbox, {
-            handleAuthSignal: async (details) =>
-              throwSandboxAuthRequired(details),
-          }),
-        ),
-      ).directTools;
+    : getPluginTools(
+        toolContext,
+        createPluginToolSandbox(sandbox, {
+          handleAuthSignal: async (details) =>
+            throwSandboxAuthRequired(details),
+        }),
+      );
   for (const name of Object.keys(pluginTools)) {
     if (name in hostTools || name in SANDBOX_TOOLS) {
       throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
     }
   }
-  return {
-    definitions: [
-      ...Object.entries(hostTools).map(([name, tool]) =>
-        coreTool(
+  const plan = planStepTools(deps.app, turn, {
+    ...hostTools,
+    ...sandboxTools,
+    ...pluginTools,
+  });
+  if (
+    plan.directTools[SEARCH_TOOLS_NAME] ||
+    plan.directTools[EXECUTE_TOOL_NAME]
+  ) {
+    throw new Error(
+      `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
+    );
+  }
+  const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
+  const gated = (tool: ToolDefinition) =>
+    withAuthGate(deps, turn, requester, tool);
+  // Each tool that a step can run, directly or as an `executeTool` target.
+  const runnable = new Map<string, ToolDefinition>([
+    ...Object.entries(hostTools).map(
+      ([name, tool]) =>
+        [
           name,
-          tool,
-          (input, { callId, signal }) =>
-            Promise.resolve(
-              tool.execute!(input, { signal, toolCallId: callId }),
-            ),
-          pluginHooks,
-        ),
-      ),
-      ...sandboxTools.map(([name, tool]) =>
-        withAuthGate(
-          deps,
-          turn,
-          requester,
           coreTool(
             name,
             tool,
-            (input, context) =>
-              sandbox.tools.execute({
-                toolName: name,
-                input: sandboxInput(name, input, context),
-                signal: context.signal,
-              }),
+            (input, { callId, signal }) =>
+              Promise.resolve(
+                tool.execute!(input, { signal, toolCallId: callId }),
+              ),
             pluginHooks,
           ),
-        ),
-      ),
-      ...Object.entries(pluginTools).map(([name, tool]) =>
-        withAuthGate(
-          deps,
-          turn,
-          requester,
-          withAuthSignalResult(
+        ] as const,
+    ),
+    ...Object.entries(sandboxTools).map(
+      ([name, tool]) =>
+        [
+          name,
+          gated(
             coreTool(
               name,
               tool,
-              (input, { callId, signal }) =>
-                Promise.resolve(
-                  tool.execute!(input, {
-                    signal,
-                    toolCallId: callId,
-                    conversationPrivacy: toolContext.conversationPrivacy,
-                  }),
-                ),
+              (input, context) =>
+                sandbox.tools.execute({
+                  toolName: name,
+                  input: sandboxInput(name, input, context),
+                  signal: context.signal,
+                }),
               pluginHooks,
             ),
           ),
-        ),
+        ] as const,
+    ),
+    ...Object.entries(pluginTools).map(
+      ([name, tool]) =>
+        [
+          name,
+          gated(
+            withAuthSignalResult(
+              coreTool(
+                name,
+                tool,
+                (input, { callId, signal }) =>
+                  Promise.resolve(
+                    tool.execute!(input, {
+                      signal,
+                      toolCallId: callId,
+                      conversationPrivacy: toolContext.conversationPrivacy,
+                    }),
+                  ),
+                pluginHooks,
+              ),
+            ),
+          ),
+        ] as const,
+    ),
+  ]);
+  const searchTools = createSearchToolsTool(plan.catalogTools, {
+    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+    modelId: deps.app.config.bot.fastModelId,
+  });
+  const executeTool = createExecuteToolTool();
+  const listedTools = new Map<string, AnyToolDefinition>([
+    ...Object.entries(plan.directTools),
+    [SEARCH_TOOLS_NAME, searchTools],
+    [EXECUTE_TOOL_NAME, executeTool],
+  ]);
+  return {
+    definitions: [
+      ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
+      coreTool(
+        SEARCH_TOOLS_NAME,
+        searchTools,
+        (input, { callId, signal }) =>
+          Promise.resolve(
+            searchTools.execute!(input, { signal, toolCallId: callId }),
+          ),
+        pluginHooks,
       ),
+      {
+        name: EXECUTE_TOOL_NAME,
+        description: executeTool.description,
+        parameters: executeTool.inputSchema,
+        replay: "never",
+        // `prepareCall` resolved the target, which runs as it does directly.
+        execute: (args, context) =>
+          runnable
+            .get(pluginHooks.prepared(context.callId).toolName)!
+            .execute(args, context),
+      },
     ],
     hooks: turnToolHooks({
       ctx: deps,
       limits,
       turnId: turn.turnId,
       review,
-      tools: new Map<string, AnyToolDefinition>([
-        ...Object.entries(hostTools),
-        ...sandboxTools,
-        ...Object.entries(pluginTools),
-      ]),
+      tools: listedTools,
       prepareCall: pluginHooks.prepareCall,
+      routes: {
+        catalogTools: plan.catalogTools,
+        modelToolNames: new Set(listedTools.keys()),
+        scriptTools: plan.scriptTools,
+      },
       workspace: sandbox.workspace,
     }),
     close: () => sandbox.close(),
