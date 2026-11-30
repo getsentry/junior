@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFreshAppContext } from "../../fixtures/app-context";
+import {
+  installFreshAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
 import {
   createTestMessage,
   createTestThread,
@@ -13,7 +16,8 @@ import {
 } from "@/chat/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { resetTestEnv } from "../../fixtures/stub-env";
-import { getAppContext } from "@/app/context";
+
+const testApp = useAppContext();
 
 const listThreadRepliesMock = vi.fn();
 // Inline vision summaries are the fallback when a profile model cannot read
@@ -38,11 +42,11 @@ async function createRuntime(
   vi.resetModules();
   const app = await installFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
-  return createTestChatRuntime(app, args);
+  return { app, ...createTestChatRuntime(app, args) };
 }
 
 function createReplyAgentRunner() {
-  return createModelAgentRunnerForRun(getAppContext(), () =>
+  return createModelAgentRunnerForRun(testApp(), () =>
     createModelStream([{ type: "text", text: "ok" }]),
   );
 }
@@ -76,7 +80,7 @@ describe("bot image hydration", () => {
       },
     ]);
 
-    const { slackRuntime } = await createRuntime(
+    const { app, slackRuntime } = await createRuntime(
       {
         services: {
           visionContext: {
@@ -128,8 +132,7 @@ describe("bot image hydration", () => {
       meta: { slackTs: "1700000000.100" },
       author: { userId: "U-user", userName: "user" },
     });
-    const { getAppContext } = await import("@/app/context");
-    await persistConversationMessages(getAppContext(), {
+    await persistConversationMessages(app, {
       conversation: seededConversation,
       conversationId: "slack:C0IMAGE:1700000000.000",
     });
@@ -203,7 +206,7 @@ describe("bot image hydration", () => {
       text: "Rebuilt screenshot summary",
       message: {} as never,
     }));
-    const { slackRuntime } = await createRuntime(
+    const { app, slackRuntime } = await createRuntime(
       {
         services: {
           visionContext: {
@@ -230,8 +233,7 @@ describe("bot image hydration", () => {
       },
       author: { userId: "U-user", userName: "user" },
     });
-    const { getAppContext } = await import("@/app/context");
-    await persistConversationMessages(getAppContext(), {
+    await persistConversationMessages(app, {
       conversation: seededConversation,
       conversationId: threadId,
     });
@@ -260,16 +262,14 @@ describe("bot image hydration", () => {
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
     expect(
-      (await loadConversationVisionCache(getAppContext(), threadId)).byFileId[
-        "F_EXPIRED"
-      ],
+      (await loadConversationVisionCache(app, threadId)).byFileId["F_EXPIRED"],
     ).toEqual(
       expect.objectContaining({ summary: "Rebuilt screenshot summary" }),
     );
   });
 
   it("does not hydrate thread images when AI_VISION_MODEL is explicitly empty", async () => {
-    const { slackRuntime } = await createRuntime({
+    const { app, slackRuntime } = await createRuntime({
       services: {
         visionContext: {
           listThreadReplies: listThreadRepliesMock,
@@ -323,8 +323,7 @@ describe("bot image hydration", () => {
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
     const conversation = coerceThreadConversationState(await thread.getState());
-    const { getAppContext } = await import("@/app/context");
-    await hydrateConversationMessages(getAppContext(), {
+    await hydrateConversationMessages(app, {
       conversation,
       conversationId: thread.id,
     });
@@ -468,8 +467,7 @@ describe("bot image hydration", () => {
     const conversation = coerceThreadConversationState(
       await secondThread.getState(),
     );
-    const { getAppContext } = await import("@/app/context");
-    await hydrateConversationMessages(getAppContext(), {
+    await hydrateConversationMessages(secondRuntime.app, {
       conversation,
       conversationId: secondThread.id,
     });
@@ -486,7 +484,7 @@ describe("bot image hydration", () => {
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
     const visionCache = await loadConversationVisionCache(
-      getAppContext(),
+      secondRuntime.app,
       secondThread.id,
     );
     expect(visionCache.byFileId["F_OLD"]?.summary).toBe(
@@ -533,10 +531,7 @@ describe("bot image hydration", () => {
             downloadFile: downloadFileMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(
-            getAppContext(),
-            streamForRun,
-          ),
+          agentRunner: createModelAgentRunnerForRun(testApp(), streamForRun),
         },
       },
       {
@@ -669,10 +664,7 @@ describe("bot image hydration", () => {
             downloadFile: downloadFileMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(
-            getAppContext(),
-            streamForRun,
-          ),
+          agentRunner: createModelAgentRunnerForRun(testApp(), streamForRun),
         },
       },
       {
@@ -771,10 +763,7 @@ describe("bot image hydration", () => {
             listThreadReplies: listThreadRepliesMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(
-            getAppContext(),
-            streamForRun,
-          ),
+          agentRunner: createModelAgentRunnerForRun(testApp(), streamForRun),
         },
       },
       {

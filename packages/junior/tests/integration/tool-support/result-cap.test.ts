@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { guardianAppDeps } from "../../fixtures/guardian-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -20,6 +19,9 @@ import {
   TOOL_RESULT_MAX_CHARS,
 } from "@/chat/tool-support/result-cap";
 import { mswServer } from "../../msw/server";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BIG_TEXT = "x".repeat(TOOL_RESULT_MAX_CHARS + 5_000);
 
@@ -82,7 +84,7 @@ function agentTools(
   toolDefinitions: Record<string, AnyToolDefinition> = definitions,
 ) {
   const tools = createPiAgentTools(
-    getAppContext(),
+    testApp(),
     toolDefinitions,
     new SkillSandbox([], []),
     {
@@ -94,7 +96,7 @@ function agentTools(
       conversationPrivacy: "private",
       actionReview: allowAll(),
       codeMode: {
-        maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+        maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
         countToolCall: () => 1,
         workspace: { writeFiles },
       },
@@ -132,7 +134,7 @@ async function bigMcpTool(): Promise<{
   mswServer.use(
     http.all(mcpUrl, async ({ request }) => transport.handleRequest(request)),
   );
-  const manager = new McpToolManager(getAppContext(), [
+  const manager = new McpToolManager(testApp(), [
     {
       dir: "/plugins/docs",
       skillsDir: "/plugins/docs/skills",

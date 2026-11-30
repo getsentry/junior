@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import {
   pauseConversationDelivery,
@@ -7,12 +6,15 @@ import {
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const conversationId = "slack:C123:1700000000.100";
 
 describe("automated-turn limit notice", () => {
   it("stops the Conversation and posts no notice in a detached thread", async () => {
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -25,21 +27,21 @@ describe("automated-turn limit notice", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseConversationDelivery(getAppContext(), conversationId);
+    await pauseConversationDelivery(testApp(), conversationId);
 
     const reached = { consecutiveAutomatedTurns: 3, reached: true };
-    await stopAtAutomatedTurnLimit(getAppContext(), {
+    await stopAtAutomatedTurnLimit(testApp(), {
       conversationId,
       maxTurns: 3,
       update: reached,
     });
     await expect(
-      getConversationStoppedAtMs(getAppContext(), conversationId),
+      getConversationStoppedAtMs(testApp(), conversationId),
     ).resolves.toEqual(expect.any(Number));
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeConversationDelivery(getAppContext(), conversationId);
-    await stopAtAutomatedTurnLimit(getAppContext(), {
+    await resumeConversationDelivery(testApp(), conversationId);
+    await stopAtAutomatedTurnLimit(testApp(), {
       conversationId,
       maxTurns: 3,
       update: reached,
