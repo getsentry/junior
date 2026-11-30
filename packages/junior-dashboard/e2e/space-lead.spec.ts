@@ -78,7 +78,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await screenshot(page, "space-lead");
 
   // The folded row opens in place to the updates.
-  await transcript.getByRole("button", { name: /^3 routine updates/ }).click();
+  await transcript.getByRole("button", { name: /^3 events/ }).click();
   await expect(transcript.getByText(LATENCY_FINISHED)).toHaveCount(2);
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeVisible();
   await expect(transcript.getByText(SENTAUR_WAITING)).toBeVisible();

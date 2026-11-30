@@ -59,11 +59,6 @@ function isEventMessage(message: TranscriptViewMessage): boolean {
   );
 }
 
-/** True for a message that a Watch delivered: a child update or a provider Event. */
-function isWatchEventMessage(message: TranscriptViewMessage): boolean {
-  return isEventMessage(message) && message.eventWatchId !== undefined;
-}
-
 function entryStartMs(entry: RenderedTranscriptEntry): number | undefined {
   if (entry.kind === "tool") {
     return entry.part.startedTimestamp ?? entry.timestamp;
@@ -120,15 +115,9 @@ export function activityGroupDurationMs(
 
 /** Build a uniform collapsed label for one activity group. */
 export function activityGroupLabel(entries: RenderedTranscriptEntry[]): string {
-  // A run of Watch Events only took time between deliveries, not work.
-  if (
-    entries.every(
-      (entry) => entry.kind === "message" && isWatchEventMessage(entry.message),
-    )
-  ) {
-    return countLabel(entries.length, "1 routine update", "routine updates");
-  }
   const count = countLabel(entries.length, "1 event", "events");
+  // A run of Event messages only took time between deliveries, not work.
+  if (entries.every((entry) => entry.kind === "message")) return count;
   const durationMs = activityGroupDurationMs(entries);
   if (typeof durationMs !== "number" || durationMs <= 0) return count;
   return `${count} · ${formatDuration(durationMs)}`;

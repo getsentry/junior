@@ -482,7 +482,6 @@
     "packages/junior-dashboard/src/client/conversations/PendingMailboxStack.tsx": 4,
     "packages/junior-dashboard/src/client/conversations/QuickQuestion.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/SlackMark.tsx": 2,
-    "packages/junior-dashboard/src/client/conversations/TranscriptActivityGroup.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/TranscriptAttachmentsDeliveredView.tsx": 1,
     "packages/junior-dashboard/src/client/conversations/TranscriptHeadingRow.tsx": 2,
     "packages/junior-dashboard/src/client/conversations/TranscriptLiveStep.tsx": 1,
