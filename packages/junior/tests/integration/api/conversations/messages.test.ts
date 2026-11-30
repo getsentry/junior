@@ -2,6 +2,7 @@ import { getAppContext } from "@/app/context";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { createAcpConversations } from "@/api/acp/conversations";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import {
@@ -11,7 +12,7 @@ import {
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { getChatConfig } from "@/chat/config";
 import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
-import { getDb, getSqlExecutor } from "@/chat/db";
+import { getConversationEventStore, getDb, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,
@@ -121,6 +122,43 @@ describe("conversation messages API", () => {
     );
     expect((await post(secret.conversationId, "join-private")).status).toBe(
       403,
+    );
+  });
+
+  it("takes a dashboard Message from the owner of an ACP session", async () => {
+    const { actor, conversationStore, queue, state } =
+      await createConversationFixture();
+    const conversationId = `local:acp:${"2".repeat(32)}`;
+    await createAcpConversations({
+      conversationStore,
+      eventStore: getConversationEventStore(),
+      queue,
+      state,
+    }).create({
+      conversationId,
+      user: await signedInViewer(actor.email),
+    });
+    const posted = await apiFor(actor.email).request(
+      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+      {
+        body: JSON.stringify({
+          idempotencyKey: "acp-dashboard-message",
+          message: "From the dashboard.",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(posted.status).toBe(200);
+    const pending = conversationPendingMessagesReportSchema.parse(
+      await (
+        await apiFor(actor.email).request(
+          `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/pending-messages`,
+        )
+      ).json(),
+    );
+    expect(pending.messages).toContainEqual(
+      expect.objectContaining({ text: "From the dashboard." }),
     );
   });
 

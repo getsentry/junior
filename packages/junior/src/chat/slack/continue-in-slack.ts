@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { ConversationAccess } from "@/api/conversations/access";
 import type { Conversation } from "@/chat/conversations/store";
-import { startedOnDashboard } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import {
   claimProviderConversation,
   getConversationIdByProviderConversation,
@@ -60,28 +60,18 @@ export type ContinueInSlackResult =
 /**
  * Return whether a Conversation can still move to a Slack thread.
  *
- * Only a dashboard root with no Location qualifies. The move is one-way, so
+ * Only a root with no Location qualifies. The move is one-way, so
  * a Conversation that has a Location never qualifies again.
  */
 export function isMovableToSlack(
-  conversation: Pick<
-    Conversation,
-    "location" | "parentConversationId" | "source"
-  >,
+  conversation: Pick<Conversation, "location" | "parentConversationId">,
 ): boolean {
-  return (
-    startedOnDashboard(conversation) &&
-    !conversation.location &&
-    !conversation.parentConversationId
-  );
+  return isTopLevel(conversation) && !conversation.location;
 }
 
 /** Return whether a viewer can move this public Conversation to Slack. */
 export function canContinueInSlack(
-  conversation: Pick<
-    Conversation,
-    "location" | "parentConversationId" | "source"
-  >,
+  conversation: Pick<Conversation, "location" | "parentConversationId">,
   access: Pick<ConversationAccess, "isParticipant" | "visibility"> | undefined,
 ): boolean {
   return (

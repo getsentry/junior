@@ -6689,10 +6689,10 @@
     "id": "intake:web-message-participants-only",
     "domain": "intake",
     "area": "web-api",
-    "behavior": "Only a Participant can add a message to an existing Conversation: a reader of a public one gets 403 until they Join. An unknown Conversation gets 404, and one that takes no web messages (not a dashboard root, Slack root, or Thread) gets 409.",
+    "behavior": "Only a Participant can add a message to an existing Conversation: a reader of a public one gets 403 until they Join. An unknown Conversation gets 404, and one that takes no web messages (a Task or a local CLI Conversation) gets 409.",
     "sources": [
       "packages/junior/src/api/conversations/create.ts:requireWebMessageConversation",
-      "packages/junior/src/chat/conversations/web-input.ts:acceptsWebMessages",
+      "packages/junior/src/chat/conversations/kind-behavior.ts:acceptsWebMessages",
       ".agents/skills/verify-junior/features/composer.md#read-only"
     ],
     "entryPoints": ["POST /api/conversations/:id/messages"],

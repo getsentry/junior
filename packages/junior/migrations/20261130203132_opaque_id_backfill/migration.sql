@@ -18,13 +18,6 @@ WHERE "source" IS NULL
     OR "conversation_id" LIKE 'local:web:%'
   );--> statement-breakpoint
 
--- An ACP session is an API Conversation, not a dashboard one. It takes no
--- dashboard Message and cannot move to Slack.
--- junior:bounded-backfill: runs once, on the few ACP sessions. Writers keep a stored Source.
-UPDATE "junior_conversations"
-SET "source" = 'api', "detail_version" = "detail_version" + 1
-WHERE "source" = 'web' AND "conversation_id" LIKE 'local:acp:%';--> statement-breakpoint
-
 -- An event automation run's id is its dispatch id. Readers take the dispatch
 -- from dispatch_id, as they do for a Scheduled automation run.
 -- junior:bounded-backfill: runs once. Settled runs have no writer, and few runs are running.

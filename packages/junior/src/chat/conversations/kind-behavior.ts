@@ -445,13 +445,13 @@ export function watcherStartedConversation(
 }
 
 /**
- * Return whether a person started this Conversation on the dashboard. An API
- * client's Conversation, such as an ACP session, is not one.
+ * Return whether a person can add a web Message to an existing
+ * Conversation. A Task or a local CLI Conversation takes none.
  */
-export function startedOnDashboard(
-  conversation: Pick<Conversation, "source">,
+export function acceptsWebMessages(
+  conversation: Pick<Conversation, "kind" | "source">,
 ): boolean {
-  return conversation.source === "web";
+  return conversation.kind !== "task" && conversation.source !== "local";
 }
 
 /** Return whether a person sent input from this Source. */

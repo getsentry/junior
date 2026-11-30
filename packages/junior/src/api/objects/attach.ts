@@ -1,6 +1,6 @@
 import { objectPresentation, type User } from "@sentry/junior-plugin-api";
 import { addConversationNote } from "@/chat/conversations/notes";
-import { acceptsWebMessages } from "@/chat/conversations/web-input";
+import { acceptsWebMessages } from "@/chat/conversations/kind-behavior";
 import { getConversationStore, getDb } from "@/chat/db";
 import {
   ANNOTATION_SUBJECT_KINDS,

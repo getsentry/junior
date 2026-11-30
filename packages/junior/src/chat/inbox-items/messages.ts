@@ -2,8 +2,8 @@ import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/chat/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
+import { acceptsWebMessages } from "@/chat/conversations/kind-behavior";
 import {
-  acceptsWebMessages,
   appendAndEnqueueWebMessage,
   webActorFromUser,
 } from "@/chat/conversations/web-input";

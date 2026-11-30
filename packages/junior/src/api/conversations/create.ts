@@ -6,8 +6,8 @@ import {
 } from "@/chat/attachments/uploads";
 import type { User } from "@sentry/junior-plugin-api";
 import type { WebActor } from "@/chat/actor";
+import { acceptsWebMessages } from "@/chat/conversations/kind-behavior";
 import {
-  acceptsWebMessages,
   webActorFromUser,
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
