@@ -5,7 +5,7 @@ import {
   defineJuniorPlugin,
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import {
@@ -81,11 +81,6 @@ async function pluginEvents(
 }
 
 describe("Quiet Events", () => {
-  afterEach(async () => {
-    await getAppContext().sql.close();
-    await getAppContext().state.close();
-  });
-
   // tests/integration/quiet-watch-events.test.ts covers delivery.
   it("lists only the events that start a Turn in the subscribe result", async () => {
     const events = await pluginEvents(createConversationWorkQueueTestAdapter());

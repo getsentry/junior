@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
@@ -15,11 +15,6 @@ import { useDatabase } from "../../fixtures/sql";
 useDatabase();
 
 describe("GitHub tool text", () => {
-  afterEach(async () => {
-    await getAppContext().sql.close();
-    await getAppContext().state.close();
-  });
-
   it("sends no Slack mention syntax to GitHub", async () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     const linked = await upsertIdentity(getAppContext(), getAppContext().sql, {
