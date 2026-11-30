@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -14,6 +14,9 @@ import { decodeImageId } from "@/chat/images/ids";
 import { testViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
 import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const COVER = await sharp({
   create: { width: 1200, height: 630, channels: 3, background: "#7553ff" },
@@ -21,19 +24,23 @@ const COVER = await sharp({
   .png()
   .toBuffer();
 
-function signedInApi(email = "viewer@example.com") {
+function signedInApi(appContext: AppContext, email = "viewer@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", testViewer(email));
     await next();
   });
-  app.route("/", createJuniorApi({ app: getAppContext() }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 
-async function resolveLinks(urls: string[], email?: string) {
+async function resolveLinks(
+  appContext: AppContext,
+  urls: string[],
+  email?: string,
+) {
   const query = new URLSearchParams(urls.map((url) => ["url", url]));
-  const response = await signedInApi(email).request(
+  const response = await signedInApi(appContext, email).request(
     `http://localhost/api/objects?${query}`,
   );
   expect(response.status).toBe(200);
@@ -71,7 +78,7 @@ describe("web page cards", () => {
     );
     const url = "https://www.youtube.com/watch?v=oembed-demo";
 
-    const { body, objects } = await resolveLinks([url]);
+    const { body, objects } = await resolveLinks(testApp(), [url]);
 
     expect(objects.get(url)).toMatchObject({
       objectType: "web_page",
@@ -93,7 +100,7 @@ describe("web page cards", () => {
     const thumbnail =
       facts?.type === "web_page" ? facts.thumbnailUrl : undefined;
     const id = thumbnail?.match(/^\/api\/images\/([^?]+)\?w=640$/)?.[1];
-    expect(id && decodeImageId(getAppContext(), id)).toEqual({
+    expect(id && decodeImageId(testApp(), id)).toEqual({
       ref: "https://i.ytimg.com/vi/demo/hqdefault.jpg",
       source: "public",
     });
@@ -124,7 +131,7 @@ describe("web page cards", () => {
     );
     const url = "https://blog.example.com/posts/og";
 
-    const object = (await resolveLinks([url])).objects.get(url);
+    const object = (await resolveLinks(testApp(), [url])).objects.get(url);
     expect(object).toMatchObject({
       title: "Release & notes",
       description: "What changed in 4.2.",
@@ -134,7 +141,9 @@ describe("web page cards", () => {
     expect(object?.facts).not.toHaveProperty("media");
     const thumbnail =
       object?.facts?.type === "web_page" ? object.facts.thumbnailUrl : "";
-    const image = await signedInApi().request(`http://localhost${thumbnail}`);
+    const image = await signedInApi(testApp()).request(
+      `http://localhost${thumbnail}`,
+    );
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/webp");
     expect(
@@ -143,7 +152,9 @@ describe("web page cards", () => {
 
     // Every viewer gets the one cached card, so the page is fetched once.
     expect(
-      (await resolveLinks([url], "other@example.com")).objects.get(url),
+      (await resolveLinks(testApp(), [url], "other@example.com")).objects.get(
+        url,
+      ),
     ).toMatchObject({ title: "Release & notes" });
     expect(pageFetches).toBe(1);
   });
@@ -163,7 +174,9 @@ describe("web page cards", () => {
     );
     const url = "https://clips.example.com/launch";
 
-    expect((await resolveLinks([url])).objects.get(url)).toMatchObject({
+    expect(
+      (await resolveLinks(testApp(), [url])).objects.get(url),
+    ).toMatchObject({
       title: "Launch clip",
       facts: { type: "web_page", media: "video" },
     });
@@ -189,7 +202,7 @@ describe("web page cards", () => {
     const listed = "https://www.loom.com/share/standup";
     const unlisted = "https://www.canva.com/design/deck/view";
 
-    const { objects } = await resolveLinks([listed, unlisted]);
+    const { objects } = await resolveLinks(testApp(), [listed, unlisted]);
     expect(objects.get(listed)).toMatchObject({ title: "Standup recording" });
     expect(objects.get(unlisted)).toMatchObject({ title: "Launch deck" });
     expect(asked).toEqual([listed]);
@@ -205,7 +218,7 @@ describe("web page cards", () => {
         );
       }),
     );
-    await createApp({
+    const { context: appContext } = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -233,7 +246,9 @@ describe("web page cards", () => {
     });
     const url = "https://tickets.example.com/T-1";
 
-    expect((await resolveLinks([url])).objects.get(url)).toMatchObject({
+    expect(
+      (await resolveLinks(appContext, [url])).objects.get(url),
+    ).toMatchObject({
       objectType: "task",
       plugin: "tickets",
       title: "Plugin ticket",
@@ -280,7 +295,7 @@ describe("web page cards", () => {
         "https://downgrade.example.com/page",
         "https://public.example.com/page",
       ];
-      const { objects } = await resolveLinks(urls);
+      const { objects } = await resolveLinks(testApp(), urls);
       // Only the public page has a card. The others look like unknown links.
       expect([...objects.keys()]).toEqual(["https://public.example.com/page"]);
       expect(privateHits).toBe(0);
@@ -305,18 +320,20 @@ describe("web page cards", () => {
       ),
     );
     const url = "https://news.example.com/story";
-    const facts = (await resolveLinks([url])).objects.get(url)?.facts;
+    const facts = (await resolveLinks(testApp(), [url])).objects.get(
+      url,
+    )?.facts;
     const thumbnail =
       facts?.type === "web_page" ? facts.thumbnailUrl : undefined;
     const id = thumbnail?.match(/^\/api\/images\/([^?]+)\?w=640$/)?.[1];
-    expect(id && decodeImageId(getAppContext(), id)).toEqual({
+    expect(id && decodeImageId(testApp(), id)).toEqual({
       ref: "https://cdn.example.com/secure.png",
       source: "public",
     });
   });
 
   test("previews other pages on the dashboard host but not dashboard pages", async () => {
-    patchConfig(getAppContext(), {
+    const appContext = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://company.example.com",
         basePath: "/junior",
@@ -336,7 +353,7 @@ describe("web page cards", () => {
         ),
       ),
     );
-    const { objects } = await resolveLinks([
+    const { objects } = await resolveLinks(appContext, [
       "https://company.example.com/blog",
       "https://company.example.com/junior/automations",
     ]);
@@ -355,7 +372,7 @@ describe("web page cards", () => {
           : HttpResponse.redirect(`https://hops.example.com/${hops - 1}`, 302);
       }),
     );
-    const { objects } = await resolveLinks([
+    const { objects } = await resolveLinks(testApp(), [
       "https://hops.example.com/2",
       "https://hops.example.com/3",
     ]);
@@ -390,7 +407,7 @@ describe("web page cards", () => {
         ),
       ),
     );
-    const { objects } = await resolveLinks([
+    const { objects } = await resolveLinks(testApp(), [
       "https://large.example.com/page",
       "https://files.example.com/report",
       "https://gone.example.com/page",

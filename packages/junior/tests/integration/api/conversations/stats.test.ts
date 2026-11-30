@@ -49,7 +49,7 @@ describe("conversation stats API", () => {
         nowMs: Date.parse("2026-06-15T11:50:00.000Z"),
       });
       await store.recordExecution({
-        actorIdentityId: await turnActorIdentityId(fixture, {
+        actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "Alice@Example.com",
           platform: "slack",
           slackUserId: "U1",
@@ -78,7 +78,7 @@ describe("conversation stats API", () => {
         updatedAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
       });
       await store.recordExecution({
-        actorIdentityId: await turnActorIdentityId(fixture, {
+        actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "bob@example.com",
           platform: "slack",
           slackUserId: "U2",
@@ -298,7 +298,7 @@ describe("conversation stats API", () => {
           nowMs: atMs,
           source: "slack",
         });
-        await recordTurn(fixture, {
+        await recordTurn(testApp(), fixture, {
           actor,
           atMs,
           conversationId,

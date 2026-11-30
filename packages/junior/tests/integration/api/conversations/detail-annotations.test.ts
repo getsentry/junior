@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { encodeObjectImageRef } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
@@ -17,7 +17,10 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { installTestAppContext } from "../../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../../fixtures/app-context";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
 import {
   checkRuns,
@@ -39,10 +42,12 @@ import { createPluginTaskQueueTestAdapter } from "../../../fixtures/plugin-task-
 import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
 
+const testApp = useAppContext();
+
 describe("conversation detail annotations", () => {
   it("only returns annotations to viewers with private-content access", async () => {
     const conversationId = "slack:C-private:annotated-detail";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -62,7 +67,7 @@ describe("conversation detail annotations", () => {
     });
     const annotations = createPluginAnnotations({
       conversationId,
-      db: getAppContext().sql.db(),
+      db: testApp().sql.db(),
       plugin: "github",
     });
     await annotations.upsert({
@@ -70,26 +75,20 @@ describe("conversation detail annotations", () => {
       key: "getsentry/junior#1081",
       url: "https://github.com/getsentry/junior/pull/1081",
     });
-    await storeConversationMetadataFixture(getAppContext().sql.db(), {
+    await storeConversationMetadataFixture(testApp().sql.db(), {
       conversationId,
       summary: "The private summary is participant-only.",
     });
 
-    const hidden = await readConversationDetail(
-      getAppContext(),
-      conversationId,
-    );
+    const hidden = await readConversationDetail(testApp(), conversationId);
     expect(hidden).toMatchObject({
       annotations: [],
       eventHistory: { status: "redacted" },
     });
     expect(hidden).not.toHaveProperty("summary");
     await expect(
-      readConversationDetail(getAppContext(), conversationId, {
-        viewer: await signedInViewer(
-          getAppContext(),
-          "participant@example.com",
-        ),
+      readConversationDetail(testApp(), conversationId, {
+        viewer: await signedInViewer(testApp(), "participant@example.com"),
       }),
     ).resolves.toMatchObject({
       summary: "The private summary is participant-only.",
@@ -130,10 +129,12 @@ describe("conversation detail annotations", () => {
         () => new HttpResponse(null, { status: 404 }),
       ),
     );
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    await linkGitHubMember(getAppContext());
+    const { context: appContext } = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    await linkGitHubMember(appContext);
     const conversationId = "local:test:live-annotations";
-    await getAppContext().stores.conversations.recordActivity({
+    await appContext.stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -144,7 +145,7 @@ describe("conversation detail annotations", () => {
     // Junior saved the pull request when it opened it.
     await createPluginAnnotations({
       conversationId,
-      db: getAppContext().sql.db(),
+      db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
       kind: "object",
@@ -155,18 +156,14 @@ describe("conversation detail annotations", () => {
       url: `${GITHUB_REPO}/pull/35`,
     });
 
-    const alice = await signedInViewer(getAppContext(), "alice@example.com");
+    const alice = await signedInViewer(appContext, "alice@example.com");
     const outbound = recordOutboundRequests();
     try {
       // Nothing holds the object yet, so the page shows the stored title
       // and the link, and asks GitHub nothing.
-      const unknown = await readConversationDetail(
-        getAppContext(),
-        conversationId,
-        {
-          viewer: alice,
-        },
-      );
+      const unknown = await readConversationDetail(appContext, conversationId, {
+        viewer: alice,
+      });
       expect(unknown?.annotations).toEqual([
         {
           createdAt: expect.any(String),
@@ -183,15 +180,11 @@ describe("conversation detail annotations", () => {
       expect(outbound.urls).toEqual([]);
 
       // A live read keeps the object, as a webhook does.
-      await readLiveCards(getAppContext(), alice, [`${GITHUB_REPO}/pull/35`]);
+      await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/35`]);
       outbound.urls.length = 0;
-      const member = await readConversationDetail(
-        getAppContext(),
-        conversationId,
-        {
-          viewer: alice,
-        },
-      );
+      const member = await readConversationDetail(appContext, conversationId, {
+        viewer: alice,
+      });
       expect(outbound.urls).toEqual([]);
       expect(member?.annotations).toEqual([
         expect.objectContaining({
@@ -217,7 +210,7 @@ describe("conversation detail annotations", () => {
       );
       // The browser gets a signed id, never the address of the image.
       expect(JSON.stringify(image)).not.toContain("user-attachments");
-      expect(id && decodeImageId(getAppContext(), id)).toEqual({
+      expect(id && decodeImageId(appContext, id)).toEqual({
         ref: encodeObjectImageRef({
           key: "getsentry/junior#35",
           url: attachment,
@@ -228,10 +221,10 @@ describe("conversation detail annotations", () => {
       // A reader without access to the repository sees the stored object
       // too, because they can read the Conversation.
       const outsider = await readConversationDetail(
-        getAppContext(),
+        appContext,
         conversationId,
         {
-          viewer: await signedInViewer(getAppContext(), "bob@example.com"),
+          viewer: await signedInViewer(appContext, "bob@example.com"),
         },
       );
       expect(outsider?.annotations).toEqual([
@@ -271,9 +264,11 @@ describe("conversation detail annotations", () => {
           }),
       ),
     );
-    await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
+    const { context: appContext } = await createApp({
+      plugins: defineJuniorPlugins([sentryPlugin()]),
+    });
     const conversationId = "local:test:sentry-annotations";
-    await getAppContext().stores.conversations.recordActivity({
+    await appContext.stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -283,7 +278,7 @@ describe("conversation detail annotations", () => {
     });
     await createPluginAnnotations({
       conversationId,
-      db: getAppContext().sql.db(),
+      db: appContext.sql.db(),
       plugin: "sentry",
     }).upsert({
       kind: "object",
@@ -292,8 +287,8 @@ describe("conversation detail annotations", () => {
       title: "Stored title",
       url: issueUrl,
     });
-    const alice = await signedInViewer(getAppContext(), "alice@example.com");
-    await createUserTokenStore(getAppContext()).set(alice.id, "sentry", {
+    const alice = await signedInViewer(appContext, "alice@example.com");
+    await createUserTokenStore(appContext).set(alice.id, "sentry", {
       accessToken: "alice-token",
       expiresAt: Date.now() + 3_600_000,
       refreshToken: "alice-refresh",
@@ -303,19 +298,15 @@ describe("conversation detail annotations", () => {
     const outbound = recordOutboundRequests();
     try {
       // Nothing holds the issue yet, so the page shows the stored title.
-      const unknown = await readConversationDetail(
-        getAppContext(),
-        conversationId,
-        {
-          viewer: alice,
-        },
-      );
+      const unknown = await readConversationDetail(appContext, conversationId, {
+        viewer: alice,
+      });
       expect(unknown?.annotations).toEqual([
         expect.objectContaining({ kind: "object", title: "Stored title" }),
       ]);
       expect(outbound.urls).toEqual([]);
 
-      await readLiveCards(getAppContext(), alice, [issueUrl]);
+      await readLiveCards(appContext, alice, [issueUrl]);
       outbound.urls.length = 0;
       const cached = [
         expect.objectContaining({
@@ -325,9 +316,9 @@ describe("conversation detail annotations", () => {
         }),
       ];
       // A reader without a Sentry account sees the cached issue too.
-      const bob = await signedInViewer(getAppContext(), "bob@example.com");
+      const bob = await signedInViewer(appContext, "bob@example.com");
       const outsider = await readConversationDetail(
-        getAppContext(),
+        appContext,
         conversationId,
         {
           viewer: bob,
@@ -337,13 +328,9 @@ describe("conversation detail annotations", () => {
       // After the entry's five minutes, the page shows the last good issue.
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 301_000);
-      const later = await readConversationDetail(
-        getAppContext(),
-        conversationId,
-        {
-          viewer: bob,
-        },
-      );
+      const later = await readConversationDetail(appContext, conversationId, {
+        viewer: bob,
+      });
       expect(later?.annotations).toEqual(cached);
       expect(outbound.urls).toEqual([]);
     } finally {
@@ -362,8 +349,8 @@ describe("conversation detail annotations", () => {
         HttpResponse.json(pullRequest(36)),
       ),
     );
-    const { app: github } = await createGitHubApp();
-    const { poll, annotation } = await annotatedPullRequestPage(36);
+    const { app: github, context: appContext } = await createGitHubApp();
+    const { poll, annotation } = await annotatedPullRequestPage(appContext, 36);
 
     try {
       const open = await poll("none");
@@ -429,8 +416,8 @@ describe("conversation detail annotations", () => {
       ],
     });
     const tasks = createPluginTaskQueueTestAdapter();
-    const { app: github } = await createGitHubApp(tasks);
-    const { poll, annotation } = await annotatedPullRequestPage(37);
+    const { app: github, context: appContext } = await createGitHubApp(tasks);
+    const { poll, annotation } = await annotatedPullRequestPage(appContext, 37);
 
     try {
       const open = await poll("none");
@@ -477,10 +464,13 @@ describe("conversation detail annotations", () => {
 
 // A public Conversation that annotates pull request `number`, and a poll
 // of its detail page as a GitHub-linked viewer whose access is cached.
-async function annotatedPullRequestPage(number: number) {
-  await linkGitHubMember(getAppContext());
+async function annotatedPullRequestPage(
+  appContext: AppContext,
+  number: number,
+) {
+  await linkGitHubMember(appContext);
   const conversationId = `local:test:provider-change-${number}`;
-  await getAppContext().stores.conversations.recordActivity({
+  await appContext.stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1,
@@ -490,7 +480,7 @@ async function annotatedPullRequestPage(number: number) {
   });
   await createPluginAnnotations({
     conversationId,
-    db: getAppContext().sql.db(),
+    db: appContext.sql.db(),
     plugin: "github",
   }).upsert({
     kind: "object",
@@ -500,17 +490,15 @@ async function annotatedPullRequestPage(number: number) {
     title: "Cache GitHub objects",
     url: `${GITHUB_REPO}/pull/${number}`,
   });
-  const viewer = await signedInViewer(getAppContext(), "alice@example.com");
+  const viewer = await signedInViewer(appContext, "alice@example.com");
   // A live read, such as an Attach, caches her access and the object.
-  await readLiveCards(getAppContext(), viewer, [
-    `${GITHUB_REPO}/pull/${number}`,
-  ]);
+  await readLiveCards(appContext, viewer, [`${GITHUB_REPO}/pull/${number}`]);
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi({ app: getAppContext() }));
+  api.route("/", createJuniorApi({ app: appContext }));
   return {
     poll: (etag: string) =>
       api.request(`http://localhost/api/conversations/${conversationId}`, {

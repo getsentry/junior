@@ -490,7 +490,7 @@ describe("scheduled automation heartbeat", () => {
   }, 30_000);
 
   it("dispatches a skill run with the skill named in the dispatch", async () => {
-    const removeSkills = await installTestSkills(getAppContext(), [
+    const { remove: removeSkills } = await installTestSkills(getAppContext(), [
       {
         name: "manual-digest",
         description: "Post the manual digest.",
