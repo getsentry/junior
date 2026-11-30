@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import {
   createPluginAnnotations,
   listConversationAnnotations,
@@ -39,11 +39,16 @@ import { signedInViewer } from "../../fixtures/user";
 import { mswServer } from "../../msw/server";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
-import { patchConfig } from "../../fixtures/config";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext(() => ({
+  options: { dashboard: { baseURL: "https://junior.example.com" } },
+}));
 
 const SIGNING_SECRET = "test-signing-secret";
 
 async function requestDetails(
+  app: AppContext,
   id: string,
   user = "U123",
   teamId = "T123",
@@ -70,7 +75,7 @@ async function requestDetails(
     }),
     waitUntil: waitUntil.fn,
     services: {
-      app: getAppContext(),
+      app: app,
       getSlackAdapter: () =>
         createJuniorSlackAdapter({
           botToken: "xoxb-test-token",
@@ -90,7 +95,7 @@ async function requestDetails(
 }
 
 async function saveReminder(): Promise<ScheduledAutomation> {
-  const identity = await upsertIdentity(getAppContext(), getAppContext().sql, {
+  const identity = await upsertIdentity(testApp(), testApp().sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: "T123",
@@ -128,22 +133,13 @@ async function saveReminder(): Promise<ScheduledAutomation> {
         "Remind me to drink water.\n\n- Keep the reminder brief.\n- Include **one** useful tip.",
     },
   };
-  await saveScheduledAutomation(
-    getAppContext(),
-    getAppContext().sql.db(),
-    task,
-  );
+  await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
   return task;
 }
 
 describe("Slack Work Object details", () => {
   beforeEach(() => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-test-token");
-    patchConfig(getAppContext(), {
-      dashboard: {
-        baseURL: "https://junior.example.com",
-      },
-    });
     resetSlackApiMockState();
   });
 
@@ -157,7 +153,7 @@ describe("Slack Work Object details", () => {
     const conversationId = "slack:D123:annotation";
     // A long key must still fit the 128-character Slack reference.
     const key = `repo/修正#1:"quoted"/${"segment/".repeat(25)}`;
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: { platform: "slack", teamId: "T123", channelId: "D123" },
@@ -166,7 +162,7 @@ describe("Slack Work Object details", () => {
     await createPluginAnnotations({
       conversationId,
       plugin: "objects",
-      db: getAppContext().sql.db(),
+      db: testApp().sql.db(),
     }).upsert({
       kind: "object",
       key,
@@ -175,7 +171,7 @@ describe("Slack Work Object details", () => {
       url: "https://example.com/issues/1",
     });
     const id = renderSlackObjectCard(
-      getAppContext(),
+      testApp(),
       {
         kind: "object",
         plugin: "objects",
@@ -189,7 +185,13 @@ describe("Slack Work Object details", () => {
     ).entity!.external_ref.id;
     expect(id).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
     // No plugin reads the object, so details show only the label and link.
-    const details = await requestDetails(id, "U123", "T123", "annotation");
+    const details = await requestDetails(
+      testApp(),
+      id,
+      "U123",
+      "T123",
+      "annotation",
+    );
     expect(details).toMatchObject({
       metadata: {
         entity_type: "slack#/entities/task",
@@ -199,14 +201,20 @@ describe("Slack Work Object details", () => {
       },
     });
     expect(JSON.stringify(details)).not.toContain("Saved issue");
-    const denied = await requestDetails(id, "U999", "T123", "annotation");
+    const denied = await requestDetails(
+      testApp(),
+      id,
+      "U999",
+      "T123",
+      "annotation",
+    );
     expect(denied).toMatchObject({ error: { status: "not_found" } });
     expect(denied).not.toHaveProperty("metadata");
     // Cards already posted with the earlier reference form keep their details.
     await createPluginAnnotations({
       conversationId,
       plugin: "objects",
-      db: getAppContext().sql.db(),
+      db: testApp().sql.db(),
     }).upsert({
       kind: "object",
       key: "repo#2",
@@ -218,7 +226,7 @@ describe("Slack Work Object details", () => {
       JSON.stringify([conversationId, "objects", "repo#2"]),
     ).toString("base64url");
     expect(
-      await requestDetails(legacyId, "U123", "T123", "annotation"),
+      await requestDetails(testApp(), legacyId, "U123", "T123", "annotation"),
     ).toMatchObject({
       metadata: {
         external_ref: { id: legacyId, type: "annotation" },
@@ -226,14 +234,20 @@ describe("Slack Work Object details", () => {
       },
     });
     expect(
-      await requestDetails(legacyId, "U999", "T123", "annotation"),
+      await requestDetails(testApp(), legacyId, "U999", "T123", "annotation"),
     ).toMatchObject({ error: { status: "not_found" } });
     for (const invalidId of [
       JSON.stringify([conversationId, "objects", key]),
       Buffer.from('{"not":"a reference tuple"}').toString("base64url"),
     ]) {
       expect(
-        await requestDetails(invalidId, "U123", "T123", "annotation"),
+        await requestDetails(
+          testApp(),
+          invalidId,
+          "U123",
+          "T123",
+          "annotation",
+        ),
       ).toMatchObject({ error: { status: "not_found" } });
     }
   });
@@ -256,10 +270,12 @@ describe("Slack Work Object details", () => {
         () => new HttpResponse(null, { status: 404 }),
       ),
     );
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
     // Alice sees the repository on GitHub. Bob has no GitHub account.
-    await linkGitHubMember(getAppContext());
-    await linkSlackUser(getAppContext(), "bob@example.com", "UBOB");
+    await linkGitHubMember(created.context);
+    await linkSlackUser(created.context, "bob@example.com", "UBOB");
     const annotation = {
       kind: "object" as const,
       key: "getsentry/junior#37",
@@ -276,7 +292,7 @@ describe("Slack Work Object details", () => {
     };
     const details = async (slackUserId: string) => {
       const conversationId = `slack:D${slackUserId}:pull-request`;
-      await getAppContext().stores.conversations.recordActivity({
+      await created.context.stores.conversations.recordActivity({
         conversationId,
         actor: { platform: "slack", teamId: "T123", slackUserId },
         destination: {
@@ -289,11 +305,17 @@ describe("Slack Work Object details", () => {
       await createPluginAnnotations({
         conversationId,
         plugin: "github",
-        db: getAppContext().sql.db(),
+        db: created.context.sql.db(),
       }).upsert(annotation);
-      const id = renderSlackObjectCard(getAppContext(), card, conversationId)
+      const id = renderSlackObjectCard(created.context, card, conversationId)
         .entity!.external_ref.id;
-      return await requestDetails(id, slackUserId, "T123", "annotation");
+      return await requestDetails(
+        created.context,
+        id,
+        slackUserId,
+        "T123",
+        "annotation",
+      );
     };
 
     try {
@@ -326,30 +348,30 @@ describe("Slack Work Object details", () => {
   it("reads an Automation's annotation live, so a later change shows without a write", async () => {
     const task = await saveReminder();
     const conversationId = "slack:C123:automation";
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId,
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       visibility: "public",
     });
-    const url = getDashboardTaskLink(getAppContext(), task.id)!;
+    const url = getDashboardTaskLink(testApp(), task.id)!;
     await saveAutomationCardResult(
-      getAppContext(),
+      testApp(),
       conversationId,
       { id: task.id, title: task.title ?? null, url },
       { task: task.task, fallbackTitle: "Scheduled automation" },
       "created",
     );
     const stored = await listConversationAnnotations(
-      getAppContext().sql.db(),
+      testApp().sql.db(),
       conversationId,
     );
     expect(stored).toMatchObject([{ key: task.id, title: task.title, url }]);
     expect(JSON.stringify(stored)).not.toMatch(/active|Every day|drink/);
-    const owner = await signedInViewer(getAppContext(), "owner@example.com");
+    const owner = await signedInViewer(testApp(), "owner@example.com");
     const live = async () =>
       (
-        await readConversationDetail(getAppContext(), conversationId, {
+        await readConversationDetail(testApp(), conversationId, {
           viewer: owner,
         })
       )?.annotations;
@@ -365,20 +387,16 @@ describe("Slack Work Object details", () => {
         url,
       },
     ]);
-    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "paused",
     });
     expect(await live()).toMatchObject([{ key: task.id, status: "paused" }]);
     // Another person cannot see the private Automation: only the stored
     // title, its label, and the link.
-    const other = await readConversationDetail(
-      getAppContext(),
-      conversationId,
-      {
-        viewer: await signedInViewer(getAppContext(), "other@example.com"),
-      },
-    );
+    const other = await readConversationDetail(testApp(), conversationId, {
+      viewer: await signedInViewer(testApp(), "other@example.com"),
+    });
     expect(other?.annotations).toMatchObject([
       { key: task.id, label: "Automation", title: task.title, url },
     ]);
@@ -387,7 +405,7 @@ describe("Slack Work Object details", () => {
 
   it("loads a private scheduled Automation for its owner and refreshes its saved facts", async () => {
     const task = await saveReminder();
-    expect(await requestDetails(task.id)).toMatchObject({
+    expect(await requestDetails(testApp(), task.id)).toMatchObject({
       trigger_id: `trigger-${task.id}`,
       metadata: {
         external_ref: { id: task.id, type: "automation" },
@@ -427,7 +445,7 @@ describe("Slack Work Object details", () => {
         },
       },
     });
-    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       title: "Updated reminder",
       status: "blocked",
@@ -435,7 +453,7 @@ describe("Slack Work Object details", () => {
       task: { kind: "instruction", instruction: "Updated instruction." },
       outcomes: [{ action: "send_message", destination: task.destination }],
     });
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "agent-dispatch:reminder-run",
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: task.destination,
@@ -443,13 +461,13 @@ describe("Slack Work Object details", () => {
       title: "Reminder execution",
     });
     const executedAtMs = Date.now();
-    await recordAutomationExecution(getAppContext(), task.id, {
+    await recordAutomationExecution(testApp(), task.id, {
       conversationId: "agent-dispatch:reminder-run",
       executionId: "reminder-run",
       nowMs: executedAtMs,
       status: "completed",
     });
-    const refreshed = await requestDetails(task.id);
+    const refreshed = await requestDetails(testApp(), task.id);
     expect(refreshed).toMatchObject({
       metadata: {
         entity_payload: {
@@ -484,11 +502,11 @@ describe("Slack Work Object details", () => {
       },
     });
     // A completed Automation does not need attention.
-    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "completed",
     });
-    const completed = await requestDetails(task.id);
+    const completed = await requestDetails(testApp(), task.id);
     expect(completed).toMatchObject({
       metadata: {
         entity_payload: {
@@ -511,7 +529,7 @@ describe("Slack Work Object details", () => {
 
   it("loads public event Automations for another user in the same workspace", async () => {
     await saveReminder();
-    await getAppContext().stores.conversations.recordActivity({
+    await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C123:public",
       actor: {
         platform: "slack",
@@ -524,13 +542,13 @@ describe("Slack Work Object details", () => {
       visibility: "public",
       title: "Public automation",
     });
-    const creator = await upsertIdentity(getAppContext(), getAppContext().sql, {
+    const creator = await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
       providerSubjectId: "U999",
     });
-    await createEventAutomation(getAppContext(), getAppContext().sql.db(), {
+    await createEventAutomation(testApp(), testApp().sql.db(), {
       id: "event_public",
       title: "Issue updates",
       createdAtMs: Date.now(),
@@ -550,7 +568,7 @@ describe("Slack Work Object details", () => {
         match: { action: ["closed", "resolved"] },
       },
     });
-    expect(await requestDetails("event_public")).toMatchObject({
+    expect(await requestDetails(testApp(), "event_public")).toMatchObject({
       metadata: {
         external_ref: { id: "event_public", type: "automation" },
         entity_payload: {
@@ -593,12 +611,12 @@ describe("Slack Work Object details", () => {
     });
     const reason = "This run needs a connected Linear account.";
     await blockEventAutomation(
-      getAppContext(),
-      getAppContext().sql.db(),
+      testApp(),
+      testApp().sql.db(),
       "event_public",
       reason,
     );
-    expect(await requestDetails("event_public")).toMatchObject({
+    expect(await requestDetails(testApp(), "event_public")).toMatchObject({
       metadata: {
         entity_payload: {
           custom_fields: expect.arrayContaining([
@@ -611,7 +629,9 @@ describe("Slack Work Object details", () => {
         },
       },
     });
-    expect(await requestDetails("event_public", "U123", "T_OTHER")).toEqual({
+    expect(
+      await requestDetails(testApp(), "event_public", "U123", "T_OTHER"),
+    ).toEqual({
       trigger_id: "trigger-event_public",
       error: { status: "not_found" },
     });
@@ -619,7 +639,7 @@ describe("Slack Work Object details", () => {
 
   it("returns no object facts for private, deleted, or missing Automations", async () => {
     const task = await saveReminder();
-    await upsertIdentity(getAppContext(), getAppContext().sql, {
+    await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -627,16 +647,16 @@ describe("Slack Work Object details", () => {
       email: "other@example.com",
       emailVerified: true,
     });
-    expect(await requestDetails(task.id, "U999")).toEqual({
+    expect(await requestDetails(testApp(), task.id, "U999")).toEqual({
       trigger_id: `trigger-${task.id}`,
       error: { status: "not_found" },
     });
-    await saveScheduledAutomation(getAppContext(), getAppContext().sql.db(), {
+    await saveScheduledAutomation(testApp(), testApp().sql.db(), {
       ...task,
       status: "deleted",
     });
     for (const id of [task.id, "sched_missing"]) {
-      expect(await requestDetails(id)).toEqual({
+      expect(await requestDetails(testApp(), id)).toEqual({
         trigger_id: `trigger-${id}`,
         error: { status: "not_found" },
       });

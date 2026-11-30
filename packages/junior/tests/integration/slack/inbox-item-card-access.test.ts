@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
@@ -22,18 +21,21 @@ import {
   tearDownInboxItemCards,
 } from "../../fixtures/slack/inbox-item-cards";
 import { ask } from "../../fixtures/questions";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Slack webhook: who answers an Inbox item card", () => {
   beforeEach(setUpInboxItemCards);
   afterEach(tearDownInboxItemCards);
 
   it("lets only an assignee act on a private item card", async () => {
-    const { click, state } = inboxItemCardHarness(getAppContext());
-    await slackThread(getAppContext(), THREAD, "private");
-    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
-    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
+    const { click, state } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "private");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ben@example.com", "U456");
 
-    const { item } = await addItem(getAppContext(), ana, {
+    const { item } = await addItem(testApp(), ana, {
       assignees: ["ana@example.com"],
       questions: ask("Rotate the deploy key?"),
     });
@@ -73,7 +75,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     });
     expect(work?.messages ?? []).toEqual([]);
     const saved = projectConversationMessages(
-      await getAppContext().stores.events.loadMessageHistory(THREAD),
+      await testApp().stores.events.loadMessageHistory(THREAD),
     );
     expect(saved.map((message) => message.meta?.reviewItemChanges)).toEqual([
       [{ kind: "dismissed", reviewItemId: item.id }],
@@ -81,7 +83,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
   });
 
   it("lets anyone in a public channel answer its question", async () => {
-    const { click, interact, state } = inboxItemCardHarness(getAppContext(), {
+    const { click, interact, state } = inboxItemCardHarness(testApp(), {
       allowedDomains: ["example.com"],
     });
     const emails: Record<string, string> = {
@@ -97,14 +99,14 @@ describe("Slack webhook: who answers an Inbox item card", () => {
         );
       }),
     );
-    await slackThread(getAppContext(), THREAD, "public");
-    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
-    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
-    await linkSlackUser(getAppContext(), "guest@contractor.dev", "UGUEST");
-    await linkSlackUser(getAppContext(), "ext@partner.dev", "UEXT");
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    await linkSlackUser(testApp(), "ben@example.com", "U456");
+    await linkSlackUser(testApp(), "guest@contractor.dev", "UGUEST");
+    await linkSlackUser(testApp(), "ext@partner.dev", "UEXT");
 
     // The agent asks without naming anyone, so the question goes to Ana.
-    const { item } = await addItem(getAppContext(), ana, {
+    const { item } = await addItem(testApp(), ana, {
       questions: [SHIP_QUESTION],
     });
     expect(item.assignees).toEqual(["ana@example.com"]);
@@ -134,9 +136,9 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     // allowed domains and a Slack Connect user cannot answer.
     await choose("UGUEST", "1712345.0002");
     await choose("UEXT", "1712345.0003", "TEXTERNAL");
-    expect(
-      (await getInboxItem(getAppContext().sql.db(), item.id))?.status,
-    ).toBe("open");
+    expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
+      "open",
+    );
 
     // Ben is in the channel but not assigned. He can open the answer form
     // and answer.
@@ -156,7 +158,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     expect(question.hint).toBeUndefined();
     await choose("U456", "1712345.0006");
 
-    const closed = await getInboxItem(getAppContext().sql.db(), item.id);
+    const closed = await getInboxItem(testApp().sql.db(), item.id);
     expect(closed).toMatchObject({
       closedBy: { email: "ben@example.com" },
       status: "done",

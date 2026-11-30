@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -187,12 +187,12 @@ const trackerPlugin = defineJuniorPlugin({
 
 type AgentTools = ReturnType<typeof createPiAgentTools>;
 
-function catalogToolDefinitions() {
+function catalogToolDefinitions(app: AppContext) {
   return createTools(
     [],
     {},
     {
-      app: getAppContext(),
+      app: app,
       turnTools: rootTurnTools,
       conversationId: CONVERSATION_ID,
       destination: { platform: "local", conversationId: CONVERSATION_ID },
@@ -207,10 +207,10 @@ function catalogToolDefinitions() {
   ) as Record<string, AnyToolDefinition>;
 }
 
-function catalogTools(): AgentTools {
+function catalogTools(app: AppContext): AgentTools {
   return createPiAgentTools(
-    getAppContext(),
-    catalogToolDefinitions(),
+    app,
+    catalogToolDefinitions(app),
     new SkillSandbox([], []),
     {
       spanContext: {},
@@ -243,12 +243,14 @@ describe("tool search ranking", () => {
   let tools: AgentTools;
   let catalog: Record<string, AnyToolDefinition>;
 
+  let app: AppContext;
+
   beforeEach(async () => {
-    await createApp({
+    ({ context: app } = await createApp({
       plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
-    });
-    tools = catalogTools();
-    catalog = planToolExposure(catalogToolDefinitions()).catalogTools;
+    }));
+    tools = catalogTools(app);
+    catalog = planToolExposure(catalogToolDefinitions(app)).catalogTools;
   });
 
   // Compare whole tables so one run shows every ranking regression.

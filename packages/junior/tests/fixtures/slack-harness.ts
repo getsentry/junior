@@ -609,3 +609,19 @@ type _ThreadCheck = AssertAssignable<TestThread, Thread>;
 // Prevent unused-type warnings
 const threadCheck: _ThreadCheck = true;
 void threadCheck;
+
+/** The text of a Slack post: a string, or a postable object's markdown. */
+export function toPostedText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value && typeof value === "object") {
+    const markdown = (value as { markdown?: unknown }).markdown;
+    if (typeof markdown === "string") {
+      return markdown;
+    }
+  }
+
+  return String(value);
+}

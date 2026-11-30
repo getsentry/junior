@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
@@ -19,7 +19,12 @@ import {
   tool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const customerResultSchema = pluginToolOutputSchema.extend({
   customer_id: z.string(),
@@ -37,9 +42,9 @@ const TEST_EGRESS = {
   },
 };
 
-function runtimeContext() {
+function runtimeContext(app: AppContext) {
   return {
-    app: getAppContext(),
+    app: app,
     conversationId: LOCAL_DESTINATION.conversationId,
     destination: LOCAL_DESTINATION,
     egress: TEST_EGRESS,
@@ -83,7 +88,7 @@ describe("Pi tool adapter integration", () => {
           ),
       ),
     };
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -132,22 +137,17 @@ describe("Pi tool adapter integration", () => {
       ],
     });
 
-    const registry = createTools([], {}, runtimeContext());
-    const tools = createPiAgentTools(
-      getAppContext(),
-      registry,
-      new SkillSandbox([], []),
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-        onToolCall,
-        conversationPrivacy: "private",
-        actionReview,
+    const registry = createTools([], {}, runtimeContext(app));
+    const tools = createPiAgentTools(app, registry, new SkillSandbox([], []), {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
       },
-    );
+      onToolCall,
+      conversationPrivacy: "private",
+      actionReview,
+    });
 
     expect(registry["agentDemo_lookupCustomer"]?.exposure).toBe("deferred");
     expect(registry["agentDemo_lookupCustomer"]?.source).toEqual({
@@ -256,7 +256,7 @@ describe("Pi tool adapter integration", () => {
       }),
     };
     const tools = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       definitions,
       new SkillSandbox([], []),
       {
@@ -332,13 +332,13 @@ describe("Pi tool adapter integration", () => {
       [],
       {},
       {
-        ...runtimeContext(),
+        ...runtimeContext(testApp()),
         messageAgent,
         parentConversationId: "local:test:parent",
         spawnAgent,
         // Every model-only tool at once.
         turnTools: {
-          ...runtimeContext().turnTools,
+          ...runtimeContext(testApp()).turnTools,
           reply: true,
           noReply: true,
           reportBlocked: "parent",
@@ -346,7 +346,7 @@ describe("Pi tool adapter integration", () => {
       },
     );
     const tools = createPiAgentTools(
-      getAppContext(),
+      testApp(),
       registry,
       new SkillSandbox([], []),
       {
@@ -397,14 +397,14 @@ describe("Pi tool adapter integration", () => {
     };
     const sandbox = new SkillSandbox([], []);
     const withCodeMode = (registry: Record<string, AnyToolDefinition>) =>
-      createPiAgentTools(getAppContext(), registry, sandbox, {
+      createPiAgentTools(testApp(), registry, sandbox, {
         spanContext: {},
         searchToolsRerank: {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
         codeMode: {
-          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
           countToolCall: () => 1,
         },
       });

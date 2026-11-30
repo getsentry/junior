@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -21,6 +20,9 @@ import {
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const SIGNING_SECRET = "test-signing-secret";
 const BOT_USER_ID = "U0BOT";
@@ -105,7 +107,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -147,7 +149,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -210,7 +212,7 @@ describe("Slack webhook: App Home events", () => {
       }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -232,41 +234,27 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("removes only the disconnected provider account identity", async () => {
-    const slackIdentity = await upsertIdentity(
-      getAppContext(),
-      getAppContext().sql,
-      {
-        kind: "user",
-        provider: "slack",
-        providerTenantId: "T123",
-        providerSubjectId: "U123",
-        email: "alice@example.com",
-        emailVerified: true,
-      },
-    );
+    const slackIdentity = await upsertIdentity(testApp(), testApp().sql, {
+      kind: "user",
+      provider: "slack",
+      providerTenantId: "T123",
+      providerSubjectId: "U123",
+      email: "alice@example.com",
+      emailVerified: true,
+    });
     if (!slackIdentity.userId) throw new Error("missing test user");
-    await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
-      slackIdentity.userId,
-      {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "github-1",
-        handle: "alice-one",
-      },
-    );
-    await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
-      slackIdentity.userId,
-      {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "github-2",
-        handle: "alice-two",
-      },
-    );
+    await upsertLinkedIdentity(testApp(), testApp().sql, slackIdentity.userId, {
+      kind: "user",
+      provider: "github",
+      providerSubjectId: "github-1",
+      handle: "alice-one",
+    });
+    await upsertLinkedIdentity(testApp(), testApp().sql, slackIdentity.userId, {
+      kind: "user",
+      provider: "github",
+      providerSubjectId: "github-2",
+      handle: "alice-two",
+    });
 
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({
@@ -288,7 +276,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: createSlackAdapter,
         queue: createConversationWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
@@ -301,7 +289,7 @@ describe("Slack webhook: App Home events", () => {
     await waitUntil.flush();
     expect(userTokenStore.delete).toHaveBeenCalledWith("U123", "github");
     await expect(
-      getAppContext()
+      testApp()
         .sql.db()
         .select({ subjectId: juniorIdentities.providerSubjectId })
         .from(juniorIdentities)
@@ -315,7 +303,7 @@ describe("Slack webhook: App Home events", () => {
   });
 
   it("does not remove an identity owned by another user", async () => {
-    const owner = await upsertIdentity(getAppContext(), getAppContext().sql, {
+    const owner = await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -323,7 +311,7 @@ describe("Slack webhook: App Home events", () => {
       email: "owner@example.com",
       emailVerified: true,
     });
-    await upsertIdentity(getAppContext(), getAppContext().sql, {
+    await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -332,17 +320,12 @@ describe("Slack webhook: App Home events", () => {
       emailVerified: true,
     });
     if (!owner.userId) throw new Error("missing identity owner");
-    await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
-      owner.userId,
-      {
-        kind: "user",
-        provider: "github",
-        providerSubjectId: "github-owner",
-        handle: "owner",
-      },
-    );
+    await upsertLinkedIdentity(testApp(), testApp().sql, owner.userId, {
+      kind: "user",
+      provider: "github",
+      providerSubjectId: "github-owner",
+      handle: "owner",
+    });
 
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({
@@ -364,7 +347,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: createSlackAdapter,
         queue: createConversationWorkQueueTestAdapter(),
         runtime: createNoopSlackWebhookRuntime(),
@@ -377,7 +360,7 @@ describe("Slack webhook: App Home events", () => {
     await waitUntil.flush();
     expect(userTokenStore.delete).toHaveBeenCalledWith("U123", "github");
     await expect(
-      getAppContext()
+      testApp()
         .sql.db()
         .select({ subjectId: juniorIdentities.providerSubjectId })
         .from(juniorIdentities)
@@ -412,7 +395,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -454,7 +437,7 @@ describe("Slack webhook: App Home events", () => {
       request: client.form(params),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),

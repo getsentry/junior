@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
 import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
@@ -24,7 +23,12 @@ import {
   queueSlackApiResponse,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import { installTestAppContext } from "../../fixtures/app-context";
+import {
+  installTestAppContext,
+  useAppContext,
+} from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Slack contract: outbound normalization", () => {
   const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
@@ -70,7 +74,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("normalizes adapter-scoped ids and disables unfurls before chat.postMessage", async () => {
-    await postSlackMessage(getAppContext(), {
+    await postSlackMessage(testApp(), {
       channelId: "slack:C123",
       text: "hello",
     });
@@ -123,7 +127,7 @@ describe("Slack contract: outbound normalization", () => {
         },
       });
       const post = () =>
-        postSlackMessage(getAppContext(), {
+        postSlackMessage(testApp(), {
           channelId: "C123",
           threadTs: "1700000000.000100",
           text: "private-message",
@@ -182,7 +186,7 @@ describe("Slack contract: outbound normalization", () => {
     });
 
     await expect(
-      postSlackMessage(getAppContext(), {
+      postSlackMessage(testApp(), {
         channelId: "C123",
         text: "private-message",
       }),
@@ -199,7 +203,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects Task fields on Item entities before chat.postMessage", async () => {
     await expect(
-      postSlackMessage(getAppContext(), {
+      postSlackMessage(testApp(), {
         channelId: "C123",
         text: "The object is ready.",
         entities: [
@@ -220,11 +224,11 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("passes block payloads with a top-level fallback text", async () => {
-    const footer = buildSlackReplyFooter(getAppContext(), {
+    const footer = buildSlackReplyFooter(testApp(), {
       conversationId: "slack:C123:1700000000.000100",
     });
 
-    await postSlackMessage(getAppContext(), {
+    await postSlackMessage(testApp(), {
       channelId: "slack:C123",
       text: "hello",
       blocks: buildSlackReplyBlocks("hello", footer),
@@ -256,7 +260,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("lets plugins replace the footer conversation link", async () => {
-    installTestAppContext({
+    const app = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -274,11 +278,11 @@ describe("Slack contract: outbound normalization", () => {
         }),
       ],
     });
-    const footer = buildSlackReplyFooter(getAppContext(), {
+    const footer = buildSlackReplyFooter(app, {
       conversationId: "slack:C123:1700000000.000100",
     });
 
-    await postSlackMessage(getAppContext(), {
+    await postSlackMessage(app, {
       channelId: "slack:C123",
       text: "hello",
       blocks: buildSlackReplyBlocks("hello", footer),
@@ -320,7 +324,7 @@ describe("Slack contract: outbound normalization", () => {
       }),
     });
 
-    await uploadFilesToThread(getAppContext(), {
+    await uploadFilesToThread(testApp(), {
       channelId: "slack:C123",
       threadTs: "1700000000.000100",
       files: [{ data: Buffer.from("hello"), filename: "hello.txt" }],
@@ -342,7 +346,7 @@ describe("Slack contract: outbound normalization", () => {
       throw new Error("Test message timestamp must be a valid Slack ts");
     }
 
-    await addReactionToMessage(getAppContext(), {
+    await addReactionToMessage(testApp(), {
       channelId: "slack:C123",
       timestamp,
       emoji: ":wave:",
@@ -361,7 +365,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects synthetic unknown users before chat.postEphemeral", async () => {
     await expect(
-      postSlackEphemeralMessage(getAppContext(), {
+      postSlackEphemeralMessage(testApp(), {
         channelId: "slack:C123",
         userId: "unknown",
         text: "hello",
