@@ -1,9 +1,8 @@
 // The tools of each step of a core Turn: the current time, `loadSkill`, the
-// web tools, and the file and shell tools of the Conversation's sandbox. The
-// sandbox is main's, so it has main's network policy, credential egress and
-// skill copies. The Turn's requester gives the credentials, and the sandbox
-// starts only on the first call that needs it. Main's Guardian reviews each
-// call that needs review.
+// web tools, and the file and shell tools of main's sandbox, with its network
+// policy, credential egress and skill copies. The Turn's requester gives the
+// credentials, and the sandbox starts on the first call that needs it. Main's
+// Guardian reviews each call that needs review.
 import type { JsonValue } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { credentialAuditSource } from "@/chat/credentials/audit";

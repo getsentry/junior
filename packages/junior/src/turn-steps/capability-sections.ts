@@ -1,9 +1,8 @@
 // The capability sections of a core Turn: main's named system prompt
 // sections that list what the model can use now, such as `<available-skills>`.
 // As on main, a step that reads new inputs adds one system message with only
-// the sections that changed since the history's current state, or none.
-// Core Turns have only skills so far, so the other sections stay empty until
-// their tools come to core.
+// the sections that changed, or none. Core Turns have only skills so far, so
+// the other sections stay empty until their tools come to core.
 import { discoverRunSkills } from "@/chat/agent/skills";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
 import { buildCapabilitySections } from "@/chat/prompt";

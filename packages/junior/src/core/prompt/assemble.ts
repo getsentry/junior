@@ -40,10 +40,9 @@ export type PromptMessage =
  * fragments. A fragment whose `enabled` or `format` throws gives an error
  * that names it. When `signal` aborts, each load's signal aborts too, and
  * this throws the abort reason. `newMessages` are the new messages in layout
- * order, which go after `ctx.history` in `messages`. The system messages
- * before the first reply fold into `systemPrompt`. Core sets their
- * timestamps: an input's send time, or the step's time for a fragment
- * message.
+ * order, which go after `ctx.history` in `messages`. System messages before
+ * the first reply fold into `systemPrompt`. Core sets message timestamps: an
+ * input's send time, or the step's time for a fragment message.
  */
 export async function assemblePrompt(
   layout: PromptLayout,
