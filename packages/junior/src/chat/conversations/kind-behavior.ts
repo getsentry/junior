@@ -444,6 +444,16 @@ export function watcherStartedConversation(
   return target.parentConversationId === watcherConversationId;
 }
 
+/**
+ * Return whether a person can add a web Message to an existing
+ * Conversation. A Task or a local CLI Conversation takes none.
+ */
+export function acceptsWebMessages(
+  conversation: Pick<Conversation, "kind" | "source">,
+): boolean {
+  return conversation.kind !== "task" && conversation.source !== "local";
+}
+
 /** Return whether a person sent input from this Source. */
 export function isPersonInput(source: string | undefined): boolean {
   return source === "web" || source === "slack";

@@ -1,6 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  confirmDispatchMailboxAppend,
   getDispatchConversationId,
   getDispatchRecord,
   getDispatchTurnId,
@@ -13,15 +14,26 @@ import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
+import {
+  appendAndEnqueueInboundMessage,
+  appendInboundMessage,
+  CONVERSATION_WORK_MAX_RETRIES,
+} from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/state";
 import {
   createConversationWorkHarness,
   createConversationWorkQueueTestAdapter,
   runHeartbeatAfterLeasesExpire,
 } from "../fixtures/conversation-work";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
-import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
+import {
+  getTurnRecord,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { createTestMessage } from "../fixtures/slack-harness";
+import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
+import { ThreadImpl } from "chat";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
 import {
   createModelAgentRunner,
@@ -258,22 +270,99 @@ describe("agent dispatch recovery", () => {
     expect(resumedRun?.instruction.context).toBeUndefined();
   });
 
-  it("fails the dispatch when every try of its worker is killed", async () => {
+  it.each([
+    { name: "only its own input", slackReplyBeforeTry: undefined },
+    { name: "a Slack reply beside its input", slackReplyBeforeTry: 1 },
+  ])(
+    "fails the dispatch when every try of its worker is killed, with $name pending",
+    async ({ slackReplyBeforeTry }) => {
+      vi.useFakeTimers({
+        now: 1_800_000_000_000,
+        toFake: ["Date", "setInterval", "clearInterval"],
+      });
+      const dispatch = await createDispatch(
+        `killed-worker-${slackReplyBeforeTry ?? 0}`,
+      );
+      const conversationId = getDispatchConversationId(dispatch);
+      const { killWorker, queue, state } = await createConversationWorkHarness(
+        neverRunAgentRunner(),
+      );
+
+      await enqueueAgentDispatch(dispatch, { queue, state });
+      for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
+        if (tries === slackReplyBeforeTry) {
+          await appendInboundMessage({
+            message: slackReply(conversationId),
+            state,
+          });
+        }
+        // Injected fault: the worker of this try is killed mid-run.
+        await killWorker(queue.takeMessageFor(conversationId));
+        await runHeartbeatAfterLeasesExpire(queue);
+      }
+
+      await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+        errorMessage: "Dispatch work stopped after repeated failed attempts.",
+        status: "failed",
+      });
+    },
+  );
+
+  it("fails a paused dispatch when only a Slack reply in its thread is pending", async () => {
     vi.useFakeTimers({
       now: 1_800_000_000_000,
       toFake: ["Date", "setInterval", "clearInterval"],
     });
-    const dispatch = await createDispatch("killed-worker");
-    const { killWorker, queue, state } = await createConversationWorkHarness(
-      neverRunAgentRunner(),
-    );
+    const dispatch = await createDispatch("paused-then-killed");
+    const conversationId = getDispatchConversationId(dispatch);
+    const { adapter, killWorker, queue, state } =
+      await createConversationWorkHarness(neverRunAgentRunner());
+    // The dispatch Turn took its input and paused at a timeout. A person then
+    // mentions Junior in the run's thread.
+    await upsertTurnRecord({
+      conversationId,
+      dispatchId: dispatch.id,
+      piMessages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: dispatch.input }],
+          timestamp: Date.now(),
+        },
+      ],
+      sliceId: 1,
+      state: "paused",
+      turnId: getDispatchTurnId(dispatch.id),
+    });
+    await confirmDispatchMailboxAppend(dispatch.id);
 
-    await enqueueAgentDispatch(dispatch, { queue, state });
+    const reply = createTestMessage({
+      isMention: true,
+      text: "<@U_BOT> thanks",
+      threadId: `slack:C123:${dispatch.id}`,
+    });
+    await appendAndEnqueueInboundMessage({
+      message: buildSlackInboundMessage({
+        conversationId,
+        installation: { teamId: "T123" },
+        message: reply,
+        receivedAtMs: Date.now(),
+        route: "mention",
+        thread: new ThreadImpl({
+          adapter,
+          channelId: "C123",
+          currentMessage: reply,
+          id: conversationId,
+          initialMessage: reply,
+          isSubscribedContext: true,
+          stateAdapter: state,
+        }),
+      }),
+      queue,
+      state,
+    });
     for (let tries = 1; tries <= CONVERSATION_WORK_MAX_RETRIES; tries++) {
       // Injected fault: the worker of this try is killed mid-run.
-      await killWorker(
-        queue.takeMessageFor(getDispatchConversationId(dispatch)),
-      );
+      await killWorker(queue.takeMessageFor(conversationId));
       await runHeartbeatAfterLeasesExpire(queue);
     }
 
@@ -310,3 +399,21 @@ describe("agent dispatch recovery", () => {
     });
   });
 });
+
+/** Build a Slack reply in a dispatch thread. It has no dispatch metadata. */
+function slackReply(conversationId: string): InboundMessage {
+  return {
+    conversationId,
+    createdAtMs: Date.now(),
+    delivery: "defer",
+    destination,
+    inboundMessageId: `slack-reply-${Date.now()}`,
+    input: {
+      authorId: "U123",
+      metadata: { platform: "slack" },
+      text: "thanks",
+    },
+    receivedAtMs: Date.now(),
+    source: "slack",
+  };
+}

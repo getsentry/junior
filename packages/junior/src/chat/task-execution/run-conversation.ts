@@ -63,7 +63,10 @@ export async function runConversation(
     return result;
   }
   if (workers.runDispatch) {
-    const dispatchId = await resolveAgentDispatchId(context);
+    const dispatchId = await resolveAgentDispatchId(
+      context.conversationId,
+      context.attempt.messages,
+    );
     if (dispatchId) {
       return await workers.runDispatch(context, dispatchId);
     }

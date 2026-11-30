@@ -1435,6 +1435,7 @@ async function appendInboundMessageWithAdmission(args: {
 export type BeforeWorkStops = (
   conversationId: string,
   inboundMessageIds: readonly string[],
+  pendingMessages: readonly InboundMessage[],
 ) => Promise<void>;
 
 /**
@@ -2639,6 +2640,7 @@ export async function recordConversationRetry(args: {
       await args.beforeWorkStops?.(
         args.conversationId,
         current.execution.inboundMessageIds,
+        current.execution.pendingMessages,
       );
     }
     await writeConversation(
@@ -2871,6 +2873,7 @@ export async function clearExpiredConversationLease(args: {
       await args.beforeWorkStops?.(
         args.conversationId,
         current.execution.inboundMessageIds,
+        current.execution.pendingMessages,
       );
     }
     await writeConversation(

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
+import type { InboundMessage } from "@/chat/task-execution/store";
 import {
   destinationSchema,
   destinationVisibilitySchema,
@@ -205,15 +206,53 @@ export function getDispatchInputMessageId(dispatchId: string): string {
   return `${DISPATCH_ID_PREFIX}${dispatchId}`;
 }
 
-/**
- * Return the dispatch id of a dispatch Conversation, such as an Automation
- * run. Other Conversations have no dispatch.
- */
-export function getDispatchIdForConversation(
-  conversationId: string,
+const agentDispatchMailboxMetadataSchema = z
+  .object({
+    dispatchId: z.string().min(1),
+    kind: z.literal("agent_dispatch"),
+  })
+  .strict();
+
+/** Return the dispatch id of each message that has dispatch metadata. */
+export function dispatchIdsInMessages(
+  messages: readonly InboundMessage[],
+): string[] {
+  return messages.flatMap((message) => {
+    const parsed = agentDispatchMailboxMetadataSchema.safeParse(
+      message.input.metadata,
+    );
+    return parsed.success ? [parsed.data.dispatchId] : [];
+  });
+}
+
+/** Parse dispatch routing metadata from durable mailbox messages. */
+export function dispatchIdFromMessages(
+  messages: readonly InboundMessage[],
 ): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
+  if (messages.length === 0) {
+    return undefined;
+  }
+  const parsed = messages.map((message) =>
+    agentDispatchMailboxMetadataSchema.safeParse(message.input.metadata),
+  );
+  if (parsed.every((result) => !result.success)) {
+    return undefined;
+  }
+  if (parsed.some((result) => !result.success)) {
+    throw new Error("Conversation mailbox mixes dispatch and provider input");
+  }
+  const ids = new Set(
+    parsed.map((result) => {
+      if (!result.success) {
+        throw new Error("Dispatch mailbox metadata failed validation");
+      }
+      return result.data.dispatchId;
+    }),
+  );
+  if (ids.size !== 1) {
+    throw new Error("Conversation mailbox contains multiple dispatches");
+  }
+  return ids.values().next().value;
 }
 
 /** Return the stable turn id used by every run of one dispatch. */
@@ -436,6 +475,7 @@ async function recordEventAutomationExecution(
   if (!eventAutomationId) return;
   await recordAutomationExecution(eventAutomationId, {
     conversationId: getDispatchConversationId(next),
+    dispatchId: next.id,
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,

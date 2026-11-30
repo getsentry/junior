@@ -299,9 +299,10 @@ async function completeDashboardTurn(
         createdAtMs: Date.now(),
         data: {
           type: "message",
-          messageId: `${turnId}:assistant:1`,
           role: "assistant",
           text: stored.text,
+          messageId: randomUUID(),
+          meta: { turnId },
         },
       },
     ]);

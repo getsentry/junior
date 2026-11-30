@@ -63,8 +63,8 @@ one update, and one end-of-Turn contract. A person can see and steer each agent.
 - `text-is-data` Update text and message text are data. They never give
   approval. The authority of a message comes from the stored relation of
   its sender, as `./guardian.md` states.
-- `opaque-ids` A message id is an opaque key. Who sent a message, and what
-  it means, come from its stored fields.
+- `opaque-ids` A Conversation id is just a GUID. Nothing reads meaning from
+  it.
 - `watch-access` A watch checks access again at each delivery and fails
   closed, before any text from the target reaches the watcher.
 
@@ -176,8 +176,9 @@ one update, and one end-of-Turn contract. A person can see and steer each agent.
 - `tree-stop`: a stop of a child that ended its last Turn with `noReply`,
   by a person or by the limit of automated Turns, sends its parent no
   `stopped`.
-- `opaque-ids`: Junior reads the id of a message or a Turn to tell if it
-  came from a Watch Event or from a person's stop.
+- `opaque-ids`: Junior still reads a local Destination tenant and a Slack
+  thread out of a Conversation id, and an `askUserQuestion` call id out of
+  an Inbox question id.
 - `tree-auto-archive`: auto-archive covers only roots, so a done child
   agent stays until a person or its parent archives it.
   getsentry/junior#4409 tracks it.

@@ -14,10 +14,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { ConversationPrivacy } from "@/chat/conversation-privacy";
 import { type StoredSlackActor, type WebActor } from "@/chat/actor";
-import type {
-  Conversation,
-  ConversationStore,
-} from "@/chat/conversations/store";
+import type { ConversationStore } from "@/chat/conversations/store";
 import type { LegacyWebMailboxMetadata } from "@/chat/conversations/web-mailbox";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { getActiveTraceContext } from "@/chat/logging";
@@ -34,7 +31,7 @@ import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { resolveConversationDestination } from "@/chat/conversations/destination";
 import { sameDestination } from "@/chat/destination";
 import { webMessageId } from "./web-message-id";
-import { isThread, isTopLevel } from "@/chat/conversations/kind-behavior";
+import { isTopLevel } from "@/chat/conversations/kind-behavior";
 
 type EnqueueOptions = {
   attachmentStorage?: AttachmentStorage;
@@ -140,24 +137,6 @@ function storedActorFromWeb(actor: WebActor): StoredSlackActor {
     ...(actor.email ? { email: normalizeEmail(actor.email) } : undefined),
     ...(actor.fullName ? { fullName: actor.fullName } : undefined),
   };
-}
-
-/**
- * Return whether a person can add a web Message to an existing
- * Conversation: a dashboard Conversation, a Slack thread, or a Thread.
- */
-export function acceptsWebMessages(
-  conversation: Pick<
-    Conversation,
-    "conversationId" | "destination" | "kind" | "parentConversationId"
-  >,
-): boolean {
-  if (!isTopLevel(conversation)) return isThread(conversation);
-  const { conversationId, destination } = conversation;
-  if (destination?.platform === "slack") return true;
-  return (
-    destination?.platform === "local" && conversationId.startsWith("local:web:")
-  );
 }
 
 /**
@@ -294,11 +273,9 @@ export async function recordWebConversationActivity(args: {
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
     actor: storedActorFromWeb(args.actor),
-    // A dashboard continuation does not replace the root Source.
-    // TODO(dcramer): Remove the Conversation source and sessionSource writes
-    // after every Turn stores Source and all resume readers use that Turn fact.
-    ...(isNewRoot ? { source: "web" as const } : undefined),
-    ...(source ? { sessionSource: source } : undefined),
+    // A new root stores the kind of its Turn Source. A dashboard
+    // continuation does not replace it.
+    ...(source ? { source: source.kind, sessionSource: source } : undefined),
     ...(isNewRoot && args.rootTitle ? { title: args.rootTitle } : undefined),
     ...(isNewRoot ? { visibility } : undefined),
     ...(isNewRoot && args.rootSpaceId

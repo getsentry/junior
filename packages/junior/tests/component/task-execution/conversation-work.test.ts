@@ -1545,7 +1545,12 @@ describe("conversation work execution", () => {
     expect(queue.sentRecords()).toHaveLength(4);
     // The owner of the work ends what it owns, such as a dispatch.
     expect(beforeWorkStops).toHaveBeenCalledOnce();
-    expect(beforeWorkStops).toHaveBeenCalledWith(CONVERSATION_ID, ["m1"]);
+    // It gets the stopped input, so it reads its own stored metadata.
+    expect(beforeWorkStops).toHaveBeenCalledWith(
+      CONVERSATION_ID,
+      ["m1"],
+      [expect.objectContaining({ inboundMessageId: "m1" })],
+    );
   });
 
   it("drains pending messages and completes the leased conversation", async () => {

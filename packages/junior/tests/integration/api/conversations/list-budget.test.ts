@@ -151,7 +151,7 @@ describe("conversation list API response budget", () => {
         "conversations.participants": 52,
         "conversations.sidebarAnnotations": 674,
         // A Thread's own fields, plus its tree state and Watch flag.
-        "conversations.threads": 673,
+        "conversations.threads": 693,
       },
     );
     expect(response.status).toBe(200);

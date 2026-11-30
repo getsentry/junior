@@ -231,6 +231,29 @@ describe("ACP transport", () => {
     ).resolves.toBe("completed");
 
     await expect(state.getList(STREAM_ITEMS_KEY)).resolves.toEqual(initial);
+
+    // A fully consumed receipt delivers again. A retry while one of those
+    // deliveries is pending keeps the order and adds nothing.
+    await state.set(STREAM_CURSOR_KEY, { itemId: secondId });
+    await completeAcpRequest({
+      connectionId: CONNECTION_ID,
+      receipt: loadReceipt(),
+      requestKey,
+      state,
+    });
+    const redelivered = [...(await state.getList(STREAM_ITEMS_KEY))];
+    expect(redelivered).toHaveLength(4);
+    expect(redelivered[2]).toMatchObject({ outputId: firstId });
+    const firstRedelivery = (redelivered[2] as { id: string }).id;
+    await state.set(STREAM_CURSOR_KEY, { itemId: firstRedelivery });
+    await completeAcpRequest({
+      connectionId: CONNECTION_ID,
+      receipt: loadReceipt(),
+      requestKey,
+      state,
+    });
+    await expect(state.getList(STREAM_ITEMS_KEY)).resolves.toEqual(redelivered);
+
     await state.disconnect();
   });
 });

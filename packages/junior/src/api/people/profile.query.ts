@@ -100,15 +100,13 @@ function surfaceExpression(table: typeof turnRoot) {
       THEN ${table.source}
     -- Dashboard Conversations share the product api surface label.
     WHEN ${table.source} = 'web' THEN 'api'
-    WHEN ${table.conversationId} LIKE 'slack:%' THEN 'slack'
-    WHEN ${table.conversationId} LIKE 'scheduler:%' THEN 'scheduler'
-    WHEN ${table.conversationId} LIKE 'api:%' THEN 'api'
     ELSE 'internal'
   END`;
 }
 
+/** The channel of a root's stored Slack Location, or ''. */
 function channelExpression(table: typeof turnRoot) {
-  return sql<string>`SPLIT_PART(${table.conversationId}, ':', 2)`;
+  return sql<string>`coalesce(${table.location}->>'channelId', '')`;
 }
 
 function locationLabel(row: {

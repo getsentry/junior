@@ -8,3 +8,14 @@ export function buildDeterministicTurnId(messageId: string): string {
 export function buildDeterministicAssistantMessageId(turnId: string): string {
   return `${turnId}:assistant:1`;
 }
+
+/** Return whether a stored message is an assistant reply of the Turn. */
+export function isTurnReply(
+  message: {
+    meta?: { turnId?: unknown } | undefined;
+    role: string;
+  },
+  turnId: string,
+): boolean {
+  return message.role === "assistant" && message.meta?.turnId === turnId;
+}

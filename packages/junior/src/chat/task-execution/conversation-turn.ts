@@ -124,6 +124,7 @@ import {
   timerWatchCredentialSubject,
 } from "@/chat/events/notification";
 import { isEventConversationMessage } from "@/chat/events/actor";
+import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import type { InboundMessage } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { StateAdapter } from "chat";
@@ -207,6 +208,7 @@ export function createConversationTurnWorker(
     let userMessageId = "";
     let startedAtMs = Date.now();
     let inputMessageIds: string[] = [];
+    let watchEventsOnly = false;
     let eventMeta: ReturnType<typeof eventBatchMessageMeta> = {};
     // A parent agent's task or message. On resume, its saved author says so.
     let fromParent =
@@ -254,6 +256,12 @@ export function createConversationTurnWorker(
       turnId = buildDeterministicTurnId(userMessageId);
       inputMessageIds = resolved.batch.map(
         (entry) => entry.message.inboundMessageId,
+      );
+      watchEventsOnly = messages.every(
+        ({ input: { metadata } }) =>
+          // A Watch Event delivery names its Watch.
+          isEventMailboxMetadata(metadata) &&
+          metadata.event.subscriptionId !== undefined,
       );
       authorIdentityId = sharedAuthorIdentityId(messages);
       turnInputFacts = first;
@@ -512,6 +520,7 @@ export function createConversationTurnWorker(
             surface,
             threadContextThroughSeq: latestConversationMessageSeq(conversation),
             turnId,
+            watchEventsOnly: watchEventsOnly || undefined,
           });
           if (stopSignal?.aborted) {
             return await completeCancelledTurn();

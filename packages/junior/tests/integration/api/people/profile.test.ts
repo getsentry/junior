@@ -339,7 +339,9 @@ describe("people profile API", () => {
         channelNameRedacted: true,
         displayTitle: "Private Conversation",
       });
+      // A Slack root keeps its channel from the stored Location.
       expect(report.recentConversations[1]).toMatchObject({
+        channel: "C1",
         conversationId: "slack:C1:123",
         locationId: expect.any(String),
       });

@@ -6,13 +6,13 @@
  * leases, retries, continuation, delivery, and recovery.
  */
 import type { StateAdapter } from "chat";
-import * as z from "zod";
 import { linkAutomationRunConversation } from "@/chat/automations/execution-stats";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { mapBounded } from "@/chat/fan-out";
 import { logWarn } from "@/chat/logging";
 import {
   getConversationTurnBoundaryError,
@@ -42,8 +42,9 @@ import type {
 import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
+  dispatchIdFromMessages,
+  dispatchIdsInMessages,
   getDispatchConversationId,
-  getDispatchIdForConversation,
   getDispatchInputMessageId,
   getDispatchRecord,
   getDispatchTurnId,
@@ -59,13 +60,6 @@ import type {
   DispatchTurnContext,
   DispatchTurnResult,
 } from "./types";
-
-const agentDispatchMailboxMetadataSchema = z
-  .object({
-    dispatchId: z.string().min(1),
-    kind: z.literal("agent_dispatch"),
-  })
-  .strict();
 
 export const AGENT_DISPATCH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -224,36 +218,6 @@ export async function enqueueAgentDispatch(
   await confirmDispatchMailboxAppend(claimedDispatch.id);
 }
 
-/** Parse dispatch routing metadata from a durable mailbox message. */
-function dispatchIdFromMessages(
-  messages: readonly InboundMessage[],
-): string | undefined {
-  if (messages.length === 0) {
-    return undefined;
-  }
-  const parsed = messages.map((message) =>
-    agentDispatchMailboxMetadataSchema.safeParse(message.input.metadata),
-  );
-  if (parsed.every((result) => !result.success)) {
-    return undefined;
-  }
-  if (parsed.some((result) => !result.success)) {
-    throw new Error("Conversation mailbox mixes dispatch and provider input");
-  }
-  const ids = new Set(
-    parsed.map((result) => {
-      if (!result.success) {
-        throw new Error("Dispatch mailbox metadata failed validation");
-      }
-      return result.data.dispatchId;
-    }),
-  );
-  if (ids.size !== 1) {
-    throw new Error("Conversation mailbox contains multiple dispatches");
-  }
-  return ids.values().next().value;
-}
-
 /**
  * Resolve a dispatch from concrete mailbox metadata or the active turn.
  *
@@ -261,17 +225,18 @@ function dispatchIdFromMessages(
  * execution routing authority.
  */
 export async function resolveAgentDispatchId(
-  context: ConversationWorkerContext,
+  conversationId: string,
+  messages: readonly InboundMessage[],
 ): Promise<string | undefined> {
-  const mailboxDispatchId = dispatchIdFromMessages(context.attempt.messages);
+  const mailboxDispatchId = dispatchIdFromMessages(messages);
   if (mailboxDispatchId) {
     return mailboxDispatchId;
   }
-  if (context.attempt.messages.length > 0) {
+  if (messages.length > 0) {
     return undefined;
   }
 
-  const summaries = await listTurnSummaries(context.conversationId);
+  const summaries = await listTurnSummaries(conversationId);
   const activeDispatchIds = new Set(
     summaries
       .filter(
@@ -284,7 +249,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple active dispatches`,
+      `Conversation ${conversationId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -298,7 +263,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple dispatch sessions`,
+      `Conversation ${conversationId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -599,17 +564,27 @@ export function createAgentDispatchConversationWorker(
 }
 
 /**
- * Fail the dispatch of stopped Conversation work, so the Automation run that
- * waits on it settles instead of blocking later runs.
+ * Fail every active dispatch of stopped Conversation work, so the Automation
+ * run that waits on it settles. Slack replies in the run's thread can be
+ * pending too, so this skips messages without dispatch metadata.
  */
 export async function failStoppedDispatch(
   conversationId: string,
+  pendingMessages: readonly InboundMessage[],
 ): Promise<void> {
-  const dispatchId = getDispatchIdForConversation(conversationId);
-  if (dispatchId) {
-    await markDispatchFailed(
+  const activeTurnDispatchIds = (await listTurnSummaries(conversationId))
+    .filter(
+      (summary) => summary.state === "paused" || summary.state === "running",
+    )
+    .flatMap((summary) => (summary.dispatchId ? [summary.dispatchId] : []));
+  const dispatchIds = new Set([
+    ...dispatchIdsInMessages(pendingMessages),
+    ...activeTurnDispatchIds,
+  ]);
+  await mapBounded([...dispatchIds], (dispatchId) =>
+    markDispatchFailed(
       dispatchId,
       "Dispatch work stopped after repeated failed attempts.",
-    );
-  }
+    ),
+  );
 }

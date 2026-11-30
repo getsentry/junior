@@ -384,20 +384,36 @@ describe("child Turns on the Conversation loop", () => {
         if (watchLeft) {
           await createDeployWatch(harness, childId);
         }
+        // A Watch on the Thread hears none of these Turns.
+        await createWatch(
+          {
+            conversationId: slackParentConversationId,
+            events: ["agent.update"],
+            expiresAtMs: Date.now() + 600_000,
+            identifier: childId,
+            intent: "Follow the deploy check.",
+            label: "Deploy check thread",
+            namespace: "junior",
+            resourceType: "agent",
+          },
+          { state: harness.state },
+        );
+        const eventMessage = (eventKey: string) =>
+          createEventInboundMessage({
+            event: {
+              eventKey,
+              eventType: "deployment.failed",
+              identifier: "getsentry/junior",
+              namespace: "github",
+              occurredAtMs: Date.now(),
+              trustedSummary: "A deployment failed.",
+            },
+            subscription: { conversationId: childId, id: "watch-1" },
+            text: "Deploy failed.",
+          });
         const sendEvent = (eventKey: string) =>
           appendAndEnqueueInboundMessage({
-            message: createEventInboundMessage({
-              event: {
-                eventKey,
-                eventType: "deployment.failed",
-                identifier: "getsentry/junior",
-                namespace: "github",
-                occurredAtMs: Date.now(),
-                trustedSummary: "A deployment failed.",
-              },
-              subscription: { conversationId: childId, id: "watch-1" },
-              text: "Deploy failed.",
-            }),
+            message: eventMessage(eventKey),
             queue: harness.queue,
             state: harness.state,
           });
@@ -445,6 +461,11 @@ describe("child Turns on the Conversation loop", () => {
             expect.stringMatching(/status="done"/),
           ),
         );
+        expect(
+          (await parentMessageTexts()).filter((text) =>
+            text.includes('source="watch"'),
+          ),
+        ).toEqual([]);
         expect(
           (await parentNoteTexts()).filter((text) =>
             text.includes("The deploy is green."),

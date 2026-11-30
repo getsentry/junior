@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { messageCardRef, type MessageCard } from "@/chat/conversations/cards";
 import type { BotConfig } from "@/chat/config";
 import type {
@@ -16,6 +17,7 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
+import { isTurnReply } from "@/chat/state/turn-id";
 
 const CONTEXT_MIN_LIVE_MESSAGES = 12;
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
@@ -153,12 +155,8 @@ export function recordDeliveredAssistantMessage(args: {
   text: string;
   userMessageId?: string | undefined;
 }): string {
-  const prefix = `${args.sessionId}:assistant:`;
-  const ordinal =
-    args.conversation.messages.filter((message) =>
-      message.id.startsWith(prefix),
-    ).length + 1;
-  const messageId = `${prefix}${ordinal}`;
+  // A count of loaded replies can repeat an earlier reply's id.
+  const messageId = randomUUID();
   markConversationMessage(args.conversation, args.userMessageId, {
     replied: true,
     skippedReason: undefined,
@@ -177,6 +175,7 @@ export function recordDeliveredAssistantMessage(args: {
       ...(objectCards?.length ? { objectCards } : undefined),
       replied: true,
       ...(args.source ? { source: args.source } : undefined),
+      turnId: args.sessionId,
     },
   });
   return messageId;
@@ -187,11 +186,7 @@ export function turnHasReply(
   conversation: ThreadConversationState,
   turnId: string,
 ): boolean {
-  const assistantPrefix = `${turnId}:assistant:`;
-  return conversation.messages.some(
-    (message) =>
-      message.role === "assistant" && message.id.startsWith(assistantPrefix),
-  );
+  return conversation.messages.some((message) => isTurnReply(message, turnId));
 }
 
 export function markConversationMessage(

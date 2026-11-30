@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getThreadTitleSourceMessage,
   normalizeConversationText,
+  recordDeliveredAssistantMessage,
   turnHasReply,
 } from "@/chat/services/conversation-memory";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -78,7 +79,7 @@ describe("normalizeConversationText", () => {
 });
 
 describe("turnHasReply", () => {
-  it("recognizes delivered assistant message ids", () => {
+  it("recognizes a delivered reply by its stored Turn", () => {
     const conversation = coerceThreadConversationState({});
     conversation.messages = [
       {
@@ -86,11 +87,44 @@ describe("turnHasReply", () => {
         role: "assistant",
         text: "Working on it.",
         createdAtMs: 1,
+        meta: { turnId: "turn-1" },
       },
     ];
 
     expect(turnHasReply(conversation, "turn-1")).toBe(true);
     expect(turnHasReply(conversation, "turn-2")).toBe(false);
     expect(turnHasReply(conversation, "turn-3")).toBe(false);
+  });
+});
+
+describe("recordDeliveredAssistantMessage", () => {
+  it("keeps an earlier reply that the loaded history no longer counts", () => {
+    const conversation = coerceThreadConversationState({});
+    // An earlier reply of the Turn, saved without its Turn, holds the id
+    // that a count of this Turn's replies would build.
+    const earlier = {
+      id: buildDeterministicAssistantMessageId("turn-1"),
+      role: "assistant" as const,
+      text: "First reply.",
+      createdAtMs: 1,
+    };
+    conversation.messages = [earlier];
+    const record = (text: string) =>
+      recordDeliveredAssistantMessage({
+        assistantName: "junior",
+        conversation,
+        sessionId: "turn-1",
+        text,
+      });
+
+    const second = record("Second reply.");
+    const third = record("Third reply.");
+
+    expect(new Set([earlier.id, second, third]).size).toBe(3);
+    expect(conversation.messages.map((message) => message.text)).toEqual([
+      "First reply.",
+      "Second reply.",
+      "Third reply.",
+    ]);
   });
 });
