@@ -55,8 +55,8 @@ export type ChildAgentSender = {
   agentName?: string;
   childConversationId: string;
   parentConversationId: string;
-  /** The parent is a Space's root, whose members read each reply it posts. */
-  parentIsSpaceRoot?: true;
+  /** The parent is a root, so its Turn can end with `noReply`. */
+  parentIsRoot?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;

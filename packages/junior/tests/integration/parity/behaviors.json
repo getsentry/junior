@@ -447,10 +447,10 @@
     "id": "agent-teams:lead-child-update-starts-turn",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "Every child update to a Lead, done included, is Turn input in the Lead's mailbox; a done result (and a child message) carries a reminder to end with noReply when there is no news.",
+    "behavior": "Every child update to a Lead, done included, is Turn input in the Lead's mailbox; a done result (and a child message) to any root parent carries a reminder to end with noReply when there is no news.",
     "sources": [
       "src/chat/child-agents/result.ts:renderResultInput, withNoReplyReminder",
-      "src/chat/child-agents/child-input.ts:readChildConversationSender (parentIsSpaceRoot)",
+      "src/chat/child-agents/child-input.ts:readChildConversationSender (parentIsRoot)",
       "design/lead.md Rules \"A child's done update reaches the Lead as a Conversation note and starts no Turn\"; Gaps \"Every child update starts a Lead Turn, also done\" (getsentry/junior#4413)"
     ],
     "entryPoints": ["child Turn end"],

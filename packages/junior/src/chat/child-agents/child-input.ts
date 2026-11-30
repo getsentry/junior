@@ -262,7 +262,7 @@ export async function readChildConversationSender(
     .select({
       agentName: juniorAgentBindings.name,
       parentConversationId: parent.conversationId,
-      parentSpaceId: parent.spaceId,
+      grandparentConversationId: parent.parentConversationId,
       title: juniorConversations.title,
     })
     .from(juniorConversations)
@@ -283,8 +283,7 @@ export async function readChildConversationSender(
         ...(row.agentName ? { agentName: row.agentName } : undefined),
         childConversationId,
         parentConversationId: row.parentConversationId,
-        // Only a Space's root stores its Space.
-        ...(row.parentSpaceId ? { parentIsSpaceRoot: true } : undefined),
+        ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
         ...(row.title ? { title: row.title } : undefined),
       }
     : undefined;
