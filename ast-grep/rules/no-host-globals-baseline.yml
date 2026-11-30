@@ -444,7 +444,7 @@ metadata:
     packages/junior/src/api/objects/attach.ts: 4
     packages/junior/src/api/objects/conversation.ts: 3
     packages/junior/src/api/objects/person.ts: 3
-    packages/junior/src/api/objects/resolve.ts: 8
+    packages/junior/src/api/objects/resolve.ts: 7
     packages/junior/src/api/objects/slack-message.ts: 2
     packages/junior/src/api/objects/subject-cards.ts: 2
     packages/junior/src/api/objects/web-page/resolve.ts: 2

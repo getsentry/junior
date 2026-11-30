@@ -30,6 +30,7 @@ import { replaceAnnotationSubjectId } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
+import { createBatchedReads } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
 import { canViewAutomationLink, resolveAutomationLink } from "./automation";
 import {
@@ -183,6 +184,7 @@ function cardReadCache(
 ): PluginCache {
   return {
     get: async (key, options) => await cache.get(key, options),
+    getMany: async (keys, options) => await cache.getMany(keys, options),
     async getOrLoad<T>(
       key: string,
       load: () => Promise<CacheEntry<T>>,
@@ -233,7 +235,7 @@ function objectLinkContext(
   return {
     ...(prefetched ? { prefetchOutcome: prefetched } : undefined),
     cache: cardReadCache(
-      createPluginCache(name, read.onStale),
+      createPluginCache(name, read.onStale, read.reads),
       () => servedStale,
     ),
     db: getDb(),
@@ -289,8 +291,11 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
     owner: name,
     ...(link.prefetch
       ? {
-          prefetch: async (viewer: User, urls: URL[]) =>
-            await link.prefetch?.(objectLinkContext(name, link, viewer), urls),
+          prefetch: async (viewer: User, urls: URL[], read?: ObjectLinkRead) =>
+            await link.prefetch?.(
+              objectLinkContext(name, link, viewer, undefined, read),
+              urls,
+            ),
         }
       : undefined),
     readTool: link.readTool,
@@ -341,7 +346,7 @@ async function resolveWithLinkType(
   viewer: User,
   url: URL,
   prefetched?: ObjectLinkPrefetchOutcome,
-  read: Pick<ObjectLinkRead, "cacheOnly" | "now" | "signal"> = {},
+  read: Pick<ObjectLinkRead, "cacheOnly" | "now" | "reads" | "signal"> = {},
 ): Promise<ResolvedObjectLink | null> {
   if (!(await linkType.canView(viewer, url, prefetched, read))) {
     // The web page card reads only what anyone can read signed out. A
@@ -422,18 +427,20 @@ export async function viewerCanViewPluginLink(
 }
 
 // Each link type loads its URLs in one call, so a page of cards does not
-// read the provider once per card. A failed prefetch only costs the
+// read the provider once per card. A cache-only prefetch reads the cache
+// entries of every card at once instead. A failed prefetch only costs the
 // per-card reads. Returns the outcome of each URL that its link type
 // reported, for that URL's own resolve.
 async function prefetchLinks(
   viewer: User,
   links: ReadonlyArray<{ linkType: ObjectLinkType; parsed: URL }>,
+  read: Pick<ObjectLinkRead, "cacheOnly" | "reads">,
 ): Promise<
   Map<ObjectLinkType, ReadonlyMap<string, ObjectLinkPrefetchOutcome>>
 > {
   const byType = new Map<ObjectLinkType, URL[]>();
   for (const { linkType, parsed } of links) {
-    if (linkType.prefetch)
+    if (linkType.prefetch && (!read.cacheOnly || linkType.cacheOnlyReads))
       byType.set(linkType, [...(byType.get(linkType) ?? []), parsed]);
   }
   const outcomes = new Map<
@@ -442,7 +449,7 @@ async function prefetchLinks(
   >();
   await mapBounded(byType, async ([linkType, typeUrls]) => {
     try {
-      const typeOutcomes = await linkType.prefetch?.(viewer, typeUrls);
+      const typeOutcomes = await linkType.prefetch?.(viewer, typeUrls, read);
       if (typeOutcomes) outcomes.set(linkType, typeOutcomes);
     } catch (error) {
       logException(error, "object_link.prefetch.failed", {
@@ -470,15 +477,40 @@ export async function resolveObjectLinks(
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);
     return parsed && linkType ? [{ linkType, parsed, url }] : [];
   });
-  // A prefetch loads from the provider, so a cache-only read skips it.
-  const prefetched = read.cacheOnly
-    ? new Map<ObjectLinkType, ReadonlyMap<string, ObjectLinkPrefetchOutcome>>()
-    : await prefetchLinks(viewer, links);
+  // A page read makes many cards. Each link type, and the kept cards, read
+  // the cache entries of every card in one round trip first, and the card
+  // reads use that copy, so the reads of a page do not grow with its cards.
+  const state = getStateAdapter();
+  const batched = read.cacheOnly ? createBatchedReads(state) : undefined;
+  const pageRead = batched ? { ...read, reads: batched } : read;
+  // Each viewer has their own entry: a card holds only what they see.
+  const cardKey = (url: string) =>
+    `${viewer.id}:${createHash("sha256").update(url).digest("hex")}`;
+  const keptCards = createCache(
+    state,
+    "object-links",
+    batched ? { reads: batched } : undefined,
+  );
+  const [prefetched] = await Promise.all([
+    prefetchLinks(viewer, links, pageRead),
+    // Read every kept card of the page at once. A failed read only costs
+    // the per-card reads.
+    batched
+      ? keptCards
+          .getMany(
+            links.flatMap(({ linkType, url }) =>
+              linkType.cacheCards ? [cardKey(url)] : [],
+            ),
+          )
+          .catch((error: unknown) => {
+            logException(error, "object_link.kept_cards.failed");
+          })
+      : undefined,
+  ]);
   const results = await mapBounded(links, async ({ linkType, parsed, url }) => {
     // A link type that cannot read only its cache shows only a kept card.
     const reads = !read.cacheOnly || linkType.cacheOnlyReads;
-    // Each viewer has their own entry: a card holds only what they see.
-    const key = `${viewer.id}:${createHash("sha256").update(url).digest("hex")}`;
+    const key = cardKey(url);
     const resolve = async () =>
       (
         await withCardReadDeadline((signal) =>
@@ -487,7 +519,7 @@ export async function resolveObjectLinks(
             viewer,
             parsed,
             prefetched.get(linkType)?.get(parsed.href),
-            { ...read, signal },
+            { ...pageRead, signal },
           ),
         )
       )?.object ?? null;
@@ -495,9 +527,7 @@ export async function resolveObjectLinks(
       if (!reads) {
         // Only a fresh card, which a live read kept after its access check.
         const kept = linkType.cacheCards
-          ? await createCache(getStateAdapter(), "object-links").get<
-              ResolvedObjectLink["object"] | null
-            >(key)
+          ? await keptCards.get<ResolvedObjectLink["object"] | null>(key)
           : undefined;
         return kept ? [{ object: kept, url }] : [];
       }
@@ -506,10 +536,11 @@ export async function resolveObjectLinks(
         return object ? [{ object, url }] : [];
       }
       let fetchedAt: string | undefined;
-      const cache = createCache(getStateAdapter(), "object-links", {
+      const cache = createCache(state, "object-links", {
         onStale: (storedAtMs) => {
           fetchedAt = new Date(storedAtMs).toISOString();
         },
+        ...(batched ? { reads: batched } : undefined),
       });
       const object = await cache.getOrLoad(key, async () => ({
         // A failed read shows the last good card.

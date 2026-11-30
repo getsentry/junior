@@ -89,6 +89,9 @@ const memoryCache: PluginCache = {
   async get() {
     return undefined;
   },
+  async getMany(keys) {
+    return keys.map(() => undefined);
+  },
   async getOrLoad(_key, load) {
     return (await load()).value;
   },
