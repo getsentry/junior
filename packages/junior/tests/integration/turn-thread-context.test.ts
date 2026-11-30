@@ -7,7 +7,12 @@ import {
 } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTestMessage } from "../fixtures/slack-harness";
-import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import {
+  createTurnHarness,
+  ONE_STEP_LEASE_MS,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
+import { sendCallReply, sendTool } from "../fixtures/turn-engine";
 
 let harness: TurnHarness;
 
@@ -67,6 +72,26 @@ describe("the thread context of a core Turn", () => {
     expect(secondBlock).toContain("Rolled back.");
     expect(secondBlock).not.toContain("The deploy is red again.");
     expect(secondBlock).not.toContain("And now?");
+  });
+
+  it("is not added again when an input arrives in the running Turn", async () => {
+    harness = await createTurnHarness({
+      tools: [sendTool([])],
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
+    await setModelReplies([sendCallReply(), reply("Sent.")]);
+    await threadReply("The deploy is red again.", "1700000001.000100");
+    await harness.send({ text: "Send it." });
+    await harness.runWake();
+    await threadReply("Rolled back.", "1700000002.000100");
+    await harness.send({ text: "Also send it to Sam." });
+
+    await harness.runUntilIdle();
+
+    // As main, the running Turn's history holds its one block.
+    const blocks = threadContextBlocks((await modelCalls()).at(-1));
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).not.toContain("Rolled back.");
   });
 
   it("adds no thread context when the thread has no other reply", async () => {
