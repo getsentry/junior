@@ -129,7 +129,7 @@ function coreLinkTypes(): ObjectLinkType[] {
     filters: [SLACK_MESSAGE_LINK_FILTER],
     objectTypes: ["message"],
     owner: "junior",
-    resolve: (_app, viewer, url) => resolveSlackMessageLink(viewer, url),
+    resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
   };
   const automations = getDashboardLinkFilter("/automations/*");
   const conversations = getDashboardLinkFilter("/conversations/*");

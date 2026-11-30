@@ -1,8 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import { getAppContext } from "@/app/context";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import { parseSlackTeamDomain } from "@/chat/slack/location-url";
-import { getStateAdapter } from "@/chat/state/adapter";
 
 const TEAM_DOMAIN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const TEAM_DOMAIN_NEGATIVE_CACHE_TTL_MS = 60 * 1000;
@@ -84,9 +84,10 @@ async function fetchSlackTeamDomain(
 }
 
 async function loadSlackTeamDomain(
+  app: Pick<AppContext, "state">,
   teamId: SlackTeamId,
 ): Promise<string | undefined> {
-  const state = getStateAdapter();
+  const state = app.state;
   const key = sharedTeamDomainKey(teamId);
   const shared = parseSlackTeamDomain(await state.get(key));
   if (shared) {
@@ -102,6 +103,7 @@ async function loadSlackTeamDomain(
 
 /** Resolve a workspace subdomain via `team.info`, cached by team id. */
 export async function resolveSlackTeamDomain(
+  app: Pick<AppContext, "state">,
   teamId: string,
 ): Promise<string | undefined> {
   const parsedTeamId = parseSlackTeamId(teamId);
@@ -116,7 +118,7 @@ export async function resolveSlackTeamDomain(
   const pending = inflight.get(parsedTeamId);
   if (pending) return pending;
 
-  const lookup = loadSlackTeamDomain(parsedTeamId).finally(() => {
+  const lookup = loadSlackTeamDomain(app, parsedTeamId).finally(() => {
     inflight.delete(parsedTeamId);
   });
   inflight.set(parsedTeamId, lookup);
@@ -125,6 +127,7 @@ export async function resolveSlackTeamDomain(
 
 /** Resolve workspace subdomains for the distinct team ids in one API response. */
 export async function resolveSlackTeamDomains(
+  app: Pick<AppContext, "state">,
   teamIds: Iterable<string>,
 ): Promise<ReadonlyMap<string, string>> {
   const uniqueTeamIds = [
@@ -137,7 +140,7 @@ export async function resolveSlackTeamDomains(
   const resolved = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One lookup per Slack workspace.
     uniqueTeamIds.map(async (teamId) => {
-      const domain = await resolveSlackTeamDomain(teamId);
+      const domain = await resolveSlackTeamDomain(app, teamId);
       return domain ? ([teamId, domain] as const) : undefined;
     }),
   );

@@ -244,7 +244,7 @@ async function handleResumeFailure(
 }
 
 async function failResumedTurn(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: ResumeFailure,
 ): Promise<void> {
   const turnLifecycle = getTurnLifecycle(app);

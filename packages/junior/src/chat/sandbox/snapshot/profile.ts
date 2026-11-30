@@ -97,7 +97,7 @@ function workspaceRecipe(workspace: Workspace) {
 
 /** Build the complete profile that selects one reusable sandbox snapshot. */
 export function create(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   runtime: string,
   workspace?: Workspace,
 ): Profile | null {
@@ -152,7 +152,7 @@ export function create(
 
 /** Return the current dependency profile hash without building its snapshot. */
 export function hash(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   runtime: string,
   workspace?: Workspace,
 ): string | undefined {

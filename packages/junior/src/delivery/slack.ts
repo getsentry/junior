@@ -16,7 +16,7 @@ import { DeliveryRetryableError } from "@/delivery/deliver";
  * later try can fix throws `DeliveryRetryableError`.
  */
 export function createSlackSender(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
   },
@@ -32,7 +32,7 @@ export function createSlackSender(
     const { channelId, teamId, threadTs } = reply.destination;
     let messageIds: string[];
     try {
-      messageIds = await runWithSlackInstallation({
+      messageIds = await runWithSlackInstallation(app, {
         adapter: args.getSlackAdapter(),
         installation: { teamId },
         task: async () =>

@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
@@ -63,6 +64,7 @@ export async function requireConversationQuestions(
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
   const [mentions, openItems] = await Promise.all([
     resolveMentions(
+      getAppContext(),
       sql,
       rows.map((row) => ({
         tenantId,

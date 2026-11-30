@@ -5,7 +5,6 @@ import { eq } from "drizzle-orm";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
 import { getDb } from "@/chat/db";
 import { runBestEffort } from "@/chat/logging";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { withLock } from "@/chat/state/locks";
 import { getInboxItem, type InboxItem } from "@/chat/inbox-items/store";
 import { readSubjectLinks, subjectKey } from "@/chat/inbox-items/subject-links";
@@ -41,12 +40,13 @@ function threadKey(thread: CardThread): string {
 }
 
 async function inWorkspace(
+  app: Pick<AppContext, "state">,
   teamId: string,
   getSlackAdapter: (() => SlackAdapter) | undefined,
   task: () => Promise<void>,
 ): Promise<void> {
   if (!getSlackAdapter) return await task();
-  await runWithSlackInstallation({
+  await runWithSlackInstallation(app, {
     adapter: getSlackAdapter(),
     installation: { teamId },
     task,
@@ -54,7 +54,7 @@ async function inWorkspace(
 }
 
 async function updateCard(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   item: InboxItem,
   subjectUrl: string | undefined,
   row: CardRow,
@@ -66,7 +66,7 @@ async function updateCard(
   const card = shown
     ? buildSlackInboxItemCard(app, item, subjectUrl)
     : buildHiddenSlackInboxItemCard(item);
-  await inWorkspace(row.teamId, getSlackAdapter, () =>
+  await inWorkspace(app, row.teamId, getSlackAdapter, () =>
     updateSlackMessage({ ...card, channelId: row.channelId, timestamp }),
   );
 }
@@ -95,13 +95,13 @@ async function resolveCardThread(
 }
 
 async function postCard(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   item: InboxItem,
   subjectUrl: string | undefined,
   thread: CardThread,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {
-  await inWorkspace(thread.teamId, getSlackAdapter, async () => {
+  await inWorkspace(app, thread.teamId, getSlackAdapter, async () => {
     // ast-grep-ignore: no-raw-slack-turn-post -- inbox item card that changes in place, not reply text
     const posted = await postSlackMessage({
       ...buildSlackInboxItemCard(app, item, subjectUrl),
@@ -158,7 +158,7 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * each card uses the token of its workspace.
  */
 export async function syncInboxItemSlackCards(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     itemId: string;
@@ -168,7 +168,7 @@ export async function syncInboxItemSlackCards(
   await runBestEffort(
     async () => {
       const attempt = await withLock(
-        getStateAdapter(),
+        app.state,
         `inbox-item-slack-cards:${itemId}`,
         async () => {
           const db = getDb();

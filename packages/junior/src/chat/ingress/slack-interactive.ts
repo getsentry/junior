@@ -78,7 +78,7 @@ async function handleAppHomeDisconnect(args: {
  * link previews: block actions and submitted forms.
  */
 export async function handleSlackInteractivePayload(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     adapter: SlackAdapter;
     /** The bot's `userName`, for notes to the person who clicked. */
@@ -145,7 +145,7 @@ export async function handleSlackInteractivePayload(
       "chat.slack_continue_here_click",
       spanAttributes,
       () =>
-        handleSlackContinueHereClick({
+        handleSlackContinueHereClick(app, {
           botName: args.botName,
           isAuthorAllowed: args.isAuthorAllowed,
           payload: args.payload,

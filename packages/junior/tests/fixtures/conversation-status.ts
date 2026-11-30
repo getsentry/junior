@@ -283,7 +283,7 @@ export async function addItem(
 
 /** Start a Watch on a deployment for `conversationId`. */
 export async function watchDeployment(conversationId: string) {
-  return await createWatch({
+  return await createWatch(getAppContext(), {
     conversationId,
     events: ["deployment.succeeded"],
     expiresAtMs: Date.now() + 3_600_000,

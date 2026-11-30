@@ -193,7 +193,7 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 
 /** Create lazy run-scoped access to a conversation's durable sandbox. */
 export function createSandbox(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   options: SandboxOptions,
 ): SandboxAccess {
   const traceContext = options.traceContext ?? {};
@@ -233,7 +233,7 @@ export function createSandbox(
   };
   const clearEgressSignals = async (egressId: string): Promise<void> => {
     if (!options.egressSignals) {
-      await clearSandboxEgressSignals(egressId);
+      await clearSandboxEgressSignals(app, egressId);
       return;
     }
     await options.egressSignals.clear(
@@ -247,8 +247,8 @@ export function createSandbox(
       );
     }
     const [authRequired, permissionDenied] = await Promise.all([
-      consumeSandboxEgressAuthRequiredSignal(egressId),
-      consumeSandboxEgressPermissionDeniedSignal(egressId),
+      consumeSandboxEgressAuthRequiredSignal(app, egressId),
+      consumeSandboxEgressPermissionDeniedSignal(app, egressId),
     ]);
     return {
       ...(authRequired ? { authRequired } : undefined),

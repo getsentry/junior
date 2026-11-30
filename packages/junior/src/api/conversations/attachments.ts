@@ -74,13 +74,16 @@ function parseRangeHeader(
  * without downloading it. Ranges are not supported, so media players cannot
  * seek in these files.
  */
-async function slackFileResponse(args: {
-  attachment: AttachmentRecord;
-  download: boolean;
-  headOnly: boolean;
-  storage: AttachmentStorage;
-  teamId: string | undefined;
-}): Promise<Response> {
+async function slackFileResponse(
+  app: Pick<AppContext, "state">,
+  args: {
+    attachment: AttachmentRecord;
+    download: boolean;
+    headOnly: boolean;
+    storage: AttachmentStorage;
+    teamId: string | undefined;
+  },
+): Promise<Response> {
   const { attachment, teamId } = args;
   const read = async () => {
     const content = await readAttachmentContent({
@@ -98,7 +101,7 @@ async function slackFileResponse(args: {
   let file;
   try {
     file = teamId
-      ? await runWithSlackInstallation({
+      ? await runWithSlackInstallation(app, {
           adapter: getProductionSlackAdapter(),
           installation: { teamId },
           task: read,
@@ -136,7 +139,7 @@ async function slackFileResponse(args: {
  * row that ingest created there.
  */
 export async function conversationAttachmentResponse(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     attachmentId: string;
     conversationId: string;
@@ -165,7 +168,7 @@ export async function conversationAttachmentResponse(
     // Each read downloads up to the cap from Slack with the bot token, so
     // only a signed-in viewer can start one, even in a public conversation.
     if (!args.viewer) throwApiError(401, "Authentication required.");
-    return await slackFileResponse({
+    return await slackFileResponse(app, {
       attachment,
       download: args.download,
       headOnly: args.headOnly,

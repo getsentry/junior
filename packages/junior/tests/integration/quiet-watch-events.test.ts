@@ -53,7 +53,7 @@ async function watchPullRequest(input: {
   intent: string;
   quietEvents?: string[];
 }) {
-  return await createWatch({
+  return await createWatch(getAppContext(), {
     conversationId: CONVERSATION_ID,
     expiresAtMs: Date.now() + 60_000,
     label: LABEL,
@@ -77,7 +77,11 @@ const JUNIOR_PULL_REQUEST_EVENTS = [
  * pull request. The plugin tests prove that `createPullRequest` passes these.
  */
 async function watchJuniorPullRequest(conversationId = CONVERSATION_ID) {
-  return await createPluginWatches(githubPlugin(), conversationId).subscribe({
+  return await createPluginWatches(
+    getAppContext(),
+    githubPlugin(),
+    conversationId,
+  ).subscribe({
     events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -247,7 +251,7 @@ describe("Quiet Events from GitHub", () => {
     expect(work?.messages ?? []).toEqual([]);
     // The merge ends the Watch.
     await expect(
-      listWatches({ conversationId: CONVERSATION_ID }),
+      listWatches(getAppContext(), { conversationId: CONVERSATION_ID }),
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext("turn-after-merge");

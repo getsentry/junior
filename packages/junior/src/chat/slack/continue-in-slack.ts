@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
 import type { ConversationAccess } from "@/api/conversations/access";
 import type { Conversation } from "@/chat/conversations/store";
@@ -29,7 +30,6 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { moveIdleConversationDestination } from "@/chat/task-execution/store";
 import { juniorDestinations } from "@/db/schema";
 
@@ -200,12 +200,15 @@ export async function alreadyContinuesInSlackMessage(
  * Delivery. The caller checks who may move it, and runs this inside the
  * Slack installation of `channel.teamId`.
  */
-export async function continueConversationInSlack(args: {
-  actorName: string;
-  channel: ContinueInSlackChannel;
-  conversation: Conversation;
-  threadTs?: SlackMessageTs;
-}): Promise<ContinueInSlackResult> {
+export async function continueConversationInSlack(
+  app: Pick<AppContext, "state">,
+  args: {
+    actorName: string;
+    channel: ContinueInSlackChannel;
+    conversation: Conversation;
+    threadTs?: SlackMessageTs;
+  },
+): Promise<ContinueInSlackResult> {
   const { channel, conversation } = args;
   const conversationId = conversation.conversationId;
   // A Run keeps its own copy of the dashboard Destination and writes it back
@@ -317,7 +320,7 @@ export async function continueConversationInSlack(args: {
     };
   }
   // Thread replies without a mention join the Conversation history.
-  await getStateAdapter().subscribe(`slack:${channel.channelId}:${threadTs}`);
+  await app.state.subscribe(`slack:${channel.channelId}:${threadTs}`);
   return {
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     ...(posted.permalink ? { locationUrl: posted.permalink } : undefined),

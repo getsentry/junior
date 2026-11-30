@@ -5,6 +5,7 @@
  * a wait stores it for the next run's first request, and an idle period
  * starts only at a Turn's end, so the two never count the same requests.
  */
+import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
@@ -102,7 +103,10 @@ interface Waiting {
 }
 
 /** Create the tool wait warmer of one agent run. */
-export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
+export function createToolWaitWarmer(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
   // The first request of the run ends a wait that the last run stored.
@@ -169,7 +173,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
           return;
         }
         try {
-          const state = await connectedState();
+          const state = await connectedState(app);
           if (await breakerOpen(state, request.model.id)) {
             skip("breaker_open");
             return;
@@ -251,7 +255,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
 
   const recordWait = async (waitMs: number) => {
     if (waitMs < MIN_RECORDED_TOOL_WAIT_MS) return;
-    const state = await connectedState();
+    const state = await connectedState(app);
     await state.appendToList(TOOL_WAIT_GAPS_KEY, waitMs, {
       maxLength: TOOL_WAIT_GAPS_MAX,
       ttlMs: TOOL_WAIT_GAPS_TTL_MS,
@@ -260,7 +264,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
 
   // Take the wait that the last run of the Conversation ended in.
   const takeStoredWait = async (): Promise<StoredWait | undefined> => {
-    const state = await connectedState();
+    const state = await connectedState(app);
     const key = storedWaitKey(conversationId);
     const stored = await state.get(key);
     if (stored === null) return undefined;
@@ -343,7 +347,7 @@ export function createToolWaitWarmer(conversationId: string): ToolWaitWarmer {
       returnedAtMs = undefined;
       if (!open) return;
       if (!turnEnded) {
-        const state = await connectedState();
+        const state = await connectedState(app);
         await state.set(
           storedWaitKey(conversationId),
           storedWait(open),

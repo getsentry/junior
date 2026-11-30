@@ -250,6 +250,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
 
     const invalid = await startTurn("invalid-watch-1");
     const watch = await createWatch(
+      getAppContext(),
       {
         conversationId: invalid.conversationId,
         events: ["pull_request.checks.failed"],
@@ -271,7 +272,9 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
     const readsWatches = createConversationTurnWorker(getAppContext(), {
       run: async (run) => {
-        await listWatches({ conversationId: run.conversationId });
+        await listWatches(getAppContext(), {
+          conversationId: run.conversationId,
+        });
         throw new Error("Expected the Watch read to fail");
       },
     });

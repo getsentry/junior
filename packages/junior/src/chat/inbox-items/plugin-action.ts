@@ -16,7 +16,7 @@ import { ownerConversationId, type InboxItem } from "./store";
  * when the plugin fails, so the person can retry the same action.
  */
 export async function runPluginInboxItemAction(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     action: string;
     delivery: InboxItemDelivery;
@@ -56,6 +56,6 @@ export async function runPluginInboxItemAction(
         }),
     },
     state: createPluginState(pluginName),
-    watches: createPluginConversationWatches(plugin, conversationId),
+    watches: createPluginConversationWatches(app, plugin, conversationId),
   });
 }

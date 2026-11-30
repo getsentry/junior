@@ -460,7 +460,9 @@ describe("Workspace tools", () => {
         workspace: expect.objectContaining({ id: workspace.id }),
         sendAgain: true,
       });
-      await expect(listWatches({ conversationId })).resolves.toEqual([]);
+      await expect(
+        listWatches(getAppContext(), { conversationId }),
+      ).resolves.toEqual([]);
     } finally {
       ensureSnapshot.mockRestore();
     }
@@ -587,7 +589,7 @@ describe("Workspace tools", () => {
     let subscribedBeforeSend = false;
     sendWorkspaceSnapshotJob.mockImplementationOnce(async () => {
       subscribedBeforeSend =
-        (await listWatches({ conversationId })).length === 1;
+        (await listWatches(getAppContext(), { conversationId })).length === 1;
     });
 
     const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
@@ -607,7 +609,7 @@ describe("Workspace tools", () => {
       workspaceId: workspace.id,
       profileHash: expect.any(String),
     });
-    const subscriptions = await listWatches({
+    const subscriptions = await listWatches(getAppContext(), {
       conversationId,
     });
     expect(subscriptions).toHaveLength(1);

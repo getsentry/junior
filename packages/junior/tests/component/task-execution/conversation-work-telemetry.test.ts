@@ -134,16 +134,20 @@ describe("conversation work telemetry", () => {
 
     // In-process consumption stamps queue send time from the clock.
     vi.useFakeTimers({ now: 4_250, toFake: ["Date"] });
-    await consumeConversationQueueMessage(conversationQueueMessage(), {
-      messageId: "msg_1",
-      nowMs: () => 5_000,
-      queue: createConversationWorkQueueTestAdapter(),
-      run: async (context) => {
-        await context.attempt.drain(async () => {});
-        return { status: "completed" };
+    await consumeConversationQueueMessage(
+      getAppContext(),
+      conversationQueueMessage(),
+      {
+        messageId: "msg_1",
+        nowMs: () => 5_000,
+        queue: createConversationWorkQueueTestAdapter(),
+        run: async (context) => {
+          await context.attempt.drain(async () => {});
+          return { status: "completed" };
+        },
+        topic: "junior_test_work",
       },
-      topic: "junior_test_work",
-    });
+    );
 
     expect(spans).toEqual([
       expect.objectContaining({
@@ -200,25 +204,29 @@ describe("conversation work telemetry", () => {
         }),
       );
     }
-    await consumeConversationQueueMessage(queue.takeMessage(), {
-      messageId: "msg_1",
-      queue,
-      run: createSlackConversationWorker(getAppContext(), {
-        getSlackAdapter: () => adapter,
-        runNextPausedTurn: async () => false,
-        runtime: {
-          handleNewMention: async (_thread, _message, hooks) =>
-            await withTurnSpan({}, hooks.telemetry, async () => {
-              await hooks.ack?.();
-            }),
-          handleSubscribedMessage: async () => {
-            throw new Error("unexpected subscribed route");
+    await consumeConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        messageId: "msg_1",
+        queue,
+        run: createSlackConversationWorker(getAppContext(), {
+          getSlackAdapter: () => adapter,
+          runNextPausedTurn: async () => false,
+          runtime: {
+            handleNewMention: async (_thread, _message, hooks) =>
+              await withTurnSpan({}, hooks.telemetry, async () => {
+                await hooks.ack?.();
+              }),
+            handleSubscribedMessage: async () => {
+              throw new Error("unexpected subscribed route");
+            },
           },
-        },
+          state,
+        }),
         state,
-      }),
-      state,
-    });
+      },
+    );
 
     const [oldest, newest] = byOp("slack.message.ingress");
     const [worker] = byOp("queue.process");
@@ -263,16 +271,23 @@ describe("conversation work telemetry", () => {
       getAppContext(),
       doneAgentRunner,
     );
-    await consumeConversationQueueMessage(queue.takeMessage(), {
-      messageId: "msg_1",
-      queue,
-      run: async (context) => {
-        const resolved = await resolveMailboxTurnWork(getAppContext(), context);
-        if (!resolved) throw new Error("Expected Conversation mailbox work");
-        return await worker(context, resolved);
+    await consumeConversationQueueMessage(
+      getAppContext(),
+      queue.takeMessage(),
+      {
+        messageId: "msg_1",
+        queue,
+        run: async (context) => {
+          const resolved = await resolveMailboxTurnWork(
+            getAppContext(),
+            context,
+          );
+          if (!resolved) throw new Error("Expected Conversation mailbox work");
+          return await worker(context, resolved);
+        },
+        state,
       },
-      state,
-    });
+    );
 
     const [request] = byOp("http.server");
     const [workerSpan] = byOp("queue.process");

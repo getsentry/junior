@@ -138,7 +138,7 @@ function submittedAnswer(
  * Turn. `exceptConversationId`, where the person acted, gets no message.
  */
 export async function actOnInboxItem(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     action: InboxItemAction;
     answer?: UserInputAnswer;

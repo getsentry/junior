@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The ingress of the core Turn engine. When `JUNIOR_TURN_ENGINE` is `core`,
 // main's mailbox send calls this instead of writing the mailbox: it maps the
 // mailbox message to a core input and schedules it. So each Source that
@@ -187,7 +188,7 @@ async function slackActor(
         userName: profile.userName,
       }),
     );
-    await saveSlackActorAvatar(actor);
+    await saveSlackActorAvatar(getAppContext(), actor);
   }
   return actor;
 }

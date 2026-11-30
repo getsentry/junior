@@ -288,7 +288,7 @@ export function authorizationForSandboxEgressGrant(
  * the request.
  */
 export async function sandboxEgressCredentialLease(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   provider: string,
   selection: SandboxEgressGrantSelection,
   context: SandboxEgressCredentialContext,
@@ -297,6 +297,7 @@ export async function sandboxEgressCredentialLease(
 ): Promise<SandboxEgressCredentialLease> {
   const { grant } = selection;
   const cached = await getSandboxEgressCredentialLease(
+    app,
     provider,
     grant,
     context,
@@ -411,7 +412,7 @@ export async function sandboxEgressCredentialLease(
     headerTransforms,
   };
   assertLeaseTransformsOwnedByProvider(provider, issuedLease);
-  await setSandboxEgressCredentialLease(context, issuedLease);
+  await setSandboxEgressCredentialLease(app, context, issuedLease);
   return withStaticApiHeaders(app, issuedLease);
 }
 

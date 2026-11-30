@@ -28,15 +28,15 @@ export type OwnedWatch = {
 
 /** List the active watches that one Conversation owns, oldest first. */
 export async function listOwnedWatches(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
-    listWatches({ conversationId }),
+    listWatches(app, { conversationId }),
     listDescendantAgents(app, conversationId),
   ]);
   const childWatches = await mapBounded(childAgents, async (childAgent) =>
-    (await listWatches({ conversationId: childAgent.conversationId })).map(
+    (await listWatches(app, { conversationId: childAgent.conversationId })).map(
       (watch) => ({ childAgent, watch }),
     ),
   );
@@ -50,13 +50,13 @@ export async function listOwnedWatches(
  * does not own it.
  */
 export async function findOwnedWatch(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   input: {
     conversationId: string;
     id: string;
   },
 ): Promise<Watch | undefined> {
-  const watch = await getWatch({ id: input.id });
+  const watch = await getWatch(app, { id: input.id });
   if (!watch || watch.conversationId === input.conversationId) {
     return watch;
   }
@@ -74,12 +74,15 @@ export async function findOwnedWatch(
  * that the watch stopped. The note never starts a Turn. Returns the watch
  * after the stop, or undefined when it does not exist.
  */
-export async function stopOwnedWatch(input: {
-  conversationId: string;
-  watch: Watch;
-}): Promise<Watch | undefined> {
+export async function stopOwnedWatch(
+  app: Pick<AppContext, "state">,
+  input: {
+    conversationId: string;
+    watch: Watch;
+  },
+): Promise<Watch | undefined> {
   const { watch } = input;
-  const stopped = await cancelWatch({
+  const stopped = await cancelWatch(app, {
     conversationId: watch.conversationId,
     id: watch.id,
   });

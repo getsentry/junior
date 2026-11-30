@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The image summaries of a core Turn's Slack thread. Main's Slack Turn asks
 // the vision model to summarize the thread's images before it builds the
 // thread context, and the block shows each one as `[image context: …]`.
@@ -45,7 +46,10 @@ export async function hydrateTurnVisionContext(
   if (location?.provider !== "slack" || !location.threadTs) return;
 
   const conversation = coerceThreadConversationState(undefined);
-  conversation.vision = await loadConversationVisionCache(conversationId);
+  conversation.vision = await loadConversationVisionCache(
+    getAppContext(),
+    conversationId,
+  );
   await hydrateConversationMessages({ conversation, conversationId });
   if (
     conversation.vision.backfillCompletedAtMs &&
@@ -59,6 +63,10 @@ export async function hydrateTurnVisionContext(
     runId: turn.turnId,
     threadTs: location.threadTs,
   });
-  await persistConversationVisionCache(conversationId, conversation.vision);
+  await persistConversationVisionCache(
+    getAppContext(),
+    conversationId,
+    conversation.vision,
+  );
   await compat__saveVisionMessages(app, conversationId, conversation);
 }

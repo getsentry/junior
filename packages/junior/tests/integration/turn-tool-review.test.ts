@@ -117,7 +117,7 @@ const CREATOR_ID = "U777";
 // Turn engine. `creator` is who set it, as the Watch tools save it.
 async function fireTimer(harness: TurnHarness, creator?: WatchCreator) {
   patchConfig({ turnEngine: "core" });
-  await createTimerWatch({
+  await createTimerWatch(getAppContext(), {
     conversationId: harness.conversationId,
     creator,
     creatorUserId: CREATOR_ID,

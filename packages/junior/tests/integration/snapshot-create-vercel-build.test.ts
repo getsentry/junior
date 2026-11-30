@@ -46,7 +46,7 @@ describe("junior snapshot create in a Vercel build", () => {
     const current = profile.create(getAppContext(), SANDBOX_RUNTIME)!;
     // The deployed runtime built this snapshot earlier. Disconnect to drop
     // its state adapter, so the build reads through a new one.
-    await setCachedSnapshot({
+    await setCachedSnapshot(getAppContext(), {
       profileHash: current.hash,
       snapshotId: "snap_runtime",
       runtime: SANDBOX_RUNTIME,

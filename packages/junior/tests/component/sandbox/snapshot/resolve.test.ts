@@ -36,35 +36,41 @@ const heldLocks = new Set<string>();
 let getError: Error | undefined;
 const acquiredLockTtls: number[] = [];
 
-vi.mock("@/chat/state/adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getStateAdapter: () => ({
-    connect: vi.fn(async () => {}),
-    get: vi.fn(async (key: string) => {
-      if (getError) {
-        throw getError;
+import { resolve as resolveSnapshot } from "@/chat/sandbox/snapshot/resolve";
+import { installPluginRuntime } from "../../../fixtures/plugin-runtime";
+
+// Back the app state with maps that each case can read, seed, or fail.
+function testApp() {
+  const app = getAppContext();
+  vi.spyOn(app.state, "get").mockImplementation(async (key: string) => {
+    if (getError) {
+      throw getError;
+    }
+    return store.get(key) ?? null;
+  });
+  vi.spyOn(app.state, "set").mockImplementation(
+    async (key: string, value: unknown) => {
+      if (typeof value !== "string") {
+        throw new Error("expected a serialized snapshot");
       }
-      return store.get(key);
-    }),
-    set: vi.fn(async (key: string, value: string) => {
       store.set(key, value);
-    }),
-    acquireLock: vi.fn(async (key: string, ttlMs: number) => {
+    },
+  );
+  vi.spyOn(app.state, "acquireLock").mockImplementation(
+    async (key: string, ttlMs: number) => {
       acquiredLockTtls.push(ttlMs);
       if (heldLocks.has(key)) {
         return null;
       }
       heldLocks.add(key);
-      return { key };
-    }),
-    releaseLock: vi.fn(async (lock: { key: string }) => {
-      heldLocks.delete(lock.key);
-    }),
-  }),
-}));
-
-import { resolve as resolveSnapshot } from "@/chat/sandbox/snapshot/resolve";
-import { installPluginRuntime } from "../../../fixtures/plugin-runtime";
+      return { expiresAt: Date.now() + ttlMs, threadId: key, token: key };
+    },
+  );
+  vi.spyOn(app.state, "releaseLock").mockImplementation(async (lock) => {
+    heldLocks.delete(lock.threadId);
+  });
+  return app;
+}
 
 function makeSandbox(snapshotId: string) {
   const runCommand = vi.fn(async () => ({
@@ -129,7 +135,7 @@ describe("snapshot resolution", () => {
     });
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(getAppContext(), {
+    const first = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -143,7 +149,7 @@ describe("snapshot resolution", () => {
     expect(cached.buildDurationMs).toEqual(expect.any(Number));
     expect(cached.buildDurationMs).toBeGreaterThanOrEqual(0);
 
-    const forced = await resolveSnapshot(getAppContext(), {
+    const forced = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -165,7 +171,7 @@ describe("snapshot resolution", () => {
     const sandbox = makeSandbox("snap_stopped");
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const snapshot = await resolveSnapshot(getAppContext(), {
+    const snapshot = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -182,7 +188,7 @@ describe("snapshot resolution", () => {
     getError = new Error("state unavailable");
 
     await expect(
-      resolveSnapshot(getAppContext(), {
+      resolveSnapshot(testApp(), {
         runtime: "node22",
         timeoutMs: 60_000,
       }),
@@ -198,7 +204,7 @@ describe("snapshot resolution", () => {
     });
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(getAppContext(), {
+    const first = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -206,7 +212,7 @@ describe("snapshot resolution", () => {
     store.set(cacheKey, "private-token-abc");
 
     await expect(
-      resolveSnapshot(getAppContext(), {
+      resolveSnapshot(testApp(), {
         runtime: "node22",
         timeoutMs: 60_000,
       }),
@@ -224,7 +230,7 @@ describe("snapshot resolution", () => {
     });
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    await resolveSnapshot(getAppContext(), {
+    await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -243,7 +249,7 @@ describe("snapshot resolution", () => {
     const controller = new AbortController();
     const reason = new Error("turn ended");
 
-    const resolving = resolveSnapshot(getAppContext(), {
+    const resolving = resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       signal: controller.signal,
@@ -275,7 +281,7 @@ describe("snapshot resolution", () => {
         }),
     );
 
-    const resolving = resolveSnapshot(getAppContext(), {
+    const resolving = resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       signal: controller.signal,
@@ -301,7 +307,7 @@ describe("snapshot resolution", () => {
       .mockResolvedValueOnce(makeSandbox("snap_old"))
       .mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(getAppContext(), {
+    const first = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -315,7 +321,7 @@ describe("snapshot resolution", () => {
       heldLocks.delete(lockKey);
     }, 50);
 
-    const second = await resolveSnapshot(getAppContext(), {
+    const second = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -338,7 +344,7 @@ describe("snapshot resolution", () => {
       .mockResolvedValueOnce(makeSandbox("snap_initial"))
       .mockResolvedValueOnce(makeSandbox("snap_forced"));
 
-    const first = await resolveSnapshot(getAppContext(), {
+    const first = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -346,7 +352,7 @@ describe("snapshot resolution", () => {
     expect(first.cacheHit).toBe(false);
     expect(first.resolveOutcome).toBe("rebuilt");
 
-    const forced = await resolveSnapshot(getAppContext(), {
+    const forced = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -368,7 +374,7 @@ describe("snapshot resolution", () => {
       .mockResolvedValueOnce(makeSandbox("snap_initial"))
       .mockResolvedValueOnce(makeSandbox("snap_forced"));
 
-    const first = await resolveSnapshot(getAppContext(), {
+    const first = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -397,7 +403,7 @@ describe("snapshot resolution", () => {
       heldLocks.delete(lockKey);
     }, 1_100);
 
-    const concurrent = resolveSnapshot(getAppContext(), {
+    const concurrent = resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -415,7 +421,7 @@ describe("snapshot resolution", () => {
   it("returns no_profile metadata when runtime dependency profile is empty", async () => {
     installPluginRuntime({ runtimeDependencies: [] });
 
-    const snapshot = await resolveSnapshot(getAppContext(), {
+    const snapshot = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -451,7 +457,7 @@ describe("snapshot resolution", () => {
       ],
     };
 
-    const snapshot = await resolveSnapshot(getAppContext(), {
+    const snapshot = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       workspace,
@@ -468,7 +474,7 @@ describe("snapshot resolution", () => {
     expect(prepareWorkspace).toHaveBeenCalledTimes(1);
     expect(workspaceSandbox.runCommand).toHaveBeenCalled();
 
-    const reused = await resolveSnapshot(getAppContext(), {
+    const reused = await resolveSnapshot(testApp(), {
       runtime: "node22",
       timeoutMs: 60_000,
       workspace,

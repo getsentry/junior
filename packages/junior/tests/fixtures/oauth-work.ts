@@ -25,7 +25,11 @@ export function createOAuthWork(agentRunner: AgentRunner) {
     queue,
     async drain() {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i++) {
-        await processConversationQueueMessage(queue.takeMessage(), work);
+        await processConversationQueueMessage(
+          getAppContext(),
+          queue.takeMessage(),
+          work,
+        );
       }
       if (queue.hasQueuedMessages())
         throw new Error("OAuth work did not drain");

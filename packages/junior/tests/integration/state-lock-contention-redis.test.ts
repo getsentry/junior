@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
@@ -43,7 +44,7 @@ describe("Redis lock contention", () => {
     // One agent step can call watchEvents and watchTimer at the same time.
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
-        createWatch({
+        createWatch(getAppContext(), {
           conversationId,
           events: ["pull_request.merged"],
           expiresAtMs,
@@ -54,7 +55,7 @@ describe("Redis lock contention", () => {
           resourceType: "pull_request",
         }),
       ),
-      createTimerWatch({
+      createTimerWatch(getAppContext(), {
         afterMs: 60_000,
         conversationId,
         intent: "Check back.",
@@ -62,7 +63,9 @@ describe("Redis lock contention", () => {
       }),
     ]);
 
-    await expect(listWatches({ conversationId })).resolves.toHaveLength(7);
+    await expect(
+      listWatches(getAppContext(), { conversationId }),
+    ).resolves.toHaveLength(7);
   });
 
   it("applies parallel dispatch transitions", async () => {

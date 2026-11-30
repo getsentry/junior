@@ -230,12 +230,16 @@ export async function createConversationWebHarness(
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
-        await processConversationQueueMessage(queue.takeMessage(), {
-          conversationStore,
-          queue,
-          run: work.run,
-          state,
-        });
+        await processConversationQueueMessage(
+          getAppContext(),
+          queue.takeMessage(),
+          {
+            conversationStore,
+            queue,
+            run: work.run,
+            state,
+          },
+        );
       }
       if (queue.hasQueuedMessages()) {
         throw new Error("queue still has work after drain");

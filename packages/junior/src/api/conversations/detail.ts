@@ -263,11 +263,11 @@ async function readConversationDetailFromSql(
       }),
     ),
     readAutomationTitlesByConversationId([record.conversation]),
-    readConversationAuxiliaryCostsFromSql(db, subtree),
+    readConversationAuxiliaryCostsFromSql(app, db, subtree),
     readFirstHumanMessageTexts(db, [record.conversation]),
     isPurged
       ? Promise.resolve([])
-      : readConversationModelUsageFromSql(executor, subtree),
+      : readConversationModelUsageFromSql(app, executor, subtree),
     readConversationTreeMetricsFromSql(db, subtree),
     readConversationAuthors(db, conversationId),
     readConversationSourceTask({
@@ -275,11 +275,12 @@ async function readConversationDetailFromSql(
       ...(options.viewer ? { viewer: options.viewer } : undefined),
     }),
     resolveSlackTeamDomains(
+      app,
       record.conversation.location?.provider === "slack"
         ? [record.conversation.location.teamId]
         : [],
     ),
-    readConversationTreeStates(db, subtree),
+    readConversationTreeStates(app, db, subtree),
     readPage(),
   ]);
   // Events hold the latest page. A reader who is further behind starts from
@@ -297,7 +298,7 @@ async function readConversationDetailFromSql(
   const [{ events, summaryMentions }, unreadPage, sidebarAnnotations] =
     await Promise.all([
       startSpan({ name: "Attach conversation mentions", op: "function" }, () =>
-        attachConversationMentions(executor, conversationId, {
+        attachConversationMentions(app, executor, conversationId, {
           events: page.events.map((event) =>
             formatConversationEventText(app, event),
           ),

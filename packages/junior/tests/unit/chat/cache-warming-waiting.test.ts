@@ -57,7 +57,7 @@ describe("cache warming of idle periods that wait on other work", () => {
     const state = getStateAdapter();
     mocks.sendCacheWarmup.mockClear();
     mockTitleModel("", { cacheReadTokens: 60_000 });
-    const timer = await createTimerWatch({
+    const timer = await createTimerWatch(getAppContext(), {
       conversationId: timerConversationId,
       toolCallId: "timer-80",
       afterMs: 80 * MINUTE,
@@ -82,7 +82,10 @@ describe("cache warming of idle periods that wait on other work", () => {
       // The horizon still records the no-reply gap.
       expect(await segmentGaps("user:1:none")).toEqual([NO_REPLY_GAP_MS]);
     } finally {
-      await cancelWatch({ conversationId: timerConversationId, id: timer.id });
+      await cancelWatch(getAppContext(), {
+        conversationId: timerConversationId,
+        id: timer.id,
+      });
       await state.delete("junior:cache_warming:gaps:user:1:none");
       await state.delete("junior:cache_warming:breaker:anthropic:outcomes");
     }
@@ -110,7 +113,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       return await runIdleWarmups(sinceMs);
     };
     const withoutTimer = await warmupsAfterTurn();
-    const timer = await createTimerWatch({
+    const timer = await createTimerWatch(getAppContext(), {
       conversationId: timerConversationId,
       toolCallId: "timer-150",
       afterMs: 150 * MINUTE,
@@ -120,7 +123,10 @@ describe("cache warming of idle periods that wait on other work", () => {
       expect(withoutTimer.length).toBeGreaterThan(0);
       expect(await warmupsAfterTurn()).toEqual(withoutTimer);
     } finally {
-      await cancelWatch({ conversationId: timerConversationId, id: timer.id });
+      await cancelWatch(getAppContext(), {
+        conversationId: timerConversationId,
+        id: timer.id,
+      });
       await state.delete("junior:cache_warming:gaps:user:1:none");
       await state.delete("junior:cache_warming:breaker:anthropic:outcomes");
     }

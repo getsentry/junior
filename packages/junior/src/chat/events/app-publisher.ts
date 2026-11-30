@@ -39,7 +39,7 @@ export type EventAppPublisher = {
 
 /** Build the core event publisher used by plugin routes. */
 export function createEventAppPublisher(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     conversationWork: () => {
       queue?: ConversationWorkQueue;
@@ -57,7 +57,7 @@ export function createEventAppPublisher(
         mapBounded(
           events,
           (event) =>
-            findMatchingWatches({
+            findMatchingWatches(app, {
               data: event.data,
               eventType: event.eventType,
               namespace: event.namespace,
@@ -85,7 +85,7 @@ export function createEventAppPublisher(
       const work = args.conversationWork();
       const eventAutomationTeamId = await resolveBotSlackTeamId();
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
-        collectEventMatchKeys({
+        collectEventMatchKeys(app, {
           eventTypes: input.eventTypes,
           identifiers: input.identifiers,
           namespace: input.namespace,

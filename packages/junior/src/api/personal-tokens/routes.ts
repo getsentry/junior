@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { jsonResponse, throwApiError } from "../http";
 import type { JuniorApiEnv } from "../route";
@@ -18,7 +19,9 @@ import {
 import { previewOriginBelongsTo } from "../../personal-tokens/preview-origins";
 
 /** Create authenticated native personal-token list and action routes. */
-export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
+export function createPersonalTokenRoutes(options: {
+  app: Pick<AppContext, "state">;
+}): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
   app.get("/", requireViewer, async (context) => {
@@ -41,7 +44,7 @@ export function createPersonalTokenRoutes(): Hono<JuniorApiEnv> {
       const body = context.req.valid("json");
       if (
         body.previewOrigin &&
-        !(await previewOriginBelongsTo({
+        !(await previewOriginBelongsTo(options.app, {
           email: viewer.email,
           origin: body.previewOrigin,
         }))

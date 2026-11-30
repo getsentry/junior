@@ -2173,6 +2173,7 @@ describe("createTestSandbox", () => {
     }));
     sandboxGetMock.mockResolvedValue(sandbox);
     await setSandboxEgressAuthRequiredSignal(
+      getAppContext(),
       {
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_stale_auth_signal_session",
@@ -2188,6 +2189,7 @@ describe("createTestSandbox", () => {
       },
     );
     await setSandboxEgressPermissionDeniedSignal(
+      getAppContext(),
       {
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_stale_auth_signal_session",
@@ -2253,6 +2255,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_created_auth_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressAuthRequiredSignal(
+        getAppContext(),
         {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: "sbx_created_auth_signal_session",
@@ -2311,6 +2314,7 @@ describe("createTestSandbox", () => {
     sandbox.runCommand.mockImplementation(async (input) => {
       if (String(input.args?.[1]).includes("gh issue create")) {
         await setSandboxEgressAuthRequiredSignal(
+          getAppContext(),
           {
             credentials: { actor: { type: "user", userId: "U123" } },
             egressId: "sbx_parallel_auth_signal_session",
@@ -2386,6 +2390,7 @@ describe("createTestSandbox", () => {
     nextSandbox.runCommand.mockImplementation(async (input) => {
       if (String(input.args?.[1]).includes("echo second")) {
         await setSandboxEgressAuthRequiredSignal(
+          getAppContext(),
           {
             credentials: { actor: { type: "user", userId: "U123" } },
             egressId: "sbx_queued_next_session",
@@ -2448,6 +2453,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_pipe_masked_auth_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressAuthRequiredSignal(
+        getAppContext(),
         {
           credentials: { actor: { type: "user" as const, userId: "U123" } },
           egressId: "sbx_pipe_masked_auth_signal_session",
@@ -2502,6 +2508,7 @@ describe("createTestSandbox", () => {
     const sandbox = makeSandbox("sbx_permission_signal");
     sandbox.runCommand.mockImplementationOnce(async () => {
       await setSandboxEgressPermissionDeniedSignal(
+        getAppContext(),
         {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: "sbx_permission_signal_session",
@@ -2569,14 +2576,14 @@ describe("createTestSandbox", () => {
         expiresAtMs: Date.now() + 60_000,
         contextId: "ctx-mixed",
       };
-      await setSandboxEgressAuthRequiredSignal(context, {
+      await setSandboxEgressAuthRequiredSignal(getAppContext(), context, {
         provider: "github",
         grant: {
           name: "user-write",
           access: "write",
         },
       });
-      await setSandboxEgressAuthRequiredSignal(context, {
+      await setSandboxEgressAuthRequiredSignal(getAppContext(), context, {
         provider: "github",
         grant: {
           name: "installation-read",

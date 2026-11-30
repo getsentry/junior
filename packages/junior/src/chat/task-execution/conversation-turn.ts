@@ -618,6 +618,7 @@ export function createConversationTurnWorker(
           setTags({ runId: currentRunId });
 
           const outcome = await executeTurn(
+            app,
             agentRunner,
             {
               conversationId: context.conversationId,

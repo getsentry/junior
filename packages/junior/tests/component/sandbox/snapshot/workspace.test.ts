@@ -122,7 +122,9 @@ describe("Workspace snapshot completion", () => {
       build: null,
       ready: { id: "snapshot-ready", sizeBytes: 4_194_304 },
     });
-    await expect(getCachedSnapshot(value.hash)).resolves.toBeNull();
+    await expect(
+      getCachedSnapshot(getAppContext(), value.hash),
+    ).resolves.toBeNull();
     await expect(
       getDb()
         .select({ sandboxName: juniorSnapshots.buildSandboxName })

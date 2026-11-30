@@ -125,11 +125,15 @@ describe("agent dispatch recovery", () => {
       if (deliveries > 6) {
         throw new Error("Dispatch queue did not drain");
       }
-      await processConversationQueueMessage(queue.takeMessage(), {
-        queue,
-        run,
-        state,
-      });
+      await processConversationQueueMessage(
+        getAppContext(),
+        queue.takeMessage(),
+        {
+          queue,
+          run,
+          state,
+        },
+      );
     }
 
     expect(deliveries).toBe(4);
@@ -209,14 +213,18 @@ describe("agent dispatch recovery", () => {
       }
       await runWithTurnRequestDeadline(
         async () =>
-          await processConversationQueueMessage(queue.takeMessage(), {
-            queue,
-            run,
-            // In the resumed slice, a yield is due after the `reply` result.
-            // No step follows it, so the Turn ends instead.
-            softYieldAfterMs: deliveries === 2 ? 0 : undefined,
-            state,
-          }),
+          await processConversationQueueMessage(
+            getAppContext(),
+            queue.takeMessage(),
+            {
+              queue,
+              run,
+              // In the resumed slice, a yield is due after the `reply` result.
+              // No step follows it, so the Turn ends instead.
+              softYieldAfterMs: deliveries === 2 ? 0 : undefined,
+              state,
+            },
+          ),
         // The first slice gets only 2.5s of the host request.
         deliveries === 1 ? Date.now() - requestBudgetMs + 2_500 : Date.now(),
       );

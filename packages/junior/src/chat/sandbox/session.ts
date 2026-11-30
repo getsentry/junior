@@ -125,7 +125,7 @@ interface SandboxRuntimeOptions {
 
 /** Own sandbox acquisition, preparation, and session-scoped tool caching. */
 export function createSandboxRuntime(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
   let activeSandbox: ActiveSandbox | null = null;

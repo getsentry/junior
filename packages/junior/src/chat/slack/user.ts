@@ -1,14 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { getAppContext } from "@/app/context";
 import { getSlackBotToken } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
-import {
-  getStateAdapter,
-  getStateValues,
-  setStateValues,
-} from "@/chat/state/adapter";
+import { getStateValues, setStateValues } from "@/chat/state/adapter";
 import { mapBounded } from "@/chat/fan-out";
 
 interface SlackUserLookupResult {
@@ -200,13 +197,14 @@ function sharedUserNamesKey(teamId: string, userId: string): string {
  * A user is missing from the result when Slack has no answer for them.
  */
 export async function lookupSlackUserNames(
+  app: Pick<AppContext, "state">,
   teamId: string,
   userIds: readonly string[],
 ): Promise<Map<string, SlackUserNames>> {
   const names = new Map<string, SlackUserNames>();
   if (userIds.length === 0) return names;
 
-  const state = getStateAdapter();
+  const state = app.state;
   const shared = await getStateValues(
     state,
     userIds.map((userId) => sharedUserNamesKey(teamId, userId)),

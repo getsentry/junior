@@ -53,7 +53,7 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
  * that starts no Turn.
  */
 export async function deliverAgentUpdate(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   args: {
     conversationId: string;
     eventKey: string;
@@ -98,7 +98,7 @@ export async function deliverAgentUpdate(
   /* oxlint-disable no-await-in-loop -- Deliver to Watches in order; each takes its own lock. */
   for (const { eventType, watch } of ordered) {
     try {
-      await deliverWatch({
+      await deliverWatch(app, {
         eventType,
         identifier: args.conversationId,
         namespace: CORE_EVENT_NAMESPACE,

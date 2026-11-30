@@ -14,7 +14,7 @@ import {
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createWatch, listWatches } from "@/chat/events/store";
-import { getConversationEventStore } from "@/chat/db";
+import { getAppContext } from "@/app/context";
 import {
   createModelAgentRunnerForRun,
   neverRunAgentRunner,
@@ -110,7 +110,7 @@ describe("Slack behavior: subscribed messages", () => {
 
     expect(classifierCalls).toHaveLength(1);
     expect(thread.posts).toHaveLength(0);
-    const events = await getConversationEventStore().loadHistory(
+    const events = await getAppContext().stores.events.loadHistory(
       turn.conversationId,
     );
     expect(events.map((event) => event.data)).toContainEqual(
@@ -348,7 +348,7 @@ describe("Slack behavior: subscribed messages", () => {
       throw new Error("expected slack destination");
     }
     const expiresAtMs = Date.now() + 60_000;
-    await createWatch({
+    await createWatch(getAppContext(), {
       conversationId,
       events: ["pull_request.checks.failed"],
       expiresAtMs,
@@ -358,7 +358,7 @@ describe("Slack behavior: subscribed messages", () => {
       identifier: "getsentry/junior#100",
       resourceType: "pull_request",
     });
-    await createWatch({
+    await createWatch(getAppContext(), {
       conversationId,
       events: ["issue.closed"],
       expiresAtMs,
@@ -384,7 +384,7 @@ describe("Slack behavior: subscribed messages", () => {
     expect(classifierCalled).toBe(false);
     expect(replyCalls).toHaveLength(1);
     expect(thread.subscribed).toBe(false);
-    await expect(listWatches({ conversationId })).resolves.toEqual([]);
+    expect(await listWatches(getAppContext(), { conversationId })).toEqual([]);
     expect(toPostedText(thread.posts[1])).toContain(
       "I'll stay out of this thread unless someone @mentions me again.",
     );

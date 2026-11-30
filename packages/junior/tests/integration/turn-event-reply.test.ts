@@ -41,7 +41,7 @@ import {
 // on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
   patchConfig({ turnEngine: "core" });
-  await createTimerWatch({
+  await createTimerWatch(getAppContext(), {
     conversationId: harness.conversationId,
     creator: { actor: ACTOR },
     toolCallId: randomUUID(),

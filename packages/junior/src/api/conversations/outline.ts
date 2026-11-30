@@ -26,7 +26,7 @@ const payload = juniorConversationEvents.payload;
  * The cost grows with the messages, not all events.
  */
 export async function readConversationOutline(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: { viewer?: User } = {},
 ): Promise<ConversationOutline | undefined> {
@@ -79,6 +79,7 @@ export async function readConversationOutline(
     await loadConversationSlackTenantIds(app.sql, [conversationId])
   ).get(conversationId);
   const mentions = await resolveMentions(
+    app,
     app.sql,
     items.map((item) => ({ tenantId, texts: [item.text, item.reply] })),
   );

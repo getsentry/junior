@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, expect, it, vi } from "vitest";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
@@ -34,7 +35,7 @@ it("continues receipt cleanup after an adapter setup failure", async () => {
     .mockImplementationOnce(() => {
       throw new Error("Slack adapter unavailable");
     });
-  await clearSlackPendingReactions({
+  await clearSlackPendingReactions(getAppContext(), {
     getSlackAdapter,
     messages: work!.execution.pendingMessages,
     state: harness.state,

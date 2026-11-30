@@ -256,8 +256,11 @@ describe("bot image hydration", () => {
     expect(completeTextMock).toHaveBeenCalledTimes(1);
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
+    const { getAppContext } = await import("@/app/context");
     expect(
-      (await loadConversationVisionCache(threadId)).byFileId["F_EXPIRED"],
+      (await loadConversationVisionCache(getAppContext(), threadId)).byFileId[
+        "F_EXPIRED"
+      ],
     ).toEqual(
       expect.objectContaining({ summary: "Rebuilt screenshot summary" }),
     );
@@ -478,7 +481,11 @@ describe("bot image hydration", () => {
     expect(persistedState.conversation).not.toHaveProperty("vision");
     const { loadConversationVisionCache } =
       await import("@/chat/slack/vision-cache");
-    const visionCache = await loadConversationVisionCache(secondThread.id);
+    const { getAppContext } = await import("@/app/context");
+    const visionCache = await loadConversationVisionCache(
+      getAppContext(),
+      secondThread.id,
+    );
     expect(visionCache.byFileId["F_OLD"]?.summary).toBe(
       "Recovered screenshot context",
     );

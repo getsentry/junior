@@ -153,7 +153,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const background: Promise<unknown>[] = [];
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
@@ -299,7 +299,7 @@ describe("Conversation mailbox Turn work", () => {
       unknown.conversationId,
     ]) {
       await expect(
-        processConversationQueueMessage(queue.takeMessage(), {
+        processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
           conversationStore,
           queue,
           run,
@@ -438,7 +438,7 @@ describe("Conversation mailbox Turn work", () => {
     const run = requireConversationTurn(worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
@@ -461,7 +461,7 @@ describe("Conversation mailbox Turn work", () => {
       state,
     });
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
@@ -570,7 +570,7 @@ describe("Conversation mailbox Turn work", () => {
     const run = requireConversationTurn(worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         nowMs: () => 10,
         queue,
@@ -590,7 +590,7 @@ describe("Conversation mailbox Turn work", () => {
 
     // The step that calls noReply ends the Turn, so it does not yield.
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         nowMs: () => 20,
         queue,
@@ -730,7 +730,7 @@ describe("Conversation mailbox Turn work", () => {
     const run = requireConversationTurn(worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
@@ -750,7 +750,7 @@ describe("Conversation mailbox Turn work", () => {
     expect(pausedTurn).not.toHaveProperty("publishExternally");
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,
@@ -883,7 +883,7 @@ describe("Conversation mailbox Turn work", () => {
     const run = requireConversationTurn(worker);
 
     await expect(
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
@@ -15,7 +16,6 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { getChatConfig } from "@/chat/config";
 
 // Module overview: store the short-lived state that connects a sandbox command
@@ -224,6 +224,7 @@ export function parseSandboxEgressCredentialToken(
  * it does not shorten a shared installation grant for other sandboxes.
  */
 export async function setSandboxEgressCredentialLease(
+  app: Pick<AppContext, "state">,
   _context: SandboxEgressCredentialContext,
   lease: SandboxEgressCredentialLease,
 ): Promise<void> {
@@ -235,7 +236,7 @@ export async function setSandboxEgressCredentialLease(
     return;
   }
   const ttlMs = Math.max(1, leaseExpiresAtMs - Date.now());
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await createEncryptedState(state).set(
     leaseKey(lease.provider, lease.grant),
@@ -246,6 +247,7 @@ export async function setSandboxEgressCredentialLease(
 
 /** Load remembered auth headers for a shared installation grant. */
 export async function getSandboxEgressCredentialLease(
+  app: Pick<AppContext, "state">,
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
   _context: SandboxEgressCredentialContext,
@@ -253,7 +255,7 @@ export async function getSandboxEgressCredentialLease(
   if (!isSharedInstallationGrant(grant)) {
     return undefined;
   }
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   // A stale lease is a cache miss. The next issue saves it with the active
   // key.
@@ -263,6 +265,7 @@ export async function getSandboxEgressCredentialLease(
 
 /** Drop remembered installation headers after the upstream rejects them. */
 export async function clearSandboxEgressCredentialLease(
+  app: Pick<AppContext, "state">,
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
   _context: SandboxEgressCredentialContext,
@@ -270,7 +273,7 @@ export async function clearSandboxEgressCredentialLease(
   if (!isSharedInstallationGrant(grant)) {
     return;
   }
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await state.delete(leaseKey(provider, grant));
 }
@@ -283,13 +286,14 @@ export async function clearSandboxEgressCredentialLease(
  * failure.
  */
 export async function setSandboxEgressAuthRequiredSignal(
+  app: Pick<AppContext, "state">,
   context: SandboxEgressCredentialContext,
   signal: Omit<SandboxEgressAuthRequiredSignal, "createdAtMs" | "kind"> & {
     kind?: SandboxEgressAuthRequiredSignal["kind"];
   },
 ): Promise<void> {
   const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await state.set(
     authSignalKey(context.egressId, signal.grant.access),
@@ -310,11 +314,12 @@ type PermissionDeniedSignalInput<T> = T extends unknown
  * egress policy refused the request before it chose a credential.
  */
 export async function setSandboxEgressPermissionDeniedSignal(
+  app: Pick<AppContext, "state">,
   context: SandboxEgressCredentialContext,
   signal: PermissionDeniedSignalInput<SandboxEgressPermissionDeniedSignal>,
 ): Promise<void> {
   const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await state.set(
     // A policy denial has no grant. It takes the write slot, which the
@@ -333,12 +338,13 @@ export async function setSandboxEgressPermissionDeniedSignal(
 
 /** Remove pending auth/permission signals before or after a sandbox command. */
 export async function clearSandboxEgressSignals(
+  app: Pick<AppContext, "state">,
   egressId: string | undefined,
 ): Promise<void> {
   if (!egressId) {
     return;
   }
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   await Promise.all([
     state.delete(authSignalKey(egressId, "read")),
@@ -352,12 +358,13 @@ export async function clearSandboxEgressSignals(
  * Consume the auth signal produced during a sandbox command, preferring writes.
  */
 export async function consumeSandboxEgressAuthRequiredSignal(
+  app: Pick<AppContext, "state">,
   egressId: string | undefined,
 ): Promise<SandboxEgressAuthRequiredSignal | undefined> {
   if (!egressId) {
     return undefined;
   }
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const [writeSignal, readSignal] = await Promise.all([
     state.get(authSignalKey(egressId, "write")),
@@ -377,12 +384,13 @@ export async function consumeSandboxEgressAuthRequiredSignal(
  * Consume the permission signal produced during a sandbox command, preferring writes.
  */
 export async function consumeSandboxEgressPermissionDeniedSignal(
+  app: Pick<AppContext, "state">,
   egressId: string | undefined,
 ): Promise<SandboxEgressPermissionDeniedSignal | undefined> {
   if (!egressId) {
     return undefined;
   }
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const [writeSignal, readSignal] = await Promise.all([
     state.get(permissionSignalKey(egressId, "write")),

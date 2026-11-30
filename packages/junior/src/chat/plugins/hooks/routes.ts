@@ -179,7 +179,7 @@ export function createPluginEventPublisher(
 
 /** Collect route handlers exposed by plugins for app-level mounting. */
 export function getPluginRoutes(options: {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   dispatchForIdentity: IdentityDispatcher;
   /** Shows an Inbox item that a plugin route changed. App setup supplies it. */
   showInboxItem?: ShowInboxItem;
@@ -212,7 +212,7 @@ export function getPluginRoutes(options: {
         plugin: pluginName,
         show: options.showInboxItem ?? (async () => {}),
       }),
-      httpCache: createPluginHttpCache(pluginName),
+      httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(pluginName),
       inboxItems: {
         forConversation: (conversationId) =>

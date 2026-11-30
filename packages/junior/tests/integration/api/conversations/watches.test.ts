@@ -87,6 +87,7 @@ describe("conversation watches API", () => {
       }),
     };
     await createWatch(
+      getAppContext(),
       {
         conversationId: slackParentConversationId,
         events: ["pull_request.checks.failed"],
@@ -101,6 +102,7 @@ describe("conversation watches API", () => {
       { nowMs: NOW_MS },
     );
     await createWatch(
+      getAppContext(),
       {
         conversationId: reviewer.childConversationId,
         events: ["pull_request.review_comment.created"],
@@ -147,6 +149,7 @@ describe("conversation watches API", () => {
   it("redacts watch content from viewers without private access", async () => {
     await prepareParentConversation();
     await createWatch(
+      getAppContext(),
       {
         conversationId: parentConversationId,
         events: ["message.posted"],
@@ -197,13 +200,14 @@ describe("conversation watches API", () => {
         rootConversationId: conversationId,
         userId: owner.viewer.id,
       });
-    const timer = await createTimerWatch({
+    const timer = await createTimerWatch(getAppContext(), {
       afterMs: 60_000,
       conversationId,
       intent: "Remind me to check the deploy.",
       toolCallId: "tool-call-timer",
     });
     const event = await createWatch(
+      getAppContext(),
       {
         conversationId,
         events: ["message.posted"],
@@ -219,6 +223,7 @@ describe("conversation watches API", () => {
       { nowMs: timer.createdAtMs + 1_000 },
     );
     const other = await createWatch(
+      getAppContext(),
       {
         conversationId: otherConversationId,
         events: ["message.posted"],
@@ -269,15 +274,16 @@ describe("conversation watches API", () => {
     expect(await listWatchIds(owner.app, conversationId)).toEqual([]);
     // The cancelled timer never fires.
     expect(
-      (await takeDueTimerWatches(timer.firesAtMs! + 1_000)).map(
-        (watch) => watch.id,
-      ),
+      (
+        await takeDueTimerWatches(getAppContext(), timer.firesAtMs! + 1_000)
+      ).map((watch) => watch.id),
     ).not.toContain(timer.id);
   });
 
   it("rejects a cancel from a viewer who is not a participant", async () => {
     await prepareSlackParentConversation();
     const watch = await createWatch(
+      getAppContext(),
       {
         conversationId: slackParentConversationId,
         events: ["pull_request.merged"],

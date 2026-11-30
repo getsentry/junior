@@ -20,7 +20,7 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: unknown,
   options: {
     /**
@@ -37,7 +37,7 @@ export async function ingestEvent(
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
   const nowMs = options.nowMs ?? Date.now();
-  const subscriptions = await findMatchingWatches({
+  const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
     nowMs,
@@ -94,7 +94,7 @@ export async function ingestEvent(
     // A Quiet Event is delivered, but it is not enqueued: it starts no Turn.
     let quiet = false;
     try {
-      const delivered = await deliverWatch({
+      const delivered = await deliverWatch(app, {
         data: event.data,
         eventType: event.eventType,
         namespace: event.namespace,

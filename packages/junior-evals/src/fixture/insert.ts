@@ -361,6 +361,7 @@ export async function insertWatch(args: {
 }): Promise<{ id: string }> {
   const nowMs = Date.now();
   const watch = await createWatch(
+    getAppContext(),
     {
       conversationId: args.conversation.conversationId,
       events: args.events,

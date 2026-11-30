@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // One Junior app for one parity test, on the Turn engine that it names. The
 // test sends input only as signed Slack webhooks to the app's routes, and
 // reads only what people see: Slack posts and the Conversation's events.
@@ -287,7 +288,7 @@ export async function createEngineFixture({ engine }: { engine: Engine }) {
       }),
     /** A timer Watch that the person set fires on the heartbeat route. */
     timerFires: async (args: { conversationId: string; intent: string }) => {
-      await createTimerWatch({
+      await createTimerWatch(getAppContext(), {
         conversationId: args.conversationId,
         creator: {
           actor: {

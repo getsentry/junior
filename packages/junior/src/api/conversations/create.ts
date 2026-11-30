@@ -25,7 +25,6 @@ import { getProductionSlackAdapter } from "@/chat/app/production";
 import { closeInboxItemsAnsweredByReply } from "@/chat/inbox-items/actions";
 import { markConversationRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { throwApiError } from "../http";
 import type {
   AcceptedConversationMessage,
@@ -173,7 +172,7 @@ export async function createConversationForViewer(
 
 /** Append one viewer message to an existing conversation. */
 export async function appendConversationMessageForViewer(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: CreateConversationMessageBody,
@@ -235,7 +234,7 @@ export async function appendConversationMessageForViewer(
     } catch (error) {
       // A failed queue send can follow a saved append. The message still
       // answers then.
-      const state = getStateAdapter();
+      const state = app.state;
       await state.connect();
       const [messageId, work] = await Promise.all([
         webMessageId({ conversationId, idempotencyKey: body.idempotencyKey }),

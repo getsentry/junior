@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Context } from "@earendil-works/pi-ai/compat";
 import {
@@ -24,7 +25,7 @@ const context: Context = {
 
 async function warm(cacheReadTokens: number) {
   mockTitleModel("", { cacheReadTokens });
-  const state = await connectedState();
+  const state = await connectedState(getAppContext());
   return sendWarmup(state, {
     conversationId: "local:test:cache-warming-breaker",
     modelId,
@@ -36,14 +37,14 @@ async function warm(cacheReadTokens: number) {
 describe("cache warming breaker", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     await state.delete(OUTCOMES_KEY);
     await state.delete(OPEN_KEY);
   });
 
   it("pauses warming briefly after a burst of misses", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     for (let i = 0; i < 9; i++) {
       expect((await warm(0)).refreshed).toBe(false);
     }
