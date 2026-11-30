@@ -44,8 +44,9 @@ export function toConversationMessage(
   const imageAttachmentCount = messageHasPotentialImageAttachment
     ? countPotentialImageAttachments(args.entry.attachments)
     : 0;
-  // A bot is not a person, so its message names no author Identity. Guardian
-  // and activity reads count a message with one as a person's.
+  // A bot's message waits for its own bot Identity (getsentry/junior#2439).
+  // Until then it names no author, because Guardian and activity reads count
+  // a message with one as a person's.
   const authorIdentityId =
     args.entry.author.isMe || args.entry.author.isBot === true
       ? undefined
