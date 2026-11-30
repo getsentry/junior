@@ -885,7 +885,11 @@ describe("inbox item actions API", () => {
 
     // The take committed, but its messages did not go out. A retry of the
     // take sends them.
-    await takeInboxItem(getDb(), { id, nowMs: Date.now(), userId: cal.id });
+    await takeInboxItem(getDb(), {
+      id,
+      nowMs: Date.now(),
+      userId: cal.id,
+    });
     await api(fixture, cal).act(id, { action: "take" });
     const taken = await api(fixture, cal).act(id, { action: "take" });
     expect(await taken.json()).toMatchObject({
@@ -933,7 +937,7 @@ describe("inbox item actions API", () => {
       visibility: "public",
     });
     const item = await getInboxItem(getDb(), id);
-    await sendInboxItemMessages({
+    await sendInboxItemMessages(getAppContext(), {
       change: { kind: "taken", user: cal },
       item: { ...item!, conversationIds: [CLI_CONVERSATION_ID] },
       nowMs: Date.now(),

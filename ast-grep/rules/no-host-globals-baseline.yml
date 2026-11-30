@@ -119,15 +119,10 @@ ignores:
   - packages/junior/src/chat/identities/user-cache.ts
   - packages/junior/src/chat/images/ids.ts
   - packages/junior/src/chat/images/read.ts
-  - packages/junior/src/chat/inbox-items/actions.ts
   - packages/junior/src/chat/inbox-items/messages.ts
-  - packages/junior/src/chat/inbox-items/owner.ts
-  - packages/junior/src/chat/inbox-items/plugin-action.ts
-  - packages/junior/src/chat/inbox-items/plugin-dismiss.ts
   - packages/junior/src/chat/inbox-items/plugin.ts
   - packages/junior/src/chat/inbox-items/prompt-input.ts
   - packages/junior/src/chat/inbox-items/reply-match.ts
-  - packages/junior/src/chat/inbox-items/subject-links.ts
   - packages/junior/src/chat/inbox-snoozes/triggers.ts
   - packages/junior/src/chat/inbox-snoozes/viewer.ts
   - packages/junior/src/chat/ingress/slack-conversation-unfurl.ts
@@ -238,7 +233,6 @@ ignores:
   - packages/junior/src/chat/slack/continue-in-slack.ts
   - packages/junior/src/chat/slack/dispatch-turn.ts
   - packages/junior/src/chat/slack/inbox-item-card-sync.ts
-  - packages/junior/src/chat/slack/inbox-item-card.ts
   - packages/junior/src/chat/slack/inbox-item-tools.ts
   - packages/junior/src/chat/slack/team-domain.ts
   - packages/junior/src/chat/slack/thread-owner.ts
@@ -296,6 +290,7 @@ ignores:
   - packages/junior/src/stats.ts
   - packages/junior/src/turn-steps/engine-context.ts
   - packages/junior/src/turn-steps/ingress.ts
+  - packages/junior/src/chat/inbox-items/store.ts
 metadata:
   baseline:
     packages/junior/src/api.ts: 6
@@ -310,7 +305,7 @@ metadata:
     packages/junior/src/api/conversations/space.ts: 2
     packages/junior/src/api/conversations/stop.ts: 2
     packages/junior/src/api/conversations/watches.ts: 2
-    packages/junior/src/api/inbox-items/routes.ts: 7
+    packages/junior/src/api/inbox-items/routes.ts: 3
     packages/junior/src/api/inbox-snoozes/routes.ts: 2
     packages/junior/src/api/objects/slack-message.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 5
@@ -403,15 +398,10 @@ metadata:
     packages/junior/src/chat/identities/user-cache.ts: 4
     packages/junior/src/chat/images/ids.ts: 2
     packages/junior/src/chat/images/read.ts: 5
-    packages/junior/src/chat/inbox-items/actions.ts: 2
-    packages/junior/src/chat/inbox-items/messages.ts: 10
-    packages/junior/src/chat/inbox-items/owner.ts: 2
-    packages/junior/src/chat/inbox-items/plugin-action.ts: 2
-    packages/junior/src/chat/inbox-items/plugin-dismiss.ts: 3
-    packages/junior/src/chat/inbox-items/plugin.ts: 6
+    packages/junior/src/chat/inbox-items/messages.ts: 8
+    packages/junior/src/chat/inbox-items/plugin.ts: 2
     packages/junior/src/chat/inbox-items/prompt-input.ts: 2
     packages/junior/src/chat/inbox-items/reply-match.ts: 3
-    packages/junior/src/chat/inbox-items/subject-links.ts: 4
     packages/junior/src/chat/inbox-snoozes/triggers.ts: 3
     packages/junior/src/chat/inbox-snoozes/viewer.ts: 3
     packages/junior/src/chat/ingress/slack-conversation-unfurl.ts: 8
@@ -522,7 +512,6 @@ metadata:
     packages/junior/src/chat/slack/continue-in-slack.ts: 9
     packages/junior/src/chat/slack/dispatch-turn.ts: 2
     packages/junior/src/chat/slack/inbox-item-card-sync.ts: 5
-    packages/junior/src/chat/slack/inbox-item-card.ts: 3
     packages/junior/src/chat/slack/inbox-item-tools.ts: 2
     packages/junior/src/chat/slack/team-domain.ts: 6
     packages/junior/src/chat/slack/thread-owner.ts: 2
@@ -580,6 +569,7 @@ metadata:
     packages/junior/src/stats.ts: 7
     packages/junior/src/turn-steps/engine-context.ts: 6
     packages/junior/src/turn-steps/ingress.ts: 2
+    packages/junior/src/chat/inbox-items/store.ts: 2
 rule:
   any:
     - any:

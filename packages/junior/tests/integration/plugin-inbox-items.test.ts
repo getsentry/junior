@@ -408,7 +408,10 @@ describe("plugin inbox items", () => {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
-    const changes = createPluginConversationChanges({ plugin: "github", show });
+    const changes = createPluginConversationChanges({
+      plugin: "github",
+      show,
+    });
     const close = {
       subject: NOTICE.subject,
       reason: "The pull request merged.",

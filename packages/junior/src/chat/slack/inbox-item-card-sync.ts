@@ -54,6 +54,7 @@ async function inWorkspace(
 }
 
 async function updateCard(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
   row: CardRow,
@@ -63,7 +64,7 @@ async function updateCard(
   const timestamp = parseSlackMessageTs(row.messageTs);
   if (!timestamp) return;
   const card = shown
-    ? buildSlackInboxItemCard(item, subjectUrl)
+    ? buildSlackInboxItemCard(app, item, subjectUrl)
     : buildHiddenSlackInboxItemCard(item);
   await inWorkspace(row.teamId, getSlackAdapter, () =>
     updateSlackMessage({ ...card, channelId: row.channelId, timestamp }),
@@ -94,6 +95,7 @@ async function resolveCardThread(
 }
 
 async function postCard(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
   thread: CardThread,
@@ -102,7 +104,7 @@ async function postCard(
   await inWorkspace(thread.teamId, getSlackAdapter, async () => {
     // ast-grep-ignore: no-raw-slack-turn-post -- inbox item card that changes in place, not reply text
     const posted = await postSlackMessage({
-      ...buildSlackInboxItemCard(item, subjectUrl),
+      ...buildSlackInboxItemCard(app, item, subjectUrl),
       channelId: thread.channelId,
       threadTs: thread.threadTs,
     });
@@ -224,10 +226,17 @@ export async function syncInboxItemSlackCards(
             ...rows.map((row, index) => {
               const thread = carded[index];
               const shown = !!thread && linkedThreads.has(threadKey(thread));
-              return updateCard(item, subjectUrl, row, shown, getSlackAdapter);
+              return updateCard(
+                app,
+                item,
+                subjectUrl,
+                row,
+                shown,
+                getSlackAdapter,
+              );
             }),
             ...missing.map((thread) =>
-              postCard(item, subjectUrl, thread, getSlackAdapter),
+              postCard(app, item, subjectUrl, thread, getSlackAdapter),
             ),
           ]);
           const failed = results.find((result) => result.status === "rejected");

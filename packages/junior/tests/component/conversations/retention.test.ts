@@ -176,6 +176,7 @@ describe("retention purge job", () => {
       destinationId: privateDest,
       lastActivityAtMs: BASE_MS,
     });
+    const readItem = (itemId: string) => getInboxItem(fixture.sql.db(), itemId);
     const addItem = async (conversationId: string, automationId?: string) =>
       (await insertInboxItem(fixture.sql.db(), {
         subject: {
@@ -261,14 +262,10 @@ describe("retention purge job", () => {
     expect(
       (await readConversation(fixture.sql, "pub")).transcriptPurgedAt,
     ).toBe(null);
-    expect((await getInboxItem(fixture.sql.db(), pubItem))?.status).toBe(
-      "open",
-    );
+    expect((await readItem(pubItem))?.status).toBe("open");
     // A purge deletes a private item, but not an open item of an
     // Automation, because a later run can still change it.
-    expect(
-      (await getInboxItem(fixture.sql.db(), privateAutomationItem))?.status,
-    ).toBe("open");
+    expect((await readItem(privateAutomationItem))?.status).toBe("open");
 
     // A purge that rolls back keeps the item and its question open: the
     // dismiss and the question's close commit with the purge.
@@ -306,14 +303,12 @@ describe("retention purge job", () => {
     });
     expect(second.purged).toBe(2);
     expect(await eventCount(fixture.sql, "pub")).toBe(0);
-    expect(await getInboxItem(fixture.sql.db(), pubItem)).toMatchObject({
+    expect(await readItem(pubItem)).toMatchObject({
       closeReason: "Conversation purged",
       status: "dismissed",
     });
     // A later run of the Automation can still change its item.
-    expect((await getInboxItem(fixture.sql.db(), automationItem))?.status).toBe(
-      "open",
-    );
+    expect((await readItem(automationItem))?.status).toBe("open");
 
     // An older purge left an item open. The next run removes it, because
     // the item is as private as its Conversation. Then the tree has no more
@@ -323,7 +318,7 @@ describe("retention purge job", () => {
       nowMs: BASE_MS + 91 * DAY_MS,
     });
     expect(third.purged).toBe(1);
-    expect(await getInboxItem(fixture.sql.db(), privItem)).toBeUndefined();
+    expect(await readItem(privItem)).toBeUndefined();
     const fourth = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 91 * DAY_MS,
     });
@@ -339,9 +334,7 @@ describe("retention purge job", () => {
       nowMs: BASE_MS + 91 * DAY_MS,
     });
     expect(fifth.purged).toBe(1);
-    expect(
-      await getInboxItem(fixture.sql.db(), privateAutomationItem),
-    ).toBeUndefined();
+    expect(await readItem(privateAutomationItem)).toBeUndefined();
   });
 
   it("deletes snoozes 30 days after they were made, once they end", async () => {

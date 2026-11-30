@@ -25,7 +25,7 @@ function childLabel(kind: ConversationKind): string {
  * they can see private content.
  */
 export async function readConversationAgentTree(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversation: { conversationId: string; parentConversationId?: string },
   readAccess: ConversationAccessReader,
 ): Promise<ConversationAgentTreeNode[] | undefined> {

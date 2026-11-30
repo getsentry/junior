@@ -62,7 +62,7 @@ function reportTodo(
  * cannot see private content get no titles, notes, or names.
  */
 export async function requireConversationTodos(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationTodosReport> {
@@ -97,7 +97,7 @@ export async function requireConversationTodos(
  * change in a To-do delta on its next Turn.
  */
 export async function setConversationTodoStatus(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
   conversationId: string,
   todoId: number,

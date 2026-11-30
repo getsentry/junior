@@ -254,7 +254,7 @@ const UPDATE_OUTCOMES = {
  * markers end first.
  */
 export async function enqueueStarterUpdate(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     actor: Actor;
     messageKey: string;
@@ -339,7 +339,7 @@ export async function enqueueStarterUpdate(
  * it failed, as a failed Turn does.
  */
 export function createEndStoppedChildWork(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   options: {
     queue: ConversationWorkQueue;
   },

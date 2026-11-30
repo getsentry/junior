@@ -29,7 +29,7 @@ type MessageOptions = {
  * agent can also message another top-level agent that it has access to.
  */
 export function bindMessageAgent(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   run: AgentRun,
   options: MessageOptions,
 ): MessageAgent | undefined {

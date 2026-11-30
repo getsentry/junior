@@ -24,7 +24,7 @@ import { readConversationAccessFromSql } from "./access";
  * the open items of the Conversation without the Slack card wait.
  */
 export async function setConversationDeliveryForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: ConversationDeliveryBody,

@@ -237,7 +237,7 @@ export function createUpdateInboxItemTool(
           );
         }
         const closedItem = await readableItem(context.app, item.id, scope);
-        await deliverInboxItemChange({
+        await deliverInboxItemChange(context.app, {
           change: { kind: "closed", reason: input.reason },
           delivery: inboxItemDelivery(services),
           exceptConversationId: context.conversationId,
@@ -247,7 +247,7 @@ export function createUpdateInboxItemTool(
         return { item: itemResult(closedItem) };
       }
       const changed = await readableItem(context.app, item.id, scope);
-      await deliverInboxItemChange({
+      await deliverInboxItemChange(context.app, {
         delivery: inboxItemDelivery(services),
         item: changed,
         nowMs: Date.now(),

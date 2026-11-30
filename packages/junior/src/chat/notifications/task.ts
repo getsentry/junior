@@ -126,7 +126,7 @@ function skip(reason: SkipReason): void {
  * that the starter waits for.
  */
 async function notifyReply(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "plugins" | "stores">,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -233,7 +233,7 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 /** Core task that sends reply notifications to installed dashboard apps. */
 export function notificationsTaskRegistration(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "plugins" | "stores">,
 ): PluginRegistration {
   return {
     manifest: {

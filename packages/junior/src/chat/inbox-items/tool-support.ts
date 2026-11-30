@@ -86,7 +86,7 @@ export function ownerLinks(item: InboxItem | undefined): string[] {
 
 /** Read an Inbox item that the agent may read, or fail with a tool input error. */
 export async function readableItem(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   id: string,
   scope: InboxItemAgentScope,
 ): Promise<InboxItem> {

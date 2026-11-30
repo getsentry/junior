@@ -75,7 +75,7 @@ function subjectQuestion(
  * `junior_code_changes_search_idx`.
  */
 export async function searchInboxItemsForUser(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
   query: TypedQuery,
   limit: number,
@@ -124,7 +124,7 @@ export async function searchInboxItemsForUser(
   // Each code change kind searches its objects through the code change
   // index, so a pull request title finds its item, and the item stores no
   // copy of the title.
-  const kinds = codeChangeSubjectKinds();
+  const kinds = codeChangeSubjectKinds(app.plugins);
   const subjectMatches = joinInboxItemOwner(
     db
       .select({ id: items.id })

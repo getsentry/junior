@@ -39,7 +39,7 @@ export type EventAppPublisher = {
 
 /** Build the core event publisher used by plugin routes. */
 export function createEventAppPublisher(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: {
     conversationWork: () => {
       queue?: ConversationWorkQueue;

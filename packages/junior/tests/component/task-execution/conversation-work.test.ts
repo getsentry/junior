@@ -958,7 +958,10 @@ describe("conversation work execution", () => {
 
     try {
       await expect(
-        processConversationWork(conversationQueueMessage(), { queue, run }),
+        processConversationWork(conversationQueueMessage(), {
+          queue,
+          run,
+        }),
       ).resolves.toEqual({ status: "completed" });
     } finally {
       unregister();

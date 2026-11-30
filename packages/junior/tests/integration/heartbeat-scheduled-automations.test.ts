@@ -361,7 +361,10 @@ describe("scheduled automation heartbeat", () => {
       await markDispatchBlocked(run!.dispatchId!, "Channel archived.");
       if (change) {
         const current = await readScheduledAutomation(db, "sched_plugin_1");
-        await saveScheduledAutomation(db, { ...current!, ...change });
+        await saveScheduledAutomation(db, {
+          ...current!,
+          ...change,
+        });
       }
       // The Scheduled automation is still active, so no notice goes yet.
       expect(notices()).toHaveLength(0);

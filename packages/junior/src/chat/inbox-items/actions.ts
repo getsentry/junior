@@ -20,7 +20,6 @@ import {
   isOnlyAssignee,
   isPluginInboxItem,
 } from "./access";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { subjectKindActions, subjectTodo } from "./subjects";
 import { answerAutomationAlert } from "./automation-answer";
 import { legacyChoiceAction } from "./plugin";
@@ -63,7 +62,7 @@ export class InboxItemActionError extends Error {
 
 /** Read one Inbox item that a User can see, or fail as not found. */
 export async function readInboxItemForUser(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   user: User,
   id: string,
 ): Promise<InboxItem> {
@@ -139,7 +138,7 @@ function submittedAnswer(
  * Turn. `exceptConversationId`, where the person acted, gets no message.
  */
 export async function actOnInboxItem(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     action: InboxItemAction;
     answer?: UserInputAnswer;
@@ -176,7 +175,7 @@ export async function actOnInboxItem(
   const kindAction = action === "done" ? args.kindAction : undefined;
   if (
     action === "done" &&
-    !subjectKindActions(item.subject.kind, getPlugins()).some(
+    !subjectKindActions(item.subject.kind, app.plugins).some(
       (registered) => registered.id === kindAction,
     )
   ) {
@@ -195,7 +194,7 @@ export async function actOnInboxItem(
     }
     // The roles on the object are the assignees, and a take cannot change
     // them on the provider.
-    if (hasAssigneeRoles(item)) {
+    if (hasAssigneeRoles(app, item)) {
       throw new InboxItemActionError(
         "invalid",
         "Roles on the object set who is on this item.",
@@ -210,7 +209,7 @@ export async function actOnInboxItem(
       throw new InboxItemActionError("conflict", "Inbox item is closed.");
     }
     const taken = await readInboxItemForUser(app, user, item.id);
-    await deliverInboxItemChange({
+    await deliverInboxItemChange(app, {
       change: reviewItemChange(action, user),
       delivery: args.delivery,
       exceptConversationId: args.exceptConversationId,
@@ -225,7 +224,7 @@ export async function actOnInboxItem(
   if (
     action === "dismiss" &&
     item.status === "open" &&
-    hasAssigneeRoles(item)
+    hasAssigneeRoles(app, item)
   ) {
     const left = await leavePluginItemOnDismiss(app, item, user, nowMs);
     if (left === "closed") {
@@ -233,7 +232,7 @@ export async function actOnInboxItem(
       closedNow = true;
       closed = await readInboxItemForUser(app, user, item.id);
     } else if (left !== "close") {
-      await deliverInboxItemChange({
+      await deliverInboxItemChange(app, {
         delivery: args.delivery,
         item: left,
         nowMs,
@@ -268,7 +267,11 @@ export async function actOnInboxItem(
   ) {
     throw new InboxItemActionError("conflict", "Inbox item is closed.");
   }
-  await closeHandledReplyNotices(db, { item: closed, nowMs, userId: user.id });
+  await closeHandledReplyNotices(db, {
+    item: closed,
+    nowMs,
+    userId: user.id,
+  });
   // The plugin that added the item does the work of its kind action, so
   // the action starts no Turn. A retry of the same action calls the plugin
   // again. An item that a plugin added with choices, before kinds had
@@ -276,7 +279,7 @@ export async function actOnInboxItem(
   const pluginAction =
     kindAction ??
     (action === "submit" && isPluginInboxItem(closed)
-      ? legacyChoiceAction(closed)
+      ? legacyChoiceAction(app, closed)
       : undefined);
   if (pluginAction) {
     await runPluginInboxItemAction(app, {
@@ -301,7 +304,7 @@ export async function actOnInboxItem(
       throw error;
     }
   }
-  await deliverInboxItemChange({
+  await deliverInboxItemChange(app, {
     change: reviewItemChange(action, user),
     delivery: args.delivery,
     exceptConversationId: args.exceptConversationId,
@@ -318,7 +321,7 @@ export async function actOnInboxItem(
  * the provider's webhook closed it first and this dismiss took that over.
  */
 async function leavePluginItemOnDismiss(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -377,7 +380,7 @@ async function leavePluginItemOnDismiss(
  * after the item closed the same way by the same person succeeds.
  */
 async function closeTodoItem(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -446,7 +449,7 @@ function messageAnswer(
  * that closes first wins. Only other linked Conversations get a keyed message.
  */
 export async function closeInboxItemsAnsweredByReply(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: {
     /**
      * Return false when the replier may not answer, such as a Slack author
@@ -504,7 +507,7 @@ export async function closeInboxItemsAnsweredByReply(
       closedItem = await getInboxItem(db, item.id);
       if (!closedItem) continue;
     }
-    await deliverInboxItemChange({
+    await deliverInboxItemChange(app, {
       change: {
         kind: "replied",
         who: user ? (user.displayName ?? user.email) : "A person",

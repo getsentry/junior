@@ -169,8 +169,8 @@ export async function changeTodos(
     );
     validateChange(rows, change);
     // A person can change a status during a Turn, after the Turn context
-    // showed the To-dos. The agent's change wins, and its result shows what it
-    // replaced, since no later To-do delta can.
+    // showed the To-dos. The agent's change wins, and its result shows what
+    // it replaced, since no later To-do delta can.
     const replacedIds = change.update
       .filter((update) => {
         const row = rows.get(update.id)!;

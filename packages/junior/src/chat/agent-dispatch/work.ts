@@ -411,7 +411,7 @@ function getDispatchBlockingError(
 }
 
 async function persistBlockedDispatchTurn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
@@ -442,7 +442,7 @@ async function persistBlockedDispatchTurn(
 
 /** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchConversationWorker(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   options: AgentDispatchConversationWorkerOptions,
 ): (
   context: ConversationWorkerContext,

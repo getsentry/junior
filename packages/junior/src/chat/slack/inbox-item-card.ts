@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { Button, KnownBlock, ModalView } from "@slack/types";
 import * as z from "zod";
 import {
@@ -27,7 +28,6 @@ import {
   subjectKindActionLabel,
   subjectKindActions,
 } from "@/chat/inbox-items/subjects";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { SLACK_MAX_MARKDOWN_CHARS } from "./limits";
 
 // Posted Slack cards and open forms keep the ids that they were sent with,
@@ -151,7 +151,7 @@ function itemText(item: InboxItem, subjectUrl: string | undefined): string {
  * Snooze opens the item's snooze form in the dashboard, where the snooze
  * hides it for the person who clicked only.
  */
-function controls(item: InboxItem): Button[] {
+function controls(app: Pick<AppContext, "plugins">, item: InboxItem): Button[] {
   const snoozeUrl = getDashboardInboxItemSnoozeLink(item.id);
   const quiet: Button[] = [
     {
@@ -181,7 +181,7 @@ function controls(item: InboxItem): Button[] {
     // words.
     return [
       ...quiet,
-      ...subjectKindActions(item.subject.kind, getPlugins()).map(
+      ...subjectKindActions(item.subject.kind, app.plugins).map(
         (action): Button => ({
           type: "button",
           action_id: `${KIND_ACTION_ID_PREFIX}${action.id}`,
@@ -233,14 +233,14 @@ function controls(item: InboxItem): Button[] {
 }
 
 /** The note that replaces the controls of a closed item. */
-function closedNote(item: InboxItem): string {
+function closedNote(app: Pick<AppContext, "plugins">, item: InboxItem): string {
   const who = item.closedBy ? personName(item.closedBy) : undefined;
   if (item.closeReason === INBOX_ITEM_REPLIED_REASON) {
     return `${who ?? "A person"} replied in the thread`;
   }
   const action = subjectKindActionLabel(
     item.subject.kind,
-    getPlugins(),
+    app.plugins,
     item.closeAction,
   );
   if (item.status === "done" && action && who) {
@@ -273,6 +273,7 @@ function closedNote(item: InboxItem): string {
  * closed item shows a note instead, so nobody can act on it again.
  */
 export function buildSlackInboxItemCard(
+  app: Pick<AppContext, "plugins">,
   item: InboxItem,
   subjectUrl: string | undefined,
 ): {
@@ -284,7 +285,7 @@ export function buildSlackInboxItemCard(
   // Each part is its own element, so a long answer note cannot push the
   // element over the Slack limit and make the card update fail.
   const details = [
-    item.status === "open" ? assigneeText(item) : closedNote(item),
+    item.status === "open" ? assigneeText(item) : closedNote(app, item),
     ...(link ? [`<${link}|Open in the Inbox>`] : []),
   ].map((part) => ({
     type: "mrkdwn" as const,
@@ -295,7 +296,7 @@ export function buildSlackInboxItemCard(
       { type: "markdown", text },
       { type: "context", elements: details },
       ...(item.status === "open"
-        ? [{ type: "actions" as const, elements: controls(item) }]
+        ? [{ type: "actions" as const, elements: controls(app, item) }]
         : []),
     ],
     text: `Inbox item: ${item.title}`,

@@ -2034,8 +2034,12 @@ describe("Scheduled automation tools", () => {
       updatedAtMs: 1000,
     });
 
-    const first = await claimDueScheduledRun(schedulerDb(), { nowMs: 2000 });
-    const second = await claimDueScheduledRun(schedulerDb(), { nowMs: 2000 });
+    const first = await claimDueScheduledRun(schedulerDb(), {
+      nowMs: 2000,
+    });
+    const second = await claimDueScheduledRun(schedulerDb(), {
+      nowMs: 2000,
+    });
 
     expect(first).toMatchObject({
       taskId: created.automation.id,

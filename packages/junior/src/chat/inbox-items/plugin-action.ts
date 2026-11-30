@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
@@ -17,7 +16,7 @@ import { ownerConversationId, type InboxItem } from "./store";
  * when the plugin fails, so the person can retry the same action.
  */
 export async function runPluginInboxItemAction(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     action: string;
     delivery: InboxItemDelivery;
@@ -30,7 +29,7 @@ export async function runPluginInboxItemAction(
   // A plugin adds items only for a Conversation.
   const conversationId = ownerConversationId(item);
   if (!pluginName || !conversationId) return;
-  const plugin = getPlugins().find((p) => p.manifest.name === pluginName);
+  const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
   const events = createEventAppPublisher(app, {

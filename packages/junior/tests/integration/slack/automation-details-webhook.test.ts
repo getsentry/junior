@@ -360,7 +360,10 @@ describe("Slack Work Object details", () => {
         url,
       },
     ]);
-    await saveScheduledAutomation(getDb(), { ...task, status: "paused" });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "paused",
+    });
     expect(await live()).toMatchObject([{ key: task.id, status: "paused" }]);
     // Another person cannot see the private Automation: only the stored
     // title, its label, and the link.
@@ -476,7 +479,10 @@ describe("Slack Work Object details", () => {
       },
     });
     // A completed Automation does not need attention.
-    await saveScheduledAutomation(getDb(), { ...task, status: "completed" });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "completed",
+    });
     const completed = await requestDetails(task.id);
     expect(completed).toMatchObject({
       metadata: {
@@ -615,7 +621,10 @@ describe("Slack Work Object details", () => {
       trigger_id: `trigger-${task.id}`,
       error: { status: "not_found" },
     });
-    await saveScheduledAutomation(getDb(), { ...task, status: "deleted" });
+    await saveScheduledAutomation(getDb(), {
+      ...task,
+      status: "deleted",
+    });
     for (const id of [task.id, "sched_missing"]) {
       expect(await requestDetails(id)).toEqual({
         trigger_id: `trigger-${id}`,

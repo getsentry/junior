@@ -115,7 +115,7 @@ export interface WebInputServices {
 
 /** Create a dashboard root conversation and enqueue its first message. */
 export async function createConversationForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   viewer: User,
   body: CreateConversationBody,
   services: WebInputServices,
