@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "81404302-3234-4c86-a5d8-6aa38553f29f",
-  "prevIds": ["31a0756f-8498-493c-82b6-2e930383c42c"],
+  "id": "65275198-aae1-4609-b019-f6cd0304b16b",
+  "prevIds": ["7f4f97ff-6368-48c2-894f-bd5e36b3d122"],
   "footprints": [
     {
       "statementType": "add_column",
