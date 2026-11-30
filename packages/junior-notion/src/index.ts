@@ -13,6 +13,22 @@ import {
 import { notionCovers } from "./links/covers.js";
 import { notionPageLinks } from "./links/pages.js";
 
+const readTools = [
+  "notion-search",
+  "notion-fetch",
+  "notion-query-data-sources",
+  "notion-get-comments",
+  "notion-get-teams",
+  // Page creates and updates can finish in the background.
+  "notion-get-async-task",
+];
+
+const serviceAccountWriteTools = [
+  "notion-create-pages",
+  "notion-update-page",
+  "notion-create-comment",
+];
+
 /** Register Junior's Notion plugin. */
 export function notionPlugin(): PluginRegistration {
   return defineJuniorPlugin({
@@ -27,29 +43,21 @@ export function notionPlugin(): PluginRegistration {
         transport: "http",
         url: "https://mcp.notion.com/mcp",
         allowedTools: [
-          "notion-search",
-          "notion-fetch",
-          "notion-create-pages",
-          "notion-update-page",
+          ...readTools,
+          ...serviceAccountWriteTools,
           "notion-move-pages",
         ],
         // Page link cards and covers read the page as the viewer.
         viewerTools: ["notion-fetch"],
-        guardian: { skipReview: ["notion-search", "notion-fetch"] },
+        guardian: { skipReview: readTools },
       },
       // Optional shared account. It has no effect until an admin connects
-      // it on the dashboard Admin page. It can create and update pages so
-      // scheduled automations can write without a person's Notion login.
-      // Moves stay per-user because they change who can see the moved
-      // pages.
+      // it on the dashboard Admin page. It can write so scheduled
+      // automations work without a person's Notion login. Moves stay
+      // per-user because they change who can see the moved pages.
       accounts: {
         serviceAccount: {
-          tools: [
-            "notion-search",
-            "notion-fetch",
-            "notion-create-pages",
-            "notion-update-page",
-          ],
+          tools: [...readTools, ...serviceAccountWriteTools],
         },
       },
     },

@@ -23,13 +23,18 @@ import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { installFreshAppContext } from "../../fixtures/app-context";
 
 const originalCwd = process.cwd();
-const allowedTools = [
+const serviceAccountTools = [
   "notion-search",
   "notion-fetch",
+  "notion-query-data-sources",
+  "notion-get-comments",
+  "notion-get-teams",
+  "notion-get-async-task",
   "notion-create-pages",
   "notion-update-page",
-  "notion-move-pages",
+  "notion-create-comment",
 ];
+const allowedTools = [...serviceAccountTools, "notion-move-pages"];
 
 afterEach(() => {
   process.chdir(originalCwd);
@@ -87,14 +92,7 @@ describe("Notion plugin package", () => {
     });
     expect(providers[0]?.manifest.mcp?.allowedTools).toEqual(allowedTools);
     expect(providers[0]?.manifest.accounts).toEqual({
-      serviceAccount: {
-        tools: [
-          "notion-search",
-          "notion-fetch",
-          "notion-create-pages",
-          "notion-update-page",
-        ],
-      },
+      serviceAccount: { tools: serviceAccountTools },
     });
 
     listToolsMock.mockResolvedValue([
@@ -104,8 +102,8 @@ describe("Notion plugin package", () => {
         inputSchema: { type: "object", properties: {} },
       })),
       {
-        name: "notion-create-database",
-        description: "Create a Notion database",
+        name: "notion-delete-pages",
+        description: "Move Notion pages to Trash",
         inputSchema: { type: "object", properties: {} },
       },
     ]);
