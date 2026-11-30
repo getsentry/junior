@@ -1,16 +1,18 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { mswServer } from "../msw/server";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
 const RETRY_URL = `${BASE_URL}/auth/login?next=%2Fconversations`;
 
 function createAuth(allowedDomains: string[]) {
-  return createSignInAuth(getAppContext(), {
+  return createSignInAuth(testApp(), {
     agentName: "junior",
     allowedDomains,
     authPath: "/api/auth",
@@ -142,7 +144,7 @@ describe("Google sign-in", () => {
 
     // Each sign-in saves the current Google photo on the Google identity.
     const savedPhoto = async () =>
-      await getAppContext()
+      await testApp()
         .sql.db()
         .select({ avatarUrl: juniorIdentities.avatarUrl })
         .from(juniorIdentities)

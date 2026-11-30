@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const GITHUB_MIGRATIONS = path.resolve(
   process.cwd(),
@@ -25,7 +27,7 @@ describe("pull request requester id migration", () => {
   it("finds an opener's pull request id by name, or else through its Conversation after a repository rename", async () => {
     if (!backfill)
       throw new Error("pull_request_requester_ids_backfill not found");
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
       await migratePluginSchemas(fixture.sql, [

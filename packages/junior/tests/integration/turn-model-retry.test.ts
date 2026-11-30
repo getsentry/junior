@@ -29,7 +29,9 @@ import {
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 let harness: TurnHarness;
 
@@ -60,7 +62,7 @@ function pinRetryJitter(fraction: number) {
 // fails it.
 describe("advanceTurn after a failed model request", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness(getAppContext());
+    harness = await createTurnHarness(testApp());
   });
 
   afterEach(async () => {

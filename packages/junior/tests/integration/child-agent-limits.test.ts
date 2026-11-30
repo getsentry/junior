@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ChildAgentLimitError,
@@ -18,6 +17,9 @@ import {
   finishRun,
   type Harness,
 } from "../fixtures/thread-input";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /** Spawn one child agent, as startAgent does. */
 async function spawn(
@@ -26,7 +28,7 @@ async function spawn(
   input: { agentName?: string; parentConversationId?: string } = {},
 ) {
   const { childConversationId } = await spawnChildAgent(
-    getAppContext(),
+    testApp(),
     {
       ...slackSpawnInput,
       ...input,
@@ -51,7 +53,7 @@ async function message(
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
-    getAppContext(),
+    testApp(),
     {
       actor: slackSpawnInput.actor,
       childConversationId,
@@ -89,7 +91,7 @@ describe("child agent names and limits", () => {
 
   it("coalesces a concurrent spawn replay and refuses a second child with the same name", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       const [first, replay] = await Promise.all([
         spawn(harness, "same-call", { agentName: "replayed" }),
@@ -110,7 +112,7 @@ describe("child agent names and limits", () => {
       ).toMatchObject({ reason: expect.any(AgentNameInUseError) });
 
       // The replay ran no second task.
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(first);
       await harness.drain(spawned[0]!);
       expect(harness.runs.map((run) => run.conversationId)).toEqual([
@@ -124,8 +126,8 @@ describe("child agent names and limits", () => {
 
   it("refuses new work for an idle child once the parent has the cap of active children", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
-    harness.onRun((run) => finishRun(getAppContext(), run));
+    const harness = await createHarness(testApp());
+    harness.onRun((run) => finishRun(testApp(), run));
     try {
       const idle = await spawn(harness, "limit-idle");
       await harness.drain(idle);

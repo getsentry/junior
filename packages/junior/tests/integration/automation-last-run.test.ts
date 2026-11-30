@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
@@ -9,10 +8,13 @@ import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Automation last run", () => {
   test("a run outcome and the last run pointer commit together", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
     try {
       await migrateSchema(fixture.sql);
       const destination = {
@@ -20,7 +22,7 @@ describe("Automation last run", () => {
         platform: "slack" as const,
         teamId: "T123",
       };
-      await createSqlStore(fixture.sql, getAppContext().state).recordActivity({
+      await createSqlStore(fixture.sql, testApp().state).recordActivity({
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -33,12 +35,12 @@ describe("Automation last run", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
-        getAppContext(),
+        testApp(),
         fixture.sql.db(),
         "viewer@example.com",
       );
       const nowMs = Date.now();
-      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
+      await saveScheduledAutomation(testApp(), fixture.sql.db(), {
         id: "sched_last_run",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 60_000,
@@ -81,7 +83,7 @@ describe("Automation last run", () => {
         };
       };
       const record = async () =>
-        await recordAutomationExecution(getAppContext(), "sched_last_run", {
+        await recordAutomationExecution(testApp(), "sched_last_run", {
           executionId: "run-1",
           nowMs,
           status: "failed",

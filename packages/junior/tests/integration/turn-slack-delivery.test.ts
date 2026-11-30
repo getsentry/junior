@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
@@ -8,6 +7,9 @@ import {
   queueSlackApiError,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 // The deployment's Delivery of core Turn replies, against the fake Slack API.
 
@@ -20,7 +22,7 @@ const SLACK_DESTINATION = {
 } as const;
 
 function delivery() {
-  return createDeploymentDelivery(getAppContext(), {
+  return createDeploymentDelivery(testApp(), {
     getSlackAdapter: createSlackAdapterFixture,
   });
 }

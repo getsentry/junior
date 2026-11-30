@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { fileURLToPath } from "node:url";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -27,6 +26,9 @@ import {
   insertLegacyConversationEvent,
   RETIRED_INBOX_ITEM_COLUMNS,
 } from "../fixtures/conversation-sql-migrations";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const coreMigrations = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
@@ -197,7 +199,7 @@ ORDER BY conversation_id
 
       const history = await createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       ).loadCurrentHistory(conversationId);
       expect(history.map(({ data }) => data)).toEqual([
         {
@@ -837,13 +839,13 @@ CREATE TABLE junior_conversations (
   it("mirrors completed scheduler turns into SQL conversation record", async () => {
     // Turn summaries resolve the Turn Actor's Identity in the runtime
     // database, so the store must use it too.
-    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
 
     try {
       await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, getAppContext().state);
+      const store = createSqlStore(fixture.sql, testApp().state);
 
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2400,
         cumulativeUsage: {
@@ -863,7 +865,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2_600,
         turnId: "dispatch:scheduler-run",
@@ -872,7 +874,7 @@ CREATE TABLE junior_conversations (
         conversationStore: store,
         surface: "scheduler",
       });
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         conversationId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 3_000,
         cumulativeUsage: {
@@ -905,7 +907,7 @@ CREATE TABLE junior_conversations (
         source: "scheduler",
         updatedAtMs: Date.now(),
       });
-      await recordTurnSummary(getAppContext(), {
+      await recordTurnSummary(testApp(), {
         actor: {
           email: "person@example.com",
           fullName: "Person",
@@ -982,7 +984,7 @@ ORDER BY m.run_id
         { runId: "dispatch:scheduler-run-2", subject: "U123" },
       ]);
     } finally {
-      await getAppContext().state.close();
+      await testApp().state.close();
       await fixture.close();
     }
   });

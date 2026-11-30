@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setConversationArchive } from "@/api/conversations/archive";
-import { getAppContext } from "@/app/context";
 import {
   MAX_ACTIVE_CHILD_AGENTS,
   messageChildAgent,
@@ -29,12 +28,15 @@ import {
   type Harness,
 } from "../fixtures/thread-input";
 import { mockTitleModel } from "../fixtures/title-model";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const parentRun = slackParentRun();
 
 /** Run a child's queued task until its Turn ends without a `reply`. */
 async function finishTask(harness: Harness, conversationId: string) {
-  harness.onRun((run) => finishRun(getAppContext(), run));
+  harness.onRun((run) => finishRun(testApp(), run));
   await harness.drain(conversationId);
   harness.onRun(undefined);
 }
@@ -46,7 +48,7 @@ async function spawnChild(
   kind: "task" | "thread",
   parentConversationId = slackParentConversationId,
 ) {
-  return await startChildAgent(getAppContext(), {
+  return await startChildAgent(testApp(), {
     actor: slackSpawnInput.actor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
@@ -88,7 +90,7 @@ async function messageChild(
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
-    getAppContext(),
+    testApp(),
     {
       actor: slackSpawnInput.actor,
       childConversationId,
@@ -107,7 +109,7 @@ async function archiveAgent(
   childConversationId: string,
   options: { apply_to_children?: boolean } = {},
 ) {
-  const tool = createArchiveAgentTool(getAppContext(), conversationId);
+  const tool = createArchiveAgentTool(testApp(), conversationId);
   return await tool.execute!(
     tool.prepareArguments({
       conversation_id: childConversationId,
@@ -127,7 +129,7 @@ async function expectStopped(harness: Harness, conversationIds: string[]) {
   const runCount = harness.runs.length;
   for (const conversationId of conversationIds) {
     await expect(
-      getConversationStoppedAtMs(getAppContext(), conversationId),
+      getConversationStoppedAtMs(testApp(), conversationId),
     ).resolves.toBeDefined();
     await harness.drain(conversationId);
   }
@@ -140,7 +142,7 @@ describe("Thread spawn and archive", () => {
   });
 
   it("spawns a Thread when the parent asks for one and a Task by default", async () => {
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     let titleRequests = 0;
     mockTitleModel("Generated rollout title", {
       onRequest: () => {
@@ -149,16 +151,16 @@ describe("Thread spawn and archive", () => {
     });
     try {
       const tool = createStartAgentTool(
-        getAppContext(),
-        bindSpawnAgent(getAppContext(), parentRun, {
-          maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
+        testApp(),
+        bindSpawnAgent(testApp(), parentRun, {
+          maxAgentDepth: testApp().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
           queue: harness.queue,
           state: harness.state,
         })!,
         {
           cost: { owner: "none" },
-          modelId: getAppContext().config.bot.fastModelId,
+          modelId: testApp().config.bot.fastModelId,
         },
       );
       const thread = await tool.execute!(
@@ -230,7 +232,7 @@ describe("Thread spawn and archive", () => {
   });
 
   it("counts a Thread toward the cap only while it has open work", async () => {
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       // Idle children do not count, Threads included.
       await createIdleChild(harness, "idle-task", "task");
@@ -267,7 +269,7 @@ describe("Thread spawn and archive", () => {
   });
 
   it("archives a child agent of this conversation, and stops it while it works", async () => {
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       // A Task is archived the same way as a Thread.
       const task = await createIdleChild(harness, "task", "task");
@@ -278,18 +280,14 @@ describe("Thread spawn and archive", () => {
       // Once idle, the parent archives it, also after a person's message.
       const idleThread = await createIdleChild(harness, "idle", "thread");
       await expect(
-        sendPersonMessage(getAppContext(), harness, idleThread, "person-1"),
+        sendPersonMessage(testApp(), harness, idleThread, "person-1"),
       ).resolves.toMatchObject({ status: "accepted" });
       await harness.drain(idleThread);
       await expect(
         archiveAgent(slackParentConversationId, idleThread),
       ).resolves.toMatchObject({ conversation_id: idleThread });
 
-      const thread = await startThread(
-        getAppContext(),
-        harness,
-        "thread-spawn",
-      );
+      const thread = await startThread(testApp(), harness, "thread-spawn");
       const nestedThread = await spawnChild(
         harness,
         "nested-thread",
@@ -304,7 +302,7 @@ describe("Thread spawn and archive", () => {
         message: expect.stringContaining("is not a child agent"),
       });
       // listAgents shows the kind of each child.
-      const listed = await createListAgentsTool(getAppContext(), {
+      const listed = await createListAgentsTool(testApp(), {
         conversationId: slackParentConversationId,
       }).execute!({}, {});
       expect(listed.agents).toEqual(
@@ -317,7 +315,7 @@ describe("Thread spawn and archive", () => {
       // The Thread still has the parent's task and a person's message, and
       // its own child agent works too. The archive stops them all.
       await expect(
-        sendPersonMessage(getAppContext(), harness, thread, "person-2"),
+        sendPersonMessage(testApp(), harness, thread, "person-2"),
       ).resolves.toMatchObject({ status: "accepted" });
       const archived = await archiveAgent(slackParentConversationId, thread, {
         apply_to_children: true,
@@ -332,7 +330,7 @@ describe("Thread spawn and archive", () => {
   });
 
   it("archives a Thread with its children only when asked to", async () => {
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       let child = "";
       const thread = await createIdleChild(harness, "thread", "thread", {
@@ -368,13 +366,11 @@ describe("Thread spawn and archive", () => {
       await expect(archivedAtMs(harness, child)).resolves.toBe(atMs);
       // The archive stops the Task and ends its Turn, with no result.
       await expect(
-        getConversationStoppedAtMs(getAppContext(), child),
+        getConversationStoppedAtMs(testApp(), child),
       ).resolves.toBeDefined();
       await processing;
       harness.onRun(undefined);
-      await expect(
-        loadTurnEvents(getAppContext(), child),
-      ).resolves.toContainEqual(
+      await expect(loadTurnEvents(testApp(), child)).resolves.toContainEqual(
         expect.objectContaining({
           data: expect.objectContaining({
             outcome: "cancelled",
@@ -401,12 +397,12 @@ describe("Thread spawn and archive", () => {
 
   it("keeps a person's message that a child gets after its archive", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(getAppContext());
+    const harness = await createHarness(testApp());
     try {
       const thread = await createIdleChild(harness, "late-message", "thread");
       // archiveAgent commits the archive, then stops the tree. A person's
       // message arrives between the two.
-      const archived = await setConversationArchive(getAppContext(), {
+      const archived = await setConversationArchive(testApp(), {
         applyToChildren: false,
         archived: true,
         conversationId: thread,
@@ -414,9 +410,9 @@ describe("Thread spawn and archive", () => {
       if (archived.status !== "archived") throw new Error(archived.status);
       vi.setSystemTime(Date.now() + 1_000);
       await expect(
-        sendPersonMessage(getAppContext(), harness, thread, "after-archive"),
+        sendPersonMessage(testApp(), harness, thread, "after-archive"),
       ).resolves.toMatchObject({ status: "accepted" });
-      await stopChildAgent(getAppContext(), {
+      await stopChildAgent(testApp(), {
         childConversationId: thread,
         parentConversationId: slackParentConversationId,
         state: harness.state,
@@ -425,7 +421,7 @@ describe("Thread spawn and archive", () => {
 
       // The stop drops only input sent by the archive, so the message runs.
       const runCount = harness.runs.length;
-      harness.onRun((run) => finishRun(getAppContext(), run));
+      harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(thread);
       harness.onRun(undefined);
       expect(harness.runs.slice(runCount)).toEqual([

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
@@ -67,6 +66,9 @@ import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { conversationTurnIdForMessage } from "@/chat/conversations/web-input";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 /**
  * Turn-lifecycle product outcomes for one conversation under the durable queue.
@@ -84,7 +86,7 @@ import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
  * I/O at the adapter boundary.
  */
 async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
-  const app = getAppContext();
+  const app = testApp();
   const state = app.state;
   await state.connect();
   const wakes = createConversationWorkQueueTestAdapter();
@@ -202,15 +204,15 @@ async function seedDeadWorkerResidue(
       visibility: "private",
     }),
     surface: "slack" as const,
-    maxSlicesPerTurn: getAppContext().config.bot.maxSlicesPerTurn,
+    maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
     ...overrides,
   };
   if (mode === "paused") {
-    await saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode, reason });
+    await saveTurnCheckpoint(testApp(), { ...checkpoint, mode, reason });
   } else {
-    await saveTurnCheckpoint(getAppContext(), { ...checkpoint, mode });
+    await saveTurnCheckpoint(testApp(), { ...checkpoint, mode });
   }
-  await persistThreadStateById(getAppContext(), CONVERSATION_ID, {
+  await persistThreadStateById(testApp(), CONVERSATION_ID, {
     conversation: {
       schemaVersion: 1,
       messages: [
@@ -731,8 +733,8 @@ describe("durable queue contract", () => {
         waitFor: releaseSlack.promise,
       });
       const remainingMs = 2_500;
-      const startedAtMs = almostSpentStartedAtMs(getAppContext(), remainingMs);
-      const deadlineAtMs = startedAtMs + requestBudgetMs(getAppContext());
+      const startedAtMs = almostSpentStartedAtMs(testApp(), remainingMs);
+      const deadlineAtMs = startedAtMs + requestBudgetMs(testApp());
       const q = await slack({
         modelStream: createModelStream([
           { type: "text", text: "Deploy checked." },
@@ -761,7 +763,7 @@ describe("durable queue contract", () => {
       // Seeded residue only: a live process cannot leave this state in-process.
       // Recovery must complete without a failure fallback or a second Slack post.
       const turnId = await seedDeadWorkerResidue("running");
-      await commitAcceptedReply(getAppContext(), {
+      await commitAcceptedReply(testApp(), {
         agentMessage: fauxAssistantMessage("Deploy checked."),
         conversationId: CONVERSATION_ID,
         conversationMessageId: `${turnId}:assistant:1`,
@@ -981,7 +983,7 @@ describe("durable queue contract", () => {
 
     it("fails once when the lost turn has no slice left to resume", async () => {
       const turnId = await seedDeadWorkerResidue("running", {
-        sliceId: getAppContext().config.bot.maxSlicesPerTurn,
+        sliceId: testApp().config.bot.maxSlicesPerTurn,
       });
       const q = await slack();
       await expireDeadWorkerLease(q);
