@@ -109,7 +109,6 @@
   "delivery:reader-api-turn-failed-sentry-link",
   "delivery:reader-fork-delivered-reply",
   "delivery:reader-metadata-task",
-  "delivery:reader-status-answer-read-via-slack",
   "delivery:reader-status-failed-turn-needs-input",
   "delivery:reader-thread-context-cursor",
   "delivery:reply-already-delivered-not-repeated",
