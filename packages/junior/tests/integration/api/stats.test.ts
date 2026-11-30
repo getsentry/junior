@@ -14,7 +14,7 @@ describe("stats API", () => {
   test("increments and serves daily namespaced counters", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-28T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       await incrementStat(getAppContext(), {

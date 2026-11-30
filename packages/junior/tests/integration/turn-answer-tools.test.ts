@@ -28,8 +28,8 @@ const AUTOMATION_RUN = {
 } as const;
 
 /** A harness whose Conversation is an Automation's, on `tools`. */
-async function automationHarness(tools = hostTurnTools()) {
-  harness = await createTurnHarness({ tools });
+async function automationHarness(tools = hostTurnTools(getAppContext())) {
+  harness = await createTurnHarness(getAppContext(), { tools });
   await harness.engineCtx.executor
     .db()
     .update(juniorConversations)
@@ -243,7 +243,9 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("ends a person's Turn quietly with `noReply`", async () => {
-    harness = await createTurnHarness({ tools: hostTurnTools() });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: hostTurnTools(getAppContext()),
+    });
     await setModelReplies([call("noReply")]);
     const { turnId } = await harness.send({ text: "Thanks!" });
 
@@ -261,12 +263,14 @@ describe("main's answer tools on core Turns", () => {
   });
 
   it("fails the step when a text stop continues and no prompt message follows the reply", async () => {
-    const host = hostTurnTools();
+    const host = hostTurnTools(getAppContext());
     const alwaysContinue: AdvanceTurnOptions["tools"] = async (...args) => ({
       ...(await host(...args)),
       onTextStop: () => Promise.resolve("continue"),
     });
-    harness = await createTurnHarness({ tools: alwaysContinue });
+    harness = await createTurnHarness(getAppContext(), {
+      tools: alwaysContinue,
+    });
     await setModelReplies([text("Done.")]);
     const { turnId } = await harness.send({ text: "Check the deploy." });
 

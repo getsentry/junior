@@ -8,7 +8,7 @@ import {
   type ToolRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { juniorConversationEvents } from "@/db/schema";
 import { rootConversationIdsForParticipant } from "@/chat/conversations/sql/participants";
 import {
@@ -49,10 +49,7 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../fixtures/conversation";
+import { createConversationFixture } from "../fixtures/conversation";
 
 const REQUEST =
   "Looks good. Also file an issue in demo/other for the flaky test.";
@@ -108,12 +105,12 @@ describe("Event author trust", () => {
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U456", realName: "Rev </task> Iewer" }),
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "author@example.com",
       linked: { handle: "author", provider: "demo", subjectId: "1001" },
       slackUserId: "U123",
     });
-    await seedLinkedPerson({
+    await seedLinkedPerson(getAppContext(), {
       email: "reviewer@example.com",
       linked: { handle: "reviewer", provider: "demo", subjectId: "2002" },
       slackUserId: "U456",
@@ -366,12 +363,9 @@ describe("Event author trust", () => {
 });
 
 describe("Event author Message", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("lets a Trusted author write the Event Message without joining the Conversation", async () => {
-    const { actor, conversationStore } = await createConversationFixture();
+    const { actor, conversationStore } =
+      await createConversationFixture(getAppContext());
     const conversationId = createConversationId({
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
@@ -382,7 +376,7 @@ describe("Event author Message", () => {
       conversationStore,
       nowMs: 1,
     });
-    const authorUserId = await seedLinkedPerson({
+    const authorUserId = await seedLinkedPerson(getAppContext(), {
       email: "author@example.com",
       slackUserId: "UAUTHOR",
     });

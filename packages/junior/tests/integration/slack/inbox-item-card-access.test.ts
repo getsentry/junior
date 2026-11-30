@@ -28,12 +28,12 @@ describe("Slack webhook: who answers an Inbox item card", () => {
   afterEach(tearDownInboxItemCards);
 
   it("lets only an assignee act on a private item card", async () => {
-    const { click, state } = inboxItemCardHarness();
-    await slackThread(THREAD, "private");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
+    const { click, state } = inboxItemCardHarness(getAppContext());
+    await slackThread(getAppContext(), THREAD, "private");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
 
-    const { item } = await addItem(ana, {
+    const { item } = await addItem(getAppContext(), ana, {
       assignees: ["ana@example.com"],
       questions: ask("Rotate the deploy key?"),
     });
@@ -81,7 +81,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
   });
 
   it("lets anyone in a public channel answer its question", async () => {
-    const { click, interact, state } = inboxItemCardHarness({
+    const { click, interact, state } = inboxItemCardHarness(getAppContext(), {
       allowedDomains: ["example.com"],
     });
     const emails: Record<string, string> = {
@@ -97,14 +97,14 @@ describe("Slack webhook: who answers an Inbox item card", () => {
         );
       }),
     );
-    await slackThread(THREAD, "public");
-    const ana = await linkSlackUser("ana@example.com", "U123");
-    await linkSlackUser("ben@example.com", "U456");
-    await linkSlackUser("guest@contractor.dev", "UGUEST");
-    await linkSlackUser("ext@partner.dev", "UEXT");
+    await slackThread(getAppContext(), THREAD, "public");
+    const ana = await linkSlackUser(getAppContext(), "ana@example.com", "U123");
+    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
+    await linkSlackUser(getAppContext(), "guest@contractor.dev", "UGUEST");
+    await linkSlackUser(getAppContext(), "ext@partner.dev", "UEXT");
 
     // The agent asks without naming anyone, so the question goes to Ana.
-    const { item } = await addItem(ana, {
+    const { item } = await addItem(getAppContext(), ana, {
       questions: [SHIP_QUESTION],
     });
     expect(item.assignees).toEqual(["ana@example.com"]);

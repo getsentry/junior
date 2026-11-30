@@ -7,13 +7,15 @@ useAppContext();
 
 describe("allowed domains", () => {
   it("reads JUNIOR_ALLOWED_DOMAINS as a JSON array or comma separated values", () => {
-    useConfig({ signIn: { allowedDomains: '["Sentry.io", "example.com"]' } });
+    useConfig(getAppContext(), {
+      signIn: { allowedDomains: '["Sentry.io", "example.com"]' },
+    });
     expect(getAppContext().config.trust.allowedDomains).toEqual([
       "sentry.io",
       "example.com",
     ]);
 
-    useConfig({
+    useConfig(getAppContext(), {
       signIn: { allowedDomains: " sentry.io, example.com,SENTRY.io " },
     });
     expect(getAppContext().config.trust.allowedDomains).toEqual([
@@ -23,7 +25,7 @@ describe("allowed domains", () => {
   });
 
   it("prefers the createApp option over the env list", () => {
-    useConfig({
+    useConfig(getAppContext(), {
       signIn: { allowedDomains: "example.com" },
       trust: { allowedDomains: ["Sentry.io"] },
     });
@@ -31,7 +33,7 @@ describe("allowed domains", () => {
   });
 
   it("does not parse the env list when the createApp option is set", () => {
-    useConfig({
+    useConfig(getAppContext(), {
       signIn: { allowedDomains: "[1]" },
       trust: { allowedDomains: ["Sentry.io"] },
     });
@@ -39,8 +41,8 @@ describe("allowed domains", () => {
   });
 
   it("rejects an env list that is not a JSON string array", () => {
-    expect(() => useConfig({ signIn: { allowedDomains: "[1]" } })).toThrow(
-      "JUNIOR_ALLOWED_DOMAINS must be a JSON string array",
-    );
+    expect(() =>
+      useConfig(getAppContext(), { signIn: { allowedDomains: "[1]" } }),
+    ).toThrow("JUNIOR_ALLOWED_DOMAINS must be a JSON string array");
   });
 });

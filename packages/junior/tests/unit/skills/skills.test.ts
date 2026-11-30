@@ -70,7 +70,7 @@ describe("skills", () => {
     ]);
 
     resetSkillDiscoveryCache();
-    useConfig({ skills: { dirs: [tempRoot] } });
+    useConfig(getAppContext(), { skills: { dirs: [tempRoot] } });
 
     try {
       const skills = await discoverSkills(getAppContext());
@@ -288,7 +288,7 @@ describe("skills", () => {
     );
 
     resetSkillDiscoveryCache();
-    useConfig({ skills: { dirs: [tempRoot] } });
+    useConfig(getAppContext(), { skills: { dirs: [tempRoot] } });
 
     try {
       const discovered = await discoverSkills(getAppContext());
@@ -339,7 +339,7 @@ describe("skills", () => {
         "",
         "# Body",
       ]);
-      useConfig({ skills: { dirs: [tempRoot] } });
+      useConfig(getAppContext(), { skills: { dirs: [tempRoot] } });
       resetSkillDiscoveryCache();
 
       const skills = await discoverSkills(getAppContext());

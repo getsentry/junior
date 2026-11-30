@@ -59,7 +59,7 @@ function authenticatedApi(email = "person@example.com") {
 
 describe("workspace admin API", () => {
   it("creates, lists, updates, and deletes Workspace recipes", async () => {
-    useConfig({ sandbox: { vcpus: 4 } });
+    useConfig(getAppContext(), { sandbox: { vcpus: 4 } });
     const app = authenticatedApi();
 
     const createResponse = await app.request(

@@ -325,7 +325,7 @@ describe("reply notification task", () => {
 
   beforeEach(async () => {
     keys = webPush.generateVAPIDKeys();
-    useConfig({
+    useConfig(getAppContext(), {
       dashboard: { baseURL: "https://junior.example.com" },
       webPush: {
         privateKey: keys.privateKey,
@@ -653,7 +653,7 @@ describe("reply notification task", () => {
   });
 
   it("signs pushes with the Vercel URL when no subject or base URL is set", async () => {
-    useConfig({
+    useConfig(getAppContext(), {
       dashboard: { baseURL: "https://junior.example.com" },
       deployment: { vercelProductionUrl: "junior.example.com" },
       webPush: { privateKey: keys.privateKey, publicKey: keys.publicKey },

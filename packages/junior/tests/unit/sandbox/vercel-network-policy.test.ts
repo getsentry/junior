@@ -11,7 +11,7 @@ const FORWARD_URL =
 
 describe("toVercelNetworkPolicy", () => {
   beforeEach(() => {
-    useConfig({
+    useConfig(getAppContext(), {
       deployment: { configuredBaseUrl: "https://junior.example.com" },
     });
   });
@@ -57,7 +57,7 @@ describe("toVercelNetworkPolicy", () => {
     vi.stubEnv("JUNIOR_BASE_URL", undefined);
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", undefined);
     vi.stubEnv("VERCEL_URL", undefined);
-    useConfig();
+    useConfig(getAppContext());
 
     expect(() =>
       toVercelNetworkPolicy(getAppContext(), {

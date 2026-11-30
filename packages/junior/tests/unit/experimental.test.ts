@@ -8,21 +8,21 @@ useAppContext();
 
 describe("experimental features", () => {
   it("defaults experimental features off", () => {
-    useConfig({ experimental: undefined });
+    useConfig(getAppContext(), { experimental: undefined });
     expect(
       isExperimentalFeatureEnabled(getAppContext(), "passive-routing"),
     ).toBe(false);
   });
 
   it("enables features from createApp-style config", () => {
-    useConfig({ experimental: { "passive-routing": true } });
+    useConfig(getAppContext(), { experimental: { "passive-routing": true } });
     expect(
       isExperimentalFeatureEnabled(getAppContext(), "passive-routing"),
     ).toBe(true);
   });
 
   it("treats explicit false as disabled", () => {
-    useConfig({ experimental: { "passive-routing": false } });
+    useConfig(getAppContext(), { experimental: { "passive-routing": false } });
     expect(
       isExperimentalFeatureEnabled(getAppContext(), "passive-routing"),
     ).toBe(false);
@@ -30,7 +30,7 @@ describe("experimental features", () => {
 
   it("rejects unknown experimental feature keys from app config", () => {
     expect(() =>
-      useConfig({
+      useConfig(getAppContext(), {
         experimental: {
           widgets: true,
         },

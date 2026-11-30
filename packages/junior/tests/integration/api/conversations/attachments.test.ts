@@ -31,7 +31,7 @@ function apiWithViewer(
   const app = new Hono<JuniorApiEnv>();
   if (email) {
     app.use("*", async (context, next) => {
-      context.set("viewer", await signedInViewer(email));
+      context.set("viewer", await signedInViewer(getAppContext(), email));
       await next();
     });
   }

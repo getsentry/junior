@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -8,7 +9,6 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { getAppContext } from "@/app/context";
 import { juniorConversations } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import { findTurnRequester } from "@/turn-steps/requester";
@@ -91,7 +91,7 @@ async function runLookup(
   visibility?: "public",
   queries = ["q-1"],
 ) {
-  harness = await createTurnHarness({ tools });
+  harness = await createTurnHarness(getAppContext(), { tools });
   await setModelReplies([
     createAssistantMessage({
       type: "toolCalls",

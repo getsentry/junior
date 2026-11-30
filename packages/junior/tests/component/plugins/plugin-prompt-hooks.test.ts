@@ -341,7 +341,7 @@ describe("plugin prompt hook composition", () => {
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
     };
-    await recordTurnStart(request.conversationId, turnId);
+    await recordTurnStart(getAppContext(), request.conversationId, turnId);
     await expect(
       executeAgentRun(getAppContext(), {
         ...request,
@@ -470,6 +470,7 @@ describe("plugin prompt hook composition", () => {
 
   it("does not run user prompt hooks when a resumed record has a prompt checkpoint", async () => {
     await recordTurnStart(
+      getAppContext(),
       LOCAL_DESTINATION.conversationId,
       "turn-plugin-prompt-resume-after-prompt",
     );

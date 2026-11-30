@@ -124,7 +124,7 @@ async function treeRows(conversationIds: string[]) {
 
 describe("Lead", () => {
   it("keeps one public root for each Space, named for the Space", async () => {
-    const ana = await signedInViewer("lead-ana@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-ana@example.com");
     const space = await createSpace(getAppContext(), {
       creator: ana,
       instructions: null,
@@ -158,8 +158,11 @@ describe("Lead", () => {
 
   it("starts Space work as a child Conversation that runs as the member who asked", async () => {
     const runner = readRunsAgentRunner();
-    const harness = await createConversationWorkHarness(runner.agentRunner);
-    const ana = await signedInViewer("lead-start@example.com");
+    const harness = await createConversationWorkHarness(
+      getAppContext(),
+      runner.agentRunner,
+    );
+    const ana = await signedInViewer(getAppContext(), "lead-start@example.com");
     const { lead, space } = await spaceLead(ana);
     const leadTurn = {
       conversationId: lead.conversationId,
@@ -229,10 +232,17 @@ describe("Lead", () => {
 
   it("starts work that a person begins in a Space as a child of the Lead", async () => {
     const harness = await createConversationWorkHarness(
+      getAppContext(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-direct@example.com");
-    const bo = await signedInViewer("lead-direct-bo@example.com");
+    const ana = await signedInViewer(
+      getAppContext(),
+      "lead-direct@example.com",
+    );
+    const bo = await signedInViewer(
+      getAppContext(),
+      "lead-direct-bo@example.com",
+    );
     const { lead, space } = await spaceLead(ana);
 
     const { conversationId } = await createAndEnqueueConversation(
@@ -274,9 +284,10 @@ describe("Lead", () => {
 
   it("moves a Conversation and its child agents into, between, and out of Spaces", async () => {
     const harness = await createConversationWorkHarness(
+      getAppContext(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-move@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-move@example.com");
     const first = await spaceLead(ana, "Deploys");
     const second = await spaceLead(ana, "Billing");
     const { conversationId } = await createAndEnqueueConversation(
@@ -414,7 +425,7 @@ describe("Lead", () => {
   });
 
   it("drops a Slack Conversation's own Location when it moves into a Space", async () => {
-    const ana = await signedInViewer("lead-slack@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-slack@example.com");
     const { lead, space } = await spaceLead(ana);
     const slack = await recordSlackRoot(
       getAppContext().stores.conversations,
@@ -486,9 +497,10 @@ describe("Lead", () => {
 
   it("starts a Lead Turn for each result of its child, as for any parent", async () => {
     const harness = await createConversationWorkHarness(
+      getAppContext(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-done@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-done@example.com");
     const { lead } = await spaceLead(ana);
     const child = await startAgent(
       {
@@ -545,10 +557,17 @@ describe("Lead", () => {
 
   it("keeps a private Space's work with its members", async () => {
     const harness = await createConversationWorkHarness(
+      getAppContext(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-private@example.com");
-    const bo = await signedInViewer("lead-private-bo@example.com");
+    const ana = await signedInViewer(
+      getAppContext(),
+      "lead-private@example.com",
+    );
+    const bo = await signedInViewer(
+      getAppContext(),
+      "lead-private-bo@example.com",
+    );
     const { lead, space } = await spaceLead(ana, "Payroll audit", "private");
     expect(lead.visibility).toBe("private");
     const started = await startAgent(
@@ -602,10 +621,11 @@ describe("Lead", () => {
   it("steers its children and other public roots, as any root", async () => {
     const runner = readRunsAgentRunner();
     const { queue, state } = await createConversationWorkHarness(
+      getAppContext(),
       runner.agentRunner,
     );
-    const ana = await signedInViewer("lead-steer@example.com");
-    const bo = await signedInViewer("lead-other@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-steer@example.com");
+    const bo = await signedInViewer(getAppContext(), "lead-other@example.com");
     const { lead } = await spaceLead(ana);
     const start = async (person: User, key: string, leadId?: string) =>
       (
@@ -652,9 +672,10 @@ describe("Lead", () => {
 
   it("rolls up its children, and stops them with the Lead", async () => {
     const harness = await createConversationWorkHarness(
+      getAppContext(),
       readRunsAgentRunner().agentRunner,
     );
-    const ana = await signedInViewer("lead-stop@example.com");
+    const ana = await signedInViewer(getAppContext(), "lead-stop@example.com");
     const { lead } = await spaceLead(ana);
     const leadTurn = {
       conversationId: lead.conversationId,

@@ -12,7 +12,7 @@ import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 
 describe("Automation last run", () => {
   test("a run outcome and the last run pointer commit together", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const destination = {

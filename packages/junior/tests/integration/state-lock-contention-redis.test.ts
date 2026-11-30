@@ -70,6 +70,7 @@ describe("Redis lock contention", () => {
 
   it("applies parallel dispatch transitions", async () => {
     const dispatch = await createAgentDispatchTestRecord(
+      getAppContext(),
       `lock-contention-${randomUUID()}`,
     );
 

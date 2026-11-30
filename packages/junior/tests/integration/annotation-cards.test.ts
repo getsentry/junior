@@ -13,7 +13,7 @@ import {
 import { eq } from "drizzle-orm";
 import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { patchConfig } from "../fixtures/config";
 import { installTestAppContext } from "../fixtures/app-context";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -25,10 +25,7 @@ import {
 import { juniorConversationAnnotations } from "@/db/schema";
 import { loadPendingMessageCards } from "@/chat/conversations/pending-cards";
 import { sendSlackReply } from "@/chat/slack/reply";
-import {
-  closeConversationFixture,
-  createConversationWebHarness,
-} from "../fixtures/conversation";
+import { createConversationWebHarness } from "../fixtures/conversation";
 import { mockGuardianAllows } from "../fixtures/guardian-model";
 import {
   GITHUB_API,
@@ -82,8 +79,6 @@ const readResult = () => ({
     },
   ],
 });
-
-afterEach(closeConversationFixture);
 
 it("saves plugin object results once per reply, rejects them from reads, leaves background updates silent, and stores only Message card references", async () => {
   // `save` writes, so Guardian reviews it.
@@ -169,13 +164,14 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       }),
     ],
   });
-  patchConfig({
+  patchConfig(getAppContext(), {
     dashboard: {
       baseURL: "https://junior.example.com",
       basePath: "/ops",
     },
   });
   const harness = await createConversationWebHarness(
+    getAppContext(),
     createModelStream([
       {
         type: "toolCall",
@@ -482,7 +478,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     "Automation",
   ])
     expect(mixedPost?.["text"]).toContain(type);
-  patchConfig({ dashboard: undefined });
+  patchConfig(getAppContext(), { dashboard: undefined });
   await sendSlackReply(getAppContext(), {
     channelId: "C123",
     conversationId,
@@ -497,7 +493,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   });
   expect(JSON.stringify(headless?.["metadata"])).not.toContain("product_icon");
   expect(headless?.["text"]).toContain("Ticket");
-  patchConfig({
+  patchConfig(getAppContext(), {
     dashboard: {
       baseURL: "https://junior.example.com",
       basePath: "/ops",
@@ -615,7 +611,7 @@ it("reads each delivered card once with the access of the person who started the
   try {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     // Alice starts the Conversation. She sees the repository on GitHub.
-    await linkGitHubMember();
+    await linkGitHubMember(getAppContext());
     const conversationId = "slack:CALICE:1712345.0038";
     await getAppContext().stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
@@ -681,7 +677,7 @@ it("reads each delivered card once with the access of the person who started the
     ]);
     // Bo moves the thread into a Space that Bo created. Bo cannot see the
     // repository, but the card still reads with Alice's access.
-    const bo = await signedInViewer("bo@example.com");
+    const bo = await signedInViewer(getAppContext(), "bo@example.com");
     const space = await createSpace(getAppContext(), {
       creator: bo,
       instructions: null,

@@ -150,6 +150,7 @@ describe("scheduled automation heartbeat", () => {
     conversationWorkQueue = createConversationWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
     useConfig(
+      getAppContext(),
       {},
       {
         JUNIOR_SCHEDULER_SECRET: "heartbeat-secret",
@@ -489,7 +490,7 @@ describe("scheduled automation heartbeat", () => {
   }, 30_000);
 
   it("dispatches a skill run with the skill named in the dispatch", async () => {
-    const removeSkills = await installTestSkills([
+    const removeSkills = await installTestSkills(getAppContext(), [
       {
         name: "manual-digest",
         description: "Post the manual digest.",

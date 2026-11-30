@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 // The failure notice of a failed core Turn: main's text and Reference, sent
 // to the Turn's Destination. Only the model and the Delivery are fakes.
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -12,9 +13,9 @@ import {
 } from "../fixtures/turn-harness";
 
 async function startHarness(
-  options: Parameters<typeof createTurnHarness>[0] = {},
+  options: Parameters<typeof createTurnHarness>[1] = {},
 ): Promise<TurnHarness> {
-  const harness = await createTurnHarness(options);
+  const harness = await createTurnHarness(getAppContext(), options);
   onTestFinished(() => harness.close());
   return harness;
 }
@@ -66,8 +67,10 @@ describe("a failed core Turn's notice", () => {
   });
 
   it("has main's text for a Turn that reached its limit", async () => {
-    useConfig({ limits: { maxToolCallsPerTurn: 1 } });
-    const harness = await startHarness({ tools: hostTurnTools() });
+    useConfig(getAppContext(), { limits: { maxToolCallsPerTurn: 1 } });
+    const harness = await startHarness({
+      tools: hostTurnTools(getAppContext()),
+    });
     await setModelReplies([
       timeCall("call-1"),
       timeCall("call-2"),

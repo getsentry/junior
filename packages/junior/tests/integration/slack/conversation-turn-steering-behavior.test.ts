@@ -214,7 +214,7 @@ async function startThreadWork(harness: ReturnType<typeof ingress>) {
   });
   await state.subscribe(CONVERSATION_ID);
   expect(queue.queuedMessages()).toHaveLength(1);
-  return await startRunningChildAgent({
+  return await startRunningChildAgent(getAppContext(), {
     conversationStore: getAppContext().stores.conversations,
     idempotencyKey: "slack-stop-child",
     parentConversationId: CONVERSATION_ID,
@@ -251,7 +251,7 @@ async function expectThreadWorkStopped(
       }),
     }),
   ]);
-  await expectChildAgentStopped(child, state);
+  await expectChildAgentStopped(getAppContext(), child, state);
   await expect(
     getConversationStoppedAtMs(getAppContext(), CONVERSATION_ID),
   ).resolves.toBeDefined();
@@ -439,7 +439,7 @@ describe("Slack ingress: thread messages", () => {
       CONVERSATION_ID,
     );
     expect(stoppedAtMs).toBeDefined();
-    await expectChildAgentStopped(child, harness.state);
+    await expectChildAgentStopped(getAppContext(), child, harness.state);
 
     // A redelivery whose claim check fails keeps the saved claim.
     record.failNextRead();

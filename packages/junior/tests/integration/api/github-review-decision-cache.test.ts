@@ -13,6 +13,7 @@ import {
   viewerApi,
 } from "../../fixtures/github-objects";
 import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-queue";
+import { getAppContext } from "@/app/context";
 
 describe("GitHub pull request review decision cache", () => {
   afterEach(async () => {
@@ -38,8 +39,8 @@ describe("GitHub pull request review decision cache", () => {
     });
     const tasks = createPluginTaskQueueTestAdapter();
     const app = await createGitHubApp(tasks);
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.parse(T0);
@@ -92,8 +93,8 @@ describe("GitHub pull request review decision cache", () => {
       cards: [{ ...cardNode(34), reviewDecision: "APPROVED" }],
     });
     const app = await createGitHubApp(createPluginTaskQueueTestAdapter());
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     const url = `${GITHUB_REPO}/pull/34`;
     await read(url);
 

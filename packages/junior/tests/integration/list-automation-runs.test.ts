@@ -47,7 +47,7 @@ describe("listAutomationRuns", () => {
       return conversationId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
-      await seedMcpAutomation({
+      await seedMcpAutomation(getAppContext(), {
         email: "list-automation-runs@example.com",
         id,
         instruction: "Post the digest.",
@@ -56,7 +56,9 @@ describe("listAutomationRuns", () => {
         visibility: "public",
       });
     }
-    patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
+    patchConfig(getAppContext(), {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     // The Automation moved from COLD to CNEW.
     const oldRun = await recordRun({
       automationId: "sched_digest",

@@ -56,8 +56,8 @@ async function askForBudget(
   },
   requests: string[] = [],
 ): Promise<ConversationWorkSlackHarness> {
-  const harness = await createConversationWorkSlackHarness({
-    agentRunner: createModelAgentRunnerForRun(() => {
+  const harness = await createConversationWorkSlackHarness(getAppContext(), {
+    agentRunner: createModelAgentRunnerForRun(getAppContext(), () => {
       const stream = createModelStream([
         {
           type: "toolCall",
@@ -85,7 +85,7 @@ async function askForBudget(
 }
 
 async function approve(harness: ConversationWorkSlackHarness, link: string) {
-  await approveMcpAuthorizationLink({
+  await approveMcpAuthorizationLink(getAppContext(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
     conversationWorkQueue: harness.wakes,

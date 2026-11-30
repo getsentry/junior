@@ -708,7 +708,7 @@ async function committedEarlierTurn(
   messages: PiMessage[],
 ): Promise<AgentHistory> {
   await commitMessages(getAppContext(), { conversationId, messages });
-  await recordTurnStart(conversationId, turnId);
+  await recordTurnStart(getAppContext(), conversationId, turnId);
   const projection = await loadConversationProjection(getAppContext(), {
     conversationId,
   });
@@ -1410,7 +1410,7 @@ describe("agent run continuation", () => {
         },
       },
     ] as PiMessage[];
-    await recordTurnStart(conversationId, turnId);
+    await recordTurnStart(getAppContext(), conversationId, turnId);
     await turnSessionState.upsertTurnRecord(getAppContext(), {
       conversationId,
       turnId: turnId,
@@ -1576,7 +1576,7 @@ describe("agent run continuation", () => {
       content: [{ type: "text", text: renderCurrentInstruction("help me") }],
       timestamp: 5,
     } satisfies PiMessage;
-    await recordTurnStart(conversationId, sessionId);
+    await recordTurnStart(getAppContext(), conversationId, sessionId);
     await turnSessionState.upsertTurnRecord(getAppContext(), {
       conversationId,
       turnId: sessionId,

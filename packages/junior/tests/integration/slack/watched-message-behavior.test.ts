@@ -29,7 +29,7 @@ function createRuntime(
   } = {},
 ) {
   const services = args.services ?? {};
-  return createTestChatRuntime({
+  return createTestChatRuntime(getAppContext(), {
     services: {
       ...services,
       visionContext: {
@@ -72,7 +72,7 @@ function routeDecision(route: SubscribedReplyRoute, probability = 1) {
 }
 
 function replyForRun(selectText: (run: AgentRun) => string) {
-  return createModelAgentRunnerForRun((run) =>
+  return createModelAgentRunnerForRun(getAppContext(), (run) =>
     createModelStream([{ type: "text", text: selectText(run) }]),
   );
 }
@@ -81,7 +81,7 @@ describe("Slack behavior: subscribed messages", () => {
   it("skips reply when classifier says not to reply", async () => {
     const classifierCalls: string[] = [];
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async (params: { state: string }) => {
@@ -123,7 +123,7 @@ describe("Slack behavior: subscribed messages", () => {
       new Error("Anthropic stream ended before message_stop"),
     );
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async () => {
@@ -155,7 +155,7 @@ describe("Slack behavior: subscribed messages", () => {
     const classifierCalls: string[] = [];
     const replyCalls: string[] = [];
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async (params: { state: string }) => {
@@ -193,7 +193,7 @@ describe("Slack behavior: subscribed messages", () => {
     let classifierCalled = false;
     const replyCalls: string[] = [];
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async () => {
@@ -234,7 +234,7 @@ describe("Slack behavior: subscribed messages", () => {
       prompt: string;
     }> = [];
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async () => {
@@ -305,7 +305,7 @@ describe("Slack behavior: subscribed messages", () => {
     let classifierCalled = false;
     const replyCalls: string[] = [];
 
-    const { slackRuntime } = createTestChatRuntime({
+    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
       services: {
         subscribedReplyPolicy: {
           completeDecision: async () => {

@@ -9,7 +9,7 @@ import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 
 describe("conversation list API page versions", () => {
   test("answers an unchanged page with 304 and no body", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:versioned";

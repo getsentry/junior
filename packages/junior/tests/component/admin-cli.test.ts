@@ -21,7 +21,7 @@ describe("junior admin CLI", () => {
   });
 
   it("grants, lists, and revokes the Junior-wide admin role", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

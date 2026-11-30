@@ -8,7 +8,7 @@ useAppContext();
 
 describe("getVercelSandboxCredentials", () => {
   it("returns explicit sandbox credentials when the full token triple is set", () => {
-    useConfig({
+    useConfig(getAppContext(), {
       sandbox: {
         vercel: {
           token: "sandbox-token",
@@ -27,6 +27,7 @@ describe("getVercelSandboxCredentials", () => {
 
   it("ignores incomplete explicit credentials and lets the SDK resolve auth", () => {
     useConfig(
+      getAppContext(),
       { sandbox: { vercel: { teamId: "team_123", projectId: "prj_123" } } },
       { VERCEL_TOKEN: undefined },
     );

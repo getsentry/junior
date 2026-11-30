@@ -5,12 +5,13 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { getAppContext } from "@/app/context";
 
 mockMcpDashboardConfig();
 
 describe("archiveDoneConversations MCP tool", () => {
   it("keeps Conversations that had activity during the wait time", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000300",
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",

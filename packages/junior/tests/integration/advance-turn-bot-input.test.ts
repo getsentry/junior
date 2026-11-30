@@ -18,7 +18,7 @@ let harness: TurnHarness;
 
 describe("advanceTurn with a Slack bot's input", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
   });
 
   afterEach(async () => {
@@ -68,11 +68,13 @@ describe("advanceTurn with a Slack bot's input", () => {
       },
     };
 
-    await harness.withAppQueue(() =>
-      appendCoreInboundMessage(getAppContext(), inbound, {
+    await appendCoreInboundMessage(
+      harness.withAppQueue(getAppContext()),
+      inbound,
+      {
         conversationStore: getAppContext().stores.conversations,
         state: getAppContext().state,
-      }),
+      },
     );
     await harness.runUntilIdle();
 

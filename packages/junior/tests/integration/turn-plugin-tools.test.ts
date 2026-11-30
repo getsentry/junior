@@ -57,9 +57,9 @@ let stepClaims: ClaimedTurn[];
 
 async function startHarness(plugins: PluginRegistration[] = []) {
   await createApp({ plugins: defineJuniorPlugins(plugins) });
-  const tools = hostTurnTools();
+  const tools = hostTurnTools(getAppContext());
   stepClaims = [];
-  harness = await createTurnHarness({
+  harness = await createTurnHarness(getAppContext(), {
     tools: (claim, inputs) => {
       stepClaims.push(claim);
       return tools(claim, inputs);

@@ -20,8 +20,12 @@ import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import { signedInViewer } from "../fixtures/user";
 
 async function createHarness() {
-  const { conversationStore, fixture } = await prepareParentConversation();
-  const work = await createConversationWorkHarness(neverRunAgentRunner());
+  const { conversationStore, fixture } =
+    await prepareParentConversation(getAppContext());
+  const work = await createConversationWorkHarness(
+    getAppContext(),
+    neverRunAgentRunner(),
+  );
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
@@ -57,7 +61,7 @@ async function createHarness() {
     childContext,
     findMentionedUserId,
   );
-  const publishChildTurn = createPublishChildTurn({
+  const publishChildTurn = createPublishChildTurn(getAppContext(), {
     queue: work.queue,
     state: work.state,
   });
@@ -94,7 +98,10 @@ describe("updateTodos", () => {
   it("keeps To-dos with their assignees across calls", async () => {
     const harness = await createHarness();
     try {
-      const reviewer = await signedInViewer("reviewer@example.com");
+      const reviewer = await signedInViewer(
+        getAppContext(),
+        "reviewer@example.com",
+      );
       const added = await harness.updateTodos({
         // One assignee can have more than one To-do in progress.
         add: [

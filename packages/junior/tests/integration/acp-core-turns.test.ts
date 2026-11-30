@@ -1,12 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
 import {
   startLocalVercelQueueServer,
@@ -20,10 +12,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { patchConfig } from "../fixtures/config";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../fixtures/conversation";
+import { createConversationFixture } from "../fixtures/conversation";
 import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
@@ -40,17 +29,13 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("finds a prompt's Turn by its input once placement gives it one", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
@@ -61,7 +46,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const send = vi.spyOn(getAppContext().queue, "send");
     const conversationId = `local:acp:${"2".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(getAppContext(), actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,
@@ -131,12 +116,12 @@ describe("ACP prompts on the core Turn engine", () => {
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
@@ -146,7 +131,7 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     const conversationId = `local:acp:${"3".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(getAppContext(), actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,
@@ -178,12 +163,12 @@ describe("ACP prompts on the core Turn engine", () => {
   });
 
   it("ends a prompt as cancelled when a stop cancels its Turn before it starts", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const engineCtx = createEngineContext(getAppContext());
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
@@ -194,7 +179,7 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     const conversationId = `local:acp:${"4".repeat(32)}`;
-    const user = await signedInViewer(actor.email);
+    const user = await signedInViewer(getAppContext(), actor.email);
     await conversations.create({ conversationId, user });
     const prompt = await conversations.prompt({
       conversationId,

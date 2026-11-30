@@ -79,7 +79,11 @@ function memoryDb(): JuniorSqlDatabase & {
 
 describe("publishImage tool", () => {
   beforeEach(() => {
-    useConfig({}, { JUNIOR_BASE_URL: "https://junior.example.com" });
+    useConfig(
+      getAppContext(),
+      {},
+      { JUNIOR_BASE_URL: "https://junior.example.com" },
+    );
   });
 
   it("publishes a sandbox image to a conversation-owned public URL", async () => {

@@ -66,6 +66,7 @@ const harnessContext = createAppContext({
 installAppContext(harnessContext);
 await migrateSchema(harnessContext.sql);
 const harness = await createConversationWebHarness(
+  harnessContext,
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );
 // Use the loopback request origin, not deployed callback origins from env files.

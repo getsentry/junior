@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   commitMessages,
   loadConversationProjection,
@@ -16,7 +16,6 @@ import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
 import { committedHistoryFromAgentHistory } from "@/turn-steps/compaction-history";
-import { closeConversationFixture } from "../fixtures/conversation";
 
 // A caller that commits a compaction itself, such as a core Turn, passes its
 // own write. It gets the plan that main would write, and nothing is written
@@ -111,8 +110,6 @@ async function compactionEvents(conversationId: string) {
 }
 
 describe("compaction with a caller's write", () => {
-  afterEach(closeConversationFixture);
-
   it("gives the swap's plan, fenced on its History version, and writes nothing", async () => {
     const conversationId = "local:web:compaction-write-swap";
     const history = turn(OVERSIZED_TEXT);

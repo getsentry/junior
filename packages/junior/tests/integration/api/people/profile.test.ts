@@ -34,7 +34,7 @@ import {
 
 describe("people profile API", () => {
   test("validates and decodes profile identifiers", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const app = createJuniorApi({ app: getAppContext() });
@@ -60,7 +60,7 @@ describe("people profile API", () => {
   });
 
   test("derives child participation and visibility from its root", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     const rootConversationId = "slack:G-private:root";
     const childConversationId = "slack:C-public:child";
@@ -164,7 +164,7 @@ describe("people profile API", () => {
         getAppContext().sql.db(),
         "owner@example.com",
         {
-          viewer: await signedInViewer("owner@example.com"),
+          viewer: await signedInViewer(getAppContext(), "owner@example.com"),
         },
       );
       expect(rootReport.recentConversations).toHaveLength(2);
@@ -221,7 +221,7 @@ describe("people profile API", () => {
         getAppContext().sql.db(),
         "child@example.com",
         {
-          viewer: await signedInViewer("OWNER@example.com"),
+          viewer: await signedInViewer(getAppContext(), "OWNER@example.com"),
         },
       );
 
@@ -242,7 +242,7 @@ describe("people profile API", () => {
         getAppContext(),
         childConversationId,
         {
-          viewer: await signedInViewer("owner@example.com"),
+          viewer: await signedInViewer(getAppContext(), "owner@example.com"),
         },
       );
       expect(detail).toMatchObject(report.recentConversations[0] ?? {});
@@ -280,7 +280,7 @@ describe("people profile API", () => {
         getAppContext(),
         getAppContext().sql.db(),
         "malformed@example.com",
-        { viewer: await signedInViewer("owner@example.com") },
+        { viewer: await signedInViewer(getAppContext(), "owner@example.com") },
       );
       expect(malformed.recentConversations).toEqual([
         expect.objectContaining({
@@ -297,7 +297,7 @@ describe("people profile API", () => {
   test("reads profiles case-insensitively from shared verified identity", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       await seedPeople(fixture);
@@ -416,7 +416,7 @@ describe("people profile API", () => {
   test("includes dashboard conversations without a Slack subject", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {
@@ -480,7 +480,7 @@ describe("people profile API", () => {
   test("aggregates every actor conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
 
     try {

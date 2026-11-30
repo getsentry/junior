@@ -46,20 +46,31 @@ describe("Thread input stop", () => {
   ])(
     "ends a person's Turn that waits for sign-in when the tree stops with $name",
     async ({ queued, withoutMessage }) => {
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
-        const threadId = await startFinishedThread(harness);
-        const personTurnId = await savePersonTurn(threadId, "auth", {
-          signInPrompt: true,
-          withoutMessage,
-        });
+        const threadId = await startFinishedThread(getAppContext(), harness);
+        const personTurnId = await savePersonTurn(
+          getAppContext(),
+          threadId,
+          "auth",
+          {
+            signInPrompt: true,
+            withoutMessage,
+          },
+        );
         const paused = await getTurnRecord(
           getAppContext(),
           threadId,
           personTurnId,
         );
         // The stop wake takes queued input before the paused Turn.
-        if (queued) await sendPersonMessage(harness, threadId, "person-queued");
+        if (queued)
+          await sendPersonMessage(
+            getAppContext(),
+            harness,
+            threadId,
+            "person-queued",
+          );
         const runCount = harness.runs.length;
 
         await stopThread(threadId);
@@ -69,7 +80,9 @@ describe("Thread input stop", () => {
           getAuthPausedConversationTurnId(getAppContext(), threadId),
         ).resolves.toBeUndefined();
         // The stop cancels the paused Turn like a stopped resume does.
-        await expect(loadTurnEvents(threadId)).resolves.toContainEqual(
+        await expect(
+          loadTurnEvents(getAppContext(), threadId),
+        ).resolves.toContainEqual(
           expect.objectContaining({
             data: expect.objectContaining({
               outcome: "cancelled",
@@ -122,18 +135,27 @@ describe("Thread input stop", () => {
   );
 
   it("ends a person's Turn in a Thread at its next step after a stored stop", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness, "thread-step-stop");
+      const threadId = await startFinishedThread(
+        getAppContext(),
+        harness,
+        "thread-step-stop",
+      );
       harness.onRun(async (run) => {
         // Only the stored stop is set. No stop request reaches the worker.
-        await storeConversationStop(run.conversationId);
+        await storeConversationStop(getAppContext(), run.conversationId);
         // The agent loop checks for a stop at each step boundary.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
       });
-      await sendPersonMessage(harness, threadId, "person-step-stop");
+      await sendPersonMessage(
+        getAppContext(),
+        harness,
+        threadId,
+        "person-step-stop",
+      );
 
       await expect(harness.process(threadId)).resolves.toMatchObject({
         status: "completed",
@@ -142,7 +164,9 @@ describe("Thread input stop", () => {
         conversationId: threadId,
         source: { kind: "web" },
       });
-      await expect(loadTurnEvents(threadId)).resolves.toContainEqual(
+      await expect(
+        loadTurnEvents(getAppContext(), threadId),
+      ).resolves.toContainEqual(
         expect.objectContaining({
           data: expect.objectContaining({
             outcome: "cancelled",
@@ -157,10 +181,14 @@ describe("Thread input stop", () => {
   });
 
   it("keeps a Turn that a worker resumed after the stop read its sign-in pause", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startThread(harness, "thread-spawn");
-      const turnId = await savePersonTurn(threadId);
+      const threadId = await startThread(
+        getAppContext(),
+        harness,
+        "thread-spawn",
+      );
+      const turnId = await savePersonTurn(getAppContext(), threadId);
       const paused = (await getTurnRecord(getAppContext(), threadId, turnId))!;
       // The worker's first safe boundary lands after the stop read the pause.
       await saveTurnCheckpoint(getAppContext(), {
@@ -175,7 +203,7 @@ describe("Thread input stop", () => {
       });
 
       expect(
-        (await loadTurnEvents(threadId)).filter(
+        (await loadTurnEvents(getAppContext(), threadId)).filter(
           ({ data }) =>
             data.type === "turn_completed" && data.turnId === turnId,
         ),
@@ -186,16 +214,20 @@ describe("Thread input stop", () => {
   });
 
   it("ends a Thread's stop when a person messages it", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startThread(harness, "thread-spawn");
+      const threadId = await startThread(
+        getAppContext(),
+        harness,
+        "thread-spawn",
+      );
       await stopThread(threadId);
       await harness.processUntilRun(threadId);
       expect(harness.runs).toHaveLength(0);
 
       // As on a root, a person's input runs and ends the stop, so later
       // watch Events and results run again.
-      await sendPersonMessage(harness, threadId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
       await harness.processUntilRun(threadId);
       expect(harness.runs).toMatchObject([{ actor: webTestActor }]);
       await expect(

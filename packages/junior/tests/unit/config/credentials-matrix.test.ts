@@ -30,6 +30,7 @@ describe("getVercelSandboxCredentials decision matrix", () => {
     "token=$token teamId=$teamId projectId=$projectId",
     ({ token, teamId, projectId, expected }) => {
       useConfig(
+        getAppContext(),
         {},
         {
           VERCEL_TOKEN: token,

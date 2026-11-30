@@ -374,7 +374,7 @@ describe("chat config", () => {
           "https://a.example.com, https://b.example.com,,",
       },
     });
-    patchConfig({ signIn: config.signIn });
+    patchConfig(getAppContext(), { signIn: config.signIn });
 
     expect(config.trust.allowedDomains).toEqual(["sentry.io", "getsentry.com"]);
     expect(

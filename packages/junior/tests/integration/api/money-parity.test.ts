@@ -50,7 +50,7 @@ describe("money totals in micro-USD", () => {
 
   test("match the float totals within half a micro-USD per stored amount", async () => {
     vi.useFakeTimers({ now: NOW_MS, toFake: ["Date"] });
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const store = createSqlStore(fixture.sql, getAppContext().state);
     try {
       await migrateSchema(fixture.sql);

@@ -51,8 +51,10 @@ import {
 
 /** Start a child whose spawn Turn has ended, so it has no open work. */
 async function startIdleChild(harness: Harness, kind: "task" | "thread") {
-  const childId = await startThread(harness, `${kind}-spawn`, { kind });
-  harness.onRun(finishRun);
+  const childId = await startThread(getAppContext(), harness, `${kind}-spawn`, {
+    kind,
+  });
+  harness.onRun((run) => finishRun(getAppContext(), run));
   await harness.drain(childId);
   harness.onRun(undefined);
   return childId;
@@ -158,7 +160,7 @@ describe("child Turns on the Conversation loop", () => {
   // the grandchild do not come with it.
   it("runs a grandchild result as its Turn's Actor without the spawn's grants", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       const helper = await createHelper(harness, childId, {
@@ -172,7 +174,7 @@ describe("child Turns on the Conversation loop", () => {
           })!,
         },
       });
-      await createPublishChildTurn({
+      await createPublishChildTurn(getAppContext(), {
         queue: harness.queue,
         state: harness.state,
       })({
@@ -200,7 +202,7 @@ describe("child Turns on the Conversation loop", () => {
   // message from them, also after the Turn resumes.
   it("runs a helper result as context, not as the person's instruction", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const threadId = await startIdleChild(harness, "thread");
       const lastMessageAt = async () =>
@@ -221,10 +223,10 @@ describe("child Turns on the Conversation loop", () => {
           harness.runs.filter((earlier) => earlier.turnId === run.turnId)
             .length > 1;
         if (!run.instruction.text.includes("Helper fact.") || resumed) {
-          return await finishRun(run);
+          return await finishRun(getAppContext(), run);
         }
-        await commitRunInput(run);
-        return await yieldRun(run);
+        await commitRunInput(getAppContext(), run);
+        return await yieldRun(getAppContext(), run);
       });
       await sendHelperReply(harness, await createHelper(harness, threadId));
       await harness.drain(threadId);
@@ -276,7 +278,7 @@ describe("child Turns on the Conversation loop", () => {
     "shows a Thread as running while its Turn runs ($input)",
     async ({ input }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
         const childId = await startIdleChild(harness, "thread");
         const seen: unknown[] = [];
@@ -299,7 +301,12 @@ describe("child Turns on the Conversation loop", () => {
         if (input === "helper reply") {
           await sendHelperReply(harness, await createHelper(harness, childId));
         } else {
-          await sendPersonMessage(harness, childId, "person-message");
+          await sendPersonMessage(
+            getAppContext(),
+            harness,
+            childId,
+            "person-message",
+          );
         }
         await harness.processUntilRun(childId);
 
@@ -315,7 +322,7 @@ describe("child Turns on the Conversation loop", () => {
 
   it("shows a child as working while its Watch Event waits in the mailbox", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       // A sibling's waiting person message also answers the parent.
@@ -323,7 +330,12 @@ describe("child Turns on the Conversation loop", () => {
         { ...harness, agentName: `${harness.agentName}-sibling` },
         "thread",
       );
-      await sendPersonMessage(harness, threadId, "person-message");
+      await sendPersonMessage(
+        getAppContext(),
+        harness,
+        threadId,
+        "person-message",
+      );
       // The Event is in its debounce window, so no worker has taken it.
       await appendAndEnqueueInboundMessage(getAppContext(), {
         message: createEventInboundMessage({
@@ -384,7 +396,7 @@ describe("child Turns on the Conversation loop", () => {
     "wakes the parent when a Thread's Watch Turn ends (Watch left: $watchLeft, Event waits: $eventWaits, acked: $acked)",
     async ({ watchLeft, eventWaits, acked, updates }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
         const childId = await startIdleChild(harness, "thread");
         if (watchLeft) {
@@ -413,6 +425,7 @@ describe("child Turns on the Conversation loop", () => {
         vi.setSystemTime(Date.now() + 60_000);
         harness.onRun(async (run) => {
           const outcome = await finishRun(
+            getAppContext(),
             acked
               ? run
               : {
@@ -431,7 +444,7 @@ describe("child Turns on the Conversation loop", () => {
         });
         await harness.drain(childId);
         // The heartbeat wakes the Event that waited out its burst window.
-        await runHeartbeatAfterLeasesExpire(harness.queue);
+        await runHeartbeatAfterLeasesExpire(getAppContext(), harness.queue);
         await harness.drain(childId);
 
         expect(harness.runs.slice(runsBefore)).toEqual(
@@ -467,7 +480,7 @@ describe("child Turns on the Conversation loop", () => {
   // parent once.
   it("gives the parent one update per child Turn through the Watch it got at the start", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "thread");
       const watchTool = createWatchEventsTool(
@@ -505,9 +518,9 @@ describe("child Turns on the Conversation loop", () => {
       ).resolves.toEqual([]);
 
       const before = await parentMessageTexts();
-      await sendPersonMessage(harness, childId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, childId, "person-1");
       harness.onRun((run) =>
-        finishRun(run, { finalText: "The deploy is green." }),
+        finishRun(getAppContext(), run, { finalText: "The deploy is green." }),
       );
       await harness.drain(childId);
 
@@ -525,7 +538,7 @@ describe("child Turns on the Conversation loop", () => {
   // Watch on the Thread, with the Thread's note, as it does for the starter.
   it("wakes a Watch on a Thread with the Thread's note when it ends with noReply", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "thread");
       await createDeployWatch(harness, childId);
@@ -544,9 +557,11 @@ describe("child Turns on the Conversation loop", () => {
         { state: harness.state },
       );
       const before = await parentMessageTexts();
-      await sendPersonMessage(harness, childId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, childId, "person-1");
       harness.onRun((run) =>
-        finishRun(run, { noReply: { note: "The deploy is green." } }),
+        finishRun(getAppContext(), run, {
+          noReply: { note: "The deploy is green." },
+        }),
       );
       await harness.drain(childId);
 
@@ -611,7 +626,7 @@ describe("child Turns on the Conversation loop", () => {
     "reports a person's Turn in a Thread that ends with $end (open work: $openWork)",
     async ({ end, lastResult, openWork, sent }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
         const childId = await startIdleChild(harness, "thread");
         if (openWork === "Watch") {
@@ -620,9 +635,10 @@ describe("child Turns on the Conversation loop", () => {
           await createHelper(harness, childId);
         }
         const before = (await parentMessages()).length;
-        await sendPersonMessage(harness, childId, "person-1");
+        await sendPersonMessage(getAppContext(), harness, childId, "person-1");
         harness.onRun((run) =>
           finishRun(
+            getAppContext(),
             run,
             end === "final text"
               ? { finalText: "The deploy is green." }
@@ -667,7 +683,7 @@ describe("child Turns on the Conversation loop", () => {
   // result carries the person's Actor to the parent.
   it("passes a Thread helper's Actor through to the parent", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "thread");
       const helper = await createHelper(harness, childId, {
@@ -676,7 +692,7 @@ describe("child Turns on the Conversation loop", () => {
       const before = (await parentMessages()).length;
       await sendHelperReply(harness, helper, webTestActor);
       harness.onRun((run) =>
-        finishRun(run, { finalText: "The helper is done." }),
+        finishRun(getAppContext(), run, { finalText: "The helper is done." }),
       );
       await harness.drain(childId);
 
@@ -705,19 +721,24 @@ describe("child Turns on the Conversation loop", () => {
     "tells a $kind's parent when its Conversation loop Turn fails ($input)",
     async ({ kind, input }) => {
       vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-      const harness = await createHarness();
+      const harness = await createHarness(getAppContext());
       try {
         const childId = await startIdleChild(harness, kind);
         const before = await parentMessageTexts();
         if (input === "helper reply") {
           await sendHelperReply(harness, await createHelper(harness, childId));
         } else {
-          await sendPersonMessage(harness, childId, "person-message");
+          await sendPersonMessage(
+            getAppContext(),
+            harness,
+            childId,
+            "person-message",
+          );
         }
         // The runner throws on each try, so the last try fails the Turn.
         for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
           await harness.drain(childId);
-          await runHeartbeatAfterLeasesExpire(harness.queue);
+          await runHeartbeatAfterLeasesExpire(getAppContext(), harness.queue);
         }
 
         expect(harness.runs.at(-1)).toMatchObject({ conversationId: childId });
@@ -738,7 +759,7 @@ describe("child Turns on the Conversation loop", () => {
         // A stopped Turn after the failure is not a result, so the failure
         // stays the child's result.
         harness.onRun(async (run) => {
-          await storeConversationStop(run.conversationId);
+          await storeConversationStop(getAppContext(), run.conversationId);
           await run.durability?.checkStop?.();
           run.signal?.throwIfAborted();
           throw new Error("The stored stop did not abort the run");
@@ -751,7 +772,9 @@ describe("child Turns on the Conversation loop", () => {
           }),
         );
         await harness.processUntilRun(childId);
-        await expect(loadTurnEvents(childId)).resolves.toContainEqual(
+        await expect(
+          loadTurnEvents(getAppContext(), childId),
+        ).resolves.toContainEqual(
           expect.objectContaining({
             data: expect.objectContaining({
               outcome: "cancelled",
@@ -770,7 +793,7 @@ describe("child Turns on the Conversation loop", () => {
   // the stop drops never shows the child as running.
   it("does not wait for a child whose queued grandchild reply a stop drops", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       const helper = await createHelper(harness, childId);
@@ -816,7 +839,7 @@ describe("child Turns on the Conversation loop", () => {
 
   it("drops a grandchild reply sent after the grandchild was stopped", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       const helper = await createHelper(harness, childId);
@@ -839,12 +862,12 @@ describe("child Turns on the Conversation loop", () => {
 
   it("ends a child's Conversation loop Turn at its next step after a stored stop", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       harness.onRun(async (run) => {
         // Only the stored stop is set. No stop request reaches the worker.
-        await storeConversationStop(run.conversationId);
+        await storeConversationStop(getAppContext(), run.conversationId);
         // The agent loop checks for a stop at each step boundary.
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
@@ -858,7 +881,9 @@ describe("child Turns on the Conversation loop", () => {
         conversationId: childId,
         source: { kind: "event" },
       });
-      await expect(loadTurnEvents(childId)).resolves.toContainEqual(
+      await expect(
+        loadTurnEvents(getAppContext(), childId),
+      ).resolves.toContainEqual(
         expect.objectContaining({
           data: expect.objectContaining({
             outcome: "cancelled",
@@ -882,7 +907,7 @@ describe("child Turns on the Conversation loop", () => {
 
   it("holds a child's Watch Events at the automated-turn limit without stopping it", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const childId = await startIdleChild(harness, "task");
       await createWatch(
@@ -939,7 +964,9 @@ describe("child Turns on the Conversation loop", () => {
           state: harness.state,
         }),
       ).resolves.toHaveLength(1);
-      await expect(stoppedConversationMessageTexts(childId)).resolves.toEqual([
+      await expect(
+        stoppedConversationMessageTexts(getAppContext(), childId),
+      ).resolves.toEqual([
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
       ]);

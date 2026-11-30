@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -15,15 +15,18 @@ import { signedInViewer } from "./user";
 export const queue = createConversationWorkQueueTestAdapter();
 
 /** An API app signed in as `email`, or signed out without one. */
-export function apiFor(email?: string): Hono<JuniorApiEnv> {
+export function apiFor(
+  appContext: AppContext,
+  email?: string,
+): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
-    if (email) context.set("viewer", await signedInViewer(email));
+    if (email) context.set("viewer", await signedInViewer(appContext, email));
     await next();
   });
   app.route(
     "/",
-    createJuniorApi({ app: getAppContext(), conversationWorkQueue: queue }),
+    createJuniorApi({ app: appContext, conversationWorkQueue: queue }),
   );
   return app;
 }
@@ -96,8 +99,12 @@ export async function spaceFeed(
 }
 
 /** Start a Thread below a Conversation and return its id. */
-export async function startThread(parentConversationId: string, id: string) {
-  await getAppContext().stores.conversations.createChild({
+export async function startThread(
+  app: AppContext,
+  parentConversationId: string,
+  id: string,
+) {
+  await app.stores.conversations.createChild({
     childConversationId: id,
     kind: "thread",
     parentConversationId,

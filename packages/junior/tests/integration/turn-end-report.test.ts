@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -41,7 +42,7 @@ let engine: TurnEngine;
 let turnId: string;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(getAppContext());
   ({ turnId } = engine);
   await engine.fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
@@ -88,7 +89,11 @@ async function supersede() {
 
 /** Runs the model step that calls the wait tool, then the tool step. */
 async function waitStep() {
-  const step = stepWith([signInCallReply()], [waitTool(REASON)]);
+  const step = stepWith(
+    getAppContext(),
+    [signInCallReply()],
+    [waitTool(REASON)],
+  );
   await engine.advance(step);
   await engine.advance(step);
 }
@@ -126,7 +131,9 @@ describe("the end report of a core Turn", () => {
     await engine.addTestInput("And how many failed?");
 
     await engine.advance(
-      stepWith([createAssistantMessage({ type: "text", text: "Three." })]),
+      stepWith(getAppContext(), [
+        createAssistantMessage({ type: "text", text: "Three." }),
+      ]),
     );
     await reconcileTurn(engine.engineCtx, turnId);
     await publishEndedTurns(engine.engineCtx, CONVERSATION_ID);
@@ -215,7 +222,9 @@ describe("the end report of a core Turn", () => {
 
   it("reports a Turn that a placement supersedes between its steps", async () => {
     await engine.addTestInput("Send it.");
-    await engine.advance(stepWith([sendCallReply()], [sendTool([])]));
+    await engine.advance(
+      stepWith(getAppContext(), [sendCallReply()], [sendTool([])]),
+    );
     await expect(engine.readTurn()).resolves.toMatchObject({ state: "queued" });
 
     await supersede();

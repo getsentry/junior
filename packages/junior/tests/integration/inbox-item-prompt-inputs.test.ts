@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildPromptInput,
   instructionForInputs,
@@ -30,7 +30,6 @@ import { juniorTurnInbox } from "@/db/schema";
 import { patchConfig } from "../fixtures/config";
 import { ask } from "../fixtures/questions";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../fixtures/conversation";
@@ -77,12 +76,8 @@ function promptParts(inputs: AgentInstructionInput[]): string[] {
 }
 
 describe("inbox item prompt inputs", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("gives each answer and typed message its own part, and a dismiss none", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await recordWebConversationActivity(getAppContext(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
@@ -305,12 +300,8 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("stores an answer's tag as a runtime input, and keeps its text for the transcript", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     await recordWebConversationActivity(getAppContext(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
@@ -330,7 +321,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       },
       "toolu_deploy",
     );
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });

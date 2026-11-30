@@ -170,7 +170,7 @@ describe("Slack webhook: dashboard conversation links", () => {
   beforeEach(() => {
     resetTestEnv({ SLACK_BOT_TOKEN: "xoxb-test-token" });
     resetSlackApiMockState();
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: DASHBOARD,
       },
@@ -185,7 +185,7 @@ describe("Slack webhook: dashboard conversation links", () => {
   it("moves a public dashboard conversation into the thread of the shared link", async () => {
     const slack = harness();
     const { conversationId, url } = await slack.startConversation("public");
-    await linkSlackUser(webTestActor.email, "U123");
+    await linkSlackUser(getAppContext(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
     const preview = unfurlsOf(slackApiOutbox.calls("chat.unfurl")[0]);
@@ -250,7 +250,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     const slack = harness();
     const { conversationId, messageId, url } =
       await slack.startConversation("public");
-    await linkSlackUser(webTestActor.email, "U123");
+    await linkSlackUser(getAppContext(), webTestActor.email, "U123");
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
     // A Run holds the Conversation and still runs post-reply work.
@@ -334,7 +334,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     const slack = harness();
     const first = await slack.startConversation("public", "first");
     const second = await slack.startConversation("public", "second");
-    await linkSlackUser(webTestActor.email, "U123");
+    await linkSlackUser(getAppContext(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
       continueHereValue(first.url)!,
@@ -370,7 +370,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     const slack = harness();
     const first = await slack.startConversation("public", "first");
     const second = await slack.startConversation("public", "second");
-    await linkSlackUser(webTestActor.email, "U123");
+    await linkSlackUser(getAppContext(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
       continueHereValue(first.url),
@@ -414,7 +414,7 @@ describe("Slack webhook: dashboard conversation links", () => {
   it("lets someone outside a public conversation move it", async () => {
     const slack = harness();
     const { conversationId, url } = await slack.startConversation("public");
-    await linkSlackUser("ben@example.com", "U456");
+    await linkSlackUser(getAppContext(), "ben@example.com", "U456");
     await slack.shareLink(url);
 
     await slack.click("U456", continueHereValue(url)!);
@@ -429,7 +429,7 @@ describe("Slack webhook: dashboard conversation links", () => {
   it("shows nothing for a private conversation and refuses a forged click", async () => {
     const slack = harness();
     const { conversationId, url } = await slack.startConversation("private");
-    await linkSlackUser(webTestActor.email, "U123");
+    await linkSlackUser(getAppContext(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
     expect(slackApiOutbox.calls("chat.unfurl")).toHaveLength(0);

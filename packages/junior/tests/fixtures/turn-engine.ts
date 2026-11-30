@@ -3,7 +3,7 @@
 // the AI emulator for the model requests. Each test gets its own queue, so
 // tests read its messages instead of a worker's. A test runs one step at a
 // time, as one pass of a wake's loop, or a whole wake.
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
   exactDestinationKey,
@@ -123,7 +123,7 @@ export type TurnEngine = {
 };
 
 /** Starts the harness of one test. */
-export async function startTurnEngine(): Promise<TurnEngine> {
+export async function startTurnEngine(app: AppContext): Promise<TurnEngine> {
   const fixture = await createJuniorSqlFixture();
   await fixture.sql.db().insert(juniorIdentities).values({
     createdAt: new Date(),
@@ -152,8 +152,8 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
-    queueSecret: getAppContext().config.secrets.juniorSecret,
-    state: getAppContext().state,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
     owner: "worker-a",
     leaseMs: LEASE_MS,
     reportTurnEnded: async (report) => {
@@ -208,7 +208,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
   function options(step: Step): AdvanceTurnOptions {
     return {
       placement: step.placement ?? PLACE_EVERY_INPUT,
-      client: step.client ?? replyingClient([]),
+      client: step.client ?? replyingClient(app, []),
       prompt: step.prompt ?? promptForEveryTurn(testPrompt()),
       modelSettings: step.modelSettings ?? (() => Promise.resolve(MODEL)),
       tools:
@@ -252,7 +252,7 @@ export async function startTurnEngine(): Promise<TurnEngine> {
     advance,
     wake,
     readTurn,
-    loadHistory: () => loadMessages(fixture),
+    loadHistory: () => loadMessages(app, fixture),
     addTestInput,
     sentWakes,
     turnEnds,
@@ -269,10 +269,10 @@ export function messageTurnId(payload: unknown): string | undefined {
   return parsed.success ? parsed.data.turnId : undefined;
 }
 
-async function loadMessages(fixture: LocalJuniorSqlFixture) {
+async function loadMessages(app: AppContext, fixture: LocalJuniorSqlFixture) {
   const events = await createSqlConversationEventStore(
     fixture.sql,
-    getAppContext().state,
+    app.state,
   ).loadCurrentHistory(CONVERSATION_ID);
   return projectConversationEvents(events).messages;
 }
@@ -294,9 +294,10 @@ function inputMessage(input: UnreadInput): InputPrompt {
  * as a fault.
  */
 function replyingClient(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
 ): ModelClient {
-  const client = emulatedModelClient(getAppContext());
+  const client = emulatedModelClient(app);
   const rules = replies.map((reply) =>
     "role" in reply ? replyRule(reply) : reply,
   );
@@ -363,10 +364,11 @@ export function staticTools(
 
 /** A step whose model gives the replies in order, with `tools`. */
 export function stepWith(
+  app: AppContext,
   replies: Array<AssistantMessage | ModelRule>,
   tools: ToolDefinition[] = [],
 ): { client: ModelClient; tools: ToolDefinition[] } {
-  return { client: replyingClient(replies), tools };
+  return { client: replyingClient(app, replies), tools };
 }
 
 /** A tool that must not run twice, which records each call it runs. */

@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import {
   continueConversationInSlackResponseSchema,
@@ -18,7 +18,6 @@ import {
 } from "@/chat/task-execution/store";
 import { juniorConversations, juniorDestinations } from "@/db/schema";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../../../fixtures/conversation";
@@ -50,7 +49,10 @@ const SLACK_DESTINATION = {
 function viewerApp(fixture: ConversationFixture) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
-    context.set("viewer", await signedInViewer(fixture.actor.email));
+    context.set(
+      "viewer",
+      await signedInViewer(getAppContext(), fixture.actor.email),
+    );
     await next();
   });
   app.route(
@@ -129,12 +131,8 @@ function queueSlackMove() {
 }
 
 describe("continue a dashboard conversation in Slack", () => {
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("starts a thread that Slack replies and dashboard messages share", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { conversationId } = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -233,7 +231,7 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("gives an earlier child the Slack Destination of its root", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { conversationId } = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -283,7 +281,7 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("sends a dashboard message that races the move to Slack", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { conversationId } = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -329,7 +327,7 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("waits for a running Turn", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { conversationId } = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -360,7 +358,7 @@ describe("continue a dashboard conversation in Slack", () => {
   });
 
   it("keeps private dashboard conversations out of Slack", async () => {
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { conversationId } = await createAndEnqueueConversation(
       getAppContext(),
       {

@@ -53,7 +53,7 @@ describe("Automations API", () => {
   });
 
   test("lists owned and public automations and denies private deletes", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     const app = getAppContext();
     const conversationStore = createSqlStore(fixture.sql, app.state);
     try {

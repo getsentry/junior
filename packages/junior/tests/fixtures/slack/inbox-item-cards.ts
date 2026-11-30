@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { createUpdateInboxItemTool } from "@/chat/inbox-items/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
@@ -49,11 +49,12 @@ export function shipQuestions(labels: string[]) {
 }
 
 export async function slackThread(
+  app: AppContext,
   conversationId: string,
   visibility: "public" | "private",
 ): Promise<void> {
   const [, channelId, threadTs] = conversationId.split(":");
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     // Ana takes part, so her agent can link the thread.
     actor: {
       email: "ana@example.com",
@@ -79,13 +80,14 @@ export async function slackThread(
  * Conversations after the ask, with `updateInboxItem`, as an agent does.
  */
 export async function addItem(
+  app: AppContext,
   user: User,
   { conversation_ids, ...input }: Record<string, unknown>,
   conversationId = THREAD,
 ) {
   const tool = createAskUserQuestionTool(
     {
-      app: getAppContext(),
+      app: app,
       conversationId,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${user.id}` } as Identity,
@@ -94,7 +96,7 @@ export async function addItem(
       source: { kind: "slack" } as any,
     },
     createSlackInboxItemToolServices(
-      getAppContext(),
+      app,
       createConversationWorkQueueTestAdapter,
     ),
   );
@@ -106,6 +108,7 @@ export async function addItem(
   };
   if (conversation_ids) {
     await updateItem(
+      app,
       user,
       { id: added.item.id, conversation_ids },
       conversationId,
@@ -115,13 +118,14 @@ export async function addItem(
 }
 
 export async function updateItem(
+  app: AppContext,
   user: User,
   input: Record<string, unknown>,
   conversationId = THREAD,
 ) {
   const tool = createUpdateInboxItemTool(
     {
-      app: getAppContext(),
+      app: app,
       conversationId,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${user.id}` } as Identity,
@@ -130,7 +134,7 @@ export async function updateItem(
       source: { kind: "slack" } as any,
     },
     createSlackInboxItemToolServices(
-      getAppContext(),
+      app,
       createConversationWorkQueueTestAdapter,
     ),
   );
@@ -174,12 +178,10 @@ export function setUpInboxItemCards(): void {
   resetSlackApiMockState();
 }
 
-/** Restore the env, state, and database after each test. */
-export async function tearDownInboxItemCards(): Promise<void> {
+/** Restore the env and the Slack API mock after each test. */
+export function tearDownInboxItemCards(): void {
   vi.unstubAllEnvs();
   resetSlackApiMockState();
-  await getAppContext().state.close();
-  await getAppContext().sql.close();
 }
 
 /**
@@ -187,16 +189,17 @@ export async function tearDownInboxItemCards(): Promise<void> {
  * the real Slack webhook and API routes.
  */
 export function inboxItemCardHarness(
+  base: AppContext,
   options: { allowedDomains?: string[] } = {},
 ) {
   // Slack ingress reads the allowed domains that `createApp` applies.
-  patchConfig({
+  const appContext = patchConfig(base, {
     trust: {
       allowedBotUserIds: [],
       allowedDomains: options.allowedDomains ?? [],
     },
   });
-  const state = getAppContext().state;
+  const state = appContext.state;
   const queue = createConversationWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
@@ -210,7 +213,7 @@ export function inboxItemCardHarness(
       ),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: appContext,
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -265,7 +268,7 @@ export function inboxItemCardHarness(
       }),
       waitUntil: waitUntil.fn,
       services: {
-        app: getAppContext(),
+        app: appContext,
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -285,7 +288,7 @@ export function inboxItemCardHarness(
     app.route(
       "/api/conversations",
       createConversationRoutes({
-        app: getAppContext(),
+        app: appContext,
         attachmentStorage: createMemoryAttachmentStorage(),
         queue,
         waitUntil: () => undefined,

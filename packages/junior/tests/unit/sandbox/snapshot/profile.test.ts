@@ -19,6 +19,7 @@ describe("snapshot dependency profile", () => {
     installPluginRuntime({});
     globalPostinstall.length = 0;
     useConfig(
+      getAppContext(),
       {},
       {
         SANDBOX_SNAPSHOT_REBUILD_EPOCH: undefined,
@@ -212,9 +213,13 @@ describe("snapshot dependency profile", () => {
         { type: "npm", package: "example", version: "1.2.3" },
       ],
     });
-    useConfig({ sandbox: { snapshot: { rebuildEpoch: "epoch-a" } } });
+    useConfig(getAppContext(), {
+      sandbox: { snapshot: { rebuildEpoch: "epoch-a" } },
+    });
     const first = create(getAppContext(), "node22");
-    useConfig({ sandbox: { snapshot: { rebuildEpoch: "epoch-b" } } });
+    useConfig(getAppContext(), {
+      sandbox: { snapshot: { rebuildEpoch: "epoch-b" } },
+    });
     const second = create(getAppContext(), "node22");
 
     expect(first?.hash).not.toBe(second?.hash);

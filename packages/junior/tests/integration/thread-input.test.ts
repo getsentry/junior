@@ -154,7 +154,7 @@ async function endBlocked(): Promise<never> {
 
 describe("Thread input", () => {
   it("runs a person's Turn in a Thread after its parent's task", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       await persistThreadStateById(getAppContext(), slackParentConversationId, {
         conversation: {
@@ -170,10 +170,10 @@ describe("Thread input", () => {
           ],
         },
       });
-      const threadId = await startFinishedThread(harness);
+      const threadId = await startFinishedThread(getAppContext(), harness);
 
       await expect(
-        sendPersonMessage(harness, threadId, "person-1"),
+        sendPersonMessage(getAppContext(), harness, threadId, "person-1"),
       ).resolves.toMatchObject({ status: "accepted" });
       await harness.process(threadId);
 
@@ -224,9 +224,9 @@ describe("Thread input", () => {
   });
 
   it("runs a person's Turn in a Thread with no visibility as its root's, else private", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness);
+      const threadId = await startFinishedThread(getAppContext(), harness);
       // A writer of an older deploy leaves the tree null. Missing visibility
       // is private.
       await getAppContext()
@@ -235,7 +235,7 @@ describe("Thread input", () => {
         .set({ visibility: null });
 
       await expect(
-        sendPersonMessage(harness, threadId, "person-1"),
+        sendPersonMessage(getAppContext(), harness, threadId, "person-1"),
       ).resolves.toMatchObject({ status: "accepted" });
       await harness.process(threadId);
 
@@ -245,7 +245,7 @@ describe("Thread input", () => {
       });
 
       // A Thread with no visibility under a public root runs public.
-      await sendPersonMessage(harness, threadId, "person-2");
+      await sendPersonMessage(getAppContext(), harness, threadId, "person-2");
       await getAppContext()
         .sql.db()
         .update(juniorConversations)
@@ -264,7 +264,7 @@ describe("Thread input", () => {
   });
 
   it("runs a person's Turn in a Thread under a private web root", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const viewer = await resolveViewerUser(
         getAppContext(),
@@ -289,13 +289,18 @@ describe("Thread input", () => {
         platform: "local",
         conversationId: root.conversationId,
       } as const;
-      const threadId = await startThread(harness, "thread-spawn", {
-        parentConversationId: root.conversationId,
-      });
-      harness.onRun(finishRun);
+      const threadId = await startThread(
+        getAppContext(),
+        harness,
+        "thread-spawn",
+        {
+          parentConversationId: root.conversationId,
+        },
+      );
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(threadId);
 
-      await sendPersonMessage(harness, threadId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
       await harness.process(threadId);
 
       // The Turn replies in the Thread with the Destination and visibility
@@ -316,10 +321,10 @@ describe("Thread input", () => {
   });
 
   it("resumes a person's Turn in a Thread after sign-in", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness);
-      const personTurnId = await savePersonTurn(threadId);
+      const threadId = await startFinishedThread(getAppContext(), harness);
+      const personTurnId = await savePersonTurn(getAppContext(), threadId);
 
       await signInAndWake(harness, threadId, personTurnId);
       const runCount = harness.runs.length;
@@ -344,11 +349,15 @@ describe("Thread input", () => {
   });
 
   it("runs the parent's input after the person's Turn it waits behind", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness);
+      const threadId = await startFinishedThread(getAppContext(), harness);
       // The person's Turn yielded between slices.
-      const personTurnId = await savePersonTurn(threadId, "yield");
+      const personTurnId = await savePersonTurn(
+        getAppContext(),
+        threadId,
+        "yield",
+      );
       await yieldThreadWork(harness, threadId);
       await sendParentMessage(harness, "call-message");
       const runCount = harness.runs.length;
@@ -369,11 +378,15 @@ describe("Thread input", () => {
   });
 
   it("runs the parent's input apart from a person's in a Thread", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await spawnThread(harness, "call-spawn");
+      const threadId = await spawnThread(
+        getAppContext(),
+        harness,
+        "call-spawn",
+      );
       await sendParentMessage(harness, "call-message");
-      await sendPersonMessage(harness, threadId, "person-1");
+      await sendPersonMessage(getAppContext(), harness, threadId, "person-1");
       // Each Turn ends blocked on a sign-in that it cannot ask for.
       harness.onRun(endBlocked);
       await harness.drain(threadId);
@@ -408,10 +421,10 @@ describe("Thread input", () => {
   });
 
   it("ends a person's sign-in pause when the parent's input arrives", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness);
-      const personTurnId = await savePersonTurn(threadId);
+      const threadId = await startFinishedThread(getAppContext(), harness);
+      const personTurnId = await savePersonTurn(getAppContext(), threadId);
 
       await sendParentMessage(harness, "call-message");
       await harness.process(threadId);
@@ -432,10 +445,14 @@ describe("Thread input", () => {
   });
 
   it("recovers a person's Turn in a Thread that lost its worker", async () => {
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const threadId = await startFinishedThread(harness);
-      const personTurnId = await savePersonTurn(threadId, "running");
+      const threadId = await startFinishedThread(getAppContext(), harness);
+      const personTurnId = await savePersonTurn(
+        getAppContext(),
+        threadId,
+        "running",
+      );
       await expireLostWorker(harness, threadId);
       const runCount = harness.runs.length;
       await harness.processUntilRun(threadId);

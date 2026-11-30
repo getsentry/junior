@@ -1,11 +1,8 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { recordToolReply } from "@/chat/conversations/tool-replies";
-import {
-  closeConversationFixture,
-  createConversationFixture,
-} from "../../fixtures/conversation";
+import { createConversationFixture } from "../../fixtures/conversation";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
@@ -14,10 +11,8 @@ useDatabase();
 
 useAppContext();
 
-afterEach(closeConversationFixture);
-
 it("shows a reply that a plugin tool posted once, and keeps it out of the tool result", async () => {
-  const fixture = await createConversationFixture();
+  const fixture = await createConversationFixture(getAppContext());
   const conversationId = "local:web:tool-replies";
   await fixture.conversationStore.recordActivity({
     conversationId,
@@ -47,7 +42,7 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const posted = history.filter((event) => event.data.type === "reply_posted");
   expect(posted).toHaveLength(1);
   const detail = await readConversationDetail(getAppContext(), conversationId, {
-    viewer: await signedInViewer(fixture.actor.email),
+    viewer: await signedInViewer(getAppContext(), fixture.actor.email),
   });
   expect(
     detail?.events.find((event) => event.seq === posted[0]?.seq)?.data,

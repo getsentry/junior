@@ -22,7 +22,7 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 // must never look like a file to them.
 describe("url Attachments", () => {
   it("stay out of every file reader, and live until purge", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const conversationId = "slack:C123:1700000000.000100";

@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { generateKeyPairSync } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
@@ -17,32 +17,25 @@ export const PRIVATE_ROOT = "slack:CSNOOZE:2.000001";
 export const NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
 
 /** A dashboard User with one linked Slack identity. */
-export async function user(email: string): Promise<User> {
-  const created = await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    email,
-  );
+export async function user(app: AppContext, email: string): Promise<User> {
+  const created = await resolveViewerUserFromSql(app, app.sql.db(), email);
   if (!created) throw new Error(`no user for ${email}`);
-  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, created.id, {
+  await upsertLinkedIdentity(app, app.sql, created.id, {
     kind: "user",
     provider: "slack",
     providerSubjectId: `U-${email}`,
     providerTenantId: "T123",
   });
-  return (await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    email,
-  ))!;
+  return (await resolveViewerUserFromSql(app, app.sql.db(), email))!;
 }
 
 /** Record a Slack root Conversation. */
 export async function conversation(
+  app: AppContext,
   conversationId: string,
   visibility: "private" | "public",
 ): Promise<void> {
-  await getAppContext().stores.conversations.recordActivity({
+  await app.stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,
@@ -57,13 +50,14 @@ export async function conversation(
  * gets a row of its own.
  */
 export async function addItem(
+  app: AppContext,
   conversationId: string,
   assignees: User[],
   title: string,
   ownerConversationId = conversationId,
   linkedConversationIds: string[] = [],
 ): Promise<string> {
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: ownerConversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -105,18 +99,18 @@ const MISSING_PULL_REQUEST_NUMBER = "999";
 export const MISSING_PULL_REQUEST_URL = `https://github.com/getsentry/junior/pull/${MISSING_PULL_REQUEST_NUMBER}`;
 
 /** Link a GitHub login to a User, as account linking does. */
-export async function linkGitHub(viewer: User, login: string): Promise<User> {
-  await upsertLinkedIdentity(getAppContext(), getAppContext().sql, viewer.id, {
+export async function linkGitHub(
+  app: AppContext,
+  viewer: User,
+  login: string,
+): Promise<User> {
+  await upsertLinkedIdentity(app, app.sql, viewer.id, {
     handle: login,
     kind: "user",
     provider: "github",
     providerSubjectId: `gh-${login}`,
   });
-  return (await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    viewer.email,
-  ))!;
+  return (await resolveViewerUserFromSql(app, app.sql.db(), viewer.email))!;
 }
 
 /**
@@ -159,12 +153,13 @@ export function useGitHubRepository(readers: string[]): void {
  * public in the Slack workspace, so every User there can see it.
  */
 export async function addPullRequestItem(
+  app: AppContext,
   conversationId: string,
   assignees: User[],
   title: string,
   url = PULL_REQUEST.url,
 ): Promise<string> {
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(app.sql.db(), {
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
@@ -193,10 +188,11 @@ export async function addPullRequestItem(
 
 /** Add an open action item for Everyone. Anyone in the workspace can act. */
 export async function addEveryoneItem(
+  app: AppContext,
   conversationId: string,
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: true,
@@ -223,11 +219,12 @@ export async function addEveryoneItem(
 
 /** Add an open notice for these Users. A notice waits on nobody. */
 export async function addNotice(
+  app: AppContext,
   conversationId: string,
   assignees: User[],
   title: string,
 ): Promise<string> {
-  const item = await insertInboxItem(getAppContext().sql.db(), {
+  const item = await insertInboxItem(app.sql.db(), {
     subject: { id: title, kind: "question" },
     owner: { id: conversationId, kind: "conversation" },
     assignedToEveryone: false,
@@ -242,7 +239,11 @@ export async function addNotice(
 }
 
 /** Call the dashboard API as one viewer. */
-export function api(fixture: ConversationFixture, viewer: User) {
+export function api(
+  appContext: AppContext,
+  fixture: ConversationFixture,
+  viewer: User,
+) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -251,7 +252,7 @@ export function api(fixture: ConversationFixture, viewer: User) {
   app.route(
     "/",
     createJuniorApi({
-      app: getAppContext(),
+      app: appContext,
       conversationWorkQueue: fixture.queue,
     }),
   );

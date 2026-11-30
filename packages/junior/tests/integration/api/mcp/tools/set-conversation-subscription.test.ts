@@ -7,17 +7,18 @@ import {
   mockMcpDashboardConfig,
 } from "../../../../fixtures/mcp-http";
 import { seedMcpConversation } from "../../../../fixtures/mcp-tools";
+import { getAppContext } from "@/app/context";
 
 mockMcpDashboardConfig();
 
 describe("setConversationSubscription MCP tool", () => {
   it("unsubscribes the viewer and cannot reach another person's Conversation", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000400",
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000500",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
@@ -47,7 +48,7 @@ describe("setConversationSubscription MCP tool", () => {
   });
 
   it("joins a public root, and only then can the caller send a Message", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000600",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Shared incident",

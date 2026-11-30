@@ -837,7 +837,7 @@ CREATE TABLE junior_conversations (
   it("mirrors completed scheduler turns into SQL conversation record", async () => {
     // Turn summaries resolve the Turn Actor's Identity in the runtime
     // database, so the store must use it too.
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
 
     try {
       await migrateSchema(fixture.sql);

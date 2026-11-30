@@ -114,8 +114,8 @@ function feedMoved(
 describe("versions API", () => {
   it("moves only the token whose read changed", async () => {
     const { app, viewer } = await authenticatedApi();
-    await recordRoot(OWN, "private", SLACK_ACTOR);
-    await recordRoot(OTHER, "private");
+    await recordRoot(getAppContext(), OWN, "private", SLACK_ACTOR);
+    await recordRoot(getAppContext(), OTHER, "private");
     // The one Conversation's token reads as `conversation`, so each step
     // names the tokens that moved.
     const read = async (conversationId = OWN) => {
@@ -130,7 +130,7 @@ describe("versions API", () => {
       ).headers.get(CONVERSATION_VERSION_HEADER);
 
     const detail = await detailVersion();
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const first = await expectSqlBudget(() => read(), {
       statements: 1,
       serialRounds: 1,
@@ -143,13 +143,13 @@ describe("versions API", () => {
     ).toBeUndefined();
 
     // Another person's Conversation is outside the viewer's feed.
-    await appendVisibleHistory(OTHER);
+    await appendVisibleHistory(getAppContext(), OTHER);
     expect(await read()).toEqual(first);
 
     // Starting a child agent adds a tree member and writes Events to the
     // root. The feed token holds the stored version of each idle member, so
     // it moves with the tree token.
-    await createChild({
+    await createChild(getAppContext(), {
       childConversationId: `${OWN}:child`,
       parentConversationId: OWN,
     });
@@ -376,7 +376,7 @@ describe("versions API", () => {
     // the Events of its live Turn do not move the feed. Its start and end
     // move the Thread's status.
     const threadId = `${OWN}:thread`;
-    await createChild({
+    await createChild(getAppContext(), {
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: OWN,
@@ -487,7 +487,7 @@ describe("versions API", () => {
     expect(feedMoved(taskItemClosed, taskEnded)).toEqual(["threads"]);
 
     // A reply changes the feed row but costs nothing, so spend stays.
-    await appendVisibleHistory(OWN, "Root answer");
+    await appendVisibleHistory(getAppContext(), OWN, "Root answer");
     await getAppContext().stores.events.append(OWN, [
       {
         data: {
@@ -533,8 +533,8 @@ describe("versions API", () => {
   });
   it("reads a token for each Conversation on screen in one statement", async () => {
     const { app } = await authenticatedApi();
-    await recordRoot(OWN, "private", SLACK_ACTOR);
-    await recordRoot(OTHER, "private");
+    await recordRoot(getAppContext(), OWN, "private", SLACK_ACTOR);
+    await recordRoot(getAppContext(), OTHER, "private");
     const missing = "slack:CVERSIONS:missing";
     const onScreen = [
       OWN,
@@ -552,7 +552,7 @@ describe("versions API", () => {
         )
       ).headers.get(CONVERSATION_VERSION_HEADER);
 
-    await seedDashboardScale();
+    await seedDashboardScale(getAppContext());
     const first = await expectSqlBudget(() => readVersions(app, onScreen), {
       statements: 1,
       serialRounds: 1,
@@ -565,7 +565,7 @@ describe("versions API", () => {
     });
 
     // A change to one Conversation moves only its token.
-    await appendVisibleHistory(OTHER);
+    await appendVisibleHistory(getAppContext(), OTHER);
     const next = await readVersions(app, onScreen);
     expect(next.conversationDetails[OWN]).toBe(first.conversationDetails[OWN]);
     expect(next.conversationDetails[OTHER]).not.toBe(

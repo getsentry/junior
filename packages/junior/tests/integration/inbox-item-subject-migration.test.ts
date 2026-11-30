@@ -3,6 +3,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
+import { getAppContext } from "@/app/context";
 
 const migration = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
@@ -41,7 +42,7 @@ describe("inbox item subject migration", () => {
     if (!migration || start < 0 || end < start) {
       throw new Error("inbox_item_subjects migration steps not found");
     }
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       // Before the `inbox_questions` migration, a question item keeps its
@@ -250,7 +251,7 @@ describe("inbox item subject migration", () => {
   });
 
   it("finds a pull request's GitHub id through its Conversation after a repository rename", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const change = (

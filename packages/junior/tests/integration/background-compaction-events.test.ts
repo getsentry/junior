@@ -8,7 +8,7 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai";
 import { Type } from "@sinclair/typebox";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildAgentModelRequest } from "@/chat/agent/context-summary";
 import { readChatConfig } from "@/chat/config";
 import { getGatewayApiKey } from "@/chat/pi/client";
@@ -23,7 +23,6 @@ import { openConversationProjection } from "@/chat/conversations/projection";
 import { contextProvenance } from "@/chat/conversations/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/chat/pi/messages";
-import { closeConversationFixture } from "../fixtures/conversation";
 import {
   writeAgentHistory,
   type AgentRequestStreamFn,
@@ -52,8 +51,6 @@ function compaction(summary: string): HistoryReplacement {
 }
 
 describe("background compaction events", () => {
-  afterEach(closeConversationFixture);
-
   it("round-trips bookkeeping events without adding model context", async () => {
     const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
@@ -302,8 +299,6 @@ async function bookkeeping() {
 }
 
 describe("background compaction job", () => {
-  afterEach(closeConversationFixture);
-
   it("prepares a summary with the request prefix of the last agent request", async () => {
     // Each Turn saves the capability sections that changed at its start.
     const history: PiMessage[] = [

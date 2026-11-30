@@ -9,7 +9,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import { getAppContext, installAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import {
   destinationSchema,
   exactDestinationKey,
@@ -70,12 +70,11 @@ export const ONE_STEP_LEASE_MS =
   STEP_DEADLINE_BUFFER_MS + MIN_STEP_BUDGET_MS - 1_000;
 
 /** The host's step tools, as the app builds them, with the app's limits. */
-export function hostTurnTools(): AdvanceTurnOptions["tools"] {
-  const app = getAppContext();
-  return createTurnTools(
-    { executor: getAppContext().sql, app },
-    app.config.bot,
-  );
+export function hostTurnTools(
+  appContext: AppContext,
+): AdvanceTurnOptions["tools"] {
+  const app = appContext;
+  return createTurnTools({ executor: appContext.sql, app }, app.config.bot);
 }
 
 /** The Actor that sends a harness's inputs unless a test names another. */
@@ -178,11 +177,11 @@ export type TurnHarness = {
   /** The Turn that an input is in, once a placement placed it. */
   inputTurn: (input: AppendedInput) => Promise<string | undefined>;
   /**
-   * Runs `run` with this harness's queue as the app's queue, so that a
-   * Source's own send, such as a timer heartbeat on the core Turn engine,
-   * reaches the harness.
+   * `app` with this harness's queue as its queue, so that a Source's own
+   * send, such as a timer heartbeat on the core Turn engine, reaches the
+   * harness.
    */
-  withAppQueue: <T>(run: () => Promise<T>) => Promise<T>;
+  withAppQueue: (app: AppContext) => AppContext;
   /** Delivers the next due wake. Throws when none is due. */
   runWake: () => Promise<void>;
   /**
@@ -223,15 +222,18 @@ export type TurnHarness = {
  * function duration that each wake has. `conversationId` replaces the
  * thread's own, such as for an Automation run's Conversation.
  */
-export async function createTurnHarness({
-  tools = [],
-  leaseMs = LEASE_MS,
-  conversationId: givenConversationId,
-}: {
-  tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
-  leaseMs?: number;
-  conversationId?: string;
-} = {}): Promise<TurnHarness> {
+export async function createTurnHarness(
+  app: AppContext,
+  {
+    tools = [],
+    leaseMs = LEASE_MS,
+    conversationId: givenConversationId,
+  }: {
+    tools?: ToolDefinition[] | AdvanceTurnOptions["tools"];
+    leaseMs?: number;
+    conversationId?: string;
+  } = {},
+): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
@@ -290,34 +292,34 @@ export async function createTurnHarness({
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
-    queueSecret: getAppContext().config.secrets.juniorSecret,
-    state: getAppContext().state,
+    queueSecret: app.config.secrets.juniorSecret,
+    state: app.state,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql },
-      getAppContext().config.bot,
+      app.config.bot,
     ),
   };
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
-      app: getAppContext(),
-      client: emulatedModelClient(getAppContext()),
-      bot: getAppContext().config.bot,
+      app: app,
+      client: emulatedModelClient(app),
+      bot: app.config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery, getAppContext()),
+    turnEndedConsumer(engineCtx, recording.delivery, app),
   );
   queue.mount(
     DELIVERY_RETRY_TOPIC,
     deliveryRetryConsumer(
       engineCtx,
       recording.delivery,
-      getAppContext().config.bot.userName,
+      app.config.bot.userName,
     ),
   );
 
@@ -377,11 +379,7 @@ export async function createTurnHarness({
 
   async function send(input: HarnessInput): Promise<SentInput> {
     const appended = await append(input);
-    await placeInputs(
-      engineCtx,
-      conversationId,
-      createTurnPlacementRules(getAppContext()),
-    );
+    await placeInputs(engineCtx, conversationId, createTurnPlacementRules(app));
     const turnId = await inputTurn(appended);
     if (!turnId) {
       throw new Error(`Input ${appended.inputId} still waits for a Turn`);
@@ -389,13 +387,8 @@ export async function createTurnHarness({
     return { ...appended, turnId };
   }
 
-  async function withAppQueue<T>(run: () => Promise<T>): Promise<T> {
-    const app = installAppContext({ ...getAppContext(), queue });
-    try {
-      return await run();
-    } finally {
-      installAppContext(app);
-    }
+  function withAppQueue(app: AppContext): AppContext {
+    return { ...app, queue };
   }
 
   async function runWake() {
@@ -457,10 +450,9 @@ export async function createTurnHarness({
   }
 
   const events = () =>
-    createSqlConversationEventStore(
-      fixture.sql,
-      getAppContext().state,
-    ).loadCurrentHistory(conversationId);
+    createSqlConversationEventStore(fixture.sql, app.state).loadCurrentHistory(
+      conversationId,
+    );
 
   return {
     conversationId,

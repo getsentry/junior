@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -6,18 +6,15 @@ import { juniorIdentities } from "@/db/schema";
 
 /** A Junior User with a linked Slack identity, like a person who signed in. */
 export async function linkSlackUser(
+  app: AppContext,
   email: string,
   slackUserId: string,
 ): Promise<User> {
-  const user = await resolveViewerUserFromSql(
-    getAppContext(),
-    getAppContext().sql.db(),
-    email,
-  );
+  const user = await resolveViewerUserFromSql(app, app.sql.db(), email);
   if (!user) throw new Error(`no user for ${email}`);
   const now = new Date(1);
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .insert(juniorIdentities)
     .values({
       createdAt: now,
@@ -49,13 +46,16 @@ export async function linkSlackUser(
  * account-linking flow linked to them, like a person who connected it.
  * Return the User id.
  */
-export async function seedLinkedPerson(args: {
-  email: string;
-  linked?: { handle?: string; provider: string; subjectId: string };
-  slackTeamId?: string;
-  slackUserId: string;
-}): Promise<string> {
-  const slack = await upsertIdentity(getAppContext(), getAppContext().sql, {
+export async function seedLinkedPerson(
+  app: AppContext,
+  args: {
+    email: string;
+    linked?: { handle?: string; provider: string; subjectId: string };
+    slackTeamId?: string;
+    slackUserId: string;
+  },
+): Promise<string> {
+  const slack = await upsertIdentity(app, app.sql, {
     kind: "user",
     provider: "slack",
     providerTenantId: args.slackTeamId ?? "T123",
@@ -64,17 +64,12 @@ export async function seedLinkedPerson(args: {
     emailVerified: true,
   });
   if (args.linked) {
-    await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
-      slack.userId!,
-      {
-        kind: "user",
-        provider: args.linked.provider,
-        providerSubjectId: args.linked.subjectId,
-        ...(args.linked.handle ? { handle: args.linked.handle } : undefined),
-      },
-    );
+    await upsertLinkedIdentity(app, app.sql, slack.userId!, {
+      kind: "user",
+      provider: args.linked.provider,
+      providerSubjectId: args.linked.subjectId,
+      ...(args.linked.handle ? { handle: args.linked.handle } : undefined),
+    });
   }
   return slack.userId!;
 }

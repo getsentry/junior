@@ -21,6 +21,7 @@ import {
   waitTool,
 } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { getAppContext } from "@/app/context";
 
 type SweptMessages = {
   wakes: number;
@@ -44,7 +45,7 @@ describe("Turn sweep", () => {
   let harness: TurnHarness;
 
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -486,7 +487,7 @@ describe("Turn sweep", () => {
 
   it("ends a wait past its wait_until when it was too long for a wake", async () => {
     await harness.close();
-    harness = await createTurnHarness({
+    harness = await createTurnHarness(getAppContext(), {
       tools: [
         waitTool("sign-in:github", {
           untilMs: () => Date.now() + 2 * 60 * 60_000,

@@ -1,7 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  closeConversationFixture,
   createConversationFixture,
   type ConversationFixture,
 } from "../fixtures/conversation";
@@ -22,6 +21,7 @@ import {
   user,
 } from "../fixtures/snoozes";
 import { mswServer } from "../msw/server";
+import { getAppContext } from "@/app/context";
 
 const TITLE = "Review acme entry";
 const T0 = Date.parse("2026-01-02T03:00:00Z");
@@ -54,9 +54,9 @@ function pullRequest(overrides: Record<string, unknown> = {}) {
 
 /** Snooze the viewer's pull request item until one Event wakes it. */
 async function snoozeUntil(eventType: string) {
-  const ana = await user("ana@example.com");
-  await addPullRequestItem(ROOT, [ana], TITLE);
-  const asAna = api(fixture, ana);
+  const ana = await user(getAppContext(), "ana@example.com");
+  await addPullRequestItem(getAppContext(), ROOT, [ana], TITLE);
+  const asAna = api(getAppContext(), fixture, ana);
   const snoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
     { eventType, outcome: "wake" },
   ]);
@@ -161,8 +161,8 @@ describe("GitHub pull request snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    fixture = await createConversationFixture();
-    await conversation(ROOT, "public");
+    fixture = await createConversationFixture(getAppContext());
+    await conversation(getAppContext(), ROOT, "public");
     stubGitHubApp();
     // Match data for an Event that a snooze wants reads the commits.
     mswServer.use(
@@ -172,13 +172,14 @@ describe("GitHub pull request snoozes", () => {
       ),
     );
     tasks = createPluginTaskQueueTestAdapter();
-    app = await createGitHubApp({ pluginTaskQueue: tasks.pluginTaskQueue });
+    app = await createGitHubApp({
+      pluginTaskQueue: tasks.pluginTaskQueue,
+    });
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
-    await closeConversationFixture();
   });
 
   it.each([
@@ -233,8 +234,8 @@ describe("GitHub pull request snoozes", () => {
     // A dashboard page reads the card, and GitHub reports the conflict
     // there. No webhook says so.
     stubMergeState("CONFLICTING", "aaa111");
-    await linkGitHubMember();
-    const read = await viewerApi("alice@example.com");
+    await linkGitHubMember(getAppContext());
+    const read = await viewerApi(getAppContext(), "alice@example.com");
     expect(
       (await read(PULL_REQUEST.url)).objects.get(PULL_REQUEST.url)?.facts,
     ).toMatchObject({ mergeable: false });

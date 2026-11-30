@@ -25,7 +25,7 @@ function authenticatedApi(email: string) {
 
 describe("people plugin reports API", () => {
   test("requires a verified viewer and returns the profile report feed", async () => {
-    const fixture = createConfiguredJuniorSqlFixture();
+    const fixture = createConfiguredJuniorSqlFixture(getAppContext());
     try {
       await migrateSchema(fixture.sql);
       const unauthenticated = await createJuniorApi({

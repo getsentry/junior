@@ -13,7 +13,7 @@ useAppContext();
 
 describe("getSlackClient token resolution", () => {
   it("uses the ambient destination installation token over the env token", () => {
-    useConfig({ slack: { botToken: "xoxb-env-token" } });
+    useConfig(getAppContext(), { slack: { botToken: "xoxb-env-token" } });
 
     const token = runWithSlackInstallationToken(
       "xoxb-installation-token",
@@ -24,13 +24,14 @@ describe("getSlackClient token resolution", () => {
   });
 
   it("falls back to the env token for single-workspace deployments", () => {
-    useConfig({ slack: { botToken: "xoxb-env-token" } });
+    useConfig(getAppContext(), { slack: { botToken: "xoxb-env-token" } });
 
     expect(getSlackClient(getAppContext()).token).toBe("xoxb-env-token");
   });
 
   it("fails a workspace-scoped call when no installation token can be resolved", () => {
     useConfig(
+      getAppContext(),
       {},
       { SLACK_BOT_TOKEN: undefined, SLACK_BOT_USER_TOKEN: undefined },
     );

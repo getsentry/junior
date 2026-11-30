@@ -390,10 +390,10 @@ describe("Quiet Events on a child agent's Watch", () => {
   it("starts one Turn for an approval and a merge and sends the parent its result", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const childId = await startThread(harness, "pr-owner");
-      harness.onRun(finishRun);
+      const childId = await startThread(getAppContext(), harness, "pr-owner");
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(childId);
       // Every Event wakes the child, so none is reported as quiet.
       await expect(watchJuniorPullRequest(childId)).resolves.toMatchObject({
@@ -422,7 +422,9 @@ describe("Quiet Events on a child agent's Watch", () => {
       vi.setSystemTime(Date.now() + 60_000);
       const runsBefore = harness.runs.length;
       harness.onRun((run) =>
-        finishRun(run, { finalText: "getsentry/junior#691 is merged." }),
+        finishRun(getAppContext(), run, {
+          finalText: "getsentry/junior#691 is merged.",
+        }),
       );
       await harness.drain(childId);
 
@@ -450,9 +452,9 @@ describe("Quiet Events on a child agent's Watch", () => {
   it("starts a Turn for a merge on a root that moved into a Space after it watched", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
-      const { actor } = await createConversationFixture();
+      const { actor } = await createConversationFixture(getAppContext());
       const { conversationId: rootId } = await createAndEnqueueConversation(
         getAppContext(),
         {
@@ -463,11 +465,11 @@ describe("Quiet Events on a child agent's Watch", () => {
         },
         { queue: harness.queue, state: harness.state },
       );
-      harness.onRun(finishRun);
+      harness.onRun((run) => finishRun(getAppContext(), run));
       await harness.drain(rootId);
       await watchJuniorPullRequest(rootId);
       const space = await createSpace(getAppContext(), {
-        creator: await signedInViewer(actor.email),
+        creator: await signedInViewer(getAppContext(), actor.email),
         instructions: null,
         name: "Caches",
         visibility: "public",
@@ -490,7 +492,9 @@ describe("Quiet Events on a child agent's Watch", () => {
       });
       vi.setSystemTime(Date.now() + 60_000);
       harness.onRun((run) =>
-        finishRun(run, { finalText: "getsentry/junior#691 is merged." }),
+        finishRun(getAppContext(), run, {
+          finalText: "getsentry/junior#691 is merged.",
+        }),
       );
       await harness.drain(rootId);
 

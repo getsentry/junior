@@ -316,7 +316,7 @@ describe("web page cards", () => {
   });
 
   test("previews other pages on the dashboard host but not dashboard pages", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       dashboard: {
         baseURL: "https://company.example.com",
         basePath: "/junior",

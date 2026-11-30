@@ -2869,7 +2869,7 @@ describe("conversation work execution", () => {
     });
 
     try {
-      await runTestHeartbeat(queue, 62_000);
+      await runTestHeartbeat(getAppContext(), queue, 62_000);
     } finally {
       unregister();
     }
@@ -3173,7 +3173,9 @@ describe("conversation work execution", () => {
   });
 
   it("verifies signed Vercel Queue callback payloads", () => {
-    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "conversation-work-secret" },
+    });
     const signedAtMs = 12_345;
     const maxSkewMs = 60 * 60 * 1000;
     const signed = signConversationQueueMessage(
@@ -3222,7 +3224,9 @@ describe("conversation work execution", () => {
   });
 
   it("keeps queue signatures valid across default visibility redelivery", () => {
-    useConfig({ secrets: { juniorSecret: "conversation-work-secret" } });
+    useConfig(getAppContext(), {
+      secrets: { juniorSecret: "conversation-work-secret" },
+    });
     const signedAtMs = 12_345;
     const signed = signConversationQueueMessage(
       getAppContext(),

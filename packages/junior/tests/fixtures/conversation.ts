@@ -1,4 +1,4 @@
-import { getAppContext, type AppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -65,15 +65,16 @@ export type ConversationFixture = {
 /**
  * Wire the standard product store, queue, and state for Conversation tests.
  *
- * Callers should run `closeConversationFixture` from `afterEach`.
  */
-export async function createConversationFixture(): Promise<ConversationFixture> {
-  const conversationStore = getAppContext().stores.conversations;
+export async function createConversationFixture(
+  app: AppContext,
+): Promise<ConversationFixture> {
+  const conversationStore = app.stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getAppContext().state;
+  const state = app.state;
   await state.connect();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
+  const viewer = await resolveViewerUser(app, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
     actor: { ...webTestActor, userId: viewer.id },
@@ -81,12 +82,6 @@ export async function createConversationFixture(): Promise<ConversationFixture> 
     queue,
     state,
   };
-}
-
-/** Release state + SQL handles opened by `createConversationFixture`. */
-export async function closeConversationFixture(): Promise<void> {
-  await getAppContext().state.close();
-  await getAppContext().sql.close();
 }
 
 /** Empty-mailbox worker attempt used by resume-routing cases. */
@@ -147,15 +142,16 @@ export type ConversationWebHarness = {
  * Fake only model generation at the agent Run boundary.
  */
 export async function createConversationWebHarness(
+  appContext: AppContext,
   streamFn: AgentRequestStreamFn = streamReplies(
     "Conversation request complete.",
   ),
 ): Promise<ConversationWebHarness> {
-  const conversationStore = getAppContext().stores.conversations;
+  const conversationStore = appContext.stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
   // The app that the harness drives. `conversationWork` moves the harness
   // to the app that createApp builds, so both use one state.
-  let app: AppContext = getAppContext();
+  let app: AppContext = appContext;
   await app.state.connect();
   let modelStream = streamFn;
   const agentRuns: AgentRun[] = [];
@@ -178,7 +174,7 @@ export async function createConversationWebHarness(
     });
   let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
-  const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
+  const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
   // The dashboard API of the app that the harness drives now.
@@ -279,7 +275,7 @@ export async function createConversationWebHarness(
     },
     historyTexts: async (conversationId) => {
       const history =
-        await getAppContext().stores.events.loadMessageHistory(conversationId);
+        await appContext.stores.events.loadMessageHistory(conversationId);
       return history.events
         .filter((event) => event.data.type === "message")
         .map((event) => {
@@ -296,11 +292,12 @@ export async function createConversationWebHarness(
  * hold, as a stop looks to a run that reads it at its next step.
  */
 export async function storeConversationStop(
+  app: AppContext,
   conversationId: string,
   stoppedAtMs = Date.now(),
 ): Promise<void> {
-  await getAppContext()
-    .sql.db()
+  await app.sql
+    .db()
     .update(juniorConversations)
     .set({ stoppedAt: new Date(stoppedAtMs) })
     .where(eq(juniorConversations.conversationId, conversationId));
@@ -308,10 +305,10 @@ export async function storeConversationStop(
 
 /** Return the texts of Messages that saved Events for a stopped Conversation. */
 export async function stoppedConversationMessageTexts(
+  app: AppContext,
   conversationId: string,
 ): Promise<string[]> {
-  const history =
-    await getAppContext().stores.events.loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(conversationId);
   return projectConversationMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);
@@ -319,6 +316,7 @@ export async function stoppedConversationMessageTexts(
 
 /** Run a mailbox Turn worker on the mailbox work of one queue message. */
 export function requireConversationTurn(
+  app: AppContext,
   worker: (
     context: ConversationWorkerContext,
     resolved: MailboxTurnWork,
@@ -327,7 +325,7 @@ export function requireConversationTurn(
   return async (
     context: ConversationWorkerContext,
   ): Promise<ConversationWorkerResult> => {
-    const resolved = await resolveMailboxTurnWork(getAppContext(), context);
+    const resolved = await resolveMailboxTurnWork(app, context);
     if (!resolved) {
       throw new Error("Expected Conversation mailbox work");
     }

@@ -68,12 +68,12 @@ describe("remote MCP HTTP", () => {
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",

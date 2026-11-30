@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
   afterAll,
-  afterEach,
   beforeAll,
   describe,
   expect,
@@ -30,7 +29,6 @@ import {
 } from "@/chat/queue/local-server";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import {
-  closeConversationFixture,
   createConversationFixture,
   stoppedConversationMessageTexts,
 } from "../../../fixtures/conversation";
@@ -53,17 +51,13 @@ describe("conversation stop API on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await closeConversationFixture();
-  });
-
   it("drops an Event sent after a timed stop's cutoff, so the core Turns stay stopped", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -110,11 +104,11 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs each wake itself
     // with the last message that core sent.
@@ -144,7 +138,12 @@ describe("conversation stop API on the core Turn engine", () => {
       queue,
       state,
     });
-    await stopRequest(fixture, created.conversationId, actor.email);
+    await stopRequest(
+      getAppContext(),
+      fixture,
+      created.conversationId,
+      actor.email,
+    );
     await appendAndEnqueueInboundMessage(getAppContext(), {
       message: event("checks-failed-held", "The subscribed check failed."),
       queue,
@@ -178,7 +177,7 @@ describe("conversation stop API on the core Turn engine", () => {
 
     await runWake();
     await expect(
-      stoppedConversationMessageTexts(created.conversationId),
+      stoppedConversationMessageTexts(getAppContext(), created.conversationId),
     ).resolves.toEqual([
       "The deploy check started.",
       "The subscribed check failed.",
@@ -218,7 +217,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ]);
     // The Turn that read the Events keeps one skipped message for each.
     await expect(
-      stoppedConversationMessageTexts(created.conversationId),
+      stoppedConversationMessageTexts(getAppContext(), created.conversationId),
     ).resolves.toEqual([
       "The deploy check started.",
       "The subscribed check failed.",
@@ -226,11 +225,11 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("returns the viewer's queued text from the core Turns it stops, and a second stop finds no work", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
       getAppContext(),
@@ -240,7 +239,9 @@ describe("conversation stop API on the core Turn engine", () => {
     const otherQueued = await appendAndEnqueueWebMessage(
       getAppContext(),
       {
-        actor: webActorFromUser(await signedInViewer("bob@example.com")),
+        actor: webActorFromUser(
+          await signedInViewer(getAppContext(), "bob@example.com"),
+        ),
         conversationId: created.conversationId,
         idempotencyKey: "core-stop-other",
         message: "Bob's queued note.",
@@ -250,7 +251,12 @@ describe("conversation stop API on the core Turn engine", () => {
     const stop = async () =>
       stopConversationTurnResponseSchema.parse(
         await (
-          await stopRequest(fixture, created.conversationId, actor.email)
+          await stopRequest(
+            getAppContext(),
+            fixture,
+            created.conversationId,
+            actor.email,
+          )
         ).json(),
       );
 
@@ -271,11 +277,11 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("drops a person's input that waits with no core Turn, and returns its text", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { actor, conversationStore, queue, state } = fixture;
     const created = await createAndEnqueueConversation(
       getAppContext(),
@@ -299,7 +305,12 @@ describe("conversation stop API on the core Turn engine", () => {
 
     const stopped = stopConversationTurnResponseSchema.parse(
       await (
-        await stopRequest(fixture, created.conversationId, actor.email)
+        await stopRequest(
+          getAppContext(),
+          fixture,
+          created.conversationId,
+          actor.email,
+        )
       ).json(),
     );
 
@@ -320,12 +331,12 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("ends the stop for a person's input sent after its cutoff, when the stop finds nothing to cancel", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -371,12 +382,12 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("reports a core stop as saved once it commits, before it ends the stop for later input", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
-      await createConversationFixture();
+      await createConversationFixture(getAppContext());
     const created = await createAndEnqueueConversation(
       getAppContext(),
       {
@@ -428,11 +439,11 @@ describe("conversation stop API on the core Turn engine", () => {
   });
 
   it("does not return the input that the running core Turn already shows in the transcript", async () => {
-    patchConfig({
+    patchConfig(getAppContext(), {
       turnEngine: "core",
       queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
-    const fixture = await createConversationFixture();
+    const fixture = await createConversationFixture(getAppContext());
     const { actor, conversationStore, queue, state } = fixture;
     // The queue server has no consumer, so the test runs the wake itself
     // with the message that core sent.
@@ -468,7 +479,12 @@ describe("conversation stop API on the core Turn engine", () => {
             { conversationStore, queue, state },
           );
           stopped = await (
-            await stopRequest(fixture, created.conversationId, actor.email)
+            await stopRequest(
+              getAppContext(),
+              fixture,
+              created.conversationId,
+              actor.email,
+            )
           ).json();
           return model.complete(request, signal);
         },

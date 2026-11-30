@@ -241,7 +241,7 @@ describe("tool timeout continuation composition", () => {
 
     // Pi prepares every call of a parallel batch before it starts them. The
     // deadline passes while it prepares the second call.
-    await recordTurnStart(conversationId, turnId);
+    await recordTurnStart(getAppContext(), conversationId, turnId);
     const firstSlicePromise = executeAgentRun(getAppContext(), {
       ...request,
       deadlineAtMs: Date.now() + 10_000,

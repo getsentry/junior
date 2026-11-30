@@ -17,8 +17,10 @@ describe("Automation lifecycle API", () => {
   test.each(["scheduled", "event"] as const)(
     "lets public readers pause and delete %s work without using creator credentials",
     async (kind) => {
-      const { app, fixture, id, url, read, patch, lifecycle } =
-        await setup(kind);
+      const { app, fixture, id, url, read, patch, lifecycle } = await setup(
+        getAppContext(),
+        kind,
+      );
       try {
         if (kind === "scheduled") {
           const task = (await readScheduledAutomation(
@@ -146,7 +148,10 @@ describe("Automation lifecycle API", () => {
   );
 
   test("resumes future schedule times without restarting completed work", async () => {
-    const { fixture, id, read, lifecycle } = await setup("scheduled");
+    const { fixture, id, read, lifecycle } = await setup(
+      getAppContext(),
+      "scheduled",
+    );
     try {
       const task = (await readScheduledAutomation(
         getAppContext().sql.db(),
@@ -216,7 +221,10 @@ describe("Automation lifecycle API", () => {
   });
 
   test("keeps blocked requirements through pause and refuses to replay a missed one-off", async () => {
-    const { fixture, id, read, lifecycle } = await setup("scheduled");
+    const { fixture, id, read, lifecycle } = await setup(
+      getAppContext(),
+      "scheduled",
+    );
     try {
       expect((await lifecycle("pause")).status).toBe(200);
       expect((await lifecycle("resume")).status).toBe(200);

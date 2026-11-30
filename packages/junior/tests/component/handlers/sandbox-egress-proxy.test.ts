@@ -318,7 +318,7 @@ describe("sandbox egress proxy composition", () => {
 
   it("does not reuse Slack signing secret for sandbox egress tokens", () => {
     const config = getAppContext().config;
-    patchConfig({
+    patchConfig(getAppContext(), {
       secrets: { ...config.secrets, juniorSecret: undefined },
       slack: { ...config.slack, signingSecret: "test-slack-signing-secret" },
     });

@@ -21,12 +21,12 @@ const CONVERSATION_ID = "slack:C123:1700000000.000300";
 
 describe("getConversation MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(CONVERSATION_ID, [
+    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
       { role: "user", text: "Roll it back." },
@@ -59,7 +59,7 @@ describe("getConversation MCP tool", () => {
   });
 
   it("reports a running Turn apart from the status", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -86,7 +86,7 @@ describe("getConversation MCP tool", () => {
   });
 
   it("returns the tree roll-up apart from the status", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
@@ -125,12 +125,12 @@ describe("getConversation MCP tool", () => {
   });
 
   it("returns the messages after a cursor and a cursor to continue from", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await appendMcpMessages(CONVERSATION_ID, [
+    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
       { role: "user", text: "What broke?" },
       { role: "assistant", text: "The relay deploy broke ingestion." },
     ]);
@@ -138,7 +138,7 @@ describe("getConversation MCP tool", () => {
     const { cursor } = (
       await call("getConversation", { conversationId: CONVERSATION_ID })
     ).structuredContent as { cursor: string };
-    await appendMcpMessages(CONVERSATION_ID, [
+    await appendMcpMessages(getAppContext(), CONVERSATION_ID, [
       { role: "user", text: "Roll it back." },
       { role: "assistant", text: "The rollback is done." },
     ]);
@@ -172,7 +172,7 @@ describe("getConversation MCP tool", () => {
   });
 
   it("reports another person's Conversation as not found", async () => {
-    await seedMcpConversation({
+    await seedMcpConversation(getAppContext(), {
       conversationId: CONVERSATION_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",

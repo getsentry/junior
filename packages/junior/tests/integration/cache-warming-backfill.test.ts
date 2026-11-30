@@ -17,7 +17,6 @@ import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { createAgent } from "../fixtures/agent";
-import { closeConversationFixture } from "../fixtures/conversation";
 import {
   createConversationWorkQueueTestAdapter,
   runTestHeartbeat,
@@ -79,7 +78,7 @@ async function runTurns(turns: Array<{ atMs: number; prefixTokens: number }>) {
   };
   // This OpenAI model is never warmed, so live recording writes no gaps
   // while these Turns run.
-  const agent = await createAgent({
+  const agent = await createAgent(getAppContext(), {
     modelStream,
     botConfig: { modelId: "openai/gpt-5.5" },
   });
@@ -95,7 +94,11 @@ const gaps = (segment: string) =>
 
 async function heartbeat(nowMs: number) {
   vi.setSystemTime(nowMs);
-  await runTestHeartbeat(createConversationWorkQueueTestAdapter(), nowMs);
+  await runTestHeartbeat(
+    getAppContext(),
+    createConversationWorkQueueTestAdapter(),
+    nowMs,
+  );
 }
 
 describe("cache warming gap backfill", () => {
@@ -107,7 +110,6 @@ describe("cache warming gap backfill", () => {
     for (const segment of SEGMENTS) {
       await state.delete(`junior:cache_warming:gaps:${segment}`);
     }
-    await closeConversationFixture();
   });
 
   it("fills each empty gap list from the stored Turns", async () => {
@@ -305,7 +307,6 @@ describe("cache warming history replay", () => {
     for (const segment of SEGMENTS) {
       await state.delete(`junior:cache_warming:gaps:${segment}`);
     }
-    await closeConversationFixture();
   });
 
   const MODEL_ID = "anthropic/claude-opus-5.5";

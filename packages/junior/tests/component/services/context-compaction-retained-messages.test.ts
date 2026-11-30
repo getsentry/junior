@@ -220,6 +220,7 @@ describe("context compaction retained messages", () => {
 
   it("uses configured model context windows for runtime thresholds", async () => {
     useConfig(
+      getAppContext(),
       {},
       {
         AI_MODEL: "openai/gpt-5.4",
@@ -260,7 +261,11 @@ describe("context compaction retained messages", () => {
   });
 
   it("never raises an active model's advertised context window", async () => {
-    useConfig({}, { AI_MODEL_CONTEXT_WINDOW_TOKENS: "900000" });
+    useConfig(
+      getAppContext(),
+      {},
+      { AI_MODEL_CONTEXT_WINDOW_TOKENS: "900000" },
+    );
     const { getModelContextBudget } =
       await import("@/chat/services/context-budget");
     const { resolveGatewayModel } = await import("@/chat/pi/gateway-models");

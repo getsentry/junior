@@ -23,7 +23,6 @@ import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-
 import { createWatchTimerTool } from "@/chat/tools/watch-timer";
 import { spawnChildAgent } from "../fixtures/child-agents";
 import {
-  closeConversationFixture,
   stoppedConversationMessageTexts,
   webTestActor,
 } from "../fixtures/conversation";
@@ -33,19 +32,18 @@ import { signedInViewer } from "../fixtures/user";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 
 describe("automated-turn limit", () => {
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks();
-    await closeConversationFixture();
   });
 
   it("holds only the web root at the limit while its child keeps running", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-    const harness = await createHarness();
+    const harness = await createHarness(getAppContext());
     try {
       const { conversationStore, queue, runs, state } = harness;
       const work = { conversationStore, queue, state };
-      harness.onRun(finishRun);
-      const viewer = await signedInViewer(webTestActor.email);
+      harness.onRun((run) => finishRun(getAppContext(), run));
+      const viewer = await signedInViewer(getAppContext(), webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
       const { conversationId } = await createAndEnqueueConversation(
         getAppContext(),
@@ -57,7 +55,7 @@ describe("automated-turn limit", () => {
         work,
       );
       await harness.drain(conversationId);
-      const { childConversationId } = await spawnChildAgent({
+      const { childConversationId } = await spawnChildAgent(getAppContext(), {
         ...work,
         idempotencyKey: `child-of-root-at-limit:${harness.agentName}`,
         parentConversationId: conversationId,
@@ -66,7 +64,10 @@ describe("automated-turn limit", () => {
       await harness.drain(conversationId);
       const setTimer = async (id: string, afterMs: number, intent: string) =>
         await execute(
-          createWatchTimerTool({ ...context(), conversationId: id }),
+          createWatchTimerTool({
+            ...context(getAppContext()),
+            conversationId: id,
+          }),
           { after_ms: afterMs, intent },
           `${id}:${intent}`,
         );
@@ -134,7 +135,9 @@ describe("automated-turn limit", () => {
       );
       expect((await readDetail(conversationId)).status).toBe("needs_input");
       expect(
-        (await stoppedConversationMessageTexts(conversationId)).join("\n"),
+        (
+          await stoppedConversationMessageTexts(getAppContext(), conversationId)
+        ).join("\n"),
       ).toContain("Check the root deploy again.");
 
       // A person's message ends the hold. Its Turn reads the held input,

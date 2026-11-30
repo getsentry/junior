@@ -149,7 +149,7 @@ function pendingWakes() {
 // prompt layout of the Turn's platform.
 describe("advanceTurn", () => {
   beforeEach(async () => {
-    harness = await createTurnHarness();
+    harness = await createTurnHarness(getAppContext());
   });
 
   afterEach(async () => {
@@ -252,7 +252,9 @@ describe("advanceTurn", () => {
 
   it("wakes again when it yields after a Turn ends, so the inputs behind it get placed", async () => {
     await harness.close();
-    harness = await createTurnHarness({ leaseMs: ONE_STEP_LEASE_MS });
+    harness = await createTurnHarness(getAppContext(), {
+      leaseMs: ONE_STEP_LEASE_MS,
+    });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
       createAssistantMessage({ type: "text", text: "Four." }),
@@ -498,7 +500,7 @@ describe("advanceTurn", () => {
 // through its abort.
 describe("advanceTurn with a test step", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(getAppContext());
     ({ fixture, turnId } = engine);
   });
 
@@ -540,7 +542,7 @@ describe("advanceTurn with a test step", () => {
       .where(eq(juniorTurnInbox.id, waitingId));
     const reply = createAssistantMessage({ type: "text", text: "Three." });
 
-    await engine.advance(stepWith([reply]));
+    await engine.advance(stepWith(getAppContext(), [reply]));
 
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "completed",
@@ -560,7 +562,7 @@ describe("advanceTurn with a test step", () => {
     const [unread] = await findUnreadInputs(engine.engineCtx, turnId);
     const stepStart = Date.now();
     await engine.advance({
-      ...stepWith([reply]),
+      ...stepWith(getAppContext(), [reply]),
       prompt: promptAroundInputs(),
     });
     const stepEnd = Date.now();
@@ -599,7 +601,7 @@ describe("advanceTurn with a test step", () => {
     await engine.addTestInput("How many Turns?");
     const order: string[] = [];
     const layout = promptForEveryTurn(testPrompt());
-    const { client } = stepWith([
+    const { client } = stepWith(getAppContext(), [
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
 
@@ -641,11 +643,11 @@ describe("advanceTurn with a test step", () => {
     await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
     const prompt = promptAroundInputs();
-    await engine.advance({ ...stepWith([reply]), prompt });
+    await engine.advance({ ...stepWith(getAppContext(), [reply]), prompt });
     const written = await eventKeys();
 
     // The queue delivers the same message again after the step committed.
-    await engine.advance({ ...stepWith([reply]), prompt });
+    await engine.advance({ ...stepWith(getAppContext(), [reply]), prompt });
 
     await expect(eventKeys()).resolves.toEqual(written);
     await expect(engine.loadHistory()).resolves.toEqual([
@@ -672,9 +674,12 @@ describe("advanceTurn with a test step", () => {
       });
     };
 
-    await engine.advance({ ...stepWith([sendCallReply()]), tools });
+    await engine.advance({
+      ...stepWith(getAppContext(), [sendCallReply()]),
+      tools,
+    });
     // The tool step: the history has read both inputs by now.
-    await engine.advance({ ...stepWith([]), tools });
+    await engine.advance({ ...stepWith(getAppContext(), []), tools });
 
     expect(executed).toEqual(["call-1"]);
     expect(built).toEqual([
@@ -690,7 +695,7 @@ describe("advanceTurn with a test step", () => {
     const prompt = promptAroundInputs();
     const reply = sendCallReply();
     await engine.advance({
-      ...stepWith([reply], [sendTool(executed)]),
+      ...stepWith(getAppContext(), [reply], [sendTool(executed)]),
       prompt,
     });
     const inputId = await engine.addTestInput("Also send it to Sam.");
@@ -707,7 +712,7 @@ describe("advanceTurn with a test step", () => {
     );
 
     await engine.advance({
-      ...stepWith([], [sendTool(executed)]),
+      ...stepWith(getAppContext(), [], [sendTool(executed)]),
       prompt: pickPrompt,
       modelSettings,
     });
@@ -790,7 +795,7 @@ describe("advanceTurn with a test step", () => {
   it("goes on with the step when a lease check fails", async () => {
     await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "All done." });
-    const step = stepWith([reply]);
+    const step = stepWith(getAppContext(), [reply]);
     let abortedAfterFailedCheck: boolean | undefined;
     const failingCheck: Step = {
       ...step,
@@ -860,7 +865,7 @@ describe("advanceTurn with a test step", () => {
   it("drops a final reply when an input arrives during the step, and runs the step again", async () => {
     const firstInputId = await engine.addTestInput("How many Turns?");
     const reply = createAssistantMessage({ type: "text", text: "Three." });
-    const step = stepWith([reply]);
+    const step = stepWith(getAppContext(), [reply]);
     let lateInputId: string | undefined;
 
     await engine.advance({

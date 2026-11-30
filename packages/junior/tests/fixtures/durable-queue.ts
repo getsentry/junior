@@ -4,7 +4,7 @@
  * Turn, another person's Turn, saved assistant history), expired leases, and
  * a spent host request deadline.
  */
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
 import { readConversationAuthors } from "@/api/conversations/participants";
@@ -33,6 +33,7 @@ import {
 
 /** The parts of the durable-queue Slack harness that these checks read. */
 export interface DurableQueueHarness {
+  app: AppContext;
   state: StateAdapter;
   wakes: Parameters<typeof recoverConversationWork>[1]["queue"] & {
     hasQueuedMessages(): boolean;
@@ -56,19 +57,14 @@ export async function expectTerminalTurn(
     error?: string;
   },
 ): Promise<void> {
-  const record = await getTurnRecord(
-    getAppContext(),
-    CONVERSATION_ID,
-    expected.turnId,
-  );
+  const { app } = q;
+  const record = await getTurnRecord(app, CONVERSATION_ID, expected.turnId);
   expect(record).toMatchObject({
     state: expected.state,
     turnId: expected.turnId,
   });
   expect(record?.errorMessage ?? "").toContain(expected.error ?? "");
-  await expect(
-    listTurnSummaries(getAppContext(), CONVERSATION_ID),
-  ).resolves.toEqual(
+  await expect(listTurnSummaries(app, CONVERSATION_ID)).resolves.toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         state: expected.state,
@@ -78,9 +74,9 @@ export async function expectTerminalTurn(
   );
 
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(getAppContext(), CONVERSATION_ID),
+    await getPersistedThreadState(app, CONVERSATION_ID),
   );
-  await hydrateConversationMessages(getAppContext(), {
+  await hydrateConversationMessages(app, {
     conversation,
     conversationId: CONVERSATION_ID,
   });
@@ -110,10 +106,9 @@ export async function expectNextTurn(
   q: DurableQueueHarness,
   ts: string,
 ): Promise<void> {
+  const { app } = q;
   const priorTurns = new Set(
-    (await listTurnSummaries(getAppContext(), CONVERSATION_ID)).map(
-      (turn) => turn.turnId,
-    ),
+    (await listTurnSummaries(app, CONVERSATION_ID)).map((turn) => turn.turnId),
   );
   const priorReplies = q.replies();
   await q.send({
@@ -123,9 +118,9 @@ export async function expectNextTurn(
   });
   await expect(q.next()).resolves.toEqual({ status: "completed" });
 
-  const nextTurn = (
-    await listTurnSummaries(getAppContext(), CONVERSATION_ID)
-  ).find((turn) => !priorTurns.has(turn.turnId));
+  const nextTurn = (await listTurnSummaries(app, CONVERSATION_ID)).find(
+    (turn) => !priorTurns.has(turn.turnId),
+  );
   if (!nextTurn) throw new Error("Expected a new turn");
   expect(nextTurn).toMatchObject({ state: "completed" });
   await expectTerminalTurn(q, {
@@ -136,10 +131,13 @@ export async function expectNextTurn(
 }
 
 /** Assert that SQL history keeps an assistant message with `text`. */
-export async function expectAssistantInSql(text: string): Promise<void> {
+export async function expectAssistantInSql(
+  app: AppContext,
+  text: string,
+): Promise<void> {
   expect(
     (
-      await loadConversationProjection(getAppContext(), {
+      await loadConversationProjection(app, {
         conversationId: CONVERSATION_ID,
       })
     ).messages,
@@ -166,17 +164,14 @@ export async function expectAnotherPersonsTurn(
   q: DurableQueueHarness,
   expected: { endedTurnId: string; otherText: string },
 ): Promise<void> {
+  const { app } = q;
   // The first Turn ends without the other person's message, and the other
   // person's Turn runs as them. No other Turn exists or stays open.
-  const ended = await getTurnRecord(
-    getAppContext(),
-    CONVERSATION_ID,
-    expected.endedTurnId,
-  );
+  const ended = await getTurnRecord(app, CONVERSATION_ID, expected.endedTurnId);
   expect(ended?.actor).toMatchObject({ userId: "U123" });
   expect(JSON.stringify(ended?.piMessages)).not.toContain(expected.otherText);
   const otherTurnId = "turn_1712345_0002";
-  const summaries = await listTurnSummaries(getAppContext(), CONVERSATION_ID);
+  const summaries = await listTurnSummaries(app, CONVERSATION_ID);
   expect(
     summaries.map((summary) => [summary.turnId, summary.state]).sort(),
   ).toEqual([
@@ -184,18 +179,15 @@ export async function expectAnotherPersonsTurn(
     [otherTurnId, "completed"],
   ]);
   await expect(
-    getTurnRecord(getAppContext(), CONVERSATION_ID, otherTurnId),
+    getTurnRecord(app, CONVERSATION_ID, otherTurnId),
   ).resolves.toMatchObject({
     actor: expect.objectContaining({ userId: "U0OTHER" }),
   });
   await expect(
-    createTurnLifecycle(getAppContext()).loadInputMessageIds(
-      CONVERSATION_ID,
-      otherTurnId,
-    ),
+    createTurnLifecycle(app).loadInputMessageIds(CONVERSATION_ID, otherTurnId),
   ).resolves.toEqual([expect.stringContaining("1712345.0002")]);
   const { participants } = await readConversationAuthors(
-    getAppContext().sql.db(),
+    app.sql.db(),
     CONVERSATION_ID,
   );
   expect(participants).toContainEqual(
@@ -203,7 +195,7 @@ export async function expectAnotherPersonsTurn(
   );
   expect(q.replies()).toEqual(["Deploy checked."]);
   const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(getAppContext(), CONVERSATION_ID),
+    await getPersistedThreadState(app, CONVERSATION_ID),
   );
   expect(conversation.processing.activeTurnId).toBeUndefined();
   await expect(
@@ -218,20 +210,21 @@ export async function expectAnotherPersonsTurn(
 export async function expireDeadWorkerLease(
   q: DurableQueueHarness,
 ): Promise<void> {
-  await requestConversationWork(getAppContext(), {
+  const { app } = q;
+  await requestConversationWork(app, {
     conversationId: CONVERSATION_ID,
     destination: SLACK_DESTINATION,
     nowMs: 1_000,
     state: q.state,
   });
-  await startConversationWork(getAppContext(), {
+  await startConversationWork(app, {
     conversationId: CONVERSATION_ID,
     nowMs: 1_000,
     state: q.state,
   });
   await expect(
     recoverConversationWork(
-      { ...getAppContext(), state: q.state },
+      { ...app, state: q.state },
       {
         nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue: q.wakes,
@@ -245,9 +238,10 @@ export async function expireLiveWorkerLease(
   q: DurableQueueHarness,
   afterMs: number,
 ) {
+  const { app } = q;
   await expect(
     recoverConversationWork(
-      { ...getAppContext(), state: q.state },
+      { ...app, state: q.state },
       {
         nowMs: Date.now() + afterMs,
         queue: q.wakes,
@@ -257,15 +251,17 @@ export async function expireLiveWorkerLease(
 }
 
 /** Host request budget the worker and agent share in production. */
-export function requestBudgetMs(): number {
+export function requestBudgetMs(app: AppContext): number {
   return (
-    (getAppContext().config.functionMaxDurationSeconds -
-      FUNCTION_TIMEOUT_BUFFER_SECONDS) *
+    (app.config.functionMaxDurationSeconds - FUNCTION_TIMEOUT_BUFFER_SECONDS) *
     1000
   );
 }
 
 /** `requestStartedAtMs` so only `remainingMs` is left on the host deadline. */
-export function almostSpentStartedAtMs(remainingMs: number): number {
-  return Date.now() - requestBudgetMs() + remainingMs;
+export function almostSpentStartedAtMs(
+  app: AppContext,
+  remainingMs: number,
+): number {
+  return Date.now() - requestBudgetMs(app) + remainingMs;
 }

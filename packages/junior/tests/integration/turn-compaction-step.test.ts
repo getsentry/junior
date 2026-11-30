@@ -34,7 +34,7 @@ import {
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  engine = await startTurnEngine();
+  engine = await startTurnEngine(getAppContext());
 });
 
 afterEach(async () => {
@@ -68,7 +68,7 @@ function summary(text: string): HistoryReplacement {
 
 /** A step whose model gives `reply` once, and records each request it gets. */
 function recordingStep(requests: Context[]): Step {
-  const step = stepWith([reply]);
+  const step = stepWith(getAppContext(), [reply]);
   return {
     ...step,
     client: {
@@ -162,7 +162,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(getAppContext(), []),
       compactHistory: async () => {
         // Another invocation takes the Turn over while the host decides.
         await engine.fixture.sql
@@ -187,7 +187,7 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(getAppContext(), []),
       compactHistory: async () => {
         calls += 1;
         await createSqlConversationEventStore(
@@ -280,7 +280,7 @@ describe("a compacted core step", () => {
     await engine.addTestInput("Summarize the deploy.");
 
     await engine.advance({
-      ...stepWith([]),
+      ...stepWith(getAppContext(), []),
       // A Turn that supersedes this one arrives while the host compacts.
       compactHistory: async () => {
         await createTurn(engine.engineCtx, {
@@ -311,7 +311,7 @@ describe("a compacted core step", () => {
     let calls = 0;
 
     await engine.wake({
-      ...stepWith([reply]),
+      ...stepWith(getAppContext(), [reply]),
       compactHistory: () => {
         calls += 1;
         // Bounded, so a broken guard ends the test instead of looping.

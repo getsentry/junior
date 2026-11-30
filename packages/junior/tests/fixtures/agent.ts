@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { Context, Message } from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 import type { ConfigInput } from "@/config";
@@ -41,9 +41,12 @@ type AgentFixtureOptions = {
  * agent history without bypassing Turn execution or SQL history.
  */
 export async function createAgent(
+  base: AppContext,
   options: AgentFixtureOptions = {},
 ): Promise<AgentFixture> {
-  if (options.botConfig) useConfig({ bot: options.botConfig });
+  const app = options.botConfig
+    ? useConfig(base, { bot: options.botConfig })
+    : base;
   const previousTurns = options.previousTurns ?? [];
   const responses = [
     ...previousTurns.map((turn) => turn.response),
@@ -55,16 +58,15 @@ export async function createAgent(
         responses.map((text) => ({ type: "text" as const, text })),
       ),
   );
-  const conversation = await createConversationWebHarness(model);
+  const conversation = await createConversationWebHarness(app, model);
   let conversationId = options.conversationId;
   let turn = 0;
 
   const agent: AgentFixture = {
     async agentHistory() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return (
-        await loadConversationProjection(getAppContext(), { conversationId })
-      ).messages;
+      return (await loadConversationProjection(app, { conversationId }))
+        .messages;
     },
     conversationId() {
       if (!conversationId) throw new Error("No conversation to inspect");
@@ -72,7 +74,7 @@ export async function createAgent(
     },
     async historyEvents() {
       if (!conversationId) throw new Error("No conversation to inspect");
-      return await getAppContext().stores.events.loadHistory(conversationId);
+      return await app.stores.events.loadHistory(conversationId);
     },
     async run(prompt) {
       turn += 1;

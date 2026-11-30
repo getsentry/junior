@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModelRequestError } from "@/core/model/failure";
 import { TurnFailedError, type FailureReport } from "@/core/turn/failure";
@@ -37,7 +38,7 @@ let turnId: string;
 
 describe("advanceTurn when a step fails", () => {
   beforeEach(async () => {
-    engine = await startTurnEngine();
+    engine = await startTurnEngine(getAppContext());
     ({ turnId } = engine);
   });
 
@@ -74,7 +75,10 @@ describe("advanceTurn when a step fails", () => {
     });
     const reply = sendCallReply();
     const retry = vi.fn(() => Promise.resolve(MODEL));
-    await engine.advance({ ...stepWith([reply]), modelSettings: retry });
+    await engine.advance({
+      ...stepWith(getAppContext(), [reply]),
+      modelSettings: retry,
+    });
     expect(retry).toHaveBeenCalledWith(
       expect.objectContaining({ stepSeq: 0, attempts: 2 }),
     );
@@ -192,7 +196,10 @@ describe("advanceTurn when a step fails", () => {
     const reply = sendCallReply();
     const last = vi.fn(() => Promise.resolve(MODEL));
 
-    await engine.advance({ ...stepWith([reply]), modelSettings: last });
+    await engine.advance({
+      ...stepWith(getAppContext(), [reply]),
+      modelSettings: last,
+    });
 
     expect(last).toHaveBeenCalledWith(
       expect.objectContaining({ attempts: MAX_ATTEMPTS }),

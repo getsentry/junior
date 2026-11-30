@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
@@ -19,33 +19,31 @@ export function parentRun(turnId = "parent-turn"): AgentRun {
 
 /** Spawn a child from the parent's Turn with `startAgent`. */
 export async function spawn(
+  app: AppContext,
   harness: Harness,
   toolCallId: string,
   input: Partial<SpawnAgentInput> = {},
   state: StateAdapter = harness.state,
   turnId?: string,
 ) {
-  const { childConversationId } = await bindSpawnAgent(
-    getAppContext(),
-    parentRun(turnId),
-    {
-      maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
-      conversationStore: harness.conversationStore,
-      queue: harness.queue,
-      state,
-    },
-  )!({ task: "Check the deploy.", ...input }, { toolCallId });
+  const { childConversationId } = await bindSpawnAgent(app, parentRun(turnId), {
+    maxAgentDepth: app.config.bot.maxAgentDepth,
+    conversationStore: harness.conversationStore,
+    queue: harness.queue,
+    state,
+  })!({ task: "Check the deploy.", ...input }, { toolCallId });
   return childConversationId;
 }
 
 /** Send a child a message from the parent's Turn with `messageAgent`. */
 export async function message(
+  app: AppContext,
   harness: Harness,
   to: string,
   toolCallId: string,
   turnId?: string,
 ) {
-  return await bindMessageAgent(getAppContext(), parentRun(turnId), {
+  return await bindMessageAgent(app, parentRun(turnId), {
     queue: harness.queue,
     state: harness.state,
   })!({ text: "Check it again.", to }, { toolCallId });

@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe("queue sign", () => {
   it("signs valid messages and rejects changed, expired, or malformed messages", () => {
-    useConfig({ secrets: { juniorSecret: "test-secret" } });
+    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
     const signed = signQueueMessage(
       getAppContext().config.secrets.juniorSecret,
       config,
@@ -77,7 +77,7 @@ describe("queue sign", () => {
   });
 
   it("reports unavailable verification dependencies", () => {
-    useConfig({ secrets: { juniorSecret: "test-secret" } });
+    useConfig(getAppContext(), { secrets: { juniorSecret: "test-secret" } });
     const signed = signQueueMessage(
       getAppContext().config.secrets.juniorSecret,
       config,
@@ -97,7 +97,7 @@ describe("queue sign", () => {
       reason: "invalid_clock",
     });
     vi.stubEnv("JUNIOR_SECRET", undefined);
-    useConfig();
+    useConfig(getAppContext());
     expect(
       verifyQueueMessage(
         getAppContext().config.secrets.juniorSecret,

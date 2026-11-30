@@ -38,7 +38,11 @@ vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
 
 describe("createMcpOAuthClientProvider", () => {
   beforeEach(() => {
-    useConfig({}, { JUNIOR_BASE_URL: "https://junior.example.com" });
+    useConfig(
+      getAppContext(),
+      {},
+      { JUNIOR_BASE_URL: "https://junior.example.com" },
+    );
     installTestAppContext({
       pluginConfig: {
         inlineManifests: [

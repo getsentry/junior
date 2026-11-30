@@ -13,6 +13,7 @@ import {
 } from "@/chat/conversations/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { resetTestEnv } from "../../fixtures/stub-env";
+import { getAppContext } from "@/app/context";
 
 const listThreadRepliesMock = vi.fn();
 // Inline vision summaries are the fallback when a profile model cannot read
@@ -25,7 +26,7 @@ const PNG_BYTES = Buffer.from([
 async function createRuntime(
   args: Parameters<
     typeof import("../../fixtures/chat-runtime").createTestChatRuntime
-  >[0],
+  >[1],
   env: NodeJS.ProcessEnv = {},
 ) {
   resetTestEnv({
@@ -35,13 +36,13 @@ async function createRuntime(
     ...env,
   });
   vi.resetModules();
-  await installFreshAppContext();
+  const app = await installFreshAppContext();
   const { createTestChatRuntime } = await import("../../fixtures/chat-runtime");
-  return createTestChatRuntime(args);
+  return createTestChatRuntime(app, args);
 }
 
 function createReplyAgentRunner() {
-  return createModelAgentRunnerForRun(() =>
+  return createModelAgentRunnerForRun(getAppContext(), () =>
     createModelStream([{ type: "text", text: "ok" }]),
   );
 }
@@ -532,7 +533,10 @@ describe("bot image hydration", () => {
             downloadFile: downloadFileMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(streamForRun),
+          agentRunner: createModelAgentRunnerForRun(
+            getAppContext(),
+            streamForRun,
+          ),
         },
       },
       {
@@ -665,7 +669,10 @@ describe("bot image hydration", () => {
             downloadFile: downloadFileMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(streamForRun),
+          agentRunner: createModelAgentRunnerForRun(
+            getAppContext(),
+            streamForRun,
+          ),
         },
       },
       {
@@ -764,7 +771,10 @@ describe("bot image hydration", () => {
             listThreadReplies: listThreadRepliesMock,
             completeText: completeTextMock,
           },
-          agentRunner: createModelAgentRunnerForRun(streamForRun),
+          agentRunner: createModelAgentRunnerForRun(
+            getAppContext(),
+            streamForRun,
+          ),
         },
       },
       {

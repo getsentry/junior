@@ -1,11 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  getAppContext,
-  installAppContext,
-  type AppContext,
-} from "@/app/context";
+import { installAppContext, type AppContext } from "@/app/context";
 
 type TestSkill = {
   name: string;
@@ -46,13 +42,14 @@ export async function writeTestSkill(
  * finds and closes it.
  */
 export async function installTestSkills(
+  app: AppContext,
   skills: TestSkill[],
 ): Promise<() => Promise<void>> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-test-skills-"));
   for (const skill of skills) {
     await writeTestSkill(root, skill);
   }
-  const previous = getAppContext();
+  const previous = app;
   const configured: AppContext = {
     ...previous,
     config: { ...previous.config, skills: { dirs: [root] } },
