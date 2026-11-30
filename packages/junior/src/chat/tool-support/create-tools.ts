@@ -42,7 +42,7 @@ import {
   getSlackToolContext,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -381,9 +381,11 @@ const STATIC_TOOL_BINDERS = {
     ANSWER_TOOL_BINDERS[REPORT_BLOCKED_TOOL_NAME](run.listedTools),
   [NO_REPLY_TOOL_NAME]: (run) =>
     ANSWER_TOOL_BINDERS[NO_REPLY_TOOL_NAME](run.listedTools),
-  slackCanvasRead: () => createSlackCanvasReadTool(),
-  slackCanvasEdit: (run) => createSlackCanvasEditTool(run.state),
-  slackCanvasWrite: (run) => createSlackCanvasWriteTool(run.state),
+  slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
+  slackCanvasEdit: (run) =>
+    createSlackCanvasEditTool(run.context.app, run.state),
+  slackCanvasWrite: (run) =>
+    createSlackCanvasWriteTool(run.context.app, run.state),
   slackThreadRead: (run) =>
     createSlackThreadReadTool(run.context.app, slackOf(run), {
       conversationId: run.context.conversationId,
@@ -401,7 +403,10 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   slackPublicSearch: (run) =>
     withDisabledReason(
-      createSlackPublicSearchTool(run.context.slackActionToken),
+      createSlackPublicSearchTool(
+        run.context.app,
+        run.context.slackActionToken,
+      ),
       run.context.slackActionToken
         ? undefined
         : "Slack gives a search token only for a new message or mention.",
@@ -413,10 +418,13 @@ const STATIC_TOOL_BINDERS = {
       userLookupIdentityProviders(run.context.app),
       run.context.egress,
     ),
-  slackListCreate: (run) => createSlackListCreateTool(run.state),
-  slackListAddItems: (run) => createSlackListAddItemsTool(run.state),
-  slackListGetItems: () => createSlackListGetItemsTool(),
-  slackListUpdateItem: (run) => createSlackListUpdateItemTool(run.state),
+  slackListCreate: (run) =>
+    createSlackListCreateTool(run.context.app, run.state),
+  slackListAddItems: (run) =>
+    createSlackListAddItemsTool(run.context.app, run.state),
+  slackListGetItems: (run) => createSlackListGetItemsTool(run.context.app),
+  slackListUpdateItem: (run) =>
+    createSlackListUpdateItemTool(run.context.app, run.state),
   // Channel history is available in any Slack context, including DMs, so the
   // model can read the active destination or another accessible public channel.
   slackChannelListMessages: (run) =>
@@ -609,7 +617,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
       ? createLoadAttachmentTool({
           ...attachments,
           ...(run.slack
-            ? { readAttachmentSource: readSlackAttachmentSource }
+            ? {
+                readAttachmentSource: slackAttachmentSourceReader(
+                  run.context.app,
+                ),
+              }
             : undefined),
           workspace: run.context.workspace,
         })
@@ -641,7 +653,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
           ...(run.slack
-            ? { readAttachmentSource: readSlackAttachmentSource }
+            ? {
+                readAttachmentSource: slackAttachmentSourceReader(
+                  run.context.app,
+                ),
+              }
             : undefined),
           storage: { ...storage, createDownloadUrl },
           workspace: run.context.workspace,
@@ -660,7 +676,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     if (!run.slack?.destinationChannelId) return undefined;
     return resolveChannelCapabilities(run.slack.destinationChannelId)
       .canCreateCanvas
-      ? createSlackCanvasCreateTool(run.slack, run.state)
+      ? createSlackCanvasCreateTool(run.context.app, run.slack, run.state)
       : undefined;
   },
   sendFiles: (run) => {
@@ -683,7 +699,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     )
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.slack, run.state),
+      createSlackMessageAddReactionTool(run.context.app, run.slack, run.state),
       run.slack.messageTs
         ? undefined
         : "It needs a Slack message in this Turn to react to.",

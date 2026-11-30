@@ -55,7 +55,10 @@ async function readBuiltSystemPromptTable(): Promise<
  * mode from the registered plugins.
  */
 export async function buildDeploymentSystemPrompt(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   platform: Platform,
   mode: PromptMode,
   botName: string,

@@ -38,6 +38,7 @@ export async function presentSlackAnnotationDetails(
     | "config"
     | "plugins"
     | "slackAdapter"
+    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -47,7 +48,7 @@ export async function presentSlackAnnotationDetails(
 ): Promise<void> {
   const triggerId = event["trigger_id"];
   if (typeof triggerId !== "string" || !triggerId) return;
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const missing = () =>
     client.entity.presentDetails({
       trigger_id: triggerId,

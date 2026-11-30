@@ -69,7 +69,10 @@ type Editor = ReturnType<typeof automationEditor>;
 
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
+  >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -100,6 +103,7 @@ async function updateScheduled(
   }
 
   const next = await editScheduledAutomation(
+    app,
     task,
     {
       title: input.title,
@@ -127,6 +131,7 @@ async function updateScheduled(
       input.outcomes === undefined
         ? moveTaskOutcomes(task.outcomes, task.destination, destination)
         : await resolveTaskOutcomes(
+            app,
             input.outcomes,
             destination,
             task.createdBy.slackUserId,
@@ -150,7 +155,10 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackBotTeamIds" | "sql" | "stores"
+  >,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -187,6 +195,7 @@ async function updateEvent(
     : task;
   const trigger = input.trigger?.type === "event" ? input.trigger : undefined;
   const next = await editEventAutomation(
+    app,
     base,
     {
       title: input.title,
@@ -242,7 +251,10 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackBotTeamIds" | "sql" | "state" | "stores"
+  >,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */

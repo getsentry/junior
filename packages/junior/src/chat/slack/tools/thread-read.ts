@@ -101,7 +101,7 @@ function sanitizeMessage(
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
 async function findThreadConversationIds(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     channelId: SlackChannelId;
     teamId: SlackTeamId;
@@ -167,7 +167,7 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
 
 /** Create a tool that reads a Slack thread from a shared message URL or explicit coordinates. */
 export function createSlackThreadReadTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
   attachmentDeps?: ThreadReadAttachmentDeps,
 ) {
@@ -220,7 +220,7 @@ export function createSlackThreadReadTool(
 
       const lookupTs = threadTs ?? messageTs;
       const readReplies = async () =>
-        listThreadReplies({
+        listThreadReplies(app, {
           channelId,
           threadTs: lookupTs,
           limit: limit ?? 1000,
@@ -240,7 +240,7 @@ export function createSlackThreadReadTool(
           error.code === "not_in_channel" &&
           access.isMember !== true;
         if (canJoin) {
-          const joinResult = await joinPublicChannelForRead({
+          const joinResult = await joinPublicChannelForRead(app, {
             channelName,
             targetChannelId: channelId,
           });

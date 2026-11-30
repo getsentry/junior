@@ -53,7 +53,7 @@ async function inWorkspace(
 }
 
 async function updateCard(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   item: InboxItem,
   subjectUrl: string | undefined,
   row: CardRow,
@@ -66,7 +66,7 @@ async function updateCard(
     ? buildSlackInboxItemCard(app, item, subjectUrl)
     : buildHiddenSlackInboxItemCard(item);
   await inWorkspace(app, row.teamId, getSlackAdapter, () =>
-    updateSlackMessage({ ...card, channelId: row.channelId, timestamp }),
+    updateSlackMessage(app, { ...card, channelId: row.channelId, timestamp }),
   );
 }
 
@@ -95,7 +95,7 @@ async function resolveCardThread(
 }
 
 async function postCard(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   item: InboxItem,
   subjectUrl: string | undefined,
   thread: CardThread,
@@ -103,7 +103,7 @@ async function postCard(
 ): Promise<void> {
   await inWorkspace(app, thread.teamId, getSlackAdapter, async () => {
     // ast-grep-ignore: no-raw-slack-turn-post -- inbox item card that changes in place, not reply text
-    const posted = await postSlackMessage({
+    const posted = await postSlackMessage(app, {
       ...buildSlackInboxItemCard(app, item, subjectUrl),
       channelId: thread.channelId,
       threadTs: thread.threadTs,
@@ -118,7 +118,7 @@ async function postCard(
       });
     } catch (error) {
       // A card without a row never changes, so remove it.
-      await deleteSlackMessage({
+      await deleteSlackMessage(app, {
         channelId: thread.channelId,
         timestamp: posted.ts,
       });
@@ -161,7 +161,7 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * each card uses the token of its workspace.
  */
 export async function syncInboxItemSlackCards(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     itemId: string;

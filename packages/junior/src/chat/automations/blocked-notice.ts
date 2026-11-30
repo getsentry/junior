@@ -40,7 +40,7 @@ function buildBlockedNoticeText(
  * also shows on the dashboard and in the Automation tools.
  */
 export async function notifyAutomationBlocked(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   ref: BlockedAutomationRef & {
     /** The blocked dispatch. A run that blocked before dispatch has none. */
     dispatchId?: string;
@@ -63,8 +63,11 @@ export async function notifyAutomationBlocked(
             : "Event automation",
         );
       // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-      await postSlackMessage({
-        channelId: await openSlackDirectMessage(task.createdBy.slackUserId),
+      await postSlackMessage(app, {
+        channelId: await openSlackDirectMessage(
+          app,
+          task.createdBy.slackUserId,
+        ),
         text: buildBlockedNoticeText(ref.automationId, title, ref.reason),
       });
     },

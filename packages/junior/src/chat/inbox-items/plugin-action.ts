@@ -18,7 +18,14 @@ import { ownerConversationId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     action: string;

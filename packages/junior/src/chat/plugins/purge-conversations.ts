@@ -8,7 +8,10 @@ import { createPluginLogger } from "@/chat/plugins/logging";
  * keeps content of a purged transcript.
  */
 export async function purgePluginConversationContent(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   db: unknown,
   conversationIds: string[],
 ): Promise<void> {

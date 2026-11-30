@@ -446,6 +446,7 @@ describe("slack channel tools", () => {
       body: reactionsAddOk(),
     });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       createContext("yep"),
       createToolState(),
     );
@@ -473,6 +474,7 @@ describe("slack channel tools", () => {
       error: "already_reacted",
     });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       createContext("yep"),
       createToolState(),
     );
@@ -494,6 +496,7 @@ describe("slack channel tools", () => {
       body: reactionsAddOk(),
     });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       createContext("yep"),
       createToolState(),
     );
@@ -517,6 +520,7 @@ describe("slack channel tools", () => {
       body: reactionsAddOk(),
     });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       createContext("ack"),
       createToolState(),
     );

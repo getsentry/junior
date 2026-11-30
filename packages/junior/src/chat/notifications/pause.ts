@@ -15,7 +15,7 @@ export type NotificationPause = "outside_hours" | "slack_paused";
  * cannot answer.
  */
 export async function readNotificationPause(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,
@@ -27,7 +27,7 @@ export async function readNotificationPause(
       : undefined;
   if (pausedBySlack) return "slack_paused";
   if (pausedBySlack !== undefined) return undefined;
-  const { timezone } = await resolveNotificationTimezone({
+  const { timezone } = await resolveNotificationTimezone(app, {
     db,
     nowMs,
     schedule,

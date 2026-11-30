@@ -6,14 +6,12 @@ import type { KnownBlock, SectionBlock } from "@slack/types";
 import { readConnectedOAuthTokens } from "@/chat/credentials/connections";
 import { homeDir } from "@/chat/discovery";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { discoverSkills } from "@/chat/skills";
 import type {
   StoredProviderAccount,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
-import { getRuntimeMetadata } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 
 interface HomeView {
@@ -104,13 +102,12 @@ async function hasConnectedMcpAccount(
 
 /** Build the Slack App Home tab view showing skills, connected accounts, and version. */
 export async function buildHomeView(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<HomeView> {
-  const runtimeMetadata = getRuntimeMetadata();
   const descriptionText = loadDescriptionText();
   const skillsSummaryText = await buildSkillsSummaryText();
-  const app = getAppContext();
   const providers = app.catalog.getProviders();
   const connections = await mapBounded(providers, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
@@ -202,7 +199,7 @@ export async function buildHomeView(
         elements: [
           {
             type: "mrkdwn",
-            text: `*junior version:* \`${runtimeMetadata.version ?? "unknown"}\``,
+            text: `*junior version:* \`${app.config.deployment.commitSha ?? "unknown"}\``,
           },
         ],
       },
@@ -212,10 +209,11 @@ export async function buildHomeView(
 
 /** Publish the App Home view to a specific Slack user. */
 export async function publishAppHomeView(
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   slackClient: WebClient,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<void> {
-  const view = await buildHomeView(userId, userTokenStore);
+  const view = await buildHomeView(app, userId, userTokenStore);
   await slackClient.views.publish({ user_id: userId, view });
 }

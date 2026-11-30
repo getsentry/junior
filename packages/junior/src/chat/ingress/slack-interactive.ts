@@ -36,7 +36,7 @@ function requireSlackPayloadUserId(
 }
 
 async function handleAppHomeDisconnect(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   args: {
     provider: string;
     userId: string;
@@ -64,7 +64,8 @@ async function handleAppHomeDisconnect(
 
       try {
         await publishAppHomeView(
-          getSlackClient(),
+          app,
+          getSlackClient(app),
           args.userId,
           args.userTokenStore,
         );
@@ -84,7 +85,15 @@ async function handleAppHomeDisconnect(
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     adapter: SlackAdapter;

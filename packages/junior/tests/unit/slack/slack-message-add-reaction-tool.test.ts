@@ -4,6 +4,8 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { getAppContext } from "@/app/context";
+import { useAppContext } from "../../fixtures/app-context";
 
 const addReactionToMessage = vi.fn();
 
@@ -43,9 +45,12 @@ function createState() {
   };
 }
 
+useAppContext();
+
 describe("addReaction tool", () => {
   it("always bypasses action review", () => {
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       TEST_SLACK_CONTEXT,
       createState(),
     );
@@ -56,6 +61,7 @@ describe("addReaction tool", () => {
   it("rejects non-alias emoji input", async () => {
     addReactionToMessage.mockReset();
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       TEST_SLACK_CONTEXT,
       createState(),
     );
@@ -73,6 +79,7 @@ describe("addReaction tool", () => {
     addReactionToMessage.mockReset();
     addReactionToMessage.mockResolvedValue({ ok: true });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       TEST_SLACK_CONTEXT,
       createState(),
     );
@@ -87,6 +94,7 @@ describe("addReaction tool", () => {
       }),
     );
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         emoji: "thumbs_up",
       }),
@@ -97,6 +105,7 @@ describe("addReaction tool", () => {
     addReactionToMessage.mockReset();
     addReactionToMessage.mockResolvedValue({ ok: true });
     const tool = createSlackMessageAddReactionTool(
+      getAppContext(),
       TEST_SLACK_CONTEXT,
       createState(),
     );
@@ -111,6 +120,7 @@ describe("addReaction tool", () => {
       }),
     );
     expect(addReactionToMessage).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         emoji: "thumbsup::skin-tone-6",
       }),

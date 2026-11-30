@@ -15,7 +15,7 @@ import type { AttachmentStorage, ByteRange } from "@/chat/attachments/storage";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { throwApiError } from "../http";
 import {
@@ -74,7 +74,7 @@ function parseRangeHeader(
  * seek in these files.
  */
 async function slackFileResponse(
-  app: Pick<AppContext, "slackAdapter" | "state">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "state">,
   args: {
     attachment: AttachmentRecord;
     download: boolean;
@@ -88,7 +88,7 @@ async function slackFileResponse(
     const content = await readAttachmentContent({
       attachment,
       ...(teamId
-        ? { readAttachmentSource: readSlackAttachmentSource }
+        ? { readAttachmentSource: slackAttachmentSourceReader(app) }
         : undefined),
       storage: args.storage,
     });
@@ -138,7 +138,7 @@ async function slackFileResponse(
  * row that ingest created there.
  */
 export async function conversationAttachmentResponse(
-  app: Pick<AppContext, "slackAdapter" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
   args: {
     attachmentId: string;
     conversationId: string;

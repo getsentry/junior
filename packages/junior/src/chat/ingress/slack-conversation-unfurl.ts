@@ -134,7 +134,7 @@ async function readPublicConversation(
 
 /** Whether a thread in this channel can take a moved Conversation. */
 async function canReceiveConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   teamId: SlackTeamId,
   channelId: SlackChannelId,
   threadTs: string,
@@ -149,7 +149,7 @@ async function canReceiveConversation(
 }
 
 async function isPublicChannel(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
   channelId: SlackChannelId,
 ): Promise<boolean> {
@@ -169,7 +169,7 @@ async function isPublicChannel(
  * can still move gets a "Continue here" button when the channel is public.
  */
 export async function unfurlDashboardConversationLinks(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     event: unknown;
     channelScope: SlackChannelScope;
@@ -186,7 +186,7 @@ export async function unfurlDashboardConversationLinks(
     !teamId ||
     parsed.data.source === "composer" ||
     args.channelScope === "external" ||
-    !(await isSlackWorkspaceMember(args.event, args.state))
+    !(await isSlackWorkspaceMember(app, args.event, args.state))
   ) {
     return;
   }
@@ -232,7 +232,7 @@ export async function unfurlDashboardConversationLinks(
   };
   await mapBounded(urls.slice(0, MAX_LINKS), unfurlLink);
   if (Object.keys(unfurls).length === 0) return;
-  await unfurlSlackLinks({
+  await unfurlSlackLinks(app, {
     channelId,
     messageTs: messageTs.data,
     ...(event.unfurl_id ? { unfurlId: event.unfurl_id } : undefined),
@@ -251,11 +251,12 @@ const continueHereClickSchema = continueHereValueSchema.extend({
 type ContinueHereClick = z.output<typeof continueHereClickSchema>;
 
 function tellClicker(
+  app: Pick<AppContext, "config">,
   click: Pick<ContinueHereClick, "channelId" | "messageTs" | "threadTs">,
   userId: string,
   text: string,
 ) {
-  return postSlackEphemeralMessage({
+  return postSlackEphemeralMessage(app, {
     channelId: click.channelId,
     text,
     // A top-level message has no thread to show the note in yet.
@@ -267,11 +268,12 @@ function tellClicker(
 }
 
 async function showContinuesIn(
+  app: Pick<AppContext, "config">,
   conversation: Conversation,
   click: ContinueHereClick,
   locationUrl: string | undefined,
 ): Promise<void> {
-  await unfurlSlackLinks({
+  await unfurlSlackLinks(app, {
     channelId: click.channelId,
     messageTs: click.messageTs,
     unfurls: {
@@ -302,12 +304,13 @@ async function showContinuesIn(
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   click: ContinueHereClick,
   user: User,
   deferred: boolean,
 ): Promise<void> {
-  const tell = (text: string) => tellClicker(click, click.slackUserId, text);
+  const tell = (text: string) =>
+    tellClicker(app, click, click.slackUserId, text);
   // A Run can end or start between the checks. Then try again, a few times.
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -332,7 +335,7 @@ async function continueHere(
     if (!isMovableToSlack(conversation)) {
       await tell(
         conversation.location
-          ? await alreadyContinuesInSlackMessage(conversation)
+          ? await alreadyContinuesInSlackMessage(app, conversation)
           : "This conversation can no longer move to Slack.",
       );
       return;
@@ -348,7 +351,7 @@ async function continueHere(
       return;
     }
     if (result.status === "moved") {
-      await showContinuesIn(conversation, click, result.locationUrl);
+      await showContinuesIn(app, conversation, click, result.locationUrl);
       return;
     }
     const waiting = await deferConversationMove({
@@ -377,7 +380,7 @@ async function continueHere(
  * the Conversation, the move waits for that Run to end.
  */
 export async function handleSlackContinueHereClick(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
@@ -397,7 +400,8 @@ export async function handleSlackContinueHereClick(
     isAuthorAllowed: args.isAuthorAllowed,
     payload: args.payload,
     state: args.state,
-    tell: (userId, text) => tellClicker({ ...target, channelId }, userId, text),
+    tell: (userId, text) =>
+      tellClicker(app, { ...target, channelId }, userId, text),
   });
   if (!actor) return;
   const slackUserId = parseSlackUserId(actor.slackUserId);
@@ -416,7 +420,7 @@ export async function handleSlackContinueHereClick(
  * the default bot token.
  */
 export async function continueDeferredSlackClick(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   value: unknown,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {

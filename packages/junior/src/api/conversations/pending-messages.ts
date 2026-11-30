@@ -86,13 +86,16 @@ function actorIdentityFromWebMetadata(
 }
 
 async function actorIdentityFromSlackMetadata(
+  app: Pick<AppContext, "config" | "slackUsers">,
   metadata: z.output<typeof slackMailboxMetadataSchema>,
   teamId: string | undefined,
 ): Promise<ActorIdentity | undefined> {
   if (metadata.message.author.isMe === true) return undefined;
   const slackUserId = metadata.message.author.userId.trim();
   if (!slackUserId) return undefined;
-  const profile = teamId ? await lookupSlackUser(teamId, slackUserId) : null;
+  const profile = teamId
+    ? await lookupSlackUser(app, teamId, slackUserId)
+    : null;
   const slackUserName =
     profile?.userName?.trim() || metadata.message.author.userName?.trim();
   const fullName =
@@ -107,6 +110,7 @@ async function actorIdentityFromSlackMetadata(
 }
 
 async function projectPendingMessage(
+  app: Pick<AppContext, "config" | "slackUsers">,
   message: InboundMessage,
   canExposePayload: boolean,
 ): Promise<ConversationPendingMessage | undefined> {
@@ -163,6 +167,7 @@ async function projectPendingMessage(
       };
     }
     const actorIdentity = await actorIdentityFromSlackMetadata(
+      app,
       metadata.data,
       message.destination?.platform === "slack"
         ? message.destination.teamId
@@ -188,7 +193,7 @@ async function projectPendingMessage(
 }
 
 async function attachPendingMentions(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlExecutor,
   conversationId: string,
   messages: ConversationPendingMessage[],
@@ -234,7 +239,7 @@ async function findViewerWebAuthorization(
  * hidden from the transcript.
  */
 export async function readConversationPendingMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;
@@ -259,7 +264,7 @@ export async function readConversationPendingMessages(
   const work = await getConversation({ state: app.state, conversationId });
   const pendingMessages = work?.execution.pendingMessages ?? [];
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
-    projectPendingMessage(message, canExposePayload),
+    projectPendingMessage(app, message, canExposePayload),
   );
   const messages = await attachPendingMentions(
     app,
@@ -294,7 +299,7 @@ export async function readConversationPendingMessages(
 
 /** Load pending mailbox messages or throw a standard API not-found error. */
 export async function requireConversationPendingMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;

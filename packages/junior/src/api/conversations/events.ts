@@ -360,7 +360,10 @@ const TURN_COMPLETED_STATES = {
 >;
 
 function reportEventData(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     canExposePayload: boolean;
     data: ConversationEvent["data"];
@@ -591,7 +594,10 @@ function childKind(
  * this projection never derives visibility or authorization from event data.
  */
 export function projectConversationReportEventPage(args: {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   canExposePayload: boolean;
   /** Child Conversations that subagent events name and that are Threads. */
   threadIds?: ReadonlySet<string>;

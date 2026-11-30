@@ -34,7 +34,10 @@ export type ConversationMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationReportEvent[]> {
@@ -64,7 +67,10 @@ async function readReportEventsThrough(
  * metadata that never saw it.
  */
 export async function conversationMetadataInputFromSql(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   throughSeq: number,
 ): Promise<ConversationMetadataInput> {

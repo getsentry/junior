@@ -271,7 +271,10 @@ async function recordGap(
 // Start the idle period of a Turn that ended. Return none for an ending that
 // starts no idle period.
 async function startIdlePeriod(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   state: ConnectedState,
   conversationId: string,
   request: ModelRequest,
@@ -432,7 +435,7 @@ async function recordSavings(
 export async function recordModelCall(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   conversationId: string,
   turn: CacheWarmingTurn,
@@ -555,7 +558,10 @@ export interface CacheWarmingTurn {
  * prefix are in `TELEMETRY.md`.
  */
 export async function runCacheWarmup(
-  app: Pick<AppContext, "plugins" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { conversationId } = message;

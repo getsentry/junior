@@ -25,7 +25,13 @@ import { readConversationAccessFromSql } from "./access";
 export async function setConversationDeliveryForViewer(
   app: Pick<
     AppContext,
-    "plugins" | "slackAdapter" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   viewer: User,
   conversationId: string,
@@ -54,7 +60,7 @@ export async function setConversationDeliveryForViewer(
             adapter: app.slackAdapter(),
             installation: { teamId: location.teamId },
             task: () =>
-              postSlackDetachNotice({
+              postSlackDetachNotice(app, {
                 actorName: viewer.displayName ?? viewer.email,
                 conversationId,
                 location,

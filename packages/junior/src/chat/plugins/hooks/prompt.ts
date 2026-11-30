@@ -180,7 +180,10 @@ function missingContextNote(
 
 /** Collect request-scoped plugin prompt contributions. */
 export async function getPluginUserPromptContributions(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     context: Pick<
       ToolRuntimeContext,

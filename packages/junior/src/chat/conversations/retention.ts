@@ -48,7 +48,10 @@ export interface RetentionPurgeResult {
  * remainder of an over-limit backlog is left for the next run.
  */
 export async function runRetentionPurge(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     attachmentStorage?: AttachmentStorage;
     nowMs: number;
@@ -133,7 +136,10 @@ export async function runRetentionPurge(
  * still fails closed to private for a private root.
  */
 export async function purgeConversation(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   opts: { nowMs?: number } = {},
 ): Promise<void> {

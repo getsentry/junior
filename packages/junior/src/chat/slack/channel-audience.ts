@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import type { Target } from "@/chat/guardian/guardian";
 import { getConversationInfo } from "@/chat/slack/channel";
 import { parseSlackChannelId } from "@/chat/slack/ids";
@@ -15,7 +16,7 @@ export async function slackChannelTarget(channel: string): Promise<Target> {
   const channelId = parseSlackChannelId(channel);
   if (!channelId) return unknown;
   try {
-    const info = await getConversationInfo(channelId);
+    const info = await getConversationInfo(getAppContext(), channelId);
     return {
       ref: info.name
         ? `Slack channel #${info.name}`

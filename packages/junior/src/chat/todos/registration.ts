@@ -47,7 +47,7 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
  * parent's To-dos in a child's team listing, and purge.
  */
 export function todosRegistration(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
 ): PluginRegistration {
   return {
     manifest: {

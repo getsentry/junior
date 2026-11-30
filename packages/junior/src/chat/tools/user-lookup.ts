@@ -64,7 +64,7 @@ export function userLookupToolDefinition(providers: [string, ...string[]]) {
 
 /** Create the tool that resolves people by identity provider and query. */
 export function createUserLookupTool(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   teamId: SlackTeamId,
   providers: [string, ...string[]],
   egress: PluginEgress,

@@ -6,6 +6,7 @@ import {
   queueSlackApiError,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { getAppContext } from "@/app/context";
 
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
@@ -16,7 +17,7 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 
 describe("slack list tools", () => {
   it("requires list_id in the schema", () => {
-    const tool = createSlackListGetItemsTool();
+    const tool = createSlackListGetItemsTool(getAppContext());
     expect(tool.inputSchema).toMatchObject({
       properties: {
         list_id: expect.any(Object),
@@ -38,7 +39,7 @@ describe("slack list tools", () => {
         items: [{ id: "ROW_2", fields: [] }],
       }),
     });
-    const tool = createSlackListGetItemsTool();
+    const tool = createSlackListGetItemsTool(getAppContext());
 
     const result = await executeTool(tool, {
       list_id: "LIST_123",
@@ -72,7 +73,7 @@ describe("slack list tools", () => {
       needed: "lists:read",
       provided: "chat:write",
     });
-    const tool = createSlackListGetItemsTool();
+    const tool = createSlackListGetItemsTool(getAppContext());
 
     await expect(
       executeTool(tool, {

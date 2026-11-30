@@ -29,7 +29,10 @@ function viewerCanSeePage(
 
 /** List safe navigation metadata for the plugin user pages one viewer can see. */
 export function readPluginUserPageLinks(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
@@ -61,7 +64,10 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 
 /** Read one registered plugin user page for the authenticated viewer. */
 export async function readPluginUserPage(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   input: {
     email: string;
     pageId: string;

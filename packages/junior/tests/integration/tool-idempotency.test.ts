@@ -18,6 +18,7 @@ import {
   queueSlackApiError,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
+import { getAppContext } from "@/app/context";
 function createToolState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
 
@@ -103,7 +104,11 @@ describe("tool idempotency", () => {
       }),
     });
     const state = createToolState();
-    const tool = createSlackCanvasCreateTool(slackContext("C123"), state);
+    const tool = createSlackCanvasCreateTool(
+      getAppContext(),
+      slackContext("C123"),
+      state,
+    );
 
     const first = await executeTool(tool, {
       title: "Weekly plan",
@@ -141,7 +146,11 @@ describe("tool idempotency", () => {
     });
 
     const state = createToolState();
-    const tool = createSlackCanvasCreateTool(slackContext("D123"), state);
+    const tool = createSlackCanvasCreateTool(
+      getAppContext(),
+      slackContext("D123"),
+      state,
+    );
 
     const result = await executeTool(tool, {
       title: "DM brief",
@@ -181,6 +190,7 @@ describe("tool idempotency", () => {
 
     const sharedChannelId = requireSlackChannelId("C0SHARED");
     const tool = createSlackCanvasCreateTool(
+      getAppContext(),
       {
         ...slackContext("D123"),
         destinationChannelId: sharedChannelId,
@@ -208,6 +218,7 @@ describe("tool idempotency", () => {
   it("throws when creating a canvas without assistant channel context", async () => {
     const state = createToolState();
     const tool = createSlackCanvasCreateTool(
+      getAppContext(),
       // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
       LOCAL_CONTEXT as SlackToolContext,
       state,
@@ -255,7 +266,7 @@ describe("tool idempotency", () => {
       body: slackListsItemsCreateOk({ itemId: "item-2" }),
     });
     const state = createToolState();
-    const tool = createSlackListAddItemsTool(state);
+    const tool = createSlackListAddItemsTool(getAppContext(), state);
 
     const first = await executeTool(tool, {
       list_id: "list-1",
@@ -286,7 +297,7 @@ describe("tool idempotency", () => {
 
   it("validates slack_list_add_items assignee user ids before Slack calls", async () => {
     const state = createToolState();
-    const tool = createSlackListAddItemsTool(state);
+    const tool = createSlackListAddItemsTool(getAppContext(), state);
 
     await expect(
       executeTool(tool, {
@@ -355,7 +366,11 @@ describe("tool idempotency", () => {
       error: "internal_error",
     });
     const state = createToolState();
-    const tool = createSlackCanvasCreateTool(slackContext("C123"), state);
+    const tool = createSlackCanvasCreateTool(
+      getAppContext(),
+      slackContext("C123"),
+      state,
+    );
 
     await expect(
       executeTool(tool, {

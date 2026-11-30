@@ -28,7 +28,10 @@ type IdleCompactionOutcome =
 
 /** What a warmup knows about the prefix of its idle period. */
 interface IdleCompactionInput {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   conversationId: string;
   modelId: string;
   prefixTokens: number;

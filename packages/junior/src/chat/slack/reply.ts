@@ -81,7 +81,7 @@ async function resolveReplyMentions(
  * defaults, such as a default repository, and mention known people.
  */
 export async function sendSlackReply(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     cards?: MessageCard[] | undefined;
     channelId: string;
@@ -178,7 +178,7 @@ export async function sendSlackReply(
         ? `${accessibleText}\n\n${escapeSlackMrkdwnText(formatReplyAttribution(args.replyAttribution))}`
         : accessibleText;
     // oxlint-disable-next-line no-await-in-loop -- Post reply chunks in order; the first one can set the thread root.
-    const response = await postSlackMessage({
+    const response = await postSlackMessage(app, {
       channelId: args.channelId,
       threadTs,
       text: fallbackText,

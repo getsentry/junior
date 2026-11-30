@@ -515,7 +515,13 @@ function conversationFeedFilter(options: {
 export async function readConversationFeedFromSql(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackAdapter" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
   >,
   options: {
     actorEmail?: string;
@@ -910,7 +916,13 @@ export async function readConversationFeedFromSql(
 export async function readConversationFeed(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackAdapter" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
   >,
   options: {
     actorEmail?: string;

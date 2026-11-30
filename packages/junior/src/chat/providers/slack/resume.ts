@@ -425,7 +425,7 @@ export async function resumeSlackTurn(
 async function resumeSlackTurnInContext(
   args: ResumeSlackTurnArgs,
 ): Promise<boolean> {
-  const status = createSlackWebApiAssistantStatusSession({
+  const status = createSlackWebApiAssistantStatusSession(args.app, {
     channelId: args.channelId,
     threadTs: args.threadTs,
     loadingMessages: args.app.config.bot.loadingMessages,
@@ -490,7 +490,7 @@ async function resumeSlackTurnInContext(
     }
 
     if (runArgs.messageTs) {
-      processingReaction = await startProcessingReactionForMessage({
+      processingReaction = await startProcessingReactionForMessage(args.app, {
         channelId: runArgs.channelId,
         timestamp: runArgs.messageTs,
       });

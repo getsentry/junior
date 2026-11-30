@@ -396,7 +396,13 @@ function inboxItemPayload(
 async function inboxItemPayloads(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "slackAdapter" | "sql" | "state"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
   >,
   items: readonly InboxItem[],
   viewer: User,

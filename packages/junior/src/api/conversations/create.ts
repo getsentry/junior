@@ -180,7 +180,14 @@ export async function createConversationForViewer(
 export async function appendConversationMessageForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   viewer: User,
   conversationId: string,

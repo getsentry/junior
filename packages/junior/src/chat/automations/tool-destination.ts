@@ -43,6 +43,7 @@ interface ToolDestination {
  * workspace, and only for a caller with a linked Slack account there.
  */
 async function requireDestinationTeamId(
+  app: Pick<AppContext, "config" | "slackBotTeamIds">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
 ): Promise<SlackTeamId> {
@@ -55,7 +56,7 @@ async function requireDestinationTeamId(
     }
     return teamId;
   }
-  const teamId = parseSlackTeamId(await resolveBotSlackTeamId());
+  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
   if (!teamId) {
     throw new ToolInputError(
       "No Slack workspace can be chosen from this conversation. Ask from the Slack channel where the automation should deliver.",
@@ -82,7 +83,7 @@ async function requireDestinationTeamId(
  * Conversation can name only a public channel.
  */
 export async function resolveToolDestination(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   value: z.output<typeof automationDestinationParam>,
@@ -93,7 +94,7 @@ export async function resolveToolDestination(
       visibility: context.visibility,
     };
   }
-  const teamId = await requireDestinationTeamId(context, caller);
+  const teamId = await requireDestinationTeamId(app, context, caller);
   const { channelId, channelName } = await resolveSlackChannelRef(app, {
     field: "destination",
     value,
@@ -190,7 +191,7 @@ async function namedChannelId(
 ): Promise<SlackChannelId | undefined> {
   const teamId =
     parseSlackTeamId(context.destination?.teamId) ??
-    parseSlackTeamId(await resolveBotSlackTeamId());
+    parseSlackTeamId(await resolveBotSlackTeamId(getAppContext()));
   if (!teamId) return undefined;
   const { channelId } = await resolveSlackChannelRef(app, {
     field: "destination",

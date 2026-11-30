@@ -11,6 +11,7 @@ import {
 } from "./slack-payload";
 import { unfurlDashboardConversationLinks } from "./slack-conversation-unfurl";
 import { handleSlackForm } from "./slack-form";
+import { ingestChannelMessage } from "./slack-channel-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { resumeConversationDelivery } from "@/chat/conversations/delivery-pause";
@@ -44,12 +45,6 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { eventMentionsBot } from "@/chat/ingress/bot-mention";
-import { ingestEventAutomations } from "@/chat/event-automations/ingest";
-import {
-  SLACK_EVENT_NAMESPACE,
-  slackChannelMessageEvent,
-  type SlackChannelMessageAuthor,
-} from "@/chat/slack/channel-message-events";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getThreadStopDecision,
@@ -199,7 +194,10 @@ function shouldIgnoreMessage(message: Message): boolean {
  * those bots start Turns.
  */
 async function bindSlackAuthorIdentity(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   message: Message,
   installation: SlackInstallationContext,
   allowedBotUserIds: readonly string[],
@@ -228,7 +226,10 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
 }
 
 async function resolveSlackConversationId(
-  app: Pick<AppContext, "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     canonicalThreadId: string;
     /** Claim an unowned thread for the Conversation this message starts. */
@@ -300,7 +301,7 @@ async function buildSlackInput(args: {
 async function persistSlackMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     adapter: SlackAdapter;
@@ -344,7 +345,7 @@ async function persistSlackMessage(
   ) {
     // Ingress is serialized per thread. React before publishing new input so
     // neither a fast worker nor a duplicate delivery can leave a stale reaction.
-    receipt = await startProcessingReaction({
+    receipt = await startProcessingReaction(app, {
       message: args.message,
       thread,
       timeoutMs: 1_000,
@@ -376,7 +377,14 @@ async function persistSlackMessage(
 async function routeParsedMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     adapter: SlackAdapter;
@@ -433,7 +441,7 @@ async function routeParsedMessage(
     isExplicitMention: isMention,
   });
   const isAuthorTrusted = () =>
-    isTrustedSlackAuthor({
+    isTrustedSlackAuthor(app, {
       isBot: message.author.isBot === true,
       state: args.state,
       teamId: args.installation.teamId,
@@ -562,44 +570,6 @@ async function routeParsedMessage(
   args.runAfterUnlock(closeAnswered);
 }
 
-/**
- * Run the channel-message automations of the channel for a new message or
- * thread reply.
- */
-async function ingestChannelMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
-  args: {
-    author: SlackChannelMessageAuthor;
-    event: SlackInboundEvent;
-    queue: ConversationWorkQueue;
-    teamId?: string | undefined;
-  },
-): Promise<void> {
-  // Use only `message`: Slack also sends `app_mention` for a mention in code.
-  const { event } = args;
-  if (event.type !== "message" || !event.channel || !event.ts || !args.teamId) {
-    return;
-  }
-  const channelMessage = slackChannelMessageEvent({
-    author: args.author,
-    botId: event.bot_id,
-    channelId: event.channel,
-    subtype: event.subtype,
-    text: event.text,
-    threadTs: event.thread_ts,
-    ts: event.ts,
-  });
-  if (!channelMessage) return;
-  await ingestEventAutomations(
-    app,
-    { ...channelMessage, namespace: SLACK_EVENT_NAMESPACE },
-    { queue: args.queue, teamId: args.teamId },
-  );
-}
-
 async function handleSlackEvent(args: {
   body: SlackEventEnvelope;
   services: SlackWebhookServices;
@@ -620,7 +590,8 @@ async function handleSlackEvent(args: {
     await withLogContext({ platform: "slack", userId }, async () => {
       try {
         await publishAppHomeView(
-          getSlackClient(),
+          args.services.app,
+          getSlackClient(args.services.app),
           userId,
           getUserTokenStore(args.services),
         );
@@ -707,7 +678,8 @@ async function handleSlackEvent(args: {
           event.channel &&
           event.thread_ts
         ) {
-          if (!(await isSlackWorkspaceMember(event, state))) return;
+          if (!(await isSlackWorkspaceMember(args.services.app, event, state)))
+            return;
           const channelId = event.channel;
           const threadTs = event.thread_ts;
           const routed = await withLock(
@@ -764,7 +736,12 @@ async function handleSlackEvent(args: {
           // bot. It never starts a Turn. A post that mentions Junior runs
           // nothing, the same as a mention from a person.
           if (event.user === undefined && event.bot_id !== undefined) {
-            const botId = await slackWorkspaceBotId(event, channelScope, state);
+            const botId = await slackWorkspaceBotId(
+              args.services.app,
+              event,
+              channelScope,
+              state,
+            );
             setSpanAttributes({
               "app.slack.membership": botId ? "verified" : "unverified",
             });
@@ -777,7 +754,11 @@ async function handleSlackEvent(args: {
             });
             return;
           }
-          const member = await isSlackWorkspaceMember(event, state);
+          const member = await isSlackWorkspaceMember(
+            args.services.app,
+            event,
+            state,
+          );
           setSpanAttributes({
             "app.slack.membership": member ? "verified" : "unverified",
           });
@@ -825,7 +806,7 @@ async function handleSlackEvent(args: {
 async function persistSlackMentionWithLock(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     adapter: SlackAdapter;
@@ -896,7 +877,7 @@ export async function handleSlackWebhook(args: {
       getUserTokenStore: () => getUserTokenStore(args.services),
       // Only a person can click or submit a Slack form.
       isAuthorAllowed: (userId, installation) =>
-        isTrustedSlackAuthor({
+        isTrustedSlackAuthor(args.services.app, {
           isBot: false,
           state,
           teamId: installation.teamId,

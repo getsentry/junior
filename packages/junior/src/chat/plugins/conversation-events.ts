@@ -77,7 +77,10 @@ export function createPluginConversationEvents(
 
 /** Render a stored plugin event through its currently registered definition. */
 export function renderPluginConversationEvent(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     content: Record<string, unknown>;
     name: string;

@@ -23,7 +23,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
  * @runBuilt sendFiles
  */
 export function createSlackSendFilesTool(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "stores">,
   context: SlackToolContext,
   state: ToolState,
   materializeFile: MaterializeFile,
@@ -48,7 +48,7 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      await uploadFilesToConversation({
+      await uploadFilesToConversation(app, {
         channelId,
         files: files.map((file) => ({
           data: file.data,

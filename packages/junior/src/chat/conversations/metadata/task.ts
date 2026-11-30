@@ -177,7 +177,10 @@ type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
  * metadata already covers it. Returns the event seq that the metadata covers.
  */
 async function storeMetadataThroughTurn(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     models: MetadataModels;
@@ -252,7 +255,10 @@ async function storeMetadataThroughTurn(
  * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
  */
 export async function updateConversationMetadata(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     conversationId: string;
     models: MetadataModels;

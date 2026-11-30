@@ -43,7 +43,7 @@ export async function requireSpaceForWork(
  * Location, so the Slack thread hears about it once, as on a detach.
  */
 export async function setConversationSpaceForViewer(
-  app: Pick<AppContext, "slackAdapter" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: SetConversationSpaceBody,
@@ -107,7 +107,7 @@ export async function setConversationSpaceForViewer(
         runWithSlackInstallation(app, {
           adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice({ conversationId, location }),
+          task: () => postSlackMovedNotice(app, { conversationId, location }),
         }),
       "conversation.moved_notice.failed",
       { "app.conversation.id": conversationId },

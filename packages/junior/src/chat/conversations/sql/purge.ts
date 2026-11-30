@@ -250,7 +250,10 @@ export async function selectExpiredRoots(
  * survive.
  */
 export async function purgeConversationTree(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     rootConversationId: string;
     scrubMetadata?: boolean;

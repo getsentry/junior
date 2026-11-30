@@ -15,7 +15,7 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * Location after Event work supplies Delivery before the Run.
  */
 export function createSlackSystemTurnDelivery(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
     state?: StateAdapter | undefined;

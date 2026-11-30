@@ -85,8 +85,8 @@ export async function turnWakeConsumer(
   const vision = createVisionContextService(getAppContext(), {
     bot,
     completeText,
-    downloadFile: downloadPrivateSlackFile,
-    listThreadReplies,
+    downloadFile: (url) => downloadPrivateSlackFile(app, url),
+    listThreadReplies: (input) => listThreadReplies(app, input),
   });
   return createWakeConsumer(engineCtx, async (message) =>
     recordWakeOutcome(

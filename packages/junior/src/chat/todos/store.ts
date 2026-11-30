@@ -126,7 +126,7 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 // transaction. The items that it added or changed push after the commit,
 // because the push reads them outside the transaction.
 async function withTodosLock<T>(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   callback: (
@@ -155,7 +155,7 @@ async function withTodosLock<T>(
  * To-dos too long.
  */
 export async function changeTodos(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: { conversationId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
@@ -274,7 +274,7 @@ export async function changeTodos(
  * To-do that the agent gave to someone else.
  */
 export async function setTodoStatusByUser(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -389,7 +389,7 @@ export async function listParentTodoIds(
  * Throws `ToolInputError` for an id that the parent did not assign to it.
  */
 export async function closeTodosForChild(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     childConversationId: string;
@@ -510,7 +510,7 @@ async function readChildArchives(
  * was stopped. Stored state decides it, so a repeat read changes nothing.
  */
 async function settleChildTodos(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   todos: readonly Todo[],
@@ -592,7 +592,7 @@ async function settleChildTodos(
  * since it last changed is closed first.
  */
 export async function listTodos(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
 ): Promise<Todo[]> {

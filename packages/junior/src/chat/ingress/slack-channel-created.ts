@@ -26,7 +26,7 @@ export const slackChannelCreatedEnvelopeSchema = z.object({
 
 /** Join a newly created public channel for the installation that sent it. */
 export async function joinCreatedSlackChannel(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   args: {
     adapter: SlackAdapter;
     channelId: SlackChannelId;
@@ -40,7 +40,7 @@ export async function joinCreatedSlackChannel(
       adapter: args.adapter,
       installation: args.installation,
       state: args.state,
-      task: () => joinPublicChannel(args.channelId),
+      task: () => joinPublicChannel(app, args.channelId),
     }),
   );
 }

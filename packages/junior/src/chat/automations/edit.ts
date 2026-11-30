@@ -166,6 +166,7 @@ async function saveViewerEdit(
   const editedBy = automationEditor(user, current);
   if (input.kind === "scheduled" && current.kind === "scheduled") {
     const next = await editScheduledAutomation(
+      app,
       current.task,
       input,
       isCreator,
@@ -182,6 +183,7 @@ async function saveViewerEdit(
   }
   if (input.kind === "event" && current.kind === "event") {
     const next = await editEventAutomation(
+      app,
       current.task,
       input,
       isCreator,
@@ -232,6 +234,7 @@ function scheduleIntent(
  * Destinations must still be on the Automation.
  */
 async function restorableOutcomes(
+  app: Pick<AppContext, "config">,
   current: TaskCandidate,
   outcomes: TaskOutcome[],
 ): Promise<NonNullable<AutomationEditFields["outcomes"]>> {
@@ -249,6 +252,7 @@ async function restorableOutcomes(
     if (!task.outcomes.some((stored) => sameDefinitionValue(stored, outcome))) {
       creatorDm ??= (
         await resolveTaskOutcomes(
+          app,
           [{ action: "send_message", destination: "task_creator" }],
           task.destination,
           task.createdBy.slackUserId,
@@ -294,7 +298,11 @@ export async function activateViewerAutomationVersion(
   if (definition.credentialMode !== current.task.credentialMode)
     fields.credentialMode = definition.credentialMode;
   if (!sameDefinitionValue(definition.outcomes, current.task.outcomes))
-    fields.outcomes = await restorableOutcomes(current, definition.outcomes);
+    fields.outcomes = await restorableOutcomes(
+      app,
+      current,
+      definition.outcomes,
+    );
   const title = definition.title ?? undefined;
   if (saved.kind === "scheduled" && current.kind === "scheduled") {
     const update: Extract<AutomationUpdate, { kind: "scheduled" }> = {

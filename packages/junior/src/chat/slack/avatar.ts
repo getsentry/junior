@@ -16,13 +16,13 @@ export function slackAvatarSavedKey(teamId: string, userId: string): string {
  * Turns call this, so the saved photo follows profile changes within a day.
  */
 export async function saveSlackActorAvatar(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   actor: SlackActor,
 ): Promise<void> {
   const state = app.state;
   const savedKey = slackAvatarSavedKey(actor.teamId, actor.userId);
   if (await state.get(savedKey)) return;
-  const profile = await lookupSlackUser(actor.teamId, actor.userId);
+  const profile = await lookupSlackUser(app, actor.teamId, actor.userId);
   // A failed lookup says nothing about the photo, so keep the saved one and
   // try again on the next Turn.
   if (!profile) return;

@@ -8,6 +8,7 @@ import {
   queueSlackApiResponse,
   queueSlackPrivateFileDownload,
 } from "../msw/handlers/slack-api";
+import { getAppContext } from "@/app/context";
 
 function createState(): ToolState {
   const operationResultCache = new Map<string, unknown>();
@@ -47,7 +48,7 @@ describe("Slack canvas file-like tools", () => {
       body: canvasesEditOk(),
     });
     const state = createState();
-    const tool = createSlackCanvasEditTool(state);
+    const tool = createSlackCanvasEditTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -105,7 +106,7 @@ describe("Slack canvas file-like tools", () => {
     queueSlackApiResponse("canvases.edit", {
       body: canvasesEditOk(),
     });
-    const tool = createSlackCanvasEditTool(createState());
+    const tool = createSlackCanvasEditTool(getAppContext(), createState());
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -141,7 +142,7 @@ describe("Slack canvas file-like tools", () => {
       body: canvasesEditOk(),
     });
     const state = createState();
-    const tool = createSlackCanvasEditTool(state);
+    const tool = createSlackCanvasEditTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -184,7 +185,7 @@ describe("Slack canvas file-like tools", () => {
       body: canvasesEditOk(),
     });
     const state = createState();
-    const tool = createSlackCanvasEditTool(state);
+    const tool = createSlackCanvasEditTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -212,7 +213,7 @@ describe("Slack canvas file-like tools", () => {
   it("rejects missing exact text without writing to Slack", async () => {
     queueCanvasRead("F0PREVIOUS", "# Section\n\nOriginal");
     const state = createState();
-    const tool = createSlackCanvasEditTool(state);
+    const tool = createSlackCanvasEditTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -233,7 +234,7 @@ describe("Slack canvas file-like tools", () => {
   it("rejects ambiguous exact text without writing to Slack", async () => {
     queueCanvasRead("F0PREVIOUS", "# A\n\nDuplicate\n\n# B\n\nDuplicate");
     const state = createState();
-    const tool = createSlackCanvasEditTool(state);
+    const tool = createSlackCanvasEditTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasEdit execute function missing");
@@ -256,7 +257,7 @@ describe("Slack canvas file-like tools", () => {
       body: canvasesEditOk(),
     });
     const state = createState();
-    const tool = createSlackCanvasWriteTool(state);
+    const tool = createSlackCanvasWriteTool(getAppContext(), state);
 
     if (typeof tool.execute !== "function") {
       throw new Error("slackCanvasWrite execute function missing");

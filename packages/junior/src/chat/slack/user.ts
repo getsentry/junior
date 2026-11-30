@@ -1,7 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { getAppContext } from "@/app/context";
-import { getSlackBotToken } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
@@ -56,10 +54,11 @@ function userCacheKey(teamId: string, userId: string): string {
 }
 
 function readFromCache(
+  app: Pick<AppContext, "slackUsers">,
   teamId: string,
   userId: string,
 ): SlackUserLookupResult | null {
-  const userCache = getAppContext().slackUsers;
+  const userCache = app.slackUsers;
   const hit = userCache.get(userCacheKey(teamId, userId));
   if (!hit) return null;
   if (hit.expiresAt < Date.now()) {
@@ -70,11 +69,12 @@ function readFromCache(
 }
 
 function writeToCache(
+  app: Pick<AppContext, "slackUsers">,
   teamId: string,
   userId: string,
   value: SlackUserLookupResult,
 ): void {
-  getAppContext().slackUsers.set(userCacheKey(teamId, userId), {
+  app.slackUsers.set(userCacheKey(teamId, userId), {
     value,
     expiresAt: Date.now() + USER_CACHE_TTL_MS,
   });
@@ -82,6 +82,7 @@ function writeToCache(
 
 /** Fetch Slack user profile info with in-memory TTL cache to avoid repeated API calls. */
 export async function lookupSlackUser(
+  app: Pick<AppContext, "config" | "slackUsers">,
   teamId: string,
   userId?: string,
 ): Promise<SlackUserLookupResult | null> {
@@ -89,12 +90,12 @@ export async function lookupSlackUser(
     return null;
   }
 
-  const cached = readFromCache(teamId, userId);
+  const cached = readFromCache(app, teamId, userId);
   if (cached) {
     return cached;
   }
 
-  const token = getSlackBotToken();
+  const token = app.config.slack.botToken;
   if (!token) {
     return null;
   }
@@ -143,7 +144,7 @@ export async function lookupSlackUser(
     ) {
       result.isGuest = is_restricted || is_ultra_restricted;
     }
-    writeToCache(teamId, userId, result);
+    writeToCache(app, teamId, userId, result);
     return result;
   } catch (error) {
     logWarn("slack.user.lookup.failed", {
@@ -158,13 +159,14 @@ export async function lookupSlackUser(
 
 /** Resolve the canonical Slack actor from Slack profile data. */
 export async function lookupSlackActor(
+  app: Pick<AppContext, "config" | "slackUsers">,
   teamId: string,
   userId: string,
 ): Promise<SlackActor> {
   return createSlackActor(
     teamId,
     userId,
-    await lookupSlackUser(teamId, userId),
+    await lookupSlackUser(app, teamId, userId),
   );
 }
 
@@ -197,7 +199,7 @@ function sharedUserNamesKey(teamId: string, userId: string): string {
  * A user is missing from the result when Slack has no answer for them.
  */
 export async function lookupSlackUserNames(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   teamId: string,
   userIds: readonly string[],
 ): Promise<Map<string, SlackUserNames>> {
@@ -221,7 +223,7 @@ export async function lookupSlackUserNames(
 
   const profiles = await mapBounded(
     missing,
-    (userId) => lookupSlackUser(teamId, userId),
+    (userId) => lookupSlackUser(app, teamId, userId),
     USER_NAMES_LOOKUP_CONCURRENCY,
   );
   const found: Array<{ key: string; value: SlackUserNames }> = [];

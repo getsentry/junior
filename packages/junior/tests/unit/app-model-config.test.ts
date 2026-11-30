@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { getSlackReactionConfig, type BotConfig } from "@/chat/config";
+import type { BotConfig } from "@/chat/config";
 import { useConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -90,7 +90,7 @@ describe("createApp model config", () => {
       maxEventAutomationRuns: originalBotConfig.maxEventAutomationRuns,
       maxToolCallsPerTurn: originalBotConfig.maxToolCallsPerTurn,
     });
-    expect(getSlackReactionConfig().completedReactionEmoji).toBe(
+    expect(getAppContext().config.slack.completedReactionEmoji).toBe(
       "white_check_mark",
     );
   });

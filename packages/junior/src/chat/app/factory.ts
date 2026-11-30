@@ -82,7 +82,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
           ensureSlackMessageActorIdentity(
             message,
             destination.teamId,
-            lookupSlackUser,
+            (teamId, userId) => lookupSlackUser(options.app, teamId, userId),
           ),
       );
     },
