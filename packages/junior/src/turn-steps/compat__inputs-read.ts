@@ -17,7 +17,8 @@ import { readsFirstTurnInputs } from "./requester";
 /**
  * Compat: writes the person's visible `message` event for each input that a
  * step reads, and at the step that reads the Turn's first inputs its
- * `turn_started` event with them. Idempotency keys make a second run write nothing.
+ * `turn_started` event with them. Idempotency keys make a second run
+ * write nothing.
  */
 export async function compat__writeInputsRead(
   { executor }: Pick<EngineContext, "executor">,
