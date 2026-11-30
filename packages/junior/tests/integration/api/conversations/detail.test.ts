@@ -760,6 +760,7 @@ describe("conversation detail API", () => {
         visibility: "public",
       });
       const user = await resolveViewerUserFromSql(
+        getAppContext(),
         fixture.sql.db(),
         "viewer@example.com",
       );

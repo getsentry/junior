@@ -175,7 +175,12 @@ describe("cache warming API", () => {
   beforeEach(async () => {
     await resolveViewerUser(getAppContext(), ADMIN);
     await resolveViewerUser(getAppContext(), PERSON);
-    await setUserAdminFromSql(getAppContext().sql.db(), ADMIN, true);
+    await setUserAdminFromSql(
+      getAppContext(),
+      getAppContext().sql.db(),
+      ADMIN,
+      true,
+    );
   });
 
   afterEach(async () => {

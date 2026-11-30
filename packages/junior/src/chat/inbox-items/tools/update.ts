@@ -180,6 +180,7 @@ export function createUpdateInboxItemTool(
         });
         const assignees = input.assignees
           ? await resolveAssignees(
+              context.app,
               db,
               input.assignees,
               item.tenant,

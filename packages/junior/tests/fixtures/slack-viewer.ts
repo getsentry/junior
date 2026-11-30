@@ -5,6 +5,7 @@ import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 /** A person signed in to the dashboard, linked to a Slack workspace. */
 export async function user(email: string, tenantId = "T123"): Promise<User> {
   const resolved = await resolveViewerUserFromSql(
+    getAppContext(),
     getAppContext().sql.db(),
     email,
   );

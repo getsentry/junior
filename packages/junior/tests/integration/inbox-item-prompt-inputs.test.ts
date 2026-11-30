@@ -98,6 +98,7 @@ describe("inbox item prompt inputs", () => {
       visibility: "public",
     });
     const alice = (await resolveViewerUserFromSql(
+      getAppContext(),
       getAppContext().sql.db(),
       "alice@example.com",
     )) as User;
@@ -318,6 +319,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
       nowMs: 1,
     });
     const alice = (await resolveViewerUserFromSql(
+      getAppContext(),
       getAppContext().sql.db(),
       "alice@example.com",
     )) as User;

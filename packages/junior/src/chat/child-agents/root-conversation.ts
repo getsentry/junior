@@ -76,7 +76,7 @@ function messageAuthor(
  * or local Actor has no user Identity, so this set is empty for it.
  */
 async function actorIdentityIds(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   actor: Actor,
 ): Promise<Set<string>> {
   const resolved = await readActorIdentity(app, actor);
@@ -185,7 +185,7 @@ async function readOpeningMessage(
  * are its parent agent's tasks and messages.
  */
 export async function readRootConversation(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor: Actor | undefined;
     conversationId: string;

@@ -7,7 +7,7 @@ import type { CodePersonReport } from "../schema/code";
 
 /** Read person-scoped native code activity for one People profile. */
 export async function readPeopleCode(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   email: string,
   cursor: string | undefined,

@@ -43,6 +43,7 @@ import {
  * is not in the Conversation.
  */
 async function assigneeUsers(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
   conversationId: string,
@@ -51,7 +52,7 @@ async function assigneeUsers(
   const users = await mapBounded(
     [...new Set(identityIds)],
     async (identityId) => {
-      const user = (await readIdentityByIdFromSql(db, identityId))?.user;
+      const user = (await readIdentityByIdFromSql(app, db, identityId))?.user;
       if (!user) return [];
       if (roles) return [{ identityId, userId: user.id }];
       const access = (
@@ -244,8 +245,8 @@ export function createPluginInboxItems(
     if (existing) requireOwner(existing, conversationId);
     const roles = hasAssigneeRoles(app, { subject });
     const [withAsk, asked] = await Promise.all([
-      assigneeUsers(db, notice.assigneeIdentityIds, conversationId, roles),
-      assigneeUsers(db, notice.askedIdentityIds, conversationId, roles),
+      assigneeUsers(app, db, notice.assigneeIdentityIds, conversationId, roles),
+      assigneeUsers(app, db, notice.askedIdentityIds, conversationId, roles),
     ]);
     // A person joins only with the event that gives them an ask. The
     // others with an ask stay only when they are on the item already, so

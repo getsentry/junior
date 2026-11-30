@@ -64,6 +64,7 @@ function tools(context: Context) {
 
 async function user(email: string): Promise<User> {
   const resolved = await resolveViewerUserFromSql(
+    getAppContext(),
     getAppContext().sql.db(),
     email,
   );

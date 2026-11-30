@@ -719,6 +719,7 @@ describe("child agent identity and concurrency", () => {
           eq(juniorConversations.rootConversationId, parentConversationId),
         );
       const alice = (await resolveViewerUserFromSql(
+        getAppContext(),
         getAppContext().sql.db(),
         "alice@example.com",
       )) as User;

@@ -539,6 +539,7 @@ export async function findLinkedHandle(
 ): Promise<PluginLinkedHandleLookup> {
   const { provider, ...lookup } = input;
   return await readCachedLinkedHandle(
+    app,
     input,
     async () => await loadLinkedHandle(app, provider, lookup),
   );

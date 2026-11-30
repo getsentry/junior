@@ -627,7 +627,7 @@ describe("conversation list API", () => {
       const linkedUserId = linkedUser[0]?.id;
       expect(linkedUserId).toBeDefined();
       // A trusted account link gives the Slack Identity its User later.
-      await upsertLinkedIdentity(fixture.sql, linkedUserId!, {
+      await upsertLinkedIdentity(getAppContext(), fixture.sql, linkedUserId!, {
         kind: "user",
         provider: "slack",
         providerSubjectId: "U1B",

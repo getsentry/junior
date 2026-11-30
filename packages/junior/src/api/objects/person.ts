@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import {
@@ -26,13 +27,14 @@ function linkEmail(url: URL): string | undefined {
  * name, email, Slack handle, and photo) and a verified linked GitHub login.
  */
 export async function resolvePersonLink(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
   const email = normalizeIdentityEmail(linkEmail(url));
   if (!email) return undefined;
   // The People pages find a person by the primary email of their User.
-  const cached = await readCachedUserByEmail(db, email);
+  const cached = await readCachedUserByEmail(app, db, email);
   const canonicalUrl =
     cached && getDashboardPersonLink(cached.user.primaryEmail);
   if (!cached || !canonicalUrl) return undefined;
@@ -78,6 +80,7 @@ export async function resolvePersonLink(
  * is verified. Two people with the same handle get no card.
  */
 export async function resolvePersonByAccount(
+  app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   account: {
     handle: string;
@@ -98,5 +101,5 @@ export async function resolvePersonByAccount(
     )
     .limit(2);
   const link = rows.length === 1 && getDashboardPersonLink(rows[0]!.email);
-  return link ? await resolvePersonLink(db, new URL(link)) : undefined;
+  return link ? await resolvePersonLink(app, db, new URL(link)) : undefined;
 }

@@ -9,7 +9,11 @@ export async function linkSlackUser(
   email: string,
   slackUserId: string,
 ): Promise<User> {
-  const user = await resolveViewerUserFromSql(getAppContext().sql.db(), email);
+  const user = await resolveViewerUserFromSql(
+    getAppContext(),
+    getAppContext().sql.db(),
+    email,
+  );
   if (!user) throw new Error(`no user for ${email}`);
   const now = new Date(1);
   await getAppContext()
@@ -60,12 +64,17 @@ export async function seedLinkedPerson(args: {
     emailVerified: true,
   });
   if (args.linked) {
-    await upsertLinkedIdentity(getAppContext().sql, slack.userId!, {
-      kind: "user",
-      provider: args.linked.provider,
-      providerSubjectId: args.linked.subjectId,
-      ...(args.linked.handle ? { handle: args.linked.handle } : undefined),
-    });
+    await upsertLinkedIdentity(
+      getAppContext(),
+      getAppContext().sql,
+      slack.userId!,
+      {
+        kind: "user",
+        provider: args.linked.provider,
+        providerSubjectId: args.linked.subjectId,
+        ...(args.linked.handle ? { handle: args.linked.handle } : undefined),
+      },
+    );
   }
   return slack.userId!;
 }

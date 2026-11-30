@@ -91,7 +91,7 @@ async function tellPerson(
 }
 
 function resolveActingUser(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   services: SlackInboxItemServices,
   payload: SlackInteractivePayload,
   target: CardTarget,

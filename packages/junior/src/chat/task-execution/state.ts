@@ -14,14 +14,10 @@ import type { Lock, StateAdapter } from "chat";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { toOptionalString } from "@/chat/coerce";
-import { getChatConfig } from "@/chat/config";
 import { parseDestination, sameDestination } from "@/chat/destination";
 import { parseStoredSlackActor, type StoredSlackActor } from "@/chat/actor";
 import { inboxItemChangeRecordSchema } from "@/chat/inbox-items/change-record";
-import {
-  getDefaultRedisStateAdapterFor,
-  getStateValues,
-} from "@/chat/state/adapter";
+import { connectedRedisState, getStateValues } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { logException } from "@/chat/logging";
 import { mapBounded } from "@/chat/fan-out";
@@ -824,9 +820,11 @@ function retainedIndexEntries(
   throw new Error(`Unknown conversation index ${indexKey}`);
 }
 
-function redisIndexKey(indexKey: string): string {
-  const prefix = getChatConfig().state.keyPrefix;
-  return [...(prefix ? [prefix] : []), indexKey].join(":");
+function redisIndexKey(
+  keyPrefix: string | undefined,
+  indexKey: string,
+): string {
+  return [...(keyPrefix ? [keyPrefix] : []), indexKey].join(":");
 }
 
 function parseRedisIndexEntries(values: unknown): ConversationIndexEntry[] {
@@ -848,6 +846,7 @@ function parseRedisIndexEntries(values: unknown): ConversationIndexEntry[] {
 
 function redisConversationIndexStore(
   client: RedisCommandClient,
+  keyPrefix: string | undefined,
 ): ConversationIndexStore {
   const upsertBoundedActivityScript = `
     redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
@@ -861,7 +860,7 @@ function redisConversationIndexStore(
 
   return {
     async list(args) {
-      const key = redisIndexKey(args.indexKey);
+      const key = redisIndexKey(keyPrefix, args.indexKey);
       const limit = args.limit;
       const offset = Math.max(0, args.offset ?? 0);
       if (limit === 0) {
@@ -893,12 +892,12 @@ function redisConversationIndexStore(
     async remove(args) {
       await client.sendCommand([
         "ZREM",
-        redisIndexKey(args.indexKey),
+        redisIndexKey(keyPrefix, args.indexKey),
         args.conversationId,
       ]);
     },
     async upsert(args) {
-      const key = redisIndexKey(args.indexKey);
+      const key = redisIndexKey(keyPrefix, args.indexKey);
       if (args.indexKey === CONVERSATION_BY_ACTIVITY_INDEX_KEY) {
         await client.sendCommand([
           "EVAL",
@@ -992,9 +991,12 @@ function emulatedConversationIndexStore(
 async function getConversationIndexStore(
   state: StateAdapter,
 ): Promise<ConversationIndexStore> {
-  const redisStateAdapter = await getDefaultRedisStateAdapterFor(state);
-  if (redisStateAdapter) {
-    return redisConversationIndexStore(redisStateAdapter.getClient());
+  const redis = await connectedRedisState(state);
+  if (redis) {
+    return redisConversationIndexStore(
+      redis.adapter.getClient(),
+      redis.keyPrefix,
+    );
   }
   return emulatedConversationIndexStore(state);
 }

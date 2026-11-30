@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Context } from "@earendil-works/pi-ai/compat";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
+import { getChatConfig } from "@/chat/config";
 import {
+  createAppState,
   getStateAdapter,
   getStateValues,
   setStateValues,
@@ -44,6 +46,26 @@ describe("batched Redis state values", () => {
 
     await setStateValues(state, [{ key: batched, value: { seq: 2 } }], 60_000);
     await expect(state.get(batched)).resolves.toEqual({ seq: 2 });
+  });
+
+  it("keeps each app state's batched keys under its own key prefix", async () => {
+    const config = getChatConfig();
+    const other = createAppState({
+      ...config,
+      state: { ...config.state, keyPrefix: `junior_test_${randomUUID()}` },
+    });
+    try {
+      const key = `prefixed-${randomUUID()}`;
+      await setStateValues(other, [{ key, value: { seq: 3 } }], 60_000);
+
+      await expect(getStateValues(getStateAdapter(), [key])).resolves.toEqual([
+        null,
+      ]);
+      await expect(getStateValues(other, [key])).resolves.toEqual([{ seq: 3 }]);
+      await expect(other.get(key)).resolves.toEqual({ seq: 3 });
+    } finally {
+      await other.close();
+    }
   });
 
   it("stores the images of a cache warming snapshot in one batch", async () => {

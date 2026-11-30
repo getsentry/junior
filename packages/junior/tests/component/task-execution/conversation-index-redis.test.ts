@@ -40,9 +40,12 @@ const redis = vi.hoisted(() => {
 
 vi.mock("@/chat/state/adapter", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/chat/state/adapter")>()),
-  getDefaultRedisStateAdapterFor: async (state: StateAdapter) =>
+  connectedRedisState: async (state: StateAdapter) =>
     state === redis.state
-      ? { getClient: () => ({ sendCommand: redis.sendCommand }) }
+      ? {
+          adapter: { getClient: () => ({ sendCommand: redis.sendCommand }) },
+          keyPrefix: undefined,
+        }
       : undefined,
 }));
 

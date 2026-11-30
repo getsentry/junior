@@ -107,7 +107,7 @@ async function toRelatedConversation(
 }
 
 async function rankRelatedConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
   conversationId: string,
   query: string,
@@ -174,7 +174,7 @@ async function rankRelatedConversations(
  * requests get none.
  */
 export async function findRelatedConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim().slice(0, MAX_QUERY_CHARS);

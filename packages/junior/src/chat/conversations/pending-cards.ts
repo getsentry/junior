@@ -148,7 +148,7 @@ async function readConversationOwner(
     .orderBy(isSpaceRoot(juniorConversations))
     .limit(1);
   return row?.identityId
-    ? (await readIdentityByIdFromSql(db, row.identityId))?.user
+    ? (await readIdentityByIdFromSql(app, db, row.identityId))?.user
     : undefined;
 }
 

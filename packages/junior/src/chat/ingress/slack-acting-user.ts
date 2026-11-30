@@ -14,7 +14,7 @@ import type { SlackInteractivePayload } from "./slack-payload";
  * a note to sign in.
  */
 export async function resolveSlackActingUser(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   args: {
     /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
