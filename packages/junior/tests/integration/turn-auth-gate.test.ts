@@ -1,0 +1,257 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
+import { getAppContext } from "@/app/context";
+import { getConversationEventStore, getSqlExecutor } from "@/chat/db";
+import { authorizationCompletedText } from "@/chat/pi/conversation-events";
+import type { ToolDefinition } from "@/core/tool";
+import { clearWait } from "@/core/turn/wait";
+import { withAuthGate } from "@/turn-steps/auth-gate";
+import { findTurnRequester } from "@/turn-steps/requester";
+import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
+import { createEvalOAuthAccountApp } from "../fixtures/eval-oauth-account";
+import { createAssistantMessage } from "../fixtures/model-stream";
+import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { resetTestEnv } from "../fixtures/stub-env";
+import {
+  ACTOR,
+  createTurnHarness,
+  type TurnHarness,
+} from "../fixtures/turn-harness";
+import { resetSlackApiMockState } from "../msw/handlers/slack-api";
+
+// A sandbox call of a core Turn that finds missing credentials, through the
+// host's sign-in gate and main's OAuth link delivery. Only Slack and the
+// model are fakes.
+
+const PROVIDER = "eval-oauth";
+const REASON = `auth:plugin:${PROVIDER}`;
+const LINK_TTL_MS = 10 * 60_000;
+
+// What the sandbox's `bash` gives when egress finds no credential.
+const bash: ToolDefinition = {
+  name: "bash",
+  description: "Runs a command.",
+  parameters: { type: "object", properties: {} },
+  replay: "never",
+  execute: () =>
+    Promise.resolve({
+      content: [{ type: "text", text: "401 Unauthorized" }],
+      details: {
+        exit_code: 30,
+        auth_required: {
+          provider: PROVIDER,
+          grant: { name: "default", access: "read" },
+          authorization: { type: "oauth", provider: PROVIDER },
+          createdAtMs: Date.now(),
+        },
+      },
+    }),
+};
+
+function bashCallReply(id = "call-1") {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name: "bash", arguments: {}, id }],
+  });
+}
+
+let harness: TurnHarness;
+
+async function startHarness() {
+  harness = await createTurnHarness({
+    tools: async (turn) => {
+      const deps = { executor: getSqlExecutor(), app: getAppContext() };
+      const requester = await findTurnRequester(deps, turn);
+      return {
+        definitions: [withAuthGate(deps, turn, requester, bash)],
+        close: () => {},
+      };
+    },
+  });
+  onTestFinished(() => harness.close());
+}
+
+async function authorizationRequests() {
+  const events = await getConversationEventStore().loadEventsOfType(
+    harness.conversationId,
+    "authorization_requested",
+  );
+  return events.map(({ data }) => data);
+}
+
+function toolResults() {
+  return harness
+    .history()
+    .then((messages) =>
+      messages.filter((message) => message.role === "toolResult"),
+    );
+}
+
+describe("the sign-in gate of a core Turn", () => {
+  beforeEach(async () => {
+    resetSlackApiMockState();
+    resetTestEnv({
+      EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
+      EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
+      JUNIOR_BASE_URL: "https://junior.example.com",
+    });
+    await createEvalOAuthAccountApp({ id: "eval-account-1" });
+  });
+
+  afterEach(() => resetTestEnv());
+
+  it("sends the person a private link, records the request, and waits until the link expires", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const before = Date.now();
+    const { turnId } = await harness.send({ text: "List my issues." });
+
+    await harness.runUntilIdle();
+
+    const turn = await harness.turn(turnId);
+    expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
+    const untilMs = turn.waitUntil!.getTime();
+    expect(untilMs).toBeGreaterThanOrEqual(before + LINK_TTL_MS - 1_000);
+    expect(untilMs).toBeLessThanOrEqual(Date.now() + LINK_TTL_MS + 1_000);
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    expect(slackApiOutbox.calls("chat.postMessage")).toEqual([]);
+    await expect(authorizationRequests()).resolves.toEqual([
+      {
+        type: "authorization_requested",
+        kind: "plugin",
+        provider: PROVIDER,
+        actorId: ACTOR.userId,
+        authorizationId: `${turnId}:plugin:${PROVIDER}`,
+        delivery: "private_link_sent",
+        turnId,
+        expiresAtMs: expect.any(Number),
+      },
+    ]);
+    const [request] = await authorizationRequests();
+    expect(request).toMatchObject({ expiresAtMs: untilMs });
+    await expect(toolResults()).resolves.toEqual([
+      expect.objectContaining({
+        isError: false,
+        content: [
+          {
+            type: "text",
+            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in.",
+          },
+        ],
+      }),
+    ]);
+  });
+
+  it("keeps the link and the reason when the same Turn needs the same sign-in again", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply("call-1"), bashCallReply("call-2")]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    const first = await harness.turn(turnId);
+
+    // A follow-up of the same person joins the waiting Turn and runs it.
+    await harness.send({ text: "Any news?" });
+    await harness.runUntilIdle();
+
+    await expect(modelCalls()).resolves.toHaveLength(2);
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+      waitUntil: first.waitUntil,
+    });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    await expect(authorizationRequests()).resolves.toHaveLength(1);
+    expect((await toolResults()).at(-1)).toMatchObject({
+      content: [
+        {
+          text: "Eval OAuth needs the person to sign in. The private sign-in link that they already have still works. The Turn waits until they sign in.",
+        },
+      ],
+    });
+  });
+
+  it("continues with main's note that the sign-in completed when the wait clears", async () => {
+    await startHarness();
+    await setModelReplies([
+      bashCallReply(),
+      createAssistantMessage({ type: "text", text: "Three issues." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+
+    await clearWait(harness.engineCtx, {
+      conversationId: harness.conversationId,
+      reason: REASON,
+    });
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    const calls = await modelCalls();
+    expect(calls[1]!.messages.at(-1)).toEqual(
+      expect.objectContaining({
+        role: "user",
+        parts: [
+          expect.objectContaining({
+            text: authorizationCompletedText({
+              kind: "plugin",
+              provider: PROVIDER,
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
+  it.each([
+    {
+      name: "an Automation run on system credentials",
+      source: { kind: "scheduled_automation" },
+      actor: { platform: "system", name: "automation" },
+      text: `This run uses system credentials, which have no ${PROVIDER} access. Switch it to creator credentials and connect a ${PROVIDER} account.`,
+    },
+    {
+      name: "a child agent on its requester's credentials",
+      source: { kind: "parent_message" },
+      actor: ACTOR,
+      text: `This run needs a connected ${PROVIDER} account.`,
+    },
+  ] as const)(
+    "blocks $name without a link or a wait",
+    async ({ source, actor, text }) => {
+      await startHarness();
+      await setModelReplies([
+        bashCallReply(),
+        createAssistantMessage({ type: "text", text: "Blocked." }),
+      ]);
+      const { turnId } = await harness.send({
+        text: "List the issues.",
+        source,
+        actor,
+      });
+
+      await harness.runUntilIdle();
+
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "completed",
+        waitReasons: null,
+      });
+      expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toEqual([]);
+      expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+      await expect(authorizationRequests()).resolves.toEqual([]);
+      await expect(toolResults()).resolves.toEqual([
+        expect.objectContaining({
+          isError: true,
+          content: [{ type: "text", text }],
+        }),
+      ]);
+    },
+  );
+});

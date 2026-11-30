@@ -13,6 +13,7 @@ import { locationSchema } from "@/chat/conversations/location";
 import { instructionProvenanceFor } from "@/chat/conversations/provenance";
 import { resolveRootVisibility } from "@/chat/conversations/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
+import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelSettings } from "@/core/model/client";
@@ -26,6 +27,7 @@ import {
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorConversations } from "@/db/schema";
+import { parseAuthWaitReason } from "./auth-gate";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { isInstructionInput } from "./requester";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
@@ -66,6 +68,15 @@ function formatInput(input: UnreadInput): InputPrompt {
   };
 }
 
+// A cleared sign-in gets main's note that the authorization completed. Any
+// other reason gets a neutral note.
+function resumeNoteText(reason: string): string {
+  const signIn = parseAuthWaitReason(reason);
+  return signIn
+    ? authorizationCompletedText(signIn)
+    : `The wait on ${reason} cleared. Continue the work that waited for it.`;
+}
+
 // The step after a Turn's wait cleared can follow other Turns' replies, so
 // the model gets a note to answer. It is committed like other fragments.
 const resumeNote = fragment("resume-note", {
@@ -75,7 +86,7 @@ const resumeNote = fragment("resume-note", {
     content: [
       {
         type: "text" as const,
-        text: `The wait on ${turn.resumedFrom.join(", ")} cleared. Continue the work that waited for it.`,
+        text: turn.resumedFrom.map(resumeNoteText).join("\n\n"),
       },
     ],
   }),
