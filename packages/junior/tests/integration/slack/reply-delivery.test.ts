@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
@@ -10,6 +9,9 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 function markdownBody(call: CapturedSlackApiCall): string {
   const [block] = call.params["blocks"] as Array<{
@@ -32,7 +34,7 @@ describe("sendSlackReply", () => {
   });
 
   it("posts text with compact attribution in the conversation footer", async () => {
-    const messageTs = await sendSlackReply(getAppContext(), {
+    const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       replyAttribution: {
@@ -75,7 +77,7 @@ describe("sendSlackReply", () => {
   });
 
   it("posts a markdown table with contiguous rows", async () => {
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: [
@@ -110,7 +112,7 @@ describe("sendSlackReply", () => {
       { length: 120 },
       (_, i) => `| shard-${i} | ${1800 + i} tests | ${300 + i}s |`,
     );
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: ["x".repeat(3_000), header, ...rows].join("\n"),
@@ -135,7 +137,7 @@ describe("sendSlackReply", () => {
     // The 4,000-character budget ends inside the second table's header row,
     // so the post splits at the blank line between the tables.
     const prose = "x".repeat(3_900 - 2 - first.length);
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: `${prose}\n\n${first}\n\n${second}`,
@@ -148,7 +150,7 @@ describe("sendSlackReply", () => {
   });
 
   it("returns every posted message timestamp for chunked replies", async () => {
-    const messageTs = await sendSlackReply(getAppContext(), {
+    const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "agent-dispatch:dispatch-1",
       text: "a".repeat(9_000),
@@ -181,7 +183,7 @@ describe("sendSlackReply", () => {
   });
 
   it("keeps the original thread for every chunk", async () => {
-    const messageTs = await sendSlackReply(getAppContext(), {
+    const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: "a".repeat(9_000),
@@ -200,7 +202,7 @@ describe("sendSlackReply", () => {
   });
 
   it("escapes attribution in mrkdwn fallback text", async () => {
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       replyAttribution: {
@@ -243,7 +245,7 @@ describe("sendSlackReply", () => {
       instruction: "Full instructions stay off the preview.",
       warning: null,
     };
-    const timestamps = await sendSlackReply(getAppContext(), {
+    const timestamps = await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "local:cards",
       text: "",
@@ -285,7 +287,7 @@ describe("sendSlackReply", () => {
       title: "Saved issue",
       description: "Steps to reproduce. ".repeat(25),
     };
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: "Here are the issues.",
@@ -332,7 +334,7 @@ describe("sendSlackReply", () => {
   it("posts a card longer than one block as more sections", async () => {
     const warning = "Canary failed on p95 latency. ".repeat(33).trim();
     const description = "Rollout notes for the web tier. ".repeat(15).trim();
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(testApp(), {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       text: "The deploy needs attention.",
@@ -373,7 +375,7 @@ describe("sendSlackReply", () => {
 
   it("does not post empty text", async () => {
     await expect(
-      sendSlackReply(getAppContext(), {
+      sendSlackReply(testApp(), {
         channelId: "C123",
         conversationId: "slack:C123:1700000000.000100",
         text: "   ",
@@ -384,8 +386,10 @@ describe("sendSlackReply", () => {
   });
 
   it("formats plugin references with the Location config and known people", async () => {
-    await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
-    const slack = await upsertIdentity(getAppContext(), getAppContext().sql, {
+    const created = await createApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    });
+    const slack = await upsertIdentity(created.context, created.context.sql, {
       kind: "user",
       provider: "slack",
       providerTenantId: "T123",
@@ -394,8 +398,8 @@ describe("sendSlackReply", () => {
       emailVerified: true,
     });
     await upsertLinkedIdentity(
-      getAppContext(),
-      getAppContext().sql,
+      created.context,
+      created.context.sql,
       slack.userId!,
       {
         kind: "user",
@@ -405,7 +409,7 @@ describe("sendSlackReply", () => {
       },
     );
 
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(created.context, {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       formatting: {
@@ -426,7 +430,7 @@ describe("sendSlackReply", () => {
 
     // A bare Slack user ID stays a Slack mention, not a GitHub login.
     resetSlackApiMockState();
-    await sendSlackReply(getAppContext(), {
+    await sendSlackReply(created.context, {
       channelId: "C123",
       conversationId: "slack:C123:1700000000.000100",
       formatting: { teamId: "T123" },

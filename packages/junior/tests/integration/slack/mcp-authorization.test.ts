@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +15,7 @@ import {
   createPluginAppFixture,
   type PluginAppFixture,
 } from "../../fixtures/plugin-app";
-import { installTestAppContext } from "../../fixtures/app-context";
+import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {
   EVAL_MCP_AUTH_PROVIDER,
@@ -35,10 +34,11 @@ let pluginApp: PluginAppFixture | undefined;
 
 beforeEach(async () => {
   pluginApp = await createPluginAppFixture([EVAL_AUTH_PLUGIN_ROOT]);
-  // Built after the fixture changes the working directory to the app.
-  installTestAppContext({
-    env: { JUNIOR_BASE_URL: "https://junior.example.com" },
-  });
+});
+
+// Built after the fixture changes the working directory to the app.
+const testApp = useAppContext({
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
 });
 
 afterEach(async () => {
@@ -56,8 +56,8 @@ async function askForBudget(
   },
   requests: string[] = [],
 ): Promise<ConversationWorkSlackHarness> {
-  const harness = await createConversationWorkSlackHarness(getAppContext(), {
-    agentRunner: createModelAgentRunnerForRun(getAppContext(), () => {
+  const harness = await createConversationWorkSlackHarness(testApp(), {
+    agentRunner: createModelAgentRunnerForRun(testApp(), () => {
       const stream = createModelStream([
         {
           type: "toolCall",
@@ -85,7 +85,7 @@ async function askForBudget(
 }
 
 async function approve(harness: ConversationWorkSlackHarness, link: string) {
-  await approveMcpAuthorizationLink(getAppContext(), {
+  await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
     conversationWorkQueue: harness.wakes,
@@ -134,7 +134,7 @@ describe("Slack MCP authorization", () => {
 
     await expectNewLinkThenAnswer(harness, user);
     // The callback's completion event pairs with the Turn's request event.
-    const events = await getAppContext()
+    const events = await testApp()
       .sql.db()
       .select({
         type: juniorConversationEvents.type,
@@ -231,7 +231,7 @@ describe("Slack MCP authorization", () => {
     {
       name: "a dashboard stop",
       stop: async (harness: ConversationWorkSlackHarness, threadTs: string) =>
-        await stopConversation(getAppContext(), {
+        await stopConversation(testApp(), {
           conversationId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,

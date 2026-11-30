@@ -5,7 +5,9 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import { getAppContext } from "@/app/context";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
 
 describe("Slack contract: outbound installation token", () => {
   beforeEach(() => {
@@ -18,7 +20,7 @@ describe("Slack contract: outbound installation token", () => {
     await runWithSlackInstallationToken(
       "xoxb-destination-workspace-token",
       () =>
-        postSlackMessage(getAppContext(), {
+        postSlackMessage(testApp(), {
           channelId: "slack:C123",
           text: "hello from another workspace",
         }),
@@ -32,7 +34,7 @@ describe("Slack contract: outbound installation token", () => {
   });
 
   it("posts with the env bot token when no installation token is bound", async () => {
-    await postSlackMessage(getAppContext(), {
+    await postSlackMessage(testApp(), {
       channelId: "slack:C123",
       text: "hello from the default workspace",
     });
