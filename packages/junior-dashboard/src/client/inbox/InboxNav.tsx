@@ -85,14 +85,11 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
-          {/* A 1px lift puts the pin's head on the title's cap height,
-              and its needle hangs like a descender. Its glyph is narrower
-              than a Space tile, so it ends at the column's right edge to
-              keep the tile's gap to the title. */}
+          {/* The pin fills the icon column the way a Space tile does. */}
           {pinned ? (
             <Pin
               aria-label="Pinned"
-              className="size-3.5 translate-x-1 -translate-y-px justify-self-center text-dashboard-text-muted"
+              className="size-4 justify-self-center text-dashboard-text-muted"
               role="img"
             />
           ) : null}

@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -194,6 +195,7 @@ describe("plugin heartbeat", () => {
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -253,6 +255,7 @@ describe("plugin heartbeat", () => {
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 1,
@@ -312,6 +315,7 @@ describe("plugin heartbeat", () => {
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
@@ -353,6 +357,7 @@ describe("plugin heartbeat", () => {
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: sessionId,
       sliceId: 2,
