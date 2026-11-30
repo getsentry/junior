@@ -852,6 +852,55 @@ describe("plugin registry package discovery", () => {
     ]);
   });
 
+  it("rejects sandbox env vars claimed by multiple plugins", async () => {
+    const tempRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "junior-plugin-package-"),
+    );
+    await writePackagedPluginsWithSharedDomain(tempRoot);
+    await fs.writeFile(
+      path.join(tempRoot, "package.json"),
+      JSON.stringify({
+        name: "temp-junior-app",
+        private: true,
+        dependencies: {
+          "@acme/junior-plugin-alpha": "1.0.0",
+          "@acme/junior-plugin-beta": "1.0.0",
+        },
+      }),
+      "utf8",
+    );
+    process.chdir(tempRoot);
+    await setPackages([
+      "@acme/junior-plugin-alpha",
+      "@acme/junior-plugin-beta",
+    ]);
+    const { getAppContext } = await import("@/app/context");
+    const error =
+      'Duplicate sandbox env var "ALPHA_AUTH_TOKEN" in plugin "beta" already declared by plugin "alpha"';
+
+    await setConfig({
+      manifests: {
+        beta: {
+          credentials: {
+            authTokenEnv: "ALPHA_AUTH_TOKEN",
+            domains: ["beta.example.com"],
+          },
+        },
+      },
+    });
+    expect(() => getAppContext().catalog.getProviders()).toThrow(error);
+
+    await setConfig({
+      manifests: {
+        beta: {
+          commandEnv: { ALPHA_AUTH_TOKEN: "1" },
+          credentials: { domains: ["beta.example.com"] },
+        },
+      },
+    });
+    expect(() => getAppContext().catalog.getProviders()).toThrow(error);
+  });
+
   it("rejects PluginCatalogConfig manifest overrides for missing plugins", async () => {
     const tempRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "junior-plugin-package-"),
