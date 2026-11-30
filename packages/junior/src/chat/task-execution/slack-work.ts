@@ -286,7 +286,10 @@ function getPendingRecords(
 
 /** Build the worker run function for queued Slack conversation work. */
 export function createSlackConversationWorker(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   options: CreateSlackConversationWorkerOptions,
 ): (context: ConversationWorkerContext) => Promise<ConversationWorkerResult> {
   return async (context) => {

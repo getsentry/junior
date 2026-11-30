@@ -33,7 +33,7 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
@@ -44,7 +44,7 @@ async function publishFinishedEvent(
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
 ) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
@@ -80,7 +80,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
@@ -134,7 +134,7 @@ export async function processWorkspaceSnapshotJob(
     });
   } catch (error) {
     if (isWorkspaceSnapshotNotReadyError(error)) {
-      await sendNextWorkspaceSnapshotJob(message);
+      await sendNextWorkspaceSnapshotJob(app, message);
       return;
     }
     const afterFailure = await loadSnapshotsForProfile(
@@ -177,12 +177,12 @@ export async function processWorkspaceSnapshotJob(
     return;
   }
 
-  await sendNextWorkspaceSnapshotJob(message);
+  await sendNextWorkspaceSnapshotJob(app, message);
 }
 
 /** Start a snapshot build when no ready snapshot exists. */
 export async function ensureWorkspaceSnapshotBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "queue" | "state">,
   input: {
     workspace: Workspace;
     sendAgain?: boolean;
@@ -205,9 +205,9 @@ export async function ensureWorkspaceSnapshotBuild(
     profileHash: value.hash,
   };
   if (input.sendAgain || current.build) {
-    await sendNextWorkspaceSnapshotJob(message);
+    await sendNextWorkspaceSnapshotJob(app, message);
   } else {
-    await sendWorkspaceSnapshotJob(message);
+    await sendWorkspaceSnapshotJob(app, message);
   }
 
   return "building";

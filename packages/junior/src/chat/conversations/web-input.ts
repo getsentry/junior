@@ -311,7 +311,7 @@ export async function recordWebConversationActivity(args: {
 
 /** Create a Conversation from web input and enqueue its first Message. */
 export async function createAndEnqueueConversation(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   input: CreateConversationInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted> {
@@ -342,17 +342,17 @@ export async function createAndEnqueueConversation(
 
 /** Append one web Message and optionally require an idle Conversation. */
 export function appendAndEnqueueWebMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive: true },
 ): Promise<WebMessageResult>;
 export function appendAndEnqueueWebMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted>;
 export async function appendAndEnqueueWebMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {

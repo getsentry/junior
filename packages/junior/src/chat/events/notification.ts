@@ -419,7 +419,7 @@ async function authorIsCreator(
  * and is applied when the worker runs. A stopped Conversation holds the Event.
  */
 export async function enqueueEventNotification(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     /** Core's decision for the Event author. */
     author?: AuthorTrust;

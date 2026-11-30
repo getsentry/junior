@@ -294,7 +294,7 @@ async function buildSlackInput(args: {
 }
 
 async function persistSlackMessage(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;
@@ -367,7 +367,10 @@ async function persistSlackMessage(
 }
 
 async function routeParsedMessage(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     adapter: SlackAdapter;
     allowedBotUserIds: readonly string[];
@@ -555,7 +558,7 @@ async function routeParsedMessage(
  * thread reply.
  */
 async function ingestChannelMessage(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
@@ -805,7 +808,7 @@ async function handleSlackEvent(args: {
  * recovery, so a failed queue send after the append does not reject it.
  */
 async function persistSlackMentionWithLock(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;

@@ -170,7 +170,7 @@ export async function startChildAgent() {
 export function scheduledHorizon(): CacheWarmupMessage {
   const message = vi
     .mocked(sendCacheWarmup)
-    .mock.calls.map(([sent]) => sent as CacheWarmupMessage)
+    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
     .reverse()
     .find((sent) => sent.kind === "horizon");
   if (!message) throw new Error("No horizon message was scheduled.");
@@ -183,7 +183,7 @@ type WarmupMessage = Extract<CacheWarmupMessage, { kind: "warmup" }>;
 export function scheduledWarmup(): WarmupMessage {
   const message = vi
     .mocked(sendCacheWarmup)
-    .mock.calls.map(([sent]) => sent as CacheWarmupMessage)
+    .mock.calls.map(([, sent]) => sent as CacheWarmupMessage)
     .reverse()
     .find((sent): sent is WarmupMessage => sent.kind === "warmup");
   if (!message) throw new Error("No warmup was scheduled.");

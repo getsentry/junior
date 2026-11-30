@@ -47,7 +47,10 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 
 /** Create the tool that archives one child agent of one conversation. */
 export function createArchiveAgentTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
 ) {
   return zodTool({

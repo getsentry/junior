@@ -127,7 +127,7 @@ async function runPluginHeartbeats(args: {
  * leases, retries, and continuation after the mailbox append succeeds.
  */
 export async function recoverPendingDispatchMailboxAppends(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   args: {
     conversationWorkQueue: ConversationWorkQueue;
     nowMs: number;

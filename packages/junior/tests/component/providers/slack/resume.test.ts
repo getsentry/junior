@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { completedAgentRun } from "@/chat/runtime/agent-run-outcome";
@@ -78,7 +78,7 @@ describe("Slack resume result handling", () => {
     await expect(
       resumeSlackTurn({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         messageText: "Resume the failed turn",
         channelId: "C123",
         threadTs: "1700000000.009",
@@ -139,7 +139,7 @@ describe("Slack resume result handling", () => {
 
     await resumeSlackTurn({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       messageText: "Continue the original request",
       conversationId: "slack:C123:1700000000.015",
       turnId: "turn-invalid-resume-actor",
@@ -178,7 +178,7 @@ describe("Slack resume result handling", () => {
 
     await resumeSlackTurn({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       messageText: "continue this turn",
       conversationId,
       turnId: "turn-resume-dispatch-binding",
@@ -222,7 +222,7 @@ describe("Slack resume result handling", () => {
 
     await resumeSlackTurn({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       messageText: "continue this turn",
       conversationId: "conversation-auth-pause",
       turnId: "turn-auth-pause",
@@ -268,7 +268,7 @@ describe("Slack resume result handling", () => {
 
     await resumeSlackTurn({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       messageText: "Continue the original request",
       conversationId: "slack:C123:1700000000.006",
       turnId: "turn-resume-execution-failure",
@@ -307,7 +307,7 @@ describe("Slack resume result handling", () => {
     await expect(
       resumeSlackTurn({
         app: getAppContext(),
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
         messageText: "continue this turn",
         conversationId: "slack:C123:1700000000.011",
         turnId: "turn-resume-commit-fail",
@@ -350,7 +350,7 @@ describe("Slack resume result handling", () => {
 
     await resumeSlackTurn({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       messageText: "continue this turn",
       conversationId: "slack:C123:1700000000.014",
       turnId: "turn-resume-suspend-fail",

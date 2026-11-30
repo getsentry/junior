@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -52,7 +52,8 @@ function testHeartbeat(
   return heartbeat(request, waitUntil, {
     app: getAppContext(),
     conversationWorkQueue: queue,
-    sendPluginTask: options.sendPluginTask ?? sendVercelPluginTask,
+    sendPluginTask:
+      options.sendPluginTask ?? createVercelPluginTaskSender(getAppContext()),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(getAppContext(), {

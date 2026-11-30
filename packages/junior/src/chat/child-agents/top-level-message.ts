@@ -108,7 +108,10 @@ function renderTopLevelMessageInput(args: {
  * with the same `messageKey` are safe.
  */
 export async function enqueueTopLevelAgentMessage(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     messageKey: string;
     nowMs?: number;

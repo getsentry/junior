@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import type { AssistantThreadStartedEvent } from "@slack/types";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import {
@@ -39,7 +39,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
       app: getAppContext(),
       pausedTurns: createPausedTurns(getAppContext()),
       getSlackAdapter: () => slack,
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     });
 
     await slackRuntime.handleAssistantThreadStarted({
@@ -88,7 +88,7 @@ describe("Slack contract: assistant lifecycle delivery", () => {
         app: getAppContext(),
         pausedTurns: createPausedTurns(getAppContext()),
         getSlackAdapter: () => slack,
-        sendPluginTask: sendVercelPluginTask,
+        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       }),
     };
     const event = {

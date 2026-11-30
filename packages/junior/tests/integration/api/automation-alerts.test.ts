@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -168,7 +168,7 @@ describe("Automation alerts", () => {
   const heartbeat = () =>
     runHeartbeat({
       app: getAppContext(),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
       conversationWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
         conversationWorkQueue: () => fixture.queue,

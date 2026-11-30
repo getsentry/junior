@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { slackEventsApiEnvelope } from "./slack/factories/events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Lock, StateAdapter } from "chat";
@@ -502,7 +502,7 @@ export async function createConversationWorkHarness(
     conversationStore,
     getSlackAdapter: () => adapter,
     queue,
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     ...(options.services ? { services: options.services } : undefined),
   });
   const process = async (
@@ -612,7 +612,7 @@ export async function runTestHeartbeat(
 ): Promise<void> {
   await runHeartbeat({
     app: getAppContext(),
-    sendPluginTask: sendVercelPluginTask,
+    sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     conversationWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => queue,

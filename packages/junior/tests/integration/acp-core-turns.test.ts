@@ -57,7 +57,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
-      coreTurns: createEngineContext(getChatConfig()),
+      coreTurns: createEngineContext(getAppContext()),
       eventStore: getConversationEventStore(),
       queue,
       state,
@@ -89,7 +89,7 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [],
     });
 
-    const engineCtx = createEngineContext(getChatConfig());
+    const engineCtx = createEngineContext(getAppContext());
     const consumers = new Map([
       [
         TURN_WAKE_TOPIC,
@@ -143,7 +143,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,
-      coreTurns: createEngineContext(getChatConfig()),
+      coreTurns: createEngineContext(getAppContext()),
       eventStore: getConversationEventStore(),
       queue,
       state,
@@ -187,7 +187,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
-    const engineCtx = createEngineContext(getChatConfig());
+    const engineCtx = createEngineContext(getAppContext());
     const conversations = createAcpConversations(getAppContext(), {
       sql: getAppContext().sql,
       conversationStore,

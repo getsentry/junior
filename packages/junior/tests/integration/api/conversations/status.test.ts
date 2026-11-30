@@ -24,7 +24,7 @@ import {
 } from "@/chat/task-execution/turn-cursor";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { getAppContext } from "@/app/context";
-import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { neverRunAgentRunner } from "../../../fixtures/agent-runner";
 import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
@@ -146,7 +146,7 @@ describe("conversation status", () => {
       agentRunner: neverRunAgentRunner(),
       app: getAppContext(),
       pausedTurns: createPausedTurns(getAppContext(), { queue: fixture.queue }),
-      sendPluginTask: sendVercelPluginTask,
+      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
     });
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
   });

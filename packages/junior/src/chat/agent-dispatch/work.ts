@@ -164,7 +164,7 @@ export function buildAgentDispatchInboundMessage(
 
 /** Persist dispatch mailbox work before sending its conversation wake-up. */
 export async function enqueueAgentDispatch(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,
 ): Promise<void> {

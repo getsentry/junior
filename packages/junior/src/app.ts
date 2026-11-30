@@ -80,7 +80,7 @@ import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import {
   createVercelPluginTaskCallback,
-  sendVercelPluginTask,
+  createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
   type PluginTaskSendOptions,
 } from "@/chat/plugins/task-queue";
@@ -594,7 +594,7 @@ async function mountApp({
   );
   const sendPluginTask: SendPluginTask = pluginTaskQueue
     ? (message, sendOptions) => pluginTaskQueue.send(message, sendOptions)
-    : sendVercelPluginTask;
+    : createVercelPluginTaskSender(context);
   const backgroundCompactionQueue =
     options?.backgroundCompactionQueue?.((message) =>
       processBackgroundCompaction(context, message),
@@ -832,7 +832,7 @@ async function mountApp({
   // Built after createApp installs the config, so the lease and the queue visibility
   // timeout use this app's functionMaxDurationSeconds.
   const chatConfig = context.config;
-  const engineCtx = createEngineContext(chatConfig);
+  const engineCtx = createEngineContext(context);
   const deploymentDelivery = createDeploymentDelivery(context, {
     getSlackAdapter: getProductionSlackAdapter,
   });

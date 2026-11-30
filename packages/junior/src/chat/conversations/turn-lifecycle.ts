@@ -100,7 +100,7 @@ export interface ConversationTurnLifecycle {
 export class ConversationTurnLifecycleService implements ConversationTurnLifecycle {
   private readonly app: Pick<
     AppContext,
-    "config" | "plugins" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >;
   private readonly events: ConversationEventStore;
   /** Delivers each Turn end to the starter and the Watches. */
@@ -110,7 +110,10 @@ export class ConversationTurnLifecycleService implements ConversationTurnLifecyc
   constructor(
     events: ConversationEventStore,
     options: {
-      app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
+      app: Pick<
+        AppContext,
+        "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+      >;
       state?: StateAdapter | undefined;
       watchQueue: () => ConversationWorkQueue;
     },
@@ -292,7 +295,10 @@ export function turnTerminalKey(turnId: string): string {
 
 /** Build the Turn lifecycle that records Conversation events for `app`. */
 export function getTurnLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
 ): ConversationTurnLifecycleService {
   return new ConversationTurnLifecycleService(app.stores.events, {
     app,
