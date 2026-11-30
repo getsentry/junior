@@ -1,18 +1,8 @@
 import { getAppContext } from "@/app/context";
 import { and, eq } from "drizzle-orm";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createSlackActor } from "@/chat/actor";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
-import { closeDb } from "@/chat/db";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -96,16 +86,11 @@ describe("Slack webhook Turn engine switch", () => {
     await queueServer.close();
   });
 
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
-  });
-
   async function sendSlack(
     envelope: unknown,
     queue = createConversationWorkQueueTestAdapter(),
   ) {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const response = await handleSlackWebhookAndFlush({

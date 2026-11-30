@@ -1,9 +1,8 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { userCustomizationSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { SUITE_EXPERIMENTAL } from "../../../fixtures/suite-experimental";
 import { patchConfig } from "../../../fixtures/config";
@@ -34,10 +33,6 @@ async function putCustomization(
 }
 
 describe("user customization API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("is hidden unless the app opts in", async () => {
     const response = await authenticatedApi().request(
       "http://localhost/api/user-customization",

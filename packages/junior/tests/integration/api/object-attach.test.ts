@@ -1,13 +1,12 @@
 import { getAppContext } from "@/app/context";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { closeDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -130,10 +129,6 @@ describe("attach a linked object", () => {
       ]),
     });
     await recordConversation(["alice@example.com", "bob@example.com"]);
-  });
-
-  afterEach(async () => {
-    await closeDb();
   });
 
   it("saves only the link, once, and tells the next Turn how to read it", async () => {

@@ -1,13 +1,12 @@
 import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeed } from "@/api/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import { renameConversationResponseSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
 
@@ -39,10 +38,6 @@ function rename(
 }
 
 describe("conversation rename API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lets a participant rename a conversation for every viewer", async () => {
     const conversationId = "local:test:rename";
     const store = getAppContext().stores.conversations;

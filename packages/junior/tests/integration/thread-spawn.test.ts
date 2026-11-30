@@ -9,7 +9,6 @@ import { ChildAgentLimitError } from "@/chat/child-agents/errors";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createArchiveAgentTool } from "@/chat/tools/runtime/archive-agent";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
@@ -137,7 +136,6 @@ async function expectStopped(harness: Harness, conversationIds: string[]) {
 
 describe("Thread spawn and archive", () => {
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.useRealTimers();
   });
 

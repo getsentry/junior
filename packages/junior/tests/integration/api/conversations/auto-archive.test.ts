@@ -14,14 +14,12 @@ import {
   conversationAutoArchiveSchema,
   conversationDetailReportSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   saveHeldInput,
   stopConversationTree,
 } from "@/chat/conversations/session-stop";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
@@ -71,8 +69,6 @@ async function addParticipant(args: {
 describe("conversation auto-archive API", () => {
   afterEach(async () => {
     delete process.env["JUNIOR_SCHEDULER_SECRET"];
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it("auto-archives finished work for everyone after one viewer's grace period and respects per-conversation choices", async () => {

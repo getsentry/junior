@@ -23,11 +23,9 @@ const EVAL_OAUTH_PLUGIN_ROOT = path.resolve(
   "../fixtures/plugins/eval-oauth",
 );
 
-type StateAdapterModule = typeof import("@/chat/state/adapter");
 type CapabilitiesFactoryModule = typeof import("@/chat/capabilities/factory");
 type OAuthCallbackModule = typeof import("@/handlers/oauth-callback");
 
-let stateAdapterModule: StateAdapterModule;
 let capabilitiesFactoryModule: CapabilitiesFactoryModule;
 let oauthCallbackModule: OAuthCallbackModule;
 let pluginApp: PluginAppFixture | undefined;
@@ -45,10 +43,9 @@ describe("oauth callback integration", () => {
     pluginApp = await createPluginAppFixture([EVAL_OAUTH_PLUGIN_ROOT]);
     vi.resetModules();
     app = await installFreshAppContext();
-    stateAdapterModule = await import("@/chat/state/adapter");
     capabilitiesFactoryModule = await import("@/chat/capabilities/factory");
     oauthCallbackModule = await import("@/handlers/oauth-callback");
-    await stateAdapterModule.getStateAdapter().connect();
+    await app.state.connect();
   }, 45_000);
 
   afterEach(async () => {
@@ -58,12 +55,10 @@ describe("oauth callback integration", () => {
   }, 45_000);
 
   it("publishes the App Home of the Slack person after the callback", async () => {
-    await stateAdapterModule
-      .getStateAdapter()
-      .set("oauth-state:eval-oauth-state", {
-        userId: "U123",
-        provider: "eval-oauth",
-      });
+    await app.state.set("oauth-state:eval-oauth-state", {
+      userId: "U123",
+      provider: "eval-oauth",
+    });
 
     waitUntilCallbacks.length = 0;
     const response = await oauthCallbackModule.GET(
@@ -122,7 +117,7 @@ describe("oauth callback integration", () => {
     try {
       const state = await createLocalOAuthState(app, callback.port);
       const authorizationUrl = `https://example.com/authorize?state=${encodeURIComponent(state)}`;
-      await stateAdapterModule.getStateAdapter().set(`oauth-state:${state}`, {
+      await app.state.set(`oauth-state:${state}`, {
         userId: "local-cli",
         provider: "eval-oauth",
         destination: {

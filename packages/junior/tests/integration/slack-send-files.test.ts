@@ -1,12 +1,11 @@
 import { getAppContext } from "@/app/context";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import { closeDb } from "@/chat/db";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -129,10 +128,6 @@ async function executeTool<TInput>(
 }
 
 describe("Slack sendFiles", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("sends file-only messages without posting empty text", async () => {
     const tool = createSlackSendFilesTool(
       getAppContext(),

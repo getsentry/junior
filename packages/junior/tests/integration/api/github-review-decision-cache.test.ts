@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { closeDb } from "@/chat/db";
 import {
   cardNode,
   checkRuns,
@@ -18,7 +17,6 @@ import { createPluginTaskQueueTestAdapter } from "../../fixtures/plugin-task-que
 describe("GitHub pull request review decision cache", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("patches the review decision after a review, into the card that a check stored", async () => {

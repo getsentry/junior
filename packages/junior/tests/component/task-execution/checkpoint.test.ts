@@ -109,10 +109,10 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps unfinished turn sessions for one day and terminal sessions for one hour", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     const set = vi.spyOn(stateAdapter, "set");
     const appendToList = vi.spyOn(stateAdapter, "appendToList");
 
@@ -195,9 +195,9 @@ describe("turn checkpoint", () => {
         piMessages: [],
       });
       if (cursorState === "completed") {
-        const { getStateAdapter } = await import("@/chat/state/adapter");
+        const { getAppContext } = await import("@/app/context");
         const indexKey = `junior:turn_cursor:v2:conversation:${conversationId}:index`;
-        const stateAdapter = getStateAdapter();
+        const stateAdapter = getAppContext().state;
         await stateAdapter.delete(indexKey);
         await stateAdapter.appendToList(
           indexKey,
@@ -314,10 +314,10 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps ops metadata in SQL and out of Redis turn-session records", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     const set = vi.spyOn(stateAdapter, "set");
     const usage = { inputTokens: 7, outputTokens: 3 };
 
@@ -359,10 +359,10 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps the durable tool-call total on the Redis resume cursor", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     const set = vi.spyOn(stateAdapter, "set");
 
     await upsertTurnRecord(app, {
@@ -604,7 +604,7 @@ describe("turn checkpoint", () => {
   });
 
   it("stores Source and Actor on the Turn while keeping Destination out of Redis", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { getTurnRecord, listTurnSummaries, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
     const { turnCursorKey } =
@@ -640,7 +640,7 @@ describe("turn checkpoint", () => {
       surface: "slack",
     });
 
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     await stateAdapter.connect();
     const stored = await stateAdapter.get(
       turnCursorKey(conversationId, turnId),
@@ -696,7 +696,7 @@ describe("turn checkpoint", () => {
   });
 
   it("requires v2, keeps the Actor Identity id, and ignores unknown fields in stored turn cursors", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
     const { turnCursorKey } =
@@ -709,7 +709,7 @@ describe("turn checkpoint", () => {
       ...SLACK_ACTOR,
       userId: "U-saved",
     });
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     await stateAdapter.connect();
     await stateAdapter.set(
       turnCursorKey(conversationId, turnId),
@@ -834,10 +834,10 @@ describe("turn checkpoint", () => {
   });
 
   it("reads the conversation recovery index only", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { listTurnSummaries } =
       await import("@/chat/task-execution/turn-cursor");
-    const getList = vi.spyOn(getStateAdapter(), "getList");
+    const getList = vi.spyOn(getAppContext().state, "getList");
 
     await expect(
       listTurnSummaries(app, "slack:C123:bounded-summary"),
@@ -848,10 +848,10 @@ describe("turn checkpoint", () => {
   });
 
   it("ignores unknown and invalid recovery-index entries", async () => {
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { listTurnSummaries } =
       await import("@/chat/task-execution/turn-cursor");
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     await stateAdapter.connect();
     const conversationId = "slack:C123:summary-unknown-fields";
     const indexKey = `junior:turn_cursor:v2:conversation:${conversationId}:index`;
@@ -947,7 +947,7 @@ describe("turn checkpoint", () => {
   it("dual-writes actor identity to SQL without storing it in redis", async () => {
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { turnCursorKey } =
       await import("@/chat/task-execution/turn-cursor-keys");
 
@@ -987,7 +987,7 @@ describe("turn checkpoint", () => {
       state: "paused",
     });
 
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     await stateAdapter.connect();
     const stored = await stateAdapter.get(
       turnCursorKey(conversationId, sessionId),
@@ -2218,7 +2218,7 @@ describe("turn checkpoint", () => {
   it("ignores model context left in an old turn cursor", async () => {
     const { loadTurnCheckpoint } =
       await import("@/chat/task-execution/checkpoint");
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
     const { turnCursorKey } =
       await import("@/chat/task-execution/turn-cursor-keys");
     const { upsertTurnRecord } =
@@ -2245,7 +2245,7 @@ describe("turn checkpoint", () => {
       resumeReason: "yield",
       piMessages: [instruction],
     });
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     const key = turnCursorKey(conversationId, turnId);
     const stored = await state.get(key);
     await state.set(

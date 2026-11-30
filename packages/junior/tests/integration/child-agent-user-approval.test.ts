@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readRootConversation } from "@/chat/child-agents/root-conversation";
 import { webActorFromUser } from "@/chat/conversations/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -7,7 +7,6 @@ import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   prepareSlackParentConversation,
   slackSpawnInput,
@@ -72,10 +71,6 @@ async function recordRootMessage(
 }
 
 describe("user approval for child agents", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("reads an Inbox answer as the user only when its web Identity links to the user's User", async () => {
     const { fixture } = await prepareSlackParentConversation();
     try {

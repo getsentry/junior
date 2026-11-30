@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   canReadInboxItem,
@@ -93,10 +92,6 @@ async function addItem(input: {
 }
 
 describe("inbox item access", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("gives the same readers in search and in get", async () => {
     await conversation(PUBLIC_CONVERSATION, "public");
     await conversation(PRIVATE_CONVERSATION, "private");

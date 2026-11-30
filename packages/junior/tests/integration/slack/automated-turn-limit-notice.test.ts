@@ -1,23 +1,16 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { closeDb } from "@/chat/db";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { stopAtAutomatedTurnLimit } from "@/chat/slack/automated-turn-limit-notice";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
 const conversationId = "slack:C123:1700000000.100";
 
 describe("automated-turn limit notice", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
-  });
-
   it("stops the Conversation and posts no notice in a detached thread", async () => {
     await getAppContext().stores.conversations.recordActivity({
       conversationId,

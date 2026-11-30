@@ -7,14 +7,12 @@ import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { legacyWebActorUserId } from "@/chat/conversations/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
-import { closeDb } from "@/chat/db";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
 import {
   getCapturedSlackApiCalls,
@@ -79,7 +77,6 @@ describe("connections API", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("connects and disconnects a plugin account for the dashboard viewer", async () => {
@@ -210,7 +207,7 @@ describe("connections API", () => {
     // Read the raw keys: the runtime store moves legacy tokens on read.
     const rawStore = new StateAdapterTokenStore(
       getAppContext(),
-      getStateAdapter(),
+      getAppContext().state,
     );
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "legacy-access",

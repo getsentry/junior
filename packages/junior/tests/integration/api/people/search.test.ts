@@ -1,10 +1,9 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getSpaceRoot } from "@/chat/spaces/root";
@@ -50,10 +49,6 @@ async function slackPerson(args: {
 }
 
 describe("people search API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("finds Slack people by word prefixes of their name", async () => {
     await slackPerson({
       email: "burak@example.com",
@@ -156,10 +151,6 @@ async function userSearch(email: string) {
 }
 
 describe("user search API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("ranks exact, then prefix, then substring matches, and returns only picker fields", async () => {
     const viewer = await userSearch("ana@example.com");
     const space = await createSpace(getAppContext(), {

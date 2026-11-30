@@ -39,7 +39,6 @@ import {
   setEventAutomationStatus,
 } from "@/chat/event-automations/store";
 import { runScheduledAutomationHeartbeat } from "@/chat/scheduled-automations/heartbeat";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -472,7 +471,7 @@ describe("event automations", () => {
     // to store it.
     const [completedId, lostId, runningId] = runIds;
     await markDispatchCompleted(getAppContext(), completedId!);
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.delete(getDispatchStorageKey(lostId!));
     // Settling also fills a link that the start write could not set.

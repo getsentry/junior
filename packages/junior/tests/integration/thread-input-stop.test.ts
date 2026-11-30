@@ -1,10 +1,9 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { getConversationStoppedAtMs } from "@/chat/conversations/stop-state";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import {
   getTurnRecord,
@@ -40,10 +39,6 @@ async function stopThread(threadId: string) {
 }
 
 describe("Thread input stop", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it.each([
     { name: "no other input", queued: false, withoutMessage: false },
     { name: "a queued person Message", queued: true, withoutMessage: false },

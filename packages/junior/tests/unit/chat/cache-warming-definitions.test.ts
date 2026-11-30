@@ -12,7 +12,6 @@ import { getAppContext, type AppContext } from "@/app/context";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   installTestAppContext,
   useAppContext,
@@ -166,14 +165,16 @@ describe("cache warming definitions", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     for (const id of [conversationId, newConversationId, oldConversationId]) {
-      await getStateAdapter().delete(`junior:cache_warming:conversation:${id}`);
+      await getAppContext().state.delete(
+        `junior:cache_warming:conversation:${id}`,
+      );
     }
     for (const key of [
       "defs:first_seen:dpl_old",
       "defs:first_seen:dpl_new",
       "defs:fingerprint:local:conversation",
     ]) {
-      await getStateAdapter().delete(`junior:cache_warming:${key}`);
+      await getAppContext().state.delete(`junior:cache_warming:${key}`);
     }
     await Promise.all(deployments.splice(0).map((app) => app.close()));
   });
@@ -184,7 +185,7 @@ describe("cache warming definitions", () => {
   async function warmOldIdlePeriod(
     newPlugins: ReturnType<typeof defineJuniorPlugin>[],
   ) {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -248,7 +249,7 @@ describe("cache warming definitions", () => {
   });
 
   it("keeps warming the newer deployment's idle period after both deployments run for longer than the record TTL", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",

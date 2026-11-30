@@ -44,7 +44,6 @@ function slackSource(threadTs: string) {
   });
 }
 
-type StateAdapterModule = typeof import("@/chat/state/adapter");
 type ThreadStateModule = typeof import("@/chat/runtime/thread-state");
 type PausedTurnModule = typeof import("@/chat/task-execution/paused-turn");
 type RequestDeadlineModule = typeof import("@/chat/runtime/request-deadline");
@@ -54,7 +53,6 @@ type TurnWakeModule = typeof import("@/chat/task-execution/turn-wake");
 type TaskExecutionStoreModule = typeof import("@/chat/task-execution/store");
 
 let app: AppContext;
-let stateAdapterModule: StateAdapterModule;
 let threadStateModule: ThreadStateModule;
 let pausedTurnModule: PausedTurnModule;
 let requestDeadlineModule: RequestDeadlineModule;
@@ -116,7 +114,6 @@ describe("paused turn Slack integration", () => {
 
     vi.resetModules();
     app = await installFreshAppContext();
-    stateAdapterModule = await import("@/chat/state/adapter");
     threadStateModule = await import("@/chat/runtime/thread-state");
     pausedTurnModule = await import("@/chat/task-execution/paused-turn");
     requestDeadlineModule = await import("@/chat/runtime/request-deadline");
@@ -124,7 +121,7 @@ describe("paused turn Slack integration", () => {
     turnWakeModule = await import("@/chat/task-execution/turn-wake");
     taskExecutionStoreModule = await import("@/chat/task-execution/store");
 
-    await stateAdapterModule.getStateAdapter().connect();
+    await app.state.connect();
   });
 
   afterEach(async () => {
@@ -198,7 +195,7 @@ describe("paused turn Slack integration", () => {
         source: "test",
       });
 
-    const stateAdapter = stateAdapterModule.getStateAdapter();
+    const stateAdapter = app.state;
     const oldResumeLock = await stateAdapter.acquireLock(
       conversationId,
       90_000,

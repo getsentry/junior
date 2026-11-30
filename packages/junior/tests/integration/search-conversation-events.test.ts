@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   createWebSource,
@@ -10,7 +10,6 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { embedConversationEvents } from "@/chat/conversations/event-embedding";
 import {
   backfillEventSearchIndex,
@@ -132,10 +131,6 @@ const embedder: PluginEmbedder = {
 };
 
 describe("searchConversationEvents", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("queries bounded stored events and omits replacement history", async () => {
     await recordSlackConversation({
       channelId: "C123",

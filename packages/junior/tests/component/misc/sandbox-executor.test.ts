@@ -178,7 +178,6 @@ import {
 import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { ConfigInput } from "@/config";
@@ -616,7 +615,7 @@ describe("createTestSandbox", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    await disconnectStateAdapter();
+    await getAppContext().state.close();
   });
 
   it("preserves an unopened sandbox reference without rewriting its profile", () => {

@@ -7,9 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
@@ -84,8 +82,8 @@ async function pluginEvents(
 
 describe("Quiet Events", () => {
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
+    await getAppContext().sql.close();
+    await getAppContext().state.close();
   });
 
   // tests/integration/quiet-watch-events.test.ts covers delivery.

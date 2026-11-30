@@ -2,7 +2,6 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { createRedisState } from "@chat-adapter/state-redis";
 import type { RedisStateAdapter } from "@chat-adapter/state-redis";
 import type { Lock, QueueEntry, StateAdapter } from "chat";
-import { getAppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
 import { mapBounded } from "@/chat/fan-out";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
@@ -405,14 +404,4 @@ export async function setStateValues(
     });
   }
   await pipeline.execAsPipeline();
-}
-
-/** Return the state adapter of the app context. */
-export function getStateAdapter(): AppState {
-  return getAppContext().state;
-}
-
-/** Close the app state. Every later use throws. */
-export async function disconnectStateAdapter(): Promise<void> {
-  await getStateAdapter().close();
 }

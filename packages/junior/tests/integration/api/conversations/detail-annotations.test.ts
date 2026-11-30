@@ -4,7 +4,7 @@ import { encodeObjectImageRef } from "@sentry/junior-plugin-api";
 import { sentryPlugin } from "@sentry/junior-sentry";
 import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
@@ -15,7 +15,6 @@ import {
 } from "@/api/schema";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb } from "@/chat/db";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { installTestAppContext } from "../../../fixtures/app-context";
@@ -41,10 +40,6 @@ import { signedInViewer } from "../../../fixtures/user";
 import { mswServer } from "../../../msw/server";
 
 describe("conversation detail annotations", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("only returns annotations to viewers with private-content access", async () => {
     const conversationId = "slack:C-private:annotated-detail";
     await getAppContext().stores.conversations.recordActivity({

@@ -1,8 +1,7 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
-import { closeDb } from "@/chat/db";
 import { patchConfig } from "../fixtures/config";
 import { seedMcpAutomation } from "../fixtures/mcp-tools";
 
@@ -17,10 +16,6 @@ const ids = (result: { runs: Array<{ conversation_id: string }> }) =>
   result.runs.map((run) => run.conversation_id);
 
 describe("listAutomationRuns", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lists the other runs of its own Automation in any channel it may read", async () => {
     const nowMs = Date.now();
     const recordRun = async (args: {

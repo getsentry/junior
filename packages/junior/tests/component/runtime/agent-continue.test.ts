@@ -12,7 +12,6 @@ import {
   releaseConversationWork,
 } from "@/chat/task-execution/store";
 import { processConversationWork } from "@/chat/task-execution/worker";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   getTurnRecord,
   upsertTurnRecord,
@@ -148,7 +147,7 @@ describe("paused turn scheduling", () => {
       await import("@/chat/task-execution/paused-turn");
     const conversationId = "slack:C123:1712345.0006";
     const turnId = "turn_msg_6";
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
 
     await upsertTurnRecord(getAppContext(), {

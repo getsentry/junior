@@ -18,8 +18,6 @@ describe("local OAuth credential sync integration", () => {
 
   afterEach(async () => {
     vi.unstubAllGlobals();
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
     vi.unstubAllEnvs();
   });
 

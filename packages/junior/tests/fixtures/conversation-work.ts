@@ -24,7 +24,6 @@ import {
   runWithNewTurnRequestDeadline,
   runWithTurnRequestDeadline,
 } from "@/chat/runtime/request-deadline";
-import { getStateAdapter } from "@/chat/state/adapter";
 import type {
   ConversationQueueMessage,
   ConversationQueueSendOptions,
@@ -480,7 +479,7 @@ export async function createConversationWorkHarness(
   agentRunner: AgentRunner,
   options: { services?: JuniorRuntimeServiceOverrides } = {},
 ) {
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   const queue = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();

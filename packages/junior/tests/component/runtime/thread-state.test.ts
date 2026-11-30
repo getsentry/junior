@@ -5,7 +5,6 @@ import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -80,7 +79,7 @@ describe("thread sandbox state", () => {
   });
 
   it("writes thread scratch with Junior's 7-day TTL", async () => {
-    const stateAdapter = getStateAdapter();
+    const stateAdapter = getAppContext().state;
     const set = vi.spyOn(stateAdapter, "set");
     const conversationId = "local:test:thread-scratch-ttl";
     await persistThreadStateById(getAppContext(), conversationId, {

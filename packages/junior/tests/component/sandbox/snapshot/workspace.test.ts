@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sandboxCreateMock, sandboxGetMock } = vi.hoisted(() => ({
   sandboxCreateMock: vi.fn(),
@@ -16,7 +16,6 @@ vi.mock("@vercel/sandbox", () => ({
   },
 }));
 
-import { closeDb } from "@/chat/db";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
@@ -29,7 +28,6 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createWorkspace } from "@/chat/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -45,11 +43,6 @@ describe("Workspace snapshot completion", () => {
   beforeEach(() => {
     sandboxCreateMock.mockReset();
     sandboxGetMock.mockReset();
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it("returns a completed snapshot before it stops for the request time limit", async () => {
@@ -387,7 +380,7 @@ describe("Workspace snapshot completion", () => {
       },
       { insertIfMissing: true },
     );
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
 
     const timeoutSpy = vi
       .spyOn(AbortSignal, "timeout")

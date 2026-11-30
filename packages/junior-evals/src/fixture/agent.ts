@@ -9,6 +9,7 @@
  * Vercel Queue transports and `waitUntil` with in-process versions, so it
  * knows when the agent is idle.
  */
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { type HarnessRun } from "vitest-evals/harness";
@@ -20,7 +21,6 @@ import { forkConversationResponseSchema } from "@/api/schema";
 import { createConversationId } from "@/chat/conversations/web-input";
 import { findUserByEmail, resolveViewerUser } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
 import { completeAuthorization, forgetAuthorizations } from "./auth";
@@ -256,7 +256,7 @@ export async function createFixtureAgent(
       // means the Identity is linked to a User, and the next test loses that
       // link, so delete the mark too. Otherwise the next Turn skips the link
       // and its author gets no participant row.
-      const state = getStateAdapter();
+      const state = getAppContext().state;
       await Promise.all(
         authors.map((author) =>
           state.delete(slackAvatarSavedKey(SLACK_TEAM_ID, author.userId)),

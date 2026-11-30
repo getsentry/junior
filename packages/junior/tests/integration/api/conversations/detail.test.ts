@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { installTestAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
@@ -12,7 +12,6 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { conversationDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
-import { closeDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { storeConversationMetadataFixture } from "../../../fixtures/conversation-metadata";
@@ -23,17 +22,12 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
 } from "../../../msw/handlers/slack-api";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   createChild,
   insertLegacyEvent,
 } from "../../../fixtures/dashboard-reporting";
 
 describe("conversation detail API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("returns newly appended events when refreshed", async () => {
     await seedDashboardScale();
     const conversationId = "local:test:refreshed-detail";
@@ -433,7 +427,7 @@ describe("conversation detail API", () => {
       },
     ]);
     // Another instance already asked Slack for USHARED1.
-    await getStateAdapter().set(
+    await getAppContext().state.set(
       "slack-user-names:T123:USHARED1",
       { fullName: "Shared Person" },
       60_000,
@@ -479,7 +473,7 @@ describe("conversation detail API", () => {
     ).toEqual(["UNEW1234"]);
     // Other instances can now skip Slack for UNEW1234.
     expect(
-      await getStateAdapter().get("slack-user-names:T123:UNEW1234"),
+      await getAppContext().state.get("slack-user-names:T123:UNEW1234"),
     ).toEqual({ fullName: "New Person", userName: "new.person" });
     // The summary uses the same lookup as transcript events.
     expect(detail?.summaryMentions).toEqual([

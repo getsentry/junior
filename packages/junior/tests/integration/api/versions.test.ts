@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { and, eq, max } from "drizzle-orm";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -12,7 +12,6 @@ import {
   VERSIONS_CONVERSATION_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { setConversationTitle } from "@/chat/conversations/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -113,10 +112,6 @@ function feedMoved(
 }
 
 describe("versions API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("moves only the token whose read changed", async () => {
     const { app, viewer } = await authenticatedApi();
     await recordRoot(OWN, "private", SLACK_ACTOR);

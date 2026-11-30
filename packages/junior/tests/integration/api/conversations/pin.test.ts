@@ -2,7 +2,7 @@ import { getAppContext } from "@/app/context";
 import { CONVERSATION_DETAIL_VERSION_HEADER } from "@/api/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import {
@@ -15,7 +15,6 @@ import {
   pinConversationResponseSchema,
   reorderPinnedConversationsResponseSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -104,10 +103,6 @@ async function feedIds(viewer: Parameters<typeof readConversationFeed>[1]) {
 }
 
 describe("conversation pin API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("sorts the viewer's pins first, keeps pins on archive, and restores on pin", async () => {
     const older = "local:test:pin-older";
     const newer = "local:test:pin-newer";

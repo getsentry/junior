@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -9,7 +9,6 @@ import {
   conversationEventPageSchema,
   type ConversationReportEvent,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import { purgeConversation } from "@/chat/conversations/retention";
 
 async function recordConversation(conversationId: string): Promise<void> {
@@ -114,10 +113,6 @@ async function readDefaultDetailAndHistory(conversationId: string) {
 }
 
 describe("conversation event list API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("pages backward without gaps", async () => {
     const conversationId = "local:test:paged-events";
     await recordConversation(conversationId);

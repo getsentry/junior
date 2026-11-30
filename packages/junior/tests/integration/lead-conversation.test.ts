@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { createWebSource, type User } from "@sentry/junior-plugin-api";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { canReadConversation } from "@/api/conversations/access";
 import { readConversationFeed } from "@/api/conversations/list";
 import { bindMessageAgent } from "@/chat/child-agents/message";
@@ -16,7 +16,6 @@ import { getSpaceRoot } from "@/chat/spaces/root";
 import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
@@ -124,10 +123,6 @@ async function treeRows(conversationIds: string[]) {
 }
 
 describe("Lead", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("keeps one public root for each Space, named for the Space", async () => {
     const ana = await signedInViewer("lead-ana@example.com");
     const space = await createSpace(getAppContext(), {

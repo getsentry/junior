@@ -22,7 +22,6 @@ import { saveScheduledAutomation } from "@/chat/scheduled-automations/tasks";
 import type { ScheduledAutomation } from "@/chat/scheduled-automations/types";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { renderSlackObjectCard } from "@/chat/slack/object-card";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   createConversationWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
@@ -151,7 +150,6 @@ describe("Slack Work Object details", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("shows an annotation's label and link only within the viewer's Conversation access", async () => {

@@ -3,14 +3,12 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb } from "@/chat/db";
 import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/chat/event-automations/store";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -18,8 +16,8 @@ useDatabase();
 
 describe("event automation match data", () => {
   afterEach(async () => {
-    await closeDb();
-    await disconnectStateAdapter();
+    await getAppContext().sql.close();
+    await getAppContext().state.close();
     vi.restoreAllMocks();
   });
 

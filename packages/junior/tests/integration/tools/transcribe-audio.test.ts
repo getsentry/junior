@@ -6,7 +6,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentDownloadRequest } from "@/chat/attachments/storage";
-import { closeDb } from "@/chat/db";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
@@ -213,7 +212,6 @@ describe("transcribeAudio tool", () => {
   afterEach(async () => {
     unregisterLogs();
     vi.useRealTimers();
-    await closeDb();
   });
 
   it("sends a fresh signed URL to the model and returns a timed transcript", async () => {

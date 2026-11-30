@@ -7,7 +7,6 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import { seedLinkedPerson } from "../fixtures/slack-user";
@@ -49,7 +48,7 @@ describe("plugin Identity dispatch", () => {
   const waitUntil = createWaitUntilCollector();
 
   async function startApp(allowedDomains?: string[]): Promise<void> {
-    await disconnectStateAdapter();
+    await getAppContext().state.close();
     queue = createConversationWorkQueueTestAdapter();
     ({ app } = await createApp({
       ...(allowedDomains ? { allowedDomains } : undefined),

@@ -1,13 +1,12 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   createdPersonalTokenSchema,
   personalTokenListSchema,
 } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 
 function authenticatedApi(email = "person@example.com") {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -36,10 +35,6 @@ async function createToken(
 }
 
 describe("personal token list API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("lists only tokens owned by the authenticated viewer", async () => {
     const ownerApi = authenticatedApi();
     const token = await createToken(ownerApi, "Owner token");

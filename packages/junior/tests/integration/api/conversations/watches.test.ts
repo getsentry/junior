@@ -6,7 +6,6 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { conversationWatchesReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import {
   createTimerWatch,
   createWatch,
@@ -68,7 +67,6 @@ function cancel(
 describe("conversation watches API", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("returns the watches of the Conversation and of its child agents", async () => {

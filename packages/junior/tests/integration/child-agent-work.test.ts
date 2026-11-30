@@ -32,7 +32,6 @@ import {
   getConversationWorkState,
 } from "@/chat/task-execution/store";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
@@ -67,7 +66,6 @@ function parentTaskTurnId(parentId: string, idempotencyKey: string) {
 
 describe("child agent task work", () => {
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

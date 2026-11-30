@@ -19,7 +19,6 @@ import type { JuniorApiEnv } from "@/api/route";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { closeDb } from "@/chat/db";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -35,7 +34,6 @@ import {
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
   juniorConversationParticipants,
@@ -269,7 +267,7 @@ describe("inbox item push", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    await getStateAdapter().connect();
+    await getAppContext().state.connect();
     pushes = [];
     mswServer.use(
       http.post(PUSH_URL, async ({ request }) => {
@@ -287,8 +285,6 @@ describe("inbox item push", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
-    await closeDb();
   });
 
   it("pushes a new ask to its assignee once, and closes it with the next push", async () => {

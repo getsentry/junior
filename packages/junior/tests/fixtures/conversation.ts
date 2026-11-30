@@ -24,10 +24,8 @@ import {
 } from "@/chat/app/conversation-work";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { closeDb } from "@/chat/db";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
-import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
   resolveMailboxTurnWork,
@@ -72,7 +70,7 @@ export type ConversationFixture = {
 export async function createConversationFixture(): Promise<ConversationFixture> {
   const conversationStore = getAppContext().stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(getAppContext(), webTestActor.email);
@@ -87,8 +85,8 @@ export async function createConversationFixture(): Promise<ConversationFixture> 
 
 /** Release state + SQL handles opened by `createConversationFixture`. */
 export async function closeConversationFixture(): Promise<void> {
-  await disconnectStateAdapter();
-  await closeDb();
+  await getAppContext().state.close();
+  await getAppContext().sql.close();
 }
 
 /** Empty-mailbox worker attempt used by resume-routing cases. */

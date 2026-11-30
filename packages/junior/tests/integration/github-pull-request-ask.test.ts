@@ -15,7 +15,6 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   juniorConversations,
   juniorDestinations,
@@ -156,7 +155,6 @@ async function openPullRequest(): Promise<string> {
 
 describe("the ask of a Junior pull request", () => {
   beforeEach(async () => {
-    await disconnectStateAdapter();
     vi.stubEnv("GITHUB_APP_ID", "123");
     vi.stubEnv("GITHUB_INSTALLATION_ID", "456");
     vi.stubEnv(
@@ -174,7 +172,6 @@ describe("the ask of a Junior pull request", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await disconnectStateAdapter();
   });
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {

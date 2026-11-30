@@ -33,7 +33,6 @@ import {
   createSlackConversationWorker,
 } from "@/chat/task-execution/slack-work";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { createSlackActor } from "@/chat/actor";
 import {
@@ -134,7 +133,7 @@ describe("Slack conversation work execution", () => {
 
   it("persists Slack mentions into the durable mailbox and wakes the queue", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -182,7 +181,7 @@ describe("Slack conversation work execution", () => {
 
   it("delivers attachment-only Slack messages through the durable mailbox", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const message = createTestMessage({
@@ -287,7 +286,7 @@ describe("Slack conversation work execution", () => {
   });
 
   it("rejects malformed serialized Slack mailbox metadata", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const malformed = {
@@ -383,7 +382,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not persist Slack mailbox messages without actor ids", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -418,7 +417,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not route edited Slack messages", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
 
     const response = await handleSlackWebhookAndFlush({
@@ -461,7 +460,7 @@ describe("Slack conversation work execution", () => {
 
   it("runs queued Slack mailbox work through the Slack runtime", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: Array<{
@@ -564,7 +563,7 @@ describe("Slack conversation work execution", () => {
 
   it("binds resolved Slack actor before runtime handling", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let capturedMessage: Message | undefined;
@@ -632,7 +631,7 @@ describe("Slack conversation work execution", () => {
 
   it("processes an interrupt before a queued deferred follow-up", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: Array<{
@@ -727,7 +726,7 @@ describe("Slack conversation work execution", () => {
 
   it("processes pending Slack follow-ups before checking idle continuations", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const runNextPausedTurn = vi.fn(async () => false);
@@ -779,7 +778,7 @@ describe("Slack conversation work execution", () => {
 
   it("resumes a paused Slack turn after committing pending input", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: string[] = [];
@@ -863,7 +862,7 @@ describe("Slack conversation work execution", () => {
 
   it("drains only the active author's Slack messages into steering", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
@@ -954,7 +953,7 @@ describe("Slack conversation work execution", () => {
 
   it("leaves a steered web message pending during a Slack turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     await handleSlackWebhookAndFlush({
@@ -1019,7 +1018,7 @@ describe("Slack conversation work execution", () => {
   it("leaves events deferred during an active turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
@@ -1098,7 +1097,7 @@ describe("Slack conversation work execution", () => {
 
   it("defers Slack assistant-thread messages without a mention", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const dmChannelId = "D123";
@@ -1206,7 +1205,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not replay injected Slack mailbox records after lease recovery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1280,7 +1279,7 @@ describe("Slack conversation work execution", () => {
 
   it("terminalizes invalid idle continuation metadata", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1347,7 +1346,7 @@ describe("Slack conversation work execution", () => {
 
   it("binds the destination installation token while recovering idle continuations", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const getInstallation = vi.fn(
       async (teamId: string, isEnterpriseInstall: boolean) => ({
@@ -1398,7 +1397,7 @@ describe("Slack conversation work execution", () => {
 
   it("yields a resumed Run only for a Slack interruption that cannot join its Turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     await requestConversationWork(getAppContext(), {
@@ -1471,7 +1470,7 @@ describe("Slack conversation work execution", () => {
 
   it("terminalizes stale idle continuations skipped by resume startup", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const sessionId = "turn_1712345_0001";
@@ -1567,7 +1566,7 @@ describe("Slack conversation work execution", () => {
 
   it("exposes final attempt state to the runtime failure path", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1610,7 +1609,7 @@ describe("Slack conversation work execution", () => {
 
   it("keeps Slack mailbox records pending when ack fails", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1656,7 +1655,7 @@ describe("Slack conversation work execution", () => {
 
   it("marks the terminal Slack delivery attempt before dead-lettering", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1728,7 +1727,7 @@ describe("Slack conversation work execution", () => {
 
   it("posts one fallback reply on the final queued Slack delivery attempt", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const { slackRuntime } = createTestChatRuntime({
@@ -1795,7 +1794,7 @@ describe("Slack conversation work execution", () => {
 
   it("requeues deferred Slack mailbox records without consuming retry attempts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1853,7 +1852,7 @@ describe("Slack conversation work execution", () => {
 
   it("reports lost lease when ack loses the mailbox lease", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -1916,7 +1915,7 @@ describe("Slack conversation work execution", () => {
 
   it("completes Slack mailbox work when the handler finishes after the soft deadline", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -1966,7 +1965,7 @@ describe("Slack conversation work execution", () => {
 
   it("yields Slack mailbox work after a persisted safe boundary", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -2028,7 +2027,7 @@ describe("Slack conversation work execution", () => {
 
   it("keeps yielded executor outcomes resumable without failure recovery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;

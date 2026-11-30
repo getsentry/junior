@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { guardianAppDeps } from "../fixtures/guardian-gate";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createResumeState } from "@/chat/agent/resume";
 import { commitMessages } from "@/chat/conversations/projection";
 import { MAX_CONVERSATION_EVENT_SEQ } from "@/chat/conversations/history";
@@ -9,7 +9,6 @@ import { renderCurrentInstruction } from "@/chat/current-instruction";
 import type { PiMessage } from "@/chat/pi/messages";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
-import { closeDb } from "@/chat/db";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -125,10 +124,6 @@ async function recordSlackConversation(args: {
 }
 
 describe("readConversationEvent", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackConversation({
       channelId: "C123",

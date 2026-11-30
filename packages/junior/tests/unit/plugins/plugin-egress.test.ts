@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createPluginEgress } from "@/chat/egress/plugin";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestAppContext } from "../../fixtures/app-context";
 
@@ -32,7 +31,6 @@ describe("plugin egress", () => {
   });
 
   afterEach(async () => {
-    await disconnectStateAdapter();
     vi.restoreAllMocks();
   });
 

@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readConversationDetail } from "@/api/conversations/detail";
 import {
@@ -14,7 +14,6 @@ import {
   conversationDetailReportSchema,
 } from "@/api/schema";
 import { webActorFromUser } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -51,10 +50,6 @@ async function addParticipant(args: {
 }
 
 describe("conversation archive API", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("archives a conversation for everyone and exposes archivedAt on detail", async () => {
     const conversationId = "local:test:archive-route";
     const lastSeenAt = "1970-01-01T00:00:01.000Z";

@@ -14,7 +14,6 @@ import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mswServer } from "../msw/server";
 
 /** Credentialed domain. Its upstream is the echo handler below. */
@@ -172,7 +171,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           if (typeof task === "function") void task();
         },
       });
-      await getStateAdapter().connect();
+      await getAppContext().state.connect();
     });
 
     it(

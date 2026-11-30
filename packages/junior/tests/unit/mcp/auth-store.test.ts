@@ -84,8 +84,8 @@ describe("MCP auth session store", () => {
 
   it("ignores legacy attempt payloads stored under the v2 key", async () => {
     const { getMcpAuthSession } = await import("@/chat/mcp/auth-store");
-    const { getStateAdapter } = await import("@/chat/state/adapter");
-    const state = getStateAdapter();
+    const { getAppContext } = await import("@/app/context");
+    const state = getAppContext().state;
     await state.connect();
     const { encryptSecret } = await import("@/chat/encryption/secret");
     const key = "junior:mcp_oauth_attempt:v2:legacy-auth";
@@ -105,8 +105,8 @@ describe("MCP auth session store", () => {
 
   it("reads attempts saved before encryption", async () => {
     const { getMcpAuthSession } = await import("@/chat/mcp/auth-store");
-    const { getStateAdapter } = await import("@/chat/state/adapter");
-    const state = getStateAdapter();
+    const { getAppContext } = await import("@/app/context");
+    const state = getAppContext().state;
     await state.connect();
     await state.set(
       "junior:mcp_oauth_attempt:v2:plaintext-auth",
@@ -123,14 +123,14 @@ describe("MCP auth session store", () => {
   it("keeps the code verifier encrypted at rest", async () => {
     const { getMcpAuthSession, putMcpAuthSession } =
       await import("@/chat/mcp/auth-store");
-    const { getStateAdapter } = await import("@/chat/state/adapter");
+    const { getAppContext } = await import("@/app/context");
 
     await putMcpAuthSession(getAppContext(), {
       ...buildSession("auth-pkce"),
       codeVerifier: "pkce-verifier",
     });
 
-    const stored = await getStateAdapter().get<string>(
+    const stored = await getAppContext().state.get<string>(
       "junior:mcp_oauth_attempt:v2:auth-pkce",
     );
     expect(stored).toMatch(/^jenc:v1:/);

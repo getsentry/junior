@@ -17,8 +17,6 @@ describe("sandbox egress signal route", () => {
   });
 
   afterEach(async () => {
-    const { disconnectStateAdapter } = await import("@/chat/state/adapter");
-    await disconnectStateAdapter();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });

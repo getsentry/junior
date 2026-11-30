@@ -1,12 +1,11 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import {
   resolveViewerUserFromSql,
   updateViewerDisplayNameFromSql,
 } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
@@ -16,11 +15,6 @@ useDatabase();
 useAppContext();
 
 describe("viewer user", () => {
-  // Each test has its own database, so the identity cache must start empty.
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   it("resolves a known user with its linked identities and no new row", async () => {
     const fixture = await createJuniorSqlFixture();
     try {

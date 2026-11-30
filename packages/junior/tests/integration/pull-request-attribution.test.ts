@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import {
   createEventSource,
@@ -19,7 +19,6 @@ import { upsertIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { createConversationWorkHarness } from "../fixtures/conversation-work";
 import {
@@ -164,10 +163,6 @@ async function prepare() {
 }
 
 describe("pull request attribution", () => {
-  afterEach(async () => {
-    await disconnectStateAdapter();
-  });
-
   // Credentials stay with the Turn Actor. A pull request from a system Turn
   // names the person who started the root Conversation.
   it("names the root Actor when a system Turn gives a child agent work", async () => {

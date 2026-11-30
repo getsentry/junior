@@ -6,9 +6,7 @@ import {
   recordWebConversationActivity,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { closeDb } from "@/chat/db";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   juniorConversationEvents,
   juniorConversations,
@@ -36,7 +34,6 @@ describe("oauth identity link", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("links a Slack connection through a provider-verified email when Slack has no email", async () => {
@@ -51,7 +48,7 @@ describe("oauth identity link", () => {
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "" }),
     });
-    await getStateAdapter().set("oauth-state:eval-oauth-email-link", {
+    await getAppContext().state.set("oauth-state:eval-oauth-email-link", {
       actor: { platform: "slack", teamId: "T0TEST", userId: "U0TEST" },
       provider: "eval-oauth",
       userId: "U0TEST",
@@ -98,7 +95,7 @@ describe("oauth identity link", () => {
       email: "Web.Person@Example.com",
       id: "web-person",
     });
-    await getStateAdapter().set("oauth-state:eval-oauth-web-link", {
+    await getAppContext().state.set("oauth-state:eval-oauth-web-link", {
       actor,
       provider: "eval-oauth",
       userId: actor.userId,
@@ -184,7 +181,7 @@ describe("oauth identity link", () => {
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({ userId: "U0TEST", email: "person@example.com" }),
     });
-    await getStateAdapter().set("oauth-state:google-plugin-link", {
+    await getAppContext().state.set("oauth-state:google-plugin-link", {
       actor: { platform: "slack", teamId: "T0TEST", userId: "U0TEST" },
       provider: "google",
       userId: "U0TEST",

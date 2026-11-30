@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import {
   clearWorkspaceSnapshots,
   invalidateReadySnapshot,
@@ -40,10 +39,6 @@ async function insertReadySnapshot(
 }
 
 describe("Workspace snapshot store", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("keeps one active build and updates only its immutable row", async () => {
     const workspace = await createWorkspace(getAppContext(), {
       name: `snapshot-store-${randomUUID()}`,

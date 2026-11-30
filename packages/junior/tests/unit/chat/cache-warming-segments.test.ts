@@ -16,7 +16,6 @@ import {
 import { createApp } from "@/app";
 import { defineJuniorPlugins } from "@/plugins";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
 import { runCacheWarmup } from "@/chat/cache-warming/warmup";
@@ -73,7 +72,9 @@ describe("cache warming gap segments", () => {
       parentConversationId,
       automationConversationId,
     ]) {
-      await getStateAdapter().delete(`junior:cache_warming:conversation:${id}`);
+      await getAppContext().state.delete(
+        `junior:cache_warming:conversation:${id}`,
+      );
     }
   });
 
@@ -107,10 +108,10 @@ describe("cache warming gap segments", () => {
       vi.useFakeTimers();
       mocks.sendCacheWarmup.mockClear();
       const clearGaps = async () => {
-        await getStateAdapter().delete(
+        await getAppContext().state.delete(
           "junior:cache_warming:gaps:system:1:none",
         );
-        await getStateAdapter().delete(
+        await getAppContext().state.delete(
           `junior:cache_warming:gaps:conversation:${conversationId}:system:1:none`,
         );
       };
@@ -153,7 +154,7 @@ describe("cache warming gap segments", () => {
     "starts an idle period from the ending of an Automation run with a pending %s",
     async (pending) => {
       vi.useFakeTimers({ toFake: ["Date"] });
-      const state = getStateAdapter();
+      const state = getAppContext().state;
       mocks.sendCacheWarmup.mockClear();
       const id =
         pending === "child" ? parentConversationId : automationConversationId;
@@ -343,7 +344,7 @@ describe("cache warming gap segments", () => {
 
     // The person replies right after the horizon message reads the idle
     // period, before it records the no-reply gap.
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     const get = state.get.bind(state);
     vi.spyOn(state, "get").mockImplementationOnce(async (key) => {
       const value = await get(key);
@@ -357,7 +358,7 @@ describe("cache warming gap segments", () => {
 
   it("drops a warmup that arrives after the cache expired without counting a miss", async () => {
     vi.useFakeTimers();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     // People in this segment reply after 8 minutes, so the model would warm.
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
@@ -385,7 +386,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("sends no warmup while the reply's first request runs", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -426,7 +427,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("schedules the horizon when the warmup send fails", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -449,7 +450,7 @@ describe("cache warming gap segments", () => {
   });
 
   it("warms an idle period whose request holds an image over the snapshot limit, up to the image limit", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -563,7 +564,7 @@ describe("cache warming gap segments", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // A day of its own, so the idle periods of the other cases do not count.
     vi.setSystemTime(new Date("2031-03-01T12:00:00.000Z"));
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     for (let i = 0; i < 20; i++) {
       await state.appendToList(
         "junior:cache_warming:gaps:user:1:none",
@@ -650,7 +651,7 @@ describe("cache warming gap segments", () => {
       cacheRetention?: "short" | "long",
     ) => {
       mocks.sendCacheWarmup.mockClear();
-      await getStateAdapter().delete(
+      await getAppContext().state.delete(
         `junior:cache_warming:conversation:${conversationId}`,
       );
       const base = vi.fn();

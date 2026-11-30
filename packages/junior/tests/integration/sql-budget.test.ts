@@ -1,14 +1,9 @@
 import { getAppContext } from "@/app/context";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
-import { closeDb } from "@/chat/db";
+import { describe, expect, it } from "vitest";
 import { measureSql } from "../fixtures/sql-budget";
 
 describe("SQL budget measurement", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("counts statements that start together as one round", async () => {
     const executor = getAppContext().sql;
     // More reads than the pool has connections still share one round.

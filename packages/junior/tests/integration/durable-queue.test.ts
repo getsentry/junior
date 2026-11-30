@@ -18,7 +18,6 @@ import {
 import type { PiMessage } from "@/chat/pi/messages";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
@@ -85,7 +84,7 @@ import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
  * I/O at the adapter boundary.
  */
 async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   const wakes = createConversationWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();

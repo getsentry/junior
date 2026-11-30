@@ -1,14 +1,6 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { createLocalSource, type Destination } from "@sentry/junior-plugin-api";
 
@@ -141,7 +133,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { executeAgentRun } from "@/chat/agent";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import { recordTurnStart } from "../../fixtures/turn-start";
@@ -187,10 +178,6 @@ describe("plugin prompt hook composition", () => {
         }),
       ],
     });
-  });
-
-  afterEach(async () => {
-    await disconnectStateAdapter();
   });
 
   afterAll(() => {

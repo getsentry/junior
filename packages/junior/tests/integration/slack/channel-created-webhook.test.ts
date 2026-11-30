@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -65,7 +64,6 @@ describe("Slack webhook: channel_created", () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     resetSlackApiMockState();
-    await disconnectStateAdapter();
   });
 
   it("joins the new public channel when auto-join is on", async () => {

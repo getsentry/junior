@@ -8,7 +8,6 @@ import { createJuniorApi } from "@/api";
 import { createApp } from "@/app";
 import type { JuniorApiEnv } from "@/api/route";
 import { objectLinksReportSchema } from "@/api/schema";
-import { closeDb } from "@/chat/db";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
@@ -296,7 +295,6 @@ describe("Notion page link cards", () => {
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await closeDb();
   });
 
   it("shows a page card from one read to a viewer whose Notion login opens the page", async () => {

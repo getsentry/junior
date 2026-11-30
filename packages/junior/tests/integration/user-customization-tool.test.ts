@@ -1,8 +1,7 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
-import { closeDb } from "@/chat/db";
 import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -54,10 +53,6 @@ async function updateCustomization(
 }
 
 describe("user customization tool", () => {
-  afterEach(async () => {
-    await closeDb();
-  });
-
   it("exists only when the app opts in, and never for child agents", () => {
     const toolNames = (runtime: ToolRuntimeContext): string[] =>
       Object.keys(createTools([], {}, runtime));

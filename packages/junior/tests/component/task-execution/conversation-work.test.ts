@@ -43,7 +43,6 @@ import {
   verifySignedConversationQueueMessage,
 } from "@/chat/task-execution/queue-signing";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { getStateAdapter } from "@/chat/state/adapter";
 import {
   CONVERSATION_ID,
   SLACK_DESTINATION,
@@ -238,7 +237,7 @@ describe("conversation work execution", () => {
   });
 
   it("does not overwrite malformed persisted conversation work", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const legacyMessage = {
       ...(inboundMessage("legacy") as Record<string, unknown>),
@@ -271,7 +270,7 @@ describe("conversation work execution", () => {
   });
 
   it("rejects unknown mailbox delivery without dropping pending work", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await appendInboundMessage(getAppContext(), {
       message: inboundMessage("unknown-delivery"),
@@ -419,7 +418,7 @@ describe("conversation work execution", () => {
 
   it("retries transient conversation work index lock contention", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = delayIndexLockOnce(getStateAdapter());
+    const state = delayIndexLockOnce(getAppContext().state);
 
     await expect(
       appendAndEnqueueInboundMessage(getAppContext(), {
@@ -444,7 +443,7 @@ describe("conversation work execution", () => {
     const state = delayMutationLockUntil({
       conversationId: CONVERSATION_ID,
       readyAtMs: 3_500,
-      state: getStateAdapter(),
+      state: getAppContext().state,
     });
 
     const append = appendAndEnqueueInboundMessage(getAppContext(), {
@@ -465,7 +464,7 @@ describe("conversation work execution", () => {
   it("recovers an expired lease after the mutation lock ttl elapses", async () => {
     vi.useFakeTimers({ now: 1_000 });
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
 
     await requestConversationWork(getAppContext(), {
@@ -546,7 +545,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps stale active conversation ids when the active index exceeds the activity feed cap", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const staleConversationId = "conversation-stale";
     await state.set(
@@ -578,7 +577,7 @@ describe("conversation work execution", () => {
   });
 
   it("normalizes malformed emulated conversation indexes", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.set(CONVERSATION_ACTIVE_INDEX_KEY, "not-an-index", 60_000);
     await state.set(CONVERSATION_BY_ACTIVITY_INDEX_KEY, "not-an-index", 60_000);
@@ -590,7 +589,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps pending mailbox records in the active index after activity refresh", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     await state.set(CONVERSATION_WORK_STATE_KEY, {
@@ -630,7 +629,7 @@ describe("conversation work execution", () => {
   });
 
   it("rejects an idle execution that still has pending messages", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     const stored = {
@@ -664,7 +663,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps failed execution metadata when pending mailbox work remains", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await appendInboundMessage(getAppContext(), {
       message: inboundMessage("m1"),
@@ -691,7 +690,7 @@ describe("conversation work execution", () => {
   });
 
   it("rejects pending messages with a different conversation destination", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const pendingMessage = inboundMessage("m1");
     await state.set(CONVERSATION_WORK_STATE_KEY, {
@@ -722,7 +721,7 @@ describe("conversation work execution", () => {
   });
 
   it("keeps stored trace context and author Identity ids, and strips unknown trace keys through rewrites", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const traceContext = {
       sentryTrace: "0123456789abcdef0123456789abcdef-0123456789abcdef-1",
@@ -797,7 +796,7 @@ describe("conversation work execution", () => {
 
   it("drops malformed trace context and still processes the message", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.set(CONVERSATION_WORK_STATE_KEY, {
       schemaVersion: 2,
@@ -1325,7 +1324,7 @@ describe("conversation work execution", () => {
       nowMs: 3_000,
     });
 
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     const stored = (await state.get(CONVERSATION_WORK_STATE_KEY)) as {
       execution: { pendingMessages: Array<Record<string, unknown>> };
     };
@@ -1617,7 +1616,7 @@ describe("conversation work execution", () => {
 
   it("acknowledges deliveries for conversation records that fail validation as rejected", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await state.set(CONVERSATION_WORK_STATE_KEY, {
       schemaVersion: 2,
@@ -1959,7 +1958,7 @@ describe("conversation work execution", () => {
   it("does not rewrite mailbox state for an empty drain result", async () => {
     const events: string[] = [];
     const conversationStore = metadataEventsStore(events);
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await appendInboundMessage(getAppContext(), {
       conversationStore,
@@ -2055,7 +2054,7 @@ describe("conversation work execution", () => {
     let currentNowMs = 1_000;
     const observed = observeConversationMutationLock({
       conversationId: CONVERSATION_ID,
-      state: getStateAdapter(),
+      state: getAppContext().state,
     });
     await appendInboundMessage(getAppContext(), {
       message: inboundMessage("m1"),
@@ -2161,7 +2160,7 @@ describe("conversation work execution", () => {
     vi.useFakeTimers({ now: 1_000 });
     let currentNowMs = 1_000;
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     const workerGetKeys: string[] = [];
     const workerState = new Proxy(state, {
       get(target, prop) {
@@ -2400,7 +2399,7 @@ describe("conversation work execution", () => {
 
   it("resumes a stop written after the adapter returns", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     const completionBlocked = deferred<void>();
     const releaseCompletion = deferred<void>();
     const mutationLockKey = `junior:conversation:v2:mutation:${CONVERSATION_ID}`;
@@ -2706,7 +2705,7 @@ describe("conversation work execution", () => {
 
   it("prunes a failed conversation from the active index without a wake", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await appendInboundMessage(getAppContext(), {
       message: inboundMessage("m1"),
@@ -2767,7 +2766,7 @@ describe("conversation work execution", () => {
 
   it("removes unreadable conversation records from the active index and repairs the rest", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     const unreadableConversationId = "slack:C123:9999.0001";
 
@@ -2810,7 +2809,7 @@ describe("conversation work execution", () => {
   });
 
   it("refuses a stale conversation write after the mutation lock is lost", async () => {
-    const state = getStateAdapter();
+    const state = getAppContext().state;
     await state.connect();
     await appendInboundMessage(getAppContext(), {
       message: inboundMessage("m1"),

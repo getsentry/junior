@@ -6,7 +6,6 @@ import { renderTodoDelta } from "@/chat/todos/prompt";
 import { listTodos, setTodoStatusByUser } from "@/chat/todos/store";
 import { parseTodoRef } from "@/chat/todos/tool-output";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
@@ -90,7 +89,6 @@ async function createHarness() {
 describe("updateTodos", () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await disconnectStateAdapter();
   });
 
   it("keeps To-dos with their assignees across calls", async () => {

@@ -9,7 +9,6 @@ import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { getConversationWorkState } from "@/chat/task-execution/store";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { juniorAutomations } from "@/db/schema/automations";
 import { context, execute } from "../../fixtures/event-automations";
@@ -82,7 +81,7 @@ async function postChannelMessage(input: {
   ts: string;
   user?: string;
 }) {
-  const state = getStateAdapter();
+  const state = getAppContext().state;
   await state.connect();
   const slackAdapter = createSlackAdapterFixture();
   const {
@@ -231,7 +230,7 @@ describe("Slack channel-message automations", () => {
     ).not.toContain("slack:C123:1712345.0004");
     const work = await getConversationWorkState({
       conversationId: runConversationId,
-      state: getStateAdapter(),
+      state: getAppContext().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(
       expect.objectContaining({
