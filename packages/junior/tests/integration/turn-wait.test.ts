@@ -1,3 +1,4 @@
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
@@ -372,6 +373,9 @@ describe("a waiting Turn", () => {
   });
 
   it("ends cancelled at its wait_until with the wake that its wait sent", async () => {
+    // A host clock ahead of Postgres must not keep the wait open past its wake.
+    const clock = installTestClock();
+    clock.set(clock.realNow() + 5_000);
     await startHarness([waitTool(REASON)]);
     await setModelReplies([signInCallReply()]);
     const { turnId } = await waitForSignIn();

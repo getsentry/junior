@@ -180,12 +180,13 @@ const ANNOTATED_ALIAS = "annotated_conversations";
 
 /**
  * Match root Conversations where any Conversation in the tree has an
- * Annotation that the filter names. Tools write the Annotation on the
- * Conversation that ran them, which can be a child agent.
+ * Annotation that `matches` accepts, such as `annotationMatches`. Tools
+ * write the Annotation on the Conversation that ran them, which can be a
+ * child agent.
  */
 export function treeHasMatchingAnnotation(
   rootConversationId: AnyPgColumn,
-  filter: AnnotationFilter,
+  matches: SQL,
 ): SQL {
   // An alias, so the outer query's Conversation columns are not shadowed.
   const annotated = alias(juniorConversations, ANNOTATED_ALIAS);
@@ -194,9 +195,6 @@ export function treeHasMatchingAnnotation(
     from ${annotations}
     inner join ${juniorConversations} as ${sql.identifier(ANNOTATED_ALIAS)}
       on ${annotated.conversationId} = ${annotations.conversationId}
-    where ${and(
-      eq(annotated.rootConversationId, rootConversationId),
-      annotationMatches(filter),
-    )}
+    where ${and(eq(annotated.rootConversationId, rootConversationId), matches)}
   )`;
 }

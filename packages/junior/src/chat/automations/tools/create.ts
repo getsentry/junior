@@ -271,7 +271,7 @@ export function createAutomationTool(
           .enum(["creator", "system"])
           .nullable()
           .describe(
-            "Omit or use null for the system default: runs use your own credentials. Use creator only when the creator asks for their connected credentials to be available to the runs.",
+            "Omit or use null for the system default: runs use your own credentials. Use creator only when the creator asks for their connected credentials to be available to the runs. Each run loads its own tools, so do not check access or ask for a connection first.",
           )
           .optional(),
         destination: automationDestinationParam

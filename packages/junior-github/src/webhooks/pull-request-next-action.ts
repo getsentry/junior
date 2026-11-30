@@ -7,7 +7,7 @@ import type { GitHubPullRequestAction } from "../db/schema.js";
 import type {
   GitHubPullRequestActivity,
   GitHubPullRequestMergeState,
-} from "./installation-requests.js";
+} from "./pull-request-merge-state.js";
 
 /** Whether two GitHub logins name the same account. */
 export function sameLogin(a: string, b: string | undefined): boolean {
@@ -120,12 +120,14 @@ export function nextAction(
   // With auto-merge on or in the merge queue, GitHub merges it. A pending
   // review request comes first, even where GitHub requires no review. So
   // does the requester's feedback, because Junior acts next. A pull request
-  // above an open base merges after that base.
+  // above an open base merges after that base. One that failed the merge
+  // queue's checks needs a push before it can merge.
   const canMerge =
     requester.mergeAccess &&
     !state.draft &&
     !state.autoMerge &&
     !state.inMergeQueue &&
+    !state.mergeQueueFailed &&
     !state.baseOpen &&
     !state.reviewPending &&
     !requester.feedback;

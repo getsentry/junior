@@ -8,7 +8,6 @@ import { pluginSubjectKind } from "@/chat/inbox-items/subjects";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
-const WORKING_STATUSES = ["pending", "running", "paused"] as const;
 
 /**
  * Let a plugin tool find other Conversations by the subject of an object of
@@ -49,7 +48,7 @@ export function createPluginConversations(
       // Working Conversations first, so newer idle ones cannot push them
       // past the limit.
       const [working, newest] = await Promise.all([
-        find({ statuses: WORKING_STATUSES }),
+        find({ statuses: ["working"] }),
         find({}),
       ]);
       const seen = new Set(working.map((match) => match.conversationId));
@@ -63,8 +62,7 @@ export function createPluginConversations(
         ...(match.rootConversationId !== match.conversationId
           ? { rootConversationId: match.rootConversationId }
           : undefined),
-        // A Conversation whose Turn failed waits for new input.
-        status: match.status === "failed" ? "idle" : match.status,
+        status: match.status,
         ...(match.summary ? { summary: match.summary } : undefined),
         ...(match.title ? { title: match.title } : undefined),
         updatedAt: new Date(match.updatedAtMs).toISOString(),

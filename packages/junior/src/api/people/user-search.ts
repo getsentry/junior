@@ -9,7 +9,7 @@ import {
 } from "./user-search.query";
 
 /**
- * Find Users to add to a Conversation, such as a Space's Lead. The viewer
+ * Find Users to add to a Conversation, such as a Space's root. The viewer
  * must be able to read it, so who is a Participant does not leak;
  * otherwise it looks missing. The Users are those of this install, which is
  * the tenant of every dashboard Conversation, with or without a Slack

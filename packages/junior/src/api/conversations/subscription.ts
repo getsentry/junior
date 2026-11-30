@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, getSqlExecutor } from "@/chat/db";
 import { setArchivedAt } from "@/chat/conversations/sql/conversation-tree";
 import { touchConversationDetail } from "@/chat/conversations/sql/detail-version";
-import { isLeadConversation } from "@/chat/conversations/sql/participants";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
@@ -189,14 +189,23 @@ export async function leaveConversation(
 /**
  * Archive the tree for everyone when no Participant still has it in their
  * feed. Returns the archive time, or null when a subscriber remains. Runs
- * under the root's row lock. A Lead's tree is its whole Space, which only
- * a Space archive ends, so it never archives here.
+ * under the root's row lock. A Space root's tree is its whole Space, which
+ * only a Space archive ends, so it never archives here.
  */
 async function archiveWithoutSubscribers(
   db: JuniorDatabase,
   rootConversationId: string,
 ): Promise<string | null> {
-  if (await isLeadConversation(db, rootConversationId)) return null;
+  const [spaceRoot] = await db
+    .select({ id: juniorConversations.conversationId })
+    .from(juniorConversations)
+    .where(
+      and(
+        eq(juniorConversations.conversationId, rootConversationId),
+        isSpaceRoot(juniorConversations),
+      ),
+    );
+  if (spaceRoot) return null;
   if (await hasSubscriber(db, rootConversationId)) return null;
   const archivedAt = new Date();
   // Archive the root and each descendant that is not archived, so an

@@ -1,8 +1,4 @@
-import {
-  isCollapsibleActivityEntry,
-  quietTurnEntryKeys,
-  routineEventEntryKeys,
-} from "./TranscriptActivityGroup";
+import { isCollapsibleActivityEntry } from "./TranscriptActivityGroup";
 import { inboxItemIdFromToolCall } from "../inbox/inboxItemFormat";
 import { isMemoryCaptureEvent } from "./conversationMemory";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
@@ -43,8 +39,8 @@ export const UNREAD_MARKER_KEY = "unread-marker";
 
 /**
  * Turn transcript entries into list rows. Runs of collapsible activity,
- * with routine Watch Events, become one group row,
- * a Thread keeps its own row, search drops rows that do not match, and the
+ * with Event messages and quiet replies, become one group row, a Thread
+ * keeps its own row, search drops rows that do not match, and the
  * "New" marker becomes its own row before the first unread row. The Tasks of a Turn move to its end, so they do not split its
  * activity: under its reply, or in a Tasks row when it has no reply yet. A
  * question that Junior asked moves after them, and shows once: at its last
@@ -64,17 +60,8 @@ export function transcriptListRows(input: {
   unread?: TranscriptUnreadRange | undefined;
 }): TranscriptListRow[] {
   const { entries, search } = input;
-  const quietKeys = quietTurnEntryKeys(entries);
-  const routineKeys = routineEventEntryKeys(entries);
-  const cardChildIds = new Set(
-    entries.flatMap((entry) =>
-      entry.kind === "subagent" ? [entry.part.childConversationId] : [],
-    ),
-  );
-  const collapsible = (entry: RenderedTranscriptEntry) =>
-    isCollapsibleActivityEntry(entry, cardChildIds) ||
-    quietKeys.has(entry.key) ||
-    routineKeys.has(entry.key);
+  const startsTurn = (entry: RenderedTranscriptEntry) =>
+    entry.kind === "message" && entry.message.role === "user";
   const matches = (entry: RenderedTranscriptEntry) =>
     search === undefined || entryMatchesSearch(entry, search);
   const claimedActivityKeys = new Set<string>();
@@ -163,28 +150,22 @@ export function transcriptListRows(input: {
       index += 1;
       continue;
     }
-    // A message from a person starts the next Turn. So does a routine
-    // Event, which folds into activity but can still start a Turn.
-    if (
-      entry.kind === "message" &&
-      entry.message.role === "user" &&
-      (!collapsible(entry) || routineKeys.has(entry.key))
-    ) {
-      pushTurnEnd();
-    }
-    if (collapsible(entry)) {
+    // A message from a person starts the next Turn. So does an Event,
+    // which folds into activity.
+    if (startsTurn(entry)) pushTurnEnd();
+    if (isCollapsibleActivityEntry(entry)) {
       const group: RenderedTranscriptEntry[] = [];
       // An entry that moves out leaves the activity on both sides of it as
       // one row.
       while (index < entries.length) {
         const next = entries[index]!;
         if (!moveOut(next)) {
-          if (!collapsible(next)) break;
-          // The Tasks and asks of the Turn before a routine Event go after
-          // that Turn's reply, so the Event starts a new group.
+          if (!isCollapsibleActivityEntry(next)) break;
+          // The Tasks and asks of the Turn before an Event go after that
+          // Turn's reply, so the Event starts a new group.
           if (
             group.length > 0 &&
-            routineKeys.has(next.key) &&
+            startsTurn(next) &&
             (tasks.length > 0 || asks.length > 0)
           ) {
             break;

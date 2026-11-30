@@ -850,6 +850,7 @@ async function mountApp({
       botName: context.config.bot.userName,
       catalog: context.catalog,
       conversationWorkQueue,
+      engineCtx,
     });
   });
 

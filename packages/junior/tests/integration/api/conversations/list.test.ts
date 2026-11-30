@@ -680,6 +680,30 @@ describe("conversation list API", () => {
           }),
         ],
       });
+      // New activity on an older root moves it to the top of the feed.
+      await store.recordActivity({
+        actor: {
+          email: "morgan@example.com",
+          platform: "slack",
+          slackUserId: "U1",
+          teamId: "T1",
+        },
+        conversationId: "slack:C1:morgan-older",
+        destination: {
+          platform: "slack" as const,
+          teamId: "T1",
+          channelId: "C1",
+        },
+        nowMs: 5_000,
+        source: "slack",
+      });
+      await expect(
+        readConversationFeedFromSql({ viewer, limit: 1 }),
+      ).resolves.toMatchObject({
+        conversations: [
+          expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
+        ],
+      });
     } finally {
       await fixture.close();
     }

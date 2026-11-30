@@ -20,6 +20,7 @@ import {
 } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { measureSql } from "../fixtures/sql-budget";
 import {
   juniorConversationParticipants,
   juniorIdentities,
@@ -431,6 +432,26 @@ describe("plugin inbox items", () => {
         inboxItems: Array.from({ length: 101 }, () => merged.inboxItems[0]!),
       }),
     ).rejects.toThrow("more than the limit of 100");
+
+    // One read finds the open items of every entry, so more entries whose
+    // subject has no open item send no more statements.
+    const unopened = (number: number) => ({
+      close: {
+        ...close,
+        subject: {
+          ...NOTICE.subject,
+          id: `https://github.com/getsentry/junior/pull/${number}`,
+        },
+      },
+      conversationId,
+    });
+    const one = await measureSql(() =>
+      changes.apply({ inboxItems: [unopened(947)] }),
+    );
+    const three = await measureSql(() =>
+      changes.apply({ inboxItems: [947, 948, 949].map(unopened) }),
+    );
+    expect(three.sql.statements).toBe(one.sql.statements);
 
     await changes.apply(merged);
     expect(await getInboxItem(getDb(), item!.id)).toMatchObject({

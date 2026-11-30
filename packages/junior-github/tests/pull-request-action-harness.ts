@@ -189,6 +189,24 @@ export function pullRequestAction(
   );
 }
 
+// GitHub returns the later of the last queue removal and force push.
+function lastRemovalOrForcePush(github: GitHubState) {
+  const removal = github.mergeQueueRemoval;
+  const forcePushedAt = github.forcePushedAt;
+  if (forcePushedAt && (!removal || forcePushedAt > removal.at)) {
+    return [{ __typename: "HeadRefForcePushedEvent" }];
+  }
+  return removal
+    ? [
+        {
+          __typename: "RemovedFromMergeQueueEvent",
+          createdAt: removal.at,
+          reason: removal.reason,
+        },
+      ]
+    : [];
+}
+
 /** GitHub state that the mocked REST and GraphQL APIs return. */
 export interface GitHubState {
   autoMerge?: boolean | undefined;
@@ -205,6 +223,10 @@ export interface GitHubState {
   headCommittedAt?: string;
   /** A person added the pull request to the merge queue. */
   inMergeQueue?: boolean;
+  /** The last time the merge queue removed the pull request, and why. */
+  mergeQueueRemoval?: { at: string; reason: string };
+  /** When a person last force-pushed the head branch. */
+  forcePushedAt?: string;
   /** Each pull request read takes the next value. The last one repeats. */
   mergeableStates: Array<string | null>;
   /** When set, the next pull request read waits for it. */
@@ -573,6 +595,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
                 headRefOid: github.headSha ?? "head-1",
                 isDraft: github.draft,
                 isInMergeQueue: github.inMergeQueue ?? false,
+                queueRemovalOrForcePush: {
+                  nodes: lastRemovalOrForcePush(github),
+                },
                 mergeStateStatus: (mergeableState ?? "unknown").toUpperCase(),
                 reviewRequests: {
                   nodes: [
@@ -846,6 +871,7 @@ export function route(
       async update() {},
       delete: unused,
       get: unused,
+      getMany: unused,
       async getOrLoad<T>(key: string, load: () => Promise<{ value: T }>) {
         if (!cached.has(key)) cached.set(key, (await load()).value);
         return cached.get(key) as T;

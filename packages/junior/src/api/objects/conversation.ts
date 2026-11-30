@@ -9,14 +9,9 @@ import { readConversationAccessFromSql } from "../conversations/access";
 import { readFirstHumanMessageTexts } from "../conversations/first-message";
 import { readConversationParticipants } from "../conversations/participants";
 import { conversationSummaryFromStoredConversation } from "../conversations/projection";
-import { readConversationRecordFromSql } from "../conversations/record";
+import { readConversationRecordsFromSql } from "../conversations/record";
 import { conversationObjectCard } from "./cards";
-
-async function readViewerAccess(viewer: User, conversationId: string) {
-  return (
-    await readConversationAccessFromSql(getDb(), [conversationId], viewer)
-  ).get(conversationId);
-}
+import type { PrefetchedObjectCard } from "./link-types";
 
 /**
  * Return whether the viewer sees the private content of the linked
@@ -30,8 +25,9 @@ export async function canViewConversationLink(
   const conversationId = parseDashboardConversationLink(url.href);
   if (!conversationId) return false;
   return (
-    (await readViewerAccess(viewer, conversationId))?.canViewPrivateContent ??
-    false
+    (
+      await readConversationAccessFromSql(getDb(), [conversationId], viewer)
+    ).get(conversationId)?.canViewPrivateContent ?? false
   );
 }
 
@@ -44,35 +40,81 @@ export async function resolveConversationLink(
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const conversationId = parseDashboardConversationLink(url.href);
-  const canonicalUrl = conversationId
-    ? getDashboardConversationLink(conversationId)
-    : undefined;
-  if (!conversationId || !canonicalUrl) return undefined;
-  const record = await readConversationRecordFromSql(conversationId);
-  if (!record) return undefined;
-  const { conversation } = record;
-  const db = getDb();
-  // The card shows what this access allows, so it is read again here.
-  const access = await readViewerAccess(viewer, conversationId);
-  if (!access?.canViewPrivateContent) return undefined;
+  const prefetched = (await prefetchConversationLinks(viewer, [url])).get(
+    url.href,
+  );
+  return prefetched?.canView ? prefetched.object : undefined;
+}
 
-  const [firstTexts, automationTitles, participants] = await Promise.all([
-    readFirstHumanMessageTexts(db, [conversation]),
-    readAutomationTitlesByConversationId([conversation]),
-    readConversationParticipants(db, [conversationId]),
-  ]);
-  return conversationObjectCard({
-    description: conversation.summary,
-    participants: participants.get(conversationId) ?? [],
-    summary: conversationSummaryFromStoredConversation({
-      access,
-      automationTitle: automationTitles.get(conversationId),
-      conversation,
-      durationMs: 0,
-      firstHumanMessageText: firstTexts.get(conversationId),
-      status: record.status,
-    }),
-    url: canonicalUrl,
+/**
+ * Read the cards of many Conversation links, with the viewer's access to
+ * each, in one batch of statements. Returns each link by `href`.
+ */
+export async function prefetchConversationLinks(
+  viewer: User,
+  urls: readonly URL[],
+): Promise<Map<string, PrefetchedObjectCard>> {
+  const links = urls.flatMap((url) => {
+    const conversationId = parseDashboardConversationLink(url.href);
+    const canonicalUrl = conversationId
+      ? getDashboardConversationLink(conversationId)
+      : undefined;
+    return conversationId && canonicalUrl
+      ? [{ canonicalUrl, conversationId, href: url.href }]
+      : [];
   });
+  const ids = [...new Set(links.map((link) => link.conversationId))];
+  const db = getDb();
+  const [records, accesses] = await Promise.all([
+    readConversationRecordsFromSql(ids),
+    readConversationAccessFromSql(db, ids, viewer),
+  ]);
+  // The card shows only what the viewer's access allows.
+  const visible = ids.flatMap((id) => {
+    const record = records.get(id);
+    return record && accesses.get(id)?.canViewPrivateContent ? [record] : [];
+  });
+  const conversations = visible.map((record) => record.conversation);
+  const [firstTexts, automationTitles, participants] = await Promise.all([
+    readFirstHumanMessageTexts(db, conversations),
+    readAutomationTitlesByConversationId(conversations),
+    readConversationParticipants(
+      db,
+      conversations.map((conversation) => conversation.conversationId),
+    ),
+  ]);
+  return new Map(
+    links.map(
+      ({
+        canonicalUrl,
+        conversationId,
+        href,
+      }): [string, PrefetchedObjectCard] => {
+        const access = accesses.get(conversationId);
+        const record = records.get(conversationId);
+        if (!access?.canViewPrivateContent) return [href, { canView: false }];
+        if (!record) return [href, { canView: true }];
+        const { conversation } = record;
+        return [
+          href,
+          {
+            canView: true,
+            object: conversationObjectCard({
+              description: conversation.summary,
+              participants: participants.get(conversationId) ?? [],
+              summary: conversationSummaryFromStoredConversation({
+                access,
+                automationTitle: automationTitles.get(conversationId),
+                conversation,
+                durationMs: 0,
+                firstHumanMessageText: firstTexts.get(conversationId),
+                status: record.status,
+              }),
+              url: canonicalUrl,
+            }),
+          },
+        ];
+      },
+    ),
+  );
 }

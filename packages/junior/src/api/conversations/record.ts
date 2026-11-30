@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/chat/db";
 import type { Conversation } from "@/chat/conversations/store";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
@@ -162,9 +162,23 @@ export function conversationRecordFromRow(
 export async function readConversationRecordFromSql(
   conversationId: string,
 ): Promise<ConversationRecord | undefined> {
-  const rows = await selectConversationRecords(getDb())
-    .where(eq(juniorConversations.conversationId, conversationId))
-    .limit(1);
-  const row = rows[0];
-  return row ? conversationRecordFromRow(row) : undefined;
+  return (await readConversationRecordsFromSql([conversationId])).get(
+    conversationId,
+  );
+}
+
+/** Read the records of many Conversations in one statement, by id. */
+export async function readConversationRecordsFromSql(
+  conversationIds: readonly string[],
+): Promise<Map<string, ConversationRecord>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await selectConversationRecords(getDb()).where(
+    inArray(juniorConversations.conversationId, [...conversationIds]),
+  );
+  return new Map(
+    rows.map((row) => [
+      row.conversation.conversationId,
+      conversationRecordFromRow(row),
+    ]),
+  );
 }

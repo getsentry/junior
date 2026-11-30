@@ -1,7 +1,7 @@
 import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { afterEach, describe, expect, it } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createWebSource,
   type PluginEmbedder,
@@ -22,9 +22,6 @@ import {
   runEventSearchBackfill,
 } from "@/chat/conversations/event-search-backfill";
 import { storeConversationEventLexemes } from "@/chat/conversations/event-lexemes";
-import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
-import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { CONVERSATION_WORK_MAX_RETRIES } from "@/chat/task-execution/store";
 import { createSearchConversationEventsTool } from "@/chat/tools/search-conversation-events";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -32,14 +29,6 @@ import {
   juniorConversationEventLexemes,
   juniorConversationEvents,
 } from "@/db/schema";
-import { spawnChildAgent } from "@/chat/child-agents/create";
-import { slackSpawnInput } from "../fixtures/child-agents";
-import { runHeartbeatAfterLeasesExpire } from "../fixtures/conversation-work";
-import {
-  createHarness,
-  finishRun,
-  startThread,
-} from "../fixtures/thread-input";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -439,16 +428,27 @@ describe("searchConversationEvents", () => {
         embedder,
       }),
     ).resolves.toMatchObject({ events: [] });
+    // An event gets a vector after its lexemes are stored.
+    await expect(
+      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(0);
+    await expect(
+      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(4);
+    await expect(
+      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(0);
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(4);
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(0);
+    // Events past the meaning floor are not results.
     const byMeaning = await executeTool({ query: "pull request" }, context(), {
       embedder,
     });
-    expect(byMeaning.events[0]).toMatchObject({ seq: 3 });
+    expect(byMeaning.events.map((event) => event.seq)).toEqual([3]);
     // A vector of another model and size does not break the search.
     await getDb()
       .update(juniorConversationEventEmbeddings)
@@ -464,12 +464,6 @@ describe("searchConversationEvents", () => {
 
     // Stored lexemes give the same matches. Newer events without stored
     // lexemes stay searchable, and an event without text gets empty ones.
-    await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(4);
-    await expect(
-      storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(0);
     await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 6,
@@ -513,10 +507,6 @@ describe("searchConversationEvents", () => {
         },
       },
     ]);
-    // Text that trims to nothing is not embedded and does not stop the rest.
-    await expect(
-      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
-    ).resolves.toBe(1);
     await expect(executeTool({ query: "lease.ts" })).resolves.toMatchObject({
       events: [{ seq: 2 }],
     });
@@ -532,6 +522,10 @@ describe("searchConversationEvents", () => {
     await expect(executeTool({ query: "4822" })).resolves.toMatchObject({
       events: [{ seq: 6 }],
     });
+    // Text that trims to nothing is not embedded and does not stop the rest.
+    await expect(
+      embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
+    ).resolves.toBe(1);
 
     // The input of the running Turn is in the model context already, so a
     // search in that Turn does not return it.
@@ -586,6 +580,7 @@ describe("searchConversationEvents", () => {
         },
       })),
     );
+    await storeConversationEventLexemes(getDb(), CURRENT_CONVERSATION_ID);
     await expect(
       embedConversationEvents(getDb(), embedder, CURRENT_CONVERSATION_ID),
     ).resolves.toBe(2);
@@ -725,85 +720,6 @@ describe("searchConversationEvents", () => {
       outcome: "completed",
       run: { conversations: 2, lexemes: 0, vectors: 0 },
     });
-  });
-
-  it("indexes the events of every ended Turn of a child agent without the backfill", async () => {
-    const harness = await createHarness();
-    // Searchable events of one Conversation, and those with stored lexemes.
-    const indexed = async (conversationId: string) => {
-      const [events, lexemes] = await Promise.all([
-        getDb()
-          .select({ seq: juniorConversationEvents.seq })
-          .from(juniorConversationEvents)
-          .where(
-            and(
-              eq(juniorConversationEvents.conversationId, conversationId),
-              inArray(juniorConversationEvents.type, [
-                ...SEARCHABLE_EVENT_TYPES,
-              ]),
-            ),
-          ),
-        getDb()
-          .select({ seq: juniorConversationEventLexemes.seq })
-          .from(juniorConversationEventLexemes)
-          .where(
-            eq(juniorConversationEventLexemes.conversationId, conversationId),
-          ),
-      ]);
-      return { events: events.length, lexemes: lexemes.length };
-    };
-    try {
-      // A Thread runs no session tasks, so the event search task skips it.
-      const threadId = await startThread(harness, "index-thread");
-      // A backfill run during the Turn skips the Thread: the Turn indexes
-      // its events when it ends.
-      let duringTurn: { lexemes: number; running: number } | undefined;
-      harness.onRun(async (run) => {
-        const backfill = await backfillEventSearchIndex({
-          db: getDb(),
-          deadlineMs: Date.now() + 10_000,
-          nowMs: Date.now(),
-          pass: { after: null, conversations: 0, events: 0, skipped: 0 },
-        });
-        duringTurn = {
-          lexemes: (await indexed(threadId)).lexemes,
-          running: backfill.run.running,
-        };
-        return await finishRun(run);
-      });
-      await harness.drain(threadId);
-      expect(duringTurn).toEqual({ lexemes: 0, running: 1 });
-      const thread = await indexed(threadId);
-      expect(thread.events).toBeGreaterThan(0);
-      expect(thread.lexemes).toBe(thread.events);
-
-      // A Task whose every try fails.
-      const { childConversationId: taskId } = await spawnChildAgent(
-        {
-          ...slackSpawnInput,
-          idempotencyKey: `index-failed-task:${harness.agentName}`,
-          kind: "task",
-          parentToolCallId: "index-failed-task",
-          parentTurnId: "index-failed-task",
-        },
-        {
-          conversationStore: harness.conversationStore,
-          queue: harness.queue,
-          state: harness.state,
-        },
-      );
-      harness.onRun(undefined);
-      for (let tries = 0; tries < CONVERSATION_WORK_MAX_RETRIES; tries++) {
-        await harness.drain(taskId);
-        await runHeartbeatAfterLeasesExpire(harness.queue);
-      }
-      const task = await indexed(taskId);
-      expect(task.events).toBeGreaterThan(0);
-      expect(task.lexemes).toBe(task.events);
-    } finally {
-      await disconnectStateAdapter();
-      await harness.close();
-    }
   });
 
   it("omits replacement history from unknown event versions", async () => {

@@ -89,6 +89,9 @@ const memoryCache: PluginCache = {
   async get() {
     return undefined;
   },
+  async getMany(keys) {
+    return keys.map(() => undefined);
+  },
   async getOrLoad(_key, load) {
     return (await load()).value;
   },
@@ -3098,6 +3101,8 @@ WHERE id = '${superseded.memory.id}'
       const mangoMemory = "Favorite CLI QA snack is mango chips.";
       const oldMemory = "Prefers superseded memories to keep old vectors.";
       const expiredMemory = "Prefers expired memories to keep old vectors.";
+      const legacyMemory =
+        "Prefers memories of the last release to embed once.";
       const query = "client rendering library";
       const oldStore = createMemoryStore(memoryDb(fixture), slackContext(), {
         embedder: createTestEmbedder({
@@ -3143,6 +3148,7 @@ WHERE id = '${expired.memory.id}'
         {
           [reactMemory]: unitEmbedding(1, 1024),
           [mangoMemory]: unitEmbedding(2, 1024),
+          [legacyMemory]: unitEmbedding(3, 1024),
           [query]: unitEmbedding(1, 1024),
         },
         { dimensions: 1024, model: "new-model" },
@@ -3196,6 +3202,22 @@ WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
 `);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
+
+      // The release before this one writes memories without a content hash
+      // while this one rolls out. The heartbeat embeds them once.
+      await fixture.execute(`
+INSERT INTO junior_memory_memories (
+  id, scope, scope_key, type, subject_type, content,
+  source_platform, source_key, observed_at_ms, created_at_ms
+) VALUES (
+  'legacy-memory', 'public', 'public', 'preference', 'general',
+  '${legacyMemory}', 'slack', 'legacy', ${TEST_NOW_MS}, ${TEST_NOW_MS}
+)
+`);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls.at(-1)).toEqual([legacyMemory]);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls).toHaveLength(4);
     } finally {
       await fixture.close();
     }

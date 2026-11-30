@@ -356,21 +356,37 @@ export async function touchAnnotatedConversations(
   plugin: string,
   subject: ObjectSubject,
 ): Promise<void> {
+  // Lock in id order, as other writes of several Conversation rows do, so
+  // concurrent touches of objects that share Conversations cannot deadlock.
+  const annotated = db.$with("annotated_conversations").as(
+    db
+      .select({ conversationId: juniorConversations.conversationId })
+      .from(juniorConversations)
+      .where(
+        inArray(
+          juniorConversations.conversationId,
+          db
+            .select({ conversationId: table.conversationId })
+            .from(table)
+            .where(
+              and(
+                eq(table.subjectKind, pluginSubjectKind(plugin, subject.kind)),
+                eq(table.subjectId, subject.id),
+              ),
+            ),
+        ),
+      )
+      .orderBy(asc(juniorConversations.conversationId))
+      .for("no key update"),
+  );
   await db
+    .with(annotated)
     .update(juniorConversations)
     .set({ detailVersion: nextDetailVersion })
     .where(
       inArray(
         juniorConversations.conversationId,
-        db
-          .select({ conversationId: table.conversationId })
-          .from(table)
-          .where(
-            and(
-              eq(table.subjectKind, pluginSubjectKind(plugin, subject.kind)),
-              eq(table.subjectId, subject.id),
-            ),
-          ),
+        db.select({ conversationId: annotated.conversationId }).from(annotated),
       ),
     );
 }

@@ -24,7 +24,7 @@ import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-s
 import type {
   ConversationKind,
   ConversationSource,
-  ConversationStatus,
+  ConversationExecutionStatus,
 } from "@/chat/conversations/store";
 
 export const juniorConversations = pgTable(
@@ -75,7 +75,7 @@ export const juniorConversations = pgTable(
     updatedAt: timestamptz("updated_at").notNull(),
     executionUpdatedAt: timestamptz("execution_updated_at"),
     executionStatus: text("execution_status")
-      .$type<ConversationStatus>()
+      .$type<ConversationExecutionStatus>()
       .notNull(),
     runId: text("run_id"),
     lastCheckpointAt: timestamptz("last_checkpoint_at"),
@@ -113,14 +113,14 @@ export const juniorConversations = pgTable(
     // hide it. Keep as fork clears it.
     quickQuestionAt: timestamptz("quick_question_at"),
     // Roots reference themselves; descendants reference the root whose actor
-    // and destination own their privacy boundary. A Space's Lead is the root
+    // and destination own their privacy boundary. A Space's root is the root
     // of every Conversation in its Space.
     rootConversationId: text("root_conversation_id").references(
       (): AnyPgColumn => juniorConversations.conversationId,
     ),
-    // The Space of a Lead. Only a Lead stores it: every other Conversation in
-    // the Space has the Lead as its root and reads it from there
-    // (`rootSpaceIdSql`), so they can never disagree with it.
+    // The Space of a Space's root, of any kind. Only that root stores it:
+    // every other Conversation in the Space has it as its root and reads it
+    // from there (`rootSpaceIdSql`), so they can never disagree with it.
     spaceId: text("space_id").references(() => juniorSpaces.id),
     // Who may read the Conversation (policies/conversation-access.md).
     // Public: anyone. Private: only its root's Participants. Every row of a
@@ -176,6 +176,12 @@ export const juniorConversations = pgTable(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
+    // Roots in feed order. A person's feed walks it and checks each root's
+    // participant row, so it stops at the page without reading child rows.
+    // `nullsFirst` matches a plain `desc` sort.
+    index("junior_conversations_root_activity_idx")
+      .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
+      .where(sql`${table.parentConversationId} is null`),
     index("junior_conversations_active_idx")
       .using(
         "btree",
@@ -206,10 +212,10 @@ export const juniorConversations = pgTable(
       table.conversationId,
       table.rootConversationId,
     ),
-    // One Lead per Space.
-    uniqueIndex("junior_conversations_space_lead_idx")
+    // One root per Space. Only a root stores its Space.
+    uniqueIndex("junior_conversations_space_root_idx")
       .on(table.spaceId)
-      .where(sql`${table.kind} = 'lead'`),
+      .where(sql`${table.spaceId} is not null`),
     // Search reads this exact expression: `conversationSearchVector`.
     index("junior_conversations_search_idx").using(
       "gin",

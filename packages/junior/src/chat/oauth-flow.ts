@@ -42,7 +42,15 @@ export type OAuthStatePayload = {
   resumeConversationId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string | undefined;
+  coreTurn?: CoreTurnLink | undefined;
 };
+
+/**
+ * The core Turn that waits on this sign-in. Only the core sign-in gate sets
+ * it. Main's resume ids stay unset, so main's callback paths do not read a
+ * core Turn as one of its paused Turns.
+ */
+export type CoreTurnLink = { conversationId: string; turnId: string };
 
 type OAuthFlowInput = {
   actorId: string;
@@ -56,9 +64,11 @@ type OAuthFlowInput = {
   resumeSessionId?: string | undefined;
   scope?: string;
   authorization?: OAuthAuthorization | undefined;
+  coreTurn?: CoreTurnLink | undefined;
 };
 
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+/** How long a plugin authorization link works. */
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
 
@@ -73,6 +83,10 @@ const oauthStatePayloadSchema = z.object({
   resumeConversationId: optionalStateStringSchema,
   resumeSessionId: optionalStateStringSchema,
   scope: optionalStateStringSchema,
+  coreTurn: z
+    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .optional()
+    .catch(undefined),
 });
 
 /** Parse OAuth callback state that was persisted before a provider redirect. */
@@ -249,6 +263,7 @@ export async function startOAuthFlow(
         ? { resumeSessionId: input.resumeSessionId }
         : undefined),
       ...(requestedScope ? { scope: requestedScope } : undefined),
+      ...(input.coreTurn ? { coreTurn: input.coreTurn } : undefined),
     } satisfies OAuthStatePayload,
     OAUTH_STATE_TTL_MS,
   );
@@ -279,9 +294,10 @@ export async function startOAuthFlow(
   const authorizationRequest = {
     authorizationUrl,
     label: `Connect your ${formatProviderLabel(provider)} account`,
-    completionText: input.resumeSessionId
-      ? "Once you've authorized, I'll continue automatically."
-      : "Once you've authorized, you'll see a confirmation in Slack.",
+    completionText:
+      input.resumeSessionId || input.coreTurn
+        ? "Once you've authorized, I'll continue automatically."
+        : "Once you've authorized, you'll see a confirmation in Slack.",
   };
   return {
     ok: true,

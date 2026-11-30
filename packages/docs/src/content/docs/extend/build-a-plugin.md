@@ -586,7 +586,8 @@ changed object, write it with `ctx.cache.update(key, next)`. `next` gets the
 cached value and returns the new entry, so the next read needs no provider
 call. When the webhook says only that the cached value is wrong, such as when
 an object moved, drop it with `ctx.cache.delete(key)`, so the next read loads
-it.
+it. To read the entries of many objects, such as a page of cards, use
+`ctx.cache.getMany(keys)`: it reads them all in one round trip.
 
 ```ts
 const role = await ctx.cache.getOrLoad(`role:${repo}:${login}`, async () => ({
@@ -882,8 +883,11 @@ defineJuniorPlugin({
 - **Prefetch.** To load many links in one provider call, add
   `prefetch(ctx, urls)`. Junior calls it once per read of many links with
   every URL that the link type claims, before `canView` and `resolve` run
-  for each URL. A cache-only read does not call it. Write the objects to
-  `ctx.cache`, and never return object data. To tell one URL's card read
+  for each URL. Write the objects to `ctx.cache`, and never return object
+  data. A cache-only read calls it only for a link type with
+  `cacheOnlyReads`, with `ctx.cacheOnly` set. Then read every cache entry
+  that the cards need with one `ctx.cache.getMany`, and return nothing. The
+  card reads of the page use what it read. To tell one URL's card read
   what happened, return a `Map` from `url.href` to an outcome.
   `out_of_time` means the read's time ran out before the object loaded.
   That URL's `canView` and `resolve` in the same read get it as

@@ -269,6 +269,7 @@ struct ConversationCard: View {
   private var stateLabel: String? {
     switch row.treeState {
     case .needsInput: return "Needs input"
+    case .failed: return "Failed"
     case .working: return "Working"
     default: return nil
     }
@@ -322,6 +323,8 @@ struct ConversationCard: View {
           TagChip(label: stateLabel) {
             if row.treeState == .working {
               Spinner(size: 12).foregroundStyle(Tokens.textMuted)
+            } else if row.treeState == .failed {
+              Icon("circle-x", size: 12, stroke: 2.2).foregroundStyle(Color.palette(.rose, 400))
             } else {
               Icon("circle-question-mark", size: 12, stroke: 2.2).foregroundStyle(Tokens.accent)
             }

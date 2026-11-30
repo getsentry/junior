@@ -401,6 +401,64 @@ describe("createPluginAuthOrchestration", () => {
     expect(startOAuthFlow).not.toHaveBeenCalled();
   });
 
+  it("fails when the app has no OAuth config for the provider", async () => {
+    const unconfiguredSignal = {
+      provider: "linear",
+      grant: { name: "default", access: "read" as const },
+      authorization: { type: "oauth" as const, provider: "linear" },
+      createdAtMs: Date.now(),
+    };
+    const orchestration = createPluginAuthOrchestration({
+      abortAgent: vi.fn(),
+      actorId: "U123",
+      userTokenStore: tokenStore(),
+    });
+
+    await expectPluginCredentialFailure(
+      orchestration.maybeHandleAuthSignal({
+        auth_required: unconfiguredSignal,
+      }),
+      {
+        provider: "linear",
+        message:
+          "linear credentials are required but the provider is not configured for OAuth.",
+      },
+    );
+
+    // Without an actor, the missing actor wins over the missing OAuth config.
+    await expectPluginCredentialFailure(
+      createPluginAuthOrchestration({
+        abortAgent: vi.fn(),
+      }).maybeHandleAuthSignal({ auth_required: unconfiguredSignal }),
+      {
+        provider: "linear",
+        message:
+          "linear credentials are required. Please connect your linear account and try again.",
+      },
+    );
+    expect(startOAuthFlow).not.toHaveBeenCalled();
+  });
+
+  it("asks for a direct message when no private channel takes the link", async () => {
+    startOAuthFlow.mockResolvedValue({ ok: true });
+    const abortAgent = vi.fn();
+    const orchestration = createPluginAuthOrchestration({
+      abortAgent,
+      actorId: "U123",
+      source: slackSource,
+      userTokenStore: tokenStore(),
+    });
+
+    await expect(
+      orchestration.maybeHandleAuthSignal({ auth_required: sentryAuthSignal }),
+    ).rejects.toThrow(
+      new Error(
+        "I need to connect your sentry account first, but I wasn't able to send you a private authorization link. Please send me a direct message and try again.",
+      ),
+    );
+    expect(abortAgent).not.toHaveBeenCalled();
+  });
+
   it("preserves auth signal messages when no oauth authorization is available", async () => {
     const orchestration = createPluginAuthOrchestration({
       abortAgent: vi.fn(),

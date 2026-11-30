@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/chat/conversations/watch-events";
 import { getVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/chat/fan-out";
@@ -14,6 +14,7 @@ import { getDb } from "@/chat/db";
 import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import type { JuniorDatabase } from "@/db/db";
+import { juniorInboxItems } from "@/db/schema";
 import type { ShowInboxItem } from "./changes";
 import {
   closeInboxItem,
@@ -26,7 +27,11 @@ import {
   type InboxItemContent,
 } from "./store";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
-import { InboxItemOwnerMismatchError } from "./owner";
+import {
+  InboxItemOwnerMismatchError,
+  inboxItemOwnerId,
+  inboxItemOwnerKind,
+} from "./owner";
 import { hasAssigneeRoles } from "./plugin-dismiss";
 import {
   pluginSubjectKind,
@@ -104,7 +109,10 @@ function pluginItemSubject(plugin: string, subject: PluginInboxItemSubject) {
 }
 
 /** Throw when the plugin's owner table gives the item another Conversation. */
-function requireOwner(item: InboxItem, conversationId: string): void {
+function requireOwner(
+  item: Pick<InboxItem, "id" | "owner">,
+  conversationId: string,
+): void {
   if (ownerConversationId(item) !== conversationId) {
     throw new PluginInboxItemOwnerError(
       `Inbox item ${item.id} belongs to another Conversation than ${conversationId}`,
@@ -112,35 +120,97 @@ function requireOwner(item: InboxItem, conversationId: string): void {
   }
 }
 
+/** The close of the open item of a plugin's subject in one Conversation. */
+interface PluginInboxItemClose {
+  conversationId: string;
+  reason: string;
+  subject: PluginInboxItemSubject;
+  status: "done" | "dismissed";
+}
+
+/**
+ * Close the open items of a plugin's subjects, each of which belongs to its
+ * Conversation, with one read of the open items. Return the ids of the
+ * items that closed; a subject with no open item closes nothing. Pass a
+ * transaction to save the closes together. The caller shows the items after
+ * the write.
+ */
+export async function closePluginInboxItems(
+  db: JuniorDatabase,
+  plugin: string,
+  closes: readonly PluginInboxItemClose[],
+): Promise<string[]> {
+  if (closes.length === 0) return [];
+  const subjectKey = (subject: InboxItemSubject) =>
+    `${subject.kind}\n${subject.id}`;
+  const rows = await db
+    .select({
+      id: juniorInboxItems.id,
+      owner: { id: inboxItemOwnerId(), kind: inboxItemOwnerKind() },
+      subjectId: juniorInboxItems.subjectId,
+      subjectKind: juniorInboxItems.subjectKind,
+    })
+    .from(juniorInboxItems)
+    .where(
+      and(
+        or(
+          ...closes.map((close) => {
+            const subject = pluginItemSubject(plugin, close.subject);
+            return and(
+              eq(juniorInboxItems.subjectKind, subject.kind),
+              eq(juniorInboxItems.subjectId, subject.id),
+            );
+          }),
+        ),
+        eq(juniorInboxItems.status, "open"),
+      ),
+    );
+  // An item whose owner row is gone, such as a purged Conversation's, has
+  // nobody to show it to, so it stays as it is.
+  const open = new Map(
+    rows.flatMap(({ owner, ...row }) =>
+      owner.id
+        ? [
+            [
+              subjectKey({ id: row.subjectId, kind: row.subjectKind }),
+              { id: row.id, owner: { id: owner.id, kind: owner.kind } },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const closed: string[] = [];
+  /* oxlint-disable no-await-in-loop -- Only open items close, one at a time, in the caller's transaction. */
+  for (const close of closes) {
+    const key = subjectKey(pluginItemSubject(plugin, close.subject));
+    const item = open.get(key);
+    if (!item) continue;
+    requireOwner(item, close.conversationId);
+    // A repeated subject finds its item closed, as a second close would.
+    open.delete(key);
+    const done = await closeInboxItem(db, {
+      id: item.id,
+      nowMs: Date.now(),
+      reason: close.reason,
+      status: close.status,
+    });
+    if (done) closed.push(item.id);
+  }
+  /* oxlint-enable no-await-in-loop */
+  return closed;
+}
+
 /**
  * Close the open item of a plugin's subject, which belongs to the
  * Conversation. Return the id of the item that closed, or undefined when no
- * item was open. Pass a transaction to save it with other changes. The
- * caller shows the item after the write.
+ * item was open.
  */
 export async function closePluginInboxItem(
   db: JuniorDatabase,
-  args: {
-    conversationId: string;
-    plugin: string;
-    reason: string;
-    subject: PluginInboxItemSubject;
-    status: "done" | "dismissed";
-  },
+  args: PluginInboxItemClose & { plugin: string },
 ): Promise<string | undefined> {
-  const item = await getOpenInboxItemBySubject(
-    db,
-    pluginItemSubject(args.plugin, args.subject),
-  );
-  if (!item) return undefined;
-  requireOwner(item, args.conversationId);
-  const closed = await closeInboxItem(db, {
-    id: item.id,
-    nowMs: Date.now(),
-    reason: args.reason,
-    status: args.status,
-  });
-  return closed ? item.id : undefined;
+  const [closed] = await closePluginInboxItems(db, args.plugin, [args]);
+  return closed;
 }
 
 /**

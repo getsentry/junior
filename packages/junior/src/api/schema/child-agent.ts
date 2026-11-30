@@ -1,6 +1,5 @@
 import * as z from "zod";
 import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
-import { AGENT_STATUSES } from "@/chat/conversations/agent-status";
 import { conversationChildAgentTotalsSchema } from "./child-agent-totals";
 import { conversationReportStatusSchema } from "./conversation-status";
 import {
@@ -31,7 +30,8 @@ export const conversationChildAgentSchema = z
     lastResult: z.enum(CHILD_AGENT_RESULTS).optional(),
     name: z.string().min(1).optional(),
     redacted: z.literal(true).optional(),
-    status: z.enum(AGENT_STATUSES),
+    /** The child's own status. */
+    status: conversationReportStatusSchema,
     title: z.string().min(1).nullable().optional(),
     /** The roll-up of the child's tree. */
     treeState: conversationReportStatusSchema,

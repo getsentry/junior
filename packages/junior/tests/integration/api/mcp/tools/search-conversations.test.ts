@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import {
   connectMcpTools,
@@ -94,7 +94,7 @@ describe("searchConversations MCP tool", () => {
       name: "Billing migration",
       visibility: "private",
     });
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     const call = await connectMcpTools();
 
     const result = await call("searchConversations", { q: "billing" });
@@ -116,7 +116,7 @@ describe("searchConversations MCP tool", () => {
       expect.arrayContaining([
         {
           conversationId: lead.conversationId,
-          kind: "lead",
+          kind: "thread",
           space: { id: space.id, name: "Billing migration" },
         },
         {

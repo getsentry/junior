@@ -613,7 +613,10 @@ export async function loadConversationSkillNames(
   ];
 }
 
-/** Record that an OAuth/MCP authorization link was delivered or reused. */
+/**
+ * Record that an OAuth/MCP authorization link was delivered or reused. A core
+ * Turn sets `link`, so each new link of the same request gets its own event.
+ */
 export async function recordAuthorizationRequested(args: {
   conversationId: string;
   kind: AuthorizationKind;
@@ -621,10 +624,13 @@ export async function recordAuthorizationRequested(args: {
   actorId: string;
   authorizationId: string;
   delivery: "private_link_sent" | "private_link_reused";
+  link?: { turnId: string; scope?: string; expiresAtMs: number };
 }): Promise<void> {
   await appendHostFactOnce({
     conversationId: args.conversationId,
-    idempotencyKey: `authorization_requested:${args.authorizationId}`,
+    idempotencyKey: args.link
+      ? `authorization_requested:${args.authorizationId}:${args.link.expiresAtMs}`
+      : `authorization_requested:${args.authorizationId}`,
     data: {
       type: "authorization_requested",
       kind: args.kind,
@@ -632,6 +638,7 @@ export async function recordAuthorizationRequested(args: {
       actorId: args.actorId,
       authorizationId: args.authorizationId,
       delivery: args.delivery,
+      ...args.link,
     },
     isSameFact: (data) =>
       data.type === "authorization_requested" &&
@@ -646,10 +653,15 @@ export async function recordAuthorizationCompleted(args: {
   provider: string;
   actorId: string;
   authorizationId: string;
+  /** A core request's link expiry: the completion closes that request. */
+  expiresAtMs?: number;
 }): Promise<void> {
   await appendHostFactOnce({
     conversationId: args.conversationId,
-    idempotencyKey: `authorization_completed:${args.authorizationId}`,
+    idempotencyKey:
+      args.expiresAtMs === undefined
+        ? `authorization_completed:${args.authorizationId}`
+        : `authorization_completed:${args.authorizationId}:${args.expiresAtMs}`,
     data: {
       type: "authorization_completed",
       kind: args.kind,

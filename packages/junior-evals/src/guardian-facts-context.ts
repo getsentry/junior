@@ -16,6 +16,9 @@ function memoryCache(): GuardianContext["cache"] {
     async get<T>(key: string) {
       return entries.get(key) as T | undefined;
     },
+    async getMany<T>(keys: readonly string[]) {
+      return keys.map((key) => entries.get(key) as T | undefined);
+    },
     async getOrLoad<T>(key: string, load: () => Promise<{ value: T }>) {
       if (!entries.has(key)) entries.set(key, (await load()).value);
       return entries.get(key) as T;

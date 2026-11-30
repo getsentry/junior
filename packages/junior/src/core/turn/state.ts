@@ -94,7 +94,7 @@ function leaseExpiry(leaseMs: number) {
 
 // A time `ms` after now, on the database clock.
 function afterMs(ms: number) {
-  return sql`now() + ${Math.ceil(ms)}::integer * interval '1 millisecond'`;
+  return sql`now() + ${Math.ceil(ms)}::bigint * interval '1 millisecond'`;
 }
 
 // The Turn is not waiting out a retry backoff.
@@ -621,7 +621,8 @@ export async function commitStep(
                 ...nextStep,
                 state: "waiting",
                 waitReasons: wait.reasons,
-                waitUntil: new Date(wait.untilMs),
+                // On the database clock, which `waitExpired` compares it to.
+                waitUntil: afterMs(wait.untilMs - Date.now()),
               }
             : outcome === "completed"
               ? { ...nextStep, state: "completed", endedAt: sql`now()` }

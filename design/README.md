@@ -58,8 +58,8 @@ Do not list behaviors. The verification map in
 - [Sandbox credentials](./sandbox-credentials.md): provider access for
   commands in a Sandbox, with no real token inside it.
 - [Slack](./slack.md): requests in Slack, and who can start work there.
-- [Spaces](./spaces.md): named, shared homes for related work, each with a
-  Lead that starts and steers the work in it.
+- [Spaces](./spaces.md): named, shared homes for related work, each one
+  tree under a root Conversation.
 - [To-dos](./todos.md): durable work that outlives a Turn, and who it
   waits on.
 - [Tools](./tools.md): what the model can call, and what each call returns.

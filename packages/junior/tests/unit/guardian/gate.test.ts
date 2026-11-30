@@ -48,7 +48,7 @@ describe("tool action review", () => {
       });
       await expect(action).rejects.toThrow(
         decision === "ask"
-          ? "Ask for that confirmation now, the way your instructions say to ask."
+          ? "ask for that confirmation now, the way your instructions say to ask."
           : "If the reason is missing or withheld authorization",
       );
     }

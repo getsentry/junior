@@ -83,24 +83,27 @@ export interface PluginAuthOrchestration {
   getPendingPause: () => PluginAuthorizationPauseError | undefined;
 }
 
+/** A sandbox egress auth signal, with its host failure message. */
+type PluginAuthRequiredSignal = {
+  authorization?: {
+    provider: string;
+    scope?: string | undefined;
+    type: "oauth";
+  };
+  grant: {
+    access: "read" | "write";
+    name: string;
+    reason?: string | undefined;
+  };
+  kind: "auth_required" | "unavailable";
+  message?: string;
+  provider: string;
+};
+
 /** Normalize a sandbox egress auth signal and preserve host failure messages. */
-function pluginAuthRequiredSignal(details: unknown):
-  | {
-      authorization?: {
-        provider: string;
-        scope?: string | undefined;
-        type: "oauth";
-      };
-      grant: {
-        access: "read" | "write";
-        name: string;
-        reason?: string | undefined;
-      };
-      kind: "auth_required" | "unavailable";
-      message?: string;
-      provider: string;
-    }
-  | undefined {
+export function pluginAuthRequiredSignal(
+  details: unknown,
+): PluginAuthRequiredSignal | undefined {
   if (!details || typeof details !== "object") {
     return undefined;
   }
@@ -118,6 +121,58 @@ function pluginAuthRequiredSignal(details: unknown):
       ? { authorization: parsedSignal.authorization }
       : undefined),
   };
+}
+
+/**
+ * The provider and scope that a sign-in to fix `signal` is for, or the
+ * failure when no sign-in can fix it: the credentials are unavailable, or the
+ * signal names no OAuth flow.
+ */
+export function pluginAuthTarget(
+  signal: PluginAuthRequiredSignal,
+): { provider: string; scope?: string } | PluginCredentialFailureError {
+  const { provider, authorization } = signal;
+  if (signal.kind === "unavailable") {
+    return new PluginCredentialFailureError(
+      provider,
+      signal.message ??
+        `${formatProviderLabel(provider)} credentials are unavailable.`,
+    );
+  }
+  if (!authorization) {
+    return new PluginCredentialFailureError(
+      provider,
+      signal.message ??
+        `${formatProviderLabel(provider)} credentials are required but no OAuth flow is available for this provider.`,
+    );
+  }
+  return {
+    provider: authorization.provider,
+    ...(authorization.scope ? { scope: authorization.scope } : undefined),
+  };
+}
+
+/**
+ * The failure when this app has no OAuth config for `oauthProvider`, the
+ * provider that `pluginAuthTarget` gave for `signal`.
+ */
+export function unconfiguredOAuthFailure(
+  signal: PluginAuthRequiredSignal,
+  oauthProvider: string,
+): PluginCredentialFailureError | undefined {
+  if (getAppContext().catalog.getOAuthConfig(oauthProvider)) {
+    return undefined;
+  }
+  return new PluginCredentialFailureError(
+    signal.provider,
+    signal.message ??
+      `${formatProviderLabel(signal.provider)} credentials are required but the provider is not configured for OAuth.`,
+  );
+}
+
+/** What the person sees when no private channel can take the sign-in link. */
+export function privateLinkFailedMessage(providerLabel: string): string {
+  return `I need to connect your ${providerLabel} account first, but I wasn't able to send you a private authorization link. Please send me a direct message and try again.`;
 }
 
 /**
@@ -182,9 +237,7 @@ export function createPluginAuthOrchestration(
         throw new Error(oauthResult.error);
       }
       if (!oauthResult.delivery) {
-        throw new Error(
-          `I need to connect your ${providerLabel} account first, but I wasn't able to send you a private authorization link. Please send me a direct message and try again.`,
-        );
+        throw new Error(privateLinkFailedMessage(providerLabel));
       }
     }
 
@@ -239,22 +292,10 @@ export function createPluginAuthOrchestration(
         return;
       }
 
-      const { provider, authorization } = signal;
-
-      if (signal.kind === "unavailable") {
-        throw new PluginCredentialFailureError(
-          provider,
-          signal.message ??
-            `${formatProviderLabel(provider)} credentials are unavailable.`,
-        );
-      }
-
-      if (!authorization) {
-        throw new PluginCredentialFailureError(
-          provider,
-          signal.message ??
-            `${formatProviderLabel(provider)} credentials are required but no OAuth flow is available for this provider.`,
-        );
+      const { provider } = signal;
+      const target = pluginAuthTarget(signal);
+      if (target instanceof PluginCredentialFailureError) {
+        throw target;
       }
 
       if (!input.actorId || !input.userTokenStore) {
@@ -268,12 +309,9 @@ export function createPluginAuthOrchestration(
         );
       }
 
-      if (!getAppContext().catalog.getOAuthConfig(authorization.provider)) {
-        throw new PluginCredentialFailureError(
-          provider,
-          signal.message ??
-            `${formatProviderLabel(provider)} credentials are required but the provider is not configured for OAuth.`,
-        );
+      const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
+      if (unconfigured) {
+        throw unconfigured;
       }
 
       // Do not unlink here. This signal can represent either missing credentials
@@ -283,8 +321,8 @@ export function createPluginAuthOrchestration(
       // OAuth completion overwrites the stored token via userTokenStore.set(),
       // so proactive deletion is unnecessary and destroys a working connection.
       await startAuthorizationPause(
-        authorization.provider,
-        authorization.scope ? { scope: authorization.scope } : undefined,
+        target.provider,
+        target.scope ? { scope: target.scope } : undefined,
       );
     },
     getPendingPause: () => pendingPause,

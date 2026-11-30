@@ -4,7 +4,6 @@ import {
   activityGroupLabel,
   activityGroupSummary,
   isCollapsibleActivityEntry,
-  quietTurnEntryKeys,
 } from "../src/client/conversations/TranscriptActivityGroup";
 import { liveActivityStep } from "../src/client/conversations/TranscriptLiveStep";
 import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
@@ -90,7 +89,7 @@ function message(eventType?: string): RenderedTranscriptEntry {
 function turnMessage(
   key: string,
   role: "assistant" | "user",
-  meta: { eventType?: string; noReply?: true; quiet?: true } = {},
+  meta: { eventType?: string; quiet?: true } = {},
 ): RenderedTranscriptEntry {
   return {
     key,
@@ -113,40 +112,35 @@ function failure(): RenderedTranscriptEntry {
   };
 }
 
-const noCards = new Set<string>();
-
 describe("transcript activity group", () => {
-  it("collapses non-message activity and child results, and keeps failures, subagents, agent messages, and chat messages open", () => {
-    expect(isCollapsibleActivityEntry(tool("1"), noCards)).toBe(true);
-    expect(isCollapsibleActivityEntry(tool("err", "error"), noCards)).toBe(
+  it("collapses activity, Event messages, and quiet replies, and keeps failures, subagents, agent messages, and chat messages open", () => {
+    expect(isCollapsibleActivityEntry(tool("1"))).toBe(true);
+    expect(isCollapsibleActivityEntry(tool("err", "error"))).toBe(true);
+    expect(isCollapsibleActivityEntry(subagent("ok"))).toBe(false);
+    expect(isCollapsibleActivityEntry(reasoning("r1"))).toBe(true);
+    expect(isCollapsibleActivityEntry(compaction())).toBe(true);
+    expect(isCollapsibleActivityEntry(failure())).toBe(false);
+    expect(isCollapsibleActivityEntry(message())).toBe(false);
+    expect(isCollapsibleActivityEntry(message("pull_request.opened"))).toBe(
       true,
     );
-    expect(isCollapsibleActivityEntry(subagent("ok"), noCards)).toBe(false);
-    expect(isCollapsibleActivityEntry(reasoning("r1"), noCards)).toBe(true);
-    expect(isCollapsibleActivityEntry(compaction(), noCards)).toBe(true);
-    expect(isCollapsibleActivityEntry(message(), noCards)).toBe(false);
-    expect(
-      isCollapsibleActivityEntry(message("pull_request.opened"), noCards),
-    ).toBe(false);
+    expect(isCollapsibleActivityEntry(message("agent.update"))).toBe(true);
+    expect(isCollapsibleActivityEntry(message("agent.message"))).toBe(false);
+    expect(isCollapsibleActivityEntry(turnMessage("reply", "assistant"))).toBe(
+      false,
+    );
     expect(
       isCollapsibleActivityEntry(
-        message("agent_invocation.completed"),
-        noCards,
+        turnMessage("quiet", "assistant", { quiet: true }),
       ),
     ).toBe(true);
-    expect(isCollapsibleActivityEntry(failure(), noCards)).toBe(false);
-    // A child's update folds only when its card is in view.
-    const update = message("agent.update");
-    if (update.kind === "message") update.message.eventIdentifier = "child-1";
-    expect(isCollapsibleActivityEntry(update, new Set(["child-1"]))).toBe(true);
-    expect(isCollapsibleActivityEntry(update, noCards)).toBe(false);
     // A message to another agent stays open, like a message from one.
     const sent = tool("send");
     if (sent.kind === "tool") {
       sent.part.name = "messageAgent";
       sent.part.input = { text: "Check the cache too.", to: "reviewer" };
     }
-    expect(isCollapsibleActivityEntry(sent, noCards)).toBe(false);
+    expect(isCollapsibleActivityEntry(sent)).toBe(false);
   });
 
   it("uses a uniform event count for collapsed activity labels", () => {
@@ -185,33 +179,16 @@ describe("transcript activity group", () => {
     ).toBe("1 event · 300ms");
   });
 
-  it("folds quiet replies and unanswered Event messages, but not agent messages", () => {
-    const entries = [
-      turnMessage("person", "user"),
-      turnMessage("loud-reply", "assistant"),
-      turnMessage("deploy", "user", {
-        eventType: "pull_request.comment.created",
-        noReply: true,
-      }),
-      turnMessage("ci", "user", { eventType: "pull_request.checks.failed" }),
-      tool("fix"),
-      turnMessage("child-message", "user", {
-        eventType: "agent.message",
-        noReply: true,
-      }),
-      turnMessage("quiet-reply", "assistant", { quiet: true }),
-      turnMessage("review", "user", { eventType: "pull_request.merged" }),
-      turnMessage("merged-reply", "assistant"),
-    ];
-    expect([...quietTurnEntryKeys(entries)]).toEqual([
-      "deploy",
-      "quiet-reply",
-      "ci",
-    ]);
+  it("counts Events and quiet replies in the tooltip", () => {
     expect(
-      activityGroupSummary(
-        entries.slice(2, 7).filter((entry) => entry.key !== "child-message"),
-      ),
+      activityGroupSummary([
+        turnMessage("ci", "user", { eventType: "pull_request.checks.failed" }),
+        tool("fix"),
+        turnMessage("deploy", "user", {
+          eventType: "pull_request.comment.created",
+        }),
+        turnMessage("quiet-reply", "assistant", { quiet: true }),
+      ]),
     ).toBe("1 tool call · 2 events · 1 quiet reply");
   });
 

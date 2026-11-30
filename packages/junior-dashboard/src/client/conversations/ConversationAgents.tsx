@@ -33,7 +33,7 @@ export type ChildState =
   | "failed"
   | "running"
   | "watching"
-  | "paused"
+  | "needs_input"
   | "stopped"
   | "done";
 
@@ -50,13 +50,13 @@ export function childState(
   if (child.archivedAt) return "done";
   const { lastResult, status, treeState } = child;
   if (asksViewer) return "needs_you";
-  if (status === "running" || status === "pending") return "running";
+  if (status === "working") return "running";
   if (status === "failed") return "failed";
-  if (status === "idle" && lastResult === "failed") return "failed";
+  // It waits on someone else, such as a sign-in.
+  if (status === "needs_input") return "needs_input";
   if (status === "idle" && lastResult === "blocked") return "blocked";
   // A nested child can still work after this child's own run ended.
   if (treeState === "working") return "running";
-  if (status === "paused") return "paused";
   if (child.watching) return "watching";
   return status === "stopped" ? "stopped" : "done";
 }

@@ -14,6 +14,7 @@ import {
   buildAgentDispatchInboundMessage,
   createAgentDispatchConversationWorker,
 } from "@/chat/agent-dispatch/work";
+import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import type { ConversationWorkerContext } from "@/chat/task-execution/worker";
@@ -129,6 +130,27 @@ describe("agent dispatch worker contract", () => {
     await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
       errorMessage: "Dispatch turn record is missing",
       status: "failed",
+    });
+  });
+
+  it("blocks a system-credential dispatch that needs a sign-in", async () => {
+    const dispatch = await createDispatch("system-credentials-auth");
+    const worker = createAgentDispatchConversationWorker({
+      resumeTurn: vi.fn(),
+      runTurn: vi.fn(async () => {
+        throw new AuthorizationFlowDisabledError("plugin", "github");
+      }),
+    });
+    const { ack, context } = createContext(dispatch);
+
+    await expect(worker(context, dispatch.id)).resolves.toEqual({
+      status: "completed",
+    });
+    expect(ack).toHaveBeenCalledOnce();
+    await expect(getDispatchRecord(dispatch.id)).resolves.toMatchObject({
+      errorMessage:
+        "This run uses system credentials, which have no github access. Switch it to creator credentials and connect a github account.",
+      status: "blocked",
     });
   });
 

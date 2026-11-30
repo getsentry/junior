@@ -51,30 +51,33 @@ describe("a child Conversation's state", () => {
   it("comes from the child's own run", () => {
     const states = [
       thread("Map plan IDs"),
-      thread("Check refund webhooks", { status: "running" }),
+      thread("Check refund webhooks", { status: "working" }),
       thread("Backfill invoice IDs", { watching: true }),
-      thread("Wait for approval", { status: "paused" }),
       // Its own run ended, but a nested child still works.
       thread("Close the books", { treeState: "working" }),
-      thread("Reconcile Stripe balances", { lastResult: "failed" }),
+      thread("Reconcile Stripe balances", {
+        lastResult: "failed",
+        status: "failed",
+      }),
       thread("Ask about the cutover", { lastResult: "blocked" }),
+      thread("Sign in to GitHub", { status: "needs_input" }),
       thread("Stopped by a person", {
         lastResult: undefined,
         status: "stopped",
       }),
       thread("Old archived work", {
         archivedAt: "2026-08-03T07:00:00.000Z",
-        status: "running",
+        status: "working",
       }),
     ].map((child) => childState(child, false));
     expect(states).toEqual([
       "done",
       "running",
       "watching",
-      "paused",
       "running",
       "failed",
       "blocked",
+      "needs_input",
       "stopped",
       "done",
     ]);
@@ -83,6 +86,7 @@ describe("a child Conversation's state", () => {
   it("shows a Thread as waiting on you only for an open ask", () => {
     const failed = thread("Retry the export", {
       lastResult: "failed",
+      status: "failed",
       treeState: "needs_input",
     });
     expect(childState(failed, true)).toBe("needs_you");
