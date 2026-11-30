@@ -291,7 +291,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       (await getConversationStore().get({ conversationId }))?.location,
     ).toBeUndefined();
 
-    await completeConversationWork({
+    await completeConversationWork(getAppContext(), {
       conversationId,
       leaseToken: lease.leaseToken,
     });
@@ -338,7 +338,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
     await slack.click("U123", values[0]!);
     await slack.click("U123", values[1]!);
-    await completeConversationWork({
+    await completeConversationWork(getAppContext(), {
       conversationId: first.conversationId,
       leaseToken: lease.leaseToken,
     });

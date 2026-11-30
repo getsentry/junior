@@ -23,6 +23,7 @@ describe("Turn execution", () => {
 
     await expect(
       executeTurn(
+        getAppContext(),
         {
           run: vi.fn(async () => {
             throw agentError;
@@ -44,6 +45,7 @@ describe("Turn execution", () => {
 
     await expect(
       executeTurn(
+        getAppContext(),
         {
           run: vi.fn(async () => ({
             status: "completed" as const,

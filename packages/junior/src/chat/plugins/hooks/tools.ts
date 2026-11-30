@@ -164,6 +164,7 @@ export function getPluginTools(
     });
     const mcp = pluginMcpContext(plugin, context);
     const events = createPluginWatches(
+      context.app,
       plugin,
       context.conversationId,
       context.watchCreator,

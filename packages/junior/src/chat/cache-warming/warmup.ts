@@ -435,7 +435,7 @@ export async function recordModelCall(
   message: AssistantMessage,
   turnEnding: TurnEnding | undefined,
 ): Promise<void> {
-  const state = await connectedState();
+  const state = await connectedState(app);
   const previous = await state.get<ConversationCacheState>(
     conversationKey(conversationId),
   );
@@ -514,9 +514,12 @@ export async function recordModelCall(
  * request sends nothing. `recordModelCall` ends the idle period when the
  * call is done.
  */
-export async function stopIdleWarmups(conversationId: string): Promise<void> {
+export async function stopIdleWarmups(
+  app: Pick<AppContext, "state">,
+  conversationId: string,
+): Promise<void> {
   try {
-    const state = await connectedState();
+    const state = await connectedState(app);
     const idle = (
       await state.get<ConversationCacheState>(conversationKey(conversationId))
     )?.idle;
@@ -549,7 +552,7 @@ export async function runCacheWarmup(
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { conversationId } = message;
-  const state = await connectedState();
+  const state = await connectedState(app);
   const current = await state.get<ConversationCacheState>(
     conversationKey(conversationId),
   );

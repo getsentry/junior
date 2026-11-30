@@ -125,6 +125,7 @@ describe("personal token handoff to a Preview", () => {
     const expired = await createToken("owner@example.com", PREVIEW_URL);
 
     await renewPreviewOrigins(
+      getAppContext(),
       { previewUrls: () => [PREVIEW_URL] },
       async () => await viewer("owner@example.com"),
     );

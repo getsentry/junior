@@ -153,7 +153,7 @@ describe("model message history", () => {
       JSON.stringify(third.messages.slice(0, second.messages.length)),
     ).toBe(JSON.stringify(second.messages));
     // Cache warming stores this request context and sends it again.
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     const key = `snapshot:${agent.conversationId()}`;
     await saveSnapshot(state, agent.conversationId(), key, third, 60_000);
     await expect(

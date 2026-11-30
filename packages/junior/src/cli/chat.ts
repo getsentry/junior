@@ -244,7 +244,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     const runTurn = createConversationTurnWorker(app, agentRunner, undefined, {
       queue: localConversationWork.queue,
     });
-    await processConversationWork(message, {
+    await processConversationWork(app, message, {
       queue: localConversationWork.queue,
       // The local queue carries only child Conversation work.
       run: async (context) => {

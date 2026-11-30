@@ -176,7 +176,7 @@ describe("cache warming API", () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     await state.delete(OPEN_KEY);
     await state.delete(OUTCOMES_KEY);
     await state.delete(HEALTH_KEY);
@@ -185,7 +185,7 @@ describe("cache warming API", () => {
   });
 
   it("lets an admin turn warming back on after the breaker opens", async () => {
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     await state.set(OPEN_KEY, true, 60_000);
     await state.appendToList(OUTCOMES_KEY, 1, { maxLength: 20 });
     const admin = await authenticatedApi(ADMIN);
@@ -379,7 +379,7 @@ describe("cache warming API", () => {
     );
 
     // Loads within a minute share the answer, but the breaker state is live.
-    const state = await connectedState();
+    const state = await connectedState(getAppContext());
     await state.set(OPEN_KEY, true, 60_000);
     vi.setSystemTime(new Date("2031-05-09T08:30:59.000Z"));
     expect(await readHealth(person)).toMatchObject({

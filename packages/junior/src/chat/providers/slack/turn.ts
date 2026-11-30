@@ -404,7 +404,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             teamId,
             lookupSlackUser,
           );
-          await saveSlackActorAvatar(slackActor);
+          await saveSlackActorAvatar(deps.app, slackActor);
           executionActor = slackActor;
           credentialContext = credentialContextForActor(slackActor);
         }

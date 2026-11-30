@@ -662,7 +662,7 @@ describe("Lead", () => {
     );
 
     // The sidebar rolls up the Lead's tree.
-    const states = await readConversationTreeStates(getDb(), [
+    const states = await readConversationTreeStates(getAppContext(), getDb(), [
       lead.conversationId,
     ]);
     expect(states.get(lead.conversationId)?.treeState).toBe("working");

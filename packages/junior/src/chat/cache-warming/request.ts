@@ -3,6 +3,7 @@
  * wait warming (`tool-wait.ts`). Both use the same eligibility, request, miss
  * check, and breaker, so a broken warmup request stops both.
  */
+import type { AppContext } from "@/app/context-types";
 import type {
   Api,
   AssistantMessage,
@@ -12,7 +13,7 @@ import type {
 import { completeText } from "@/chat/core-model";
 import type { CacheRetention, ThinkingLevel } from "@/chat/pi/sdk";
 import { captureMessage, metrics } from "@/chat/sentry";
-import { getStateAdapter, getStateValues } from "@/chat/state/adapter";
+import { getStateValues } from "@/chat/state/adapter";
 import {
   MINUTE_MS,
   WARMUP_MARGIN_MS,
@@ -67,8 +68,8 @@ export interface ModelRequest {
 }
 
 /** Connect the state adapter that holds cache warming state. */
-export async function connectedState() {
-  const state = getStateAdapter();
+export async function connectedState(app: Pick<AppContext, "state">) {
+  const state = app.state;
   await state.connect();
   return state;
 }

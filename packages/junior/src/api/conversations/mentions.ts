@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { loadConversationSlackTenantIds } from "@/chat/conversations/sql/event-actor";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions, type MentionSource } from "../mentions";
@@ -48,6 +49,7 @@ function withMentions<T extends object>(
  * mention, resolved at read time.
  */
 export async function attachConversationMentions(
+  app: Pick<AppContext, "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   content: { events: ConversationReportEvent[]; summary?: string },
@@ -65,7 +67,7 @@ export async function attachConversationMentions(
   if (content.summary) {
     sources.push({ tenantId, texts: [content.summary] });
   }
-  const mentions = await resolveMentions(executor, sources);
+  const mentions = await resolveMentions(app, executor, sources);
   return {
     events: content.events.map((event, index) =>
       withMentions(event, mentions[index]!),
@@ -80,12 +82,14 @@ export async function attachConversationMentions(
  * feed already read with its rows.
  */
 export async function attachActivityPreviewMentions(
+  app: Pick<AppContext, "state">,
   executor: JuniorSqlDatabase,
   previews: ReadonlyMap<string, ConversationActivityPreview>,
   tenants: ReadonlyMap<string, string>,
 ): Promise<Map<string, ConversationActivityPreview>> {
   const entries = [...previews];
   const mentions = await resolveMentions(
+    app,
     executor,
     entries.map(([conversationId, preview]) => ({
       tenantId: tenants.get(conversationId),

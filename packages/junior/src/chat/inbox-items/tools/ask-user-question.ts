@@ -192,7 +192,7 @@ export function createAskUserQuestionTool(
  * is the item, so it reports each item once.
  */
 async function publishWaiting(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   services: InboxItemToolServices,
   conversationId: string,
   item: Pick<InboxItem, "body" | "id">,

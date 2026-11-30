@@ -15,7 +15,7 @@ import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
  * Location after Event work supplies Delivery before the Run.
  */
 export function createSlackSystemTurnDelivery(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   args: {
     getSlackAdapter: () => SlackAdapter;
     state?: StateAdapter | undefined;
@@ -29,7 +29,7 @@ export function createSlackSystemTurnDelivery(
     }
     let messageIds: string[];
     try {
-      messageIds = await runWithSlackInstallation({
+      messageIds = await runWithSlackInstallation(app, {
         adapter: args.getSlackAdapter(),
         installation: { teamId: location.teamId },
         state: args.state,

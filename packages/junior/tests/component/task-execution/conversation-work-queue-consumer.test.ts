@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -71,7 +72,7 @@ async function startAckingConsumer(
     await context.attempt.ack();
     return { status: "completed" as const };
   });
-  const callback = createVercelConversationWorkCallback({
+  const callback = createVercelConversationWorkCallback(getAppContext(), {
     conversationStore: fixture.conversationStore,
     queue: fixture.queue,
     run,

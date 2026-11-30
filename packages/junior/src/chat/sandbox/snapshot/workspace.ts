@@ -27,7 +27,6 @@ import type {
   SandboxSession,
 } from "@/chat/sandbox/workspace";
 import { sleep } from "@/chat/sleep";
-import { getStateAdapter } from "@/chat/state/adapter";
 import { fenceLock, withLock } from "@/chat/state/locks";
 import { getWorkspace } from "@/chat/workspaces/store";
 import type {
@@ -87,7 +86,7 @@ const STOP_BUFFER_MS = 40_000;
 
 /** Keep the build open when a request stops or the provider has a short failure. */
 function isCancelOrTransient(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   error: unknown,
 ): boolean {
   return (
@@ -104,7 +103,7 @@ function builderName(): string {
 }
 
 async function snapshotFromSql(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   workspaceId: string,
   value: profile.Profile,
   staleSnapshotId?: string,
@@ -153,7 +152,7 @@ function activeBuild(
 }
 
 async function deleteBuilder(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   sandboxName: string | null | undefined,
 ): Promise<void> {
   if (!sandboxName) return;
@@ -179,7 +178,7 @@ function requireBuildWrite(
 
 /** Save a build failure, then delete its Sandbox. */
 async function markFailed(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   error: unknown,
@@ -216,7 +215,7 @@ async function markFailed(
 
 /** Stop a build after one hour. */
 async function requireRemainingBuildTime(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   beforeWrite: () => Promise<void>,
@@ -230,7 +229,7 @@ async function requireRemainingBuildTime(
 
 /** Save the snapshot when its setup command ends. */
 async function finishBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   workspace: Workspace,
   value: profile.Profile,
   signal: AbortSignal | undefined,
@@ -338,7 +337,7 @@ async function finishBuild(
 
 /** Create the Sandbox and save its name. */
 async function startBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -428,7 +427,7 @@ async function startBuild(
 
 /** Complete one saved setup step in the build Sandbox. */
 async function continueBuild(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -558,7 +557,7 @@ async function continueBuild(
 
 /** Use a ready snapshot or complete one saved build step. */
 async function advanceWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -587,7 +586,7 @@ async function advanceWorkspaceSnapshot(
   );
   if (sqlCached) return sqlCached;
 
-  const state = getStateAdapter();
+  const state = app.state;
   await state.connect();
   const locked = await withLock(
     state,
@@ -672,7 +671,7 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
 
 /** Return the ready snapshot or report that the Workspace must build one. */
 export async function requireReadyWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -701,7 +700,7 @@ export async function requireReadyWorkspaceSnapshot(
  * The full build can run for up to one hour.
  */
 export async function resolveWorkspaceSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   params: {
     workspace: Workspace;
     runtime: string;

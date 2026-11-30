@@ -82,6 +82,7 @@ describe("event wake delay", () => {
       resourceType: string;
     }) =>
       createWatch(
+        getAppContext(),
         { conversationId, expiresAtMs: baseMs + 3_600_000, ...input },
         { nowMs: baseMs, state },
       );
@@ -163,7 +164,7 @@ describe("event wake delay", () => {
       ),
     );
     const processNext = () =>
-      processConversationQueueMessage(queue.takeMessage(), {
+      processConversationQueueMessage(getAppContext(), queue.takeMessage(), {
         conversationStore,
         queue,
         run,

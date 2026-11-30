@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { KnownBlock } from "@slack/types";
 import type { User } from "@sentry/junior-plugin-api";
@@ -298,6 +299,7 @@ async function showContinuesIn(
  * A stored click (`deferred`) stays quiet when it has to wait again.
  */
 async function continueHere(
+  app: Pick<AppContext, "state">,
   click: ContinueHereClick,
   user: User,
   deferred: boolean,
@@ -332,7 +334,7 @@ async function continueHere(
       );
       return;
     }
-    const result = await continueConversationInSlack({
+    const result = await continueConversationInSlack(app, {
       actorName: user.displayName ?? user.email,
       channel: { channelId: click.channelId, teamId: click.teamId },
       conversation,
@@ -370,14 +372,17 @@ async function continueHere(
  * its link, as the person who clicked "Continue here". While a Run holds
  * the Conversation, the move waits for that Run to end.
  */
-export async function handleSlackContinueHereClick(args: {
-  /** The bot's `userName`, for notes to the person who clicked. */
-  botName: string;
-  isAuthorAllowed: (userId: string) => Promise<boolean>;
-  payload: SlackInteractivePayload;
-  state: StateAdapter;
-  value: string | undefined;
-}): Promise<void> {
+export async function handleSlackContinueHereClick(
+  app: Pick<AppContext, "state">,
+  args: {
+    /** The bot's `userName`, for notes to the person who clicked. */
+    botName: string;
+    isAuthorAllowed: (userId: string) => Promise<boolean>;
+    payload: SlackInteractivePayload;
+    state: StateAdapter;
+    value: string | undefined;
+  },
+): Promise<void> {
   const target = parseContinueHereValue(args.value);
   const channelId = parseSlackChannelId(args.payload.channel?.id);
   if (!target || !channelId) {
@@ -394,6 +399,7 @@ export async function handleSlackContinueHereClick(args: {
   const slackUserId = parseSlackUserId(actor.slackUserId);
   if (!slackUserId) throw new Error("Slack Continue here user is invalid");
   await continueHere(
+    app,
     { ...target, channelId, slackUserId, teamId: actor.teamId },
     actor.user,
     false,
@@ -406,6 +412,7 @@ export async function handleSlackContinueHereClick(args: {
  * the default bot token.
  */
 export async function continueDeferredSlackClick(
+  app: Pick<AppContext, "state">,
   value: unknown,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {
@@ -417,7 +424,7 @@ export async function continueDeferredSlackClick(
       )
     )?.user;
     if (!user) throw new Error("Slack Continue here clicker is unknown");
-    await continueHere(click, user, true);
+    await continueHere(app, click, user, true);
   };
   await withSpan(
     "chat.slack_continue_here_deferred",
@@ -425,7 +432,7 @@ export async function continueDeferredSlackClick(
     { conversationId: click.conversationId },
     () =>
       getSlackAdapter
-        ? runWithSlackInstallation({
+        ? runWithSlackInstallation(app, {
             adapter: getSlackAdapter(),
             installation: { teamId: click.teamId },
             task,

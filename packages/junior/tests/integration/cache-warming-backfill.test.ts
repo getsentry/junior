@@ -240,7 +240,9 @@ describe("cache warming gap backfill", () => {
     ]);
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps({ nowMs: T0 + 130 * MINUTE });
+    await backfillCacheWarmingGaps(getAppContext(), {
+      nowMs: T0 + 130 * MINUTE,
+    });
     expect(await gaps("system:1:none")).toEqual([NO_REPLY_GAP_MS]);
     expect(await gaps("user:1:none")).toEqual([]);
   });
@@ -280,7 +282,10 @@ describe("cache warming gap backfill", () => {
     }
 
     vi.setSystemTime(T0 + 130 * MINUTE);
-    await backfillCacheWarmingGaps({ nowMs: T0 + 130 * MINUTE, budgetMs: 0 });
+    await backfillCacheWarmingGaps(getAppContext(), {
+      nowMs: T0 + 130 * MINUTE,
+      budgetMs: 0,
+    });
     expect(await gaps("user:1:none")).toEqual([7 * MINUTE]);
     expect(await gaps("system:1:none")).toEqual([]);
 

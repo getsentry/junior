@@ -99,18 +99,22 @@ function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
     state: args.state,
   });
   const runOtherSource = args.runOtherSource;
-  return processConversationQueueMessage(args.queue.takeMessage(), {
-    nowMs: args.nowMs,
-    queue: args.queue,
-    softYieldAfterMs: args.softYieldAfterMs,
-    run: runOtherSource
-      ? async (context) =>
-          context.attempt.messages[0]?.source === "slack"
-            ? await slackWorker(context)
-            : await runOtherSource(context)
-      : slackWorker,
-    state: args.state,
-  });
+  return processConversationQueueMessage(
+    getAppContext(),
+    args.queue.takeMessage(),
+    {
+      nowMs: args.nowMs,
+      queue: args.queue,
+      softYieldAfterMs: args.softYieldAfterMs,
+      run: runOtherSource
+        ? async (context) =>
+            context.attempt.messages[0]?.source === "slack"
+              ? await slackWorker(context)
+              : await runOtherSource(context)
+        : slackWorker,
+      state: args.state,
+    },
+  );
 }
 
 /** Prove redundant queue deliveries do not replay already-drained Slack work. */
@@ -1302,7 +1306,7 @@ describe("Slack conversation work execution", () => {
     });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         state,
         run: createSlackConversationWorker(getAppContext(), {
@@ -1370,7 +1374,7 @@ describe("Slack conversation work execution", () => {
 
     let observedToken: string | undefined;
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         state,
         run: createSlackConversationWorker(getAppContext(), {
@@ -1441,7 +1445,7 @@ describe("Slack conversation work execution", () => {
       });
 
     const yieldsAfterStep: boolean[] = [];
-    await processConversationWork(conversationQueueMessage(), {
+    await processConversationWork(getAppContext(), conversationQueueMessage(), {
       queue,
       state,
       run: createSlackConversationWorker(getAppContext(), {
@@ -1522,7 +1526,7 @@ describe("Slack conversation work execution", () => {
     });
 
     await expect(
-      processConversationWork(conversationQueueMessage(), {
+      processConversationWork(getAppContext(), conversationQueueMessage(), {
         queue,
         state,
         run: createSlackConversationWorker(getAppContext(), {

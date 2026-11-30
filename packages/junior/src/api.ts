@@ -173,9 +173,15 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
       app: options.app,
     }),
   );
-  app.route("/api/personal-tokens", createPersonalTokenRoutes());
+  app.route(
+    "/api/personal-tokens",
+    createPersonalTokenRoutes({ app: options.app }),
+  );
   app.route("/api/service-accounts", createServiceAccountRoutes(bot.userName));
-  app.route("/api/cache-warming", createCacheWarmingRoutes(bot));
+  app.route(
+    "/api/cache-warming",
+    createCacheWarmingRoutes({ app: options.app, models: bot }),
+  );
   app.route(
     "/api/gateway-providers",
     createGatewayProviderRoutes({ app: options.app, warmed: bot }),

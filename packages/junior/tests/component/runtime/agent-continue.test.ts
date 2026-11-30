@@ -204,7 +204,7 @@ describe("paused turn scheduling", () => {
       },
     };
     await expect(
-      processConversationWork(queue.takeMessage(), worker),
+      processConversationWork(getAppContext(), queue.takeMessage(), worker),
     ).resolves.toEqual({ status: "active" });
     await expect(
       getTurnRecord(getAppContext(), conversationId, turnId),
@@ -217,7 +217,7 @@ describe("paused turn scheduling", () => {
       leaseToken: owner.leaseToken,
       state,
     });
-    await processConversationWork(queue.takeMessage(), worker);
+    await processConversationWork(getAppContext(), queue.takeMessage(), worker);
     await expect(
       getTurnRecord(getAppContext(), conversationId, turnId),
     ).resolves.toMatchObject({

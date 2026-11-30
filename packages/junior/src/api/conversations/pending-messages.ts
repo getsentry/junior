@@ -188,6 +188,7 @@ async function projectPendingMessage(
 }
 
 async function attachPendingMentions(
+  app: Pick<AppContext, "state">,
   executor: JuniorSqlExecutor,
   conversationId: string,
   messages: ConversationPendingMessage[],
@@ -199,6 +200,7 @@ async function attachPendingMentions(
     await loadConversationSlackTenantIds(executor, [conversationId])
   ).get(conversationId);
   const mentions = await resolveMentions(
+    app,
     executor,
     messages.map((message) => ({ tenantId, texts: [message.text] })),
   );
@@ -229,7 +231,7 @@ async function findViewerWebAuthorization(
  * hidden from the transcript.
  */
 export async function readConversationPendingMessages(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;
@@ -257,6 +259,7 @@ export async function readConversationPendingMessages(
     projectPendingMessage(message, canExposePayload),
   );
   const messages = await attachPendingMentions(
+    app,
     app.sql,
     conversationId,
     projectedMessages.flatMap((message, index) => {
@@ -288,7 +291,7 @@ export async function readConversationPendingMessages(
 
 /** Load pending mailbox messages or throw a standard API not-found error. */
 export async function requireConversationPendingMessages(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "state">,
   conversationId: string,
   options: {
     readAccess?: ConversationAccessReader;

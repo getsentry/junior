@@ -617,7 +617,9 @@ describe("memory host wiring", () => {
       });
       // Junior records the query embedding cost. Memory does not report it.
       await expect(
-        readConversationAuxiliaryCostsFromSql(getDb(), [conversationId]),
+        readConversationAuxiliaryCostsFromSql(getAppContext(), getDb(), [
+          conversationId,
+        ]),
       ).resolves.toEqual(
         new Map([
           [

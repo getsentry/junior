@@ -880,7 +880,7 @@ describe("compaction on idle", () => {
       committed.historyVersion,
     );
 
-    await completeConversationWork({
+    await completeConversationWork(getAppContext(), {
       conversationId,
       leaseToken: lease.leaseToken,
     });

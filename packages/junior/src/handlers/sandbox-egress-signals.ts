@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { getChatConfig } from "@/chat/config";
 import {
   clearSandboxEgressSignals,
@@ -17,7 +18,10 @@ function isLoopbackDevelopmentRequest(request: Request): boolean {
 }
 
 /** Clear command-scoped sandbox egress signals through the loopback dev server. */
-export async function DELETE(request: Request): Promise<Response> {
+export async function DELETE(
+  app: Pick<AppContext, "state">,
+  request: Request,
+): Promise<Response> {
   if (!isLoopbackDevelopmentRequest(request)) {
     return new Response(null, { status: 404 });
   }
@@ -27,12 +31,15 @@ export async function DELETE(request: Request): Promise<Response> {
   if (!context) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  await clearSandboxEgressSignals(context.egressId);
+  await clearSandboxEgressSignals(app, context.egressId);
   return new Response(null, { status: 204 });
 }
 
 /** Consume command-scoped sandbox egress signals through the loopback dev server. */
-export async function GET(request: Request): Promise<Response> {
+export async function GET(
+  app: Pick<AppContext, "state">,
+  request: Request,
+): Promise<Response> {
   if (!isLoopbackDevelopmentRequest(request)) {
     return new Response(null, { status: 404 });
   }
@@ -43,8 +50,8 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const [authRequired, permissionDenied] = await Promise.all([
-    consumeSandboxEgressAuthRequiredSignal(context.egressId),
-    consumeSandboxEgressPermissionDeniedSignal(context.egressId),
+    consumeSandboxEgressAuthRequiredSignal(app, context.egressId),
+    consumeSandboxEgressPermissionDeniedSignal(app, context.egressId),
   ]);
   return Response.json({
     ...(authRequired ? { auth_required: authRequired } : undefined),

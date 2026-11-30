@@ -104,7 +104,7 @@ async function createHarness(
     if (message.conversationId === parentConversationId) {
       return;
     }
-    await processConversationQueueMessage(message, {
+    await processConversationQueueMessage(getAppContext(), message, {
       conversationStore,
       queue,
       run: route,

@@ -115,11 +115,15 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
     next: async (requestStartedAtMs?: number) => {
       // Use production worker shouldYield (lease + host request deadline).
       const process = async () =>
-        await processConversationQueueMessage(wakes.takeMessage(), {
-          queue: wakes,
-          run: work.run,
-          state,
-        });
+        await processConversationQueueMessage(
+          getAppContext(),
+          wakes.takeMessage(),
+          {
+            queue: wakes,
+            run: work.run,
+            state,
+          },
+        );
       return requestStartedAtMs === undefined
         ? await process()
         : await runWithTurnRequestDeadline(process, requestStartedAtMs);

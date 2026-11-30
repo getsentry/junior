@@ -18,7 +18,7 @@ import {
  * so the dashboard can show and restore them.
  */
 export async function requireConversationChildAgents(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationChildAgentsReport> {
@@ -38,8 +38,8 @@ export async function requireConversationChildAgents(
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([
       readConversationTreeMetricsFromSql(db, childIds),
-      readConversationAuxiliaryCostsFromSql(db, childIds),
-      readConversationTreeStates(db, childIds),
+      readConversationAuxiliaryCostsFromSql(app, db, childIds),
+      readConversationTreeStates(app, db, childIds),
     ]);
 
   const agents = children.map((agent) => {

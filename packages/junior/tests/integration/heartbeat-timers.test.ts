@@ -107,7 +107,9 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   const timer = (await execute(watchTimer, { after_ms: 60_000, intent })) as {
     id: string;
   };
-  expect((await getWatch({ id: timer.id }))?.creator).toEqual({ actor });
+  expect((await getWatch(getAppContext(), { id: timer.id }))?.creator).toEqual({
+    actor,
+  });
 
   clock.mockReturnValue(clock() + 60_000);
   await runTestHeartbeat(queue, clock());
@@ -200,7 +202,7 @@ it("delivers timers once through heartbeat and keeps existing Watch controls", a
     (await getConversationWorkState({ conversationId }))?.execution
       .pendingMessages,
   ).toHaveLength(1);
-  expect(await takeDueTimerWatches(clock())).toEqual([]);
+  expect(await takeDueTimerWatches(getAppContext(), clock())).toEqual([]);
   await drain();
   expect(agentRuns).toHaveLength(1);
   // The timer Turn stays system-acted but can use the creator's grants.
@@ -230,9 +232,11 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
     "timer-retry",
   )) as { id: string };
   clock.mockReturnValue(clock() + 1);
-  expect(await takeDueTimerWatches(clock())).toMatchObject([{ id: timer.id }]);
+  expect(await takeDueTimerWatches(getAppContext(), clock())).toMatchObject([
+    { id: timer.id },
+  ]);
   // A second heartbeat cannot claim work while its lease is live.
-  expect(await takeDueTimerWatches(clock())).toEqual([]);
+  expect(await takeDueTimerWatches(getAppContext(), clock())).toEqual([]);
   clock.mockReturnValue(clock() + 120_000);
   queue.rejectSends();
   await expect(
@@ -261,7 +265,7 @@ it("recovers an abandoned claim and a failed queue send without duplicating inpu
   );
   clock.mockReturnValue(clock() + 24 * 60 * 60 * 1000 + 2);
   await runTimerWatchHeartbeat(getAppContext(), { nowMs: clock(), queue });
-  expect(await takeDueTimerWatches(clock())).toEqual([]);
+  expect(await takeDueTimerWatches(getAppContext(), clock())).toEqual([]);
   expect(
     (await getConversationWorkState({ conversationId }))?.execution
       .pendingMessages,
@@ -366,7 +370,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
     "timer-2",
   );
   const deployWatch = () =>
-    createWatch({
+    createWatch(getAppContext(), {
       conversationId,
       events: ["deployment.succeeded"],
       expiresAtMs: clock() + 3_600_000,

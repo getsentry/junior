@@ -43,7 +43,7 @@ interface StartedTaskOptions {
 }
 
 function startedTaskContext(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   plugin: PluginRegistration,
   name: string,
   payload: unknown,

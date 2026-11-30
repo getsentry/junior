@@ -25,7 +25,7 @@ const CONVERSATION_TITLE_SYSTEM_ACTOR = {
  * Fails open: a failed plugin adds no facts.
  */
 export async function getPluginConversationTitleContext(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   args: {
     configuration: Record<string, unknown>;
     text: string;

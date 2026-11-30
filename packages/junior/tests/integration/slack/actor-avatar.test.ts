@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createSlackActor } from "@/chat/actor";
@@ -18,7 +19,10 @@ async function savedSlackPhoto(userId: string, isCustomImage: boolean) {
       isCustomImage,
     }),
   });
-  await saveSlackActorAvatar(createSlackActor(TEAM_ID, userId, null));
+  await saveSlackActorAvatar(
+    getAppContext(),
+    createSlackActor(TEAM_ID, userId, null),
+  );
   const rows = await getDb()
     .select({ avatarUrl: juniorIdentities.avatarUrl })
     .from(juniorIdentities)

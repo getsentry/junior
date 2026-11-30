@@ -128,6 +128,7 @@ describe("event tools", () => {
       },
     });
     expect(createSubscription).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         conversationId: "slack:C123:1712345.0001",
         identifier: "getsentry/junior#1",
@@ -157,6 +158,7 @@ describe("event tools", () => {
     );
 
     expect(createSubscription).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         conversationId: "agent:deadbeefcafebabe",
       }),

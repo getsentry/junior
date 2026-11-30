@@ -557,7 +557,11 @@ const RUN_BUILT_TOOL_BUILDERS = {
       // the viewer pastes a token instead.
       await runBestEffort(async () => {
         const owner = (await context.resolveActorIdentity?.())?.user;
-        if (owner) await recordPreviewOrigin({ ownerEmail: owner.email, url });
+        if (owner)
+          await recordPreviewOrigin(context.app, {
+            ownerEmail: owner.email,
+            url,
+          });
       }, "sandbox.preview_origin.record.failed");
       return url;
     });

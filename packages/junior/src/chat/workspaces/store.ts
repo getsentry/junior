@@ -42,7 +42,7 @@ function workspaceFromRows(
 }
 
 async function workspaceWithSnapshot(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   db: JuniorDatabase,
   row: typeof juniorWorkspaces.$inferSelect,
   repos: Array<typeof juniorWorkspaceRepos.$inferSelect>,
@@ -103,7 +103,7 @@ function sameWorkspaceRepos(
 }
 
 async function cleanupSnapshotBuilders(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   workspaceId: string,
   names: string[],
 ): Promise<void> {
@@ -175,7 +175,7 @@ export async function listWorkspacesByRepository(
 
 /** Resolve one Workspace recipe by name. */
 export async function getWorkspaceByName(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   db: JuniorDatabase,
   name: string,
 ): Promise<Workspace | undefined> {
@@ -196,7 +196,7 @@ export async function getWorkspaceByName(
 
 /** Resolve one Workspace recipe by id. */
 export async function getWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   db: JuniorDatabase,
   id: string,
 ): Promise<Workspace | undefined> {
@@ -217,7 +217,7 @@ export async function getWorkspace(
 
 /** Create one install-wide Workspace recipe. */
 export async function createWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   input: {
     name: string;
     setupScript?: string | undefined;
@@ -260,7 +260,7 @@ export async function createWorkspace(
 
 /** Replace one install-wide Workspace recipe. */
 export async function updateWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   id: string,
   input: {
     name: string;
@@ -323,7 +323,7 @@ export async function updateWorkspace(
 
 /** Delete one install-wide Workspace recipe. */
 export async function deleteWorkspace(
-  app: Pick<AppContext, "catalog" | "config" | "plugins">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "state">,
   id: string,
 ): Promise<boolean> {
   const executor = getSqlExecutor();

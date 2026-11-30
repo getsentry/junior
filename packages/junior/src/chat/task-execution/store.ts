@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import { getChatConfig } from "@/chat/config";
@@ -678,21 +679,24 @@ export async function releaseConversationWork(args: {
 }
 
 /** Finish a leased conversation and report whether runnable work remains. */
-export async function completeConversationWork(args: {
-  conversationId: string;
-  leaseToken: string;
-  madeProgress?: boolean;
-  conversationStore?: ConversationStore | undefined;
-  /** Slack installation lookup for a move that waited for this Run. */
-  getSlackAdapter?: (() => SlackAdapter) | undefined;
-  nowMs?: number;
-  /** Keep a raced stop runnable after a stop-aware adapter returns. */
-  resumeIfStopped?: boolean;
-  state?: StateAdapter | undefined;
-}) {
+export async function completeConversationWork(
+  app: Pick<AppContext, "state">,
+  args: {
+    conversationId: string;
+    leaseToken: string;
+    madeProgress?: boolean;
+    conversationStore?: ConversationStore | undefined;
+    /** Slack installation lookup for a move that waited for this Run. */
+    getSlackAdapter?: (() => SlackAdapter) | undefined;
+    nowMs?: number;
+    /** Keep a raced stop runnable after a stop-aware adapter returns. */
+    resumeIfStopped?: boolean;
+    state?: StateAdapter | undefined;
+  },
+) {
   const result = await workState.completeConversationWork(args);
   await recordExecutionMetadata(args);
-  if (result !== "lost_lease") await runDeferredMove(args);
+  if (result !== "lost_lease") await runDeferredMove(app, args);
   return result;
 }
 
@@ -700,18 +704,21 @@ export async function completeConversationWork(args: {
  * Run the Slack "Continue here" click that waited for this Run to end. Its
  * failure is logged here, so it never fails the Run that already finished.
  */
-async function runDeferredMove(args: {
-  conversationId: string;
-  getSlackAdapter?: (() => SlackAdapter) | undefined;
-  state?: StateAdapter | undefined;
-}): Promise<void> {
+async function runDeferredMove(
+  app: Pick<AppContext, "state">,
+  args: {
+    conversationId: string;
+    getSlackAdapter?: (() => SlackAdapter) | undefined;
+    state?: StateAdapter | undefined;
+  },
+): Promise<void> {
   const move = await workState.takeDeferredConversationMove(args);
   if (move === undefined) return;
   try {
     // Load on first use: the Slack move imports this module.
     const { continueDeferredSlackClick } =
       await import("@/chat/ingress/slack-conversation-unfurl");
-    await continueDeferredSlackClick(move, args.getSlackAdapter);
+    await continueDeferredSlackClick(app, move, args.getSlackAdapter);
   } catch (error) {
     logException(error, "slack.continue_here.deferred.failed", {
       "gen_ai.conversation.id": args.conversationId,

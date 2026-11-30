@@ -72,7 +72,13 @@ export function createJuniorRuntimeServices(
 
   return {
     executeTurn: async (run, saveResult) =>
-      await executeTurn(agentRunner, run, saveResult, getTurnLifecycle(app)),
+      await executeTurn(
+        app,
+        agentRunner,
+        run,
+        saveResult,
+        getTurnLifecycle(app),
+      ),
     subscribedReplyPolicy: createSubscribedReplyPolicy({
       bot,
       completeDecision:

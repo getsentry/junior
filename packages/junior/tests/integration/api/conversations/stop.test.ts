@@ -234,7 +234,7 @@ describe("conversation stop API", () => {
       leaseToken,
       state,
     });
-    await completeConversationWork({
+    await completeConversationWork(getAppContext(), {
       conversationId: created.conversationId,
       conversationStore,
       leaseToken,
@@ -406,7 +406,7 @@ describe("conversation stop API", () => {
       fixture,
       "stop-result-root",
     );
-    await completeConversationWork({
+    await completeConversationWork(getAppContext(), {
       conversationId: created.conversationId,
       conversationStore,
       leaseToken,

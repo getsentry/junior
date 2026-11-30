@@ -17,7 +17,7 @@ export interface SandboxEgressProxyOptions {
 
 /** Handles Vercel Sandbox firewall egress proxy requests. */
 export async function ALL(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   request: Request,
   options: SandboxEgressProxyOptions = {},
 ): Promise<Response> {

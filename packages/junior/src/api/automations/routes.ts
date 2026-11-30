@@ -124,6 +124,7 @@ export function createAutomationRoutes(options: {
       return jsonResponse(automationListPageSchema, {
         ...list,
         automations: await attachAutomationMentions(
+          options.app,
           options.app.sql,
           list.automations,
         ),
@@ -341,7 +342,11 @@ export function createAutomationRoutes(options: {
     return automation
       ? jsonResponse(
           automationSummarySchema,
-          (await attachAutomationMentions(options.app.sql, [automation]))[0]!,
+          (
+            await attachAutomationMentions(options.app, options.app.sql, [
+              automation,
+            ])
+          )[0]!,
         )
       : jsonResponse(
           apiErrorSchema,

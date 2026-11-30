@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { closeBreaker, connectedState } from "@/chat/cache-warming/request";
 import { logInfo } from "@/chat/logging";
@@ -28,9 +29,11 @@ import { requireAdmin } from "../viewer";
  * A breaker stops warming for every Conversation, so only a Junior admin can
  * close one before it closes by itself.
  */
-export function createCacheWarmingRoutes(
-  models: WarmedModels,
-): Hono<JuniorApiEnv> {
+export function createCacheWarmingRoutes(options: {
+  app: Pick<AppContext, "state">;
+  models: WarmedModels;
+}): Hono<JuniorApiEnv> {
+  const { models } = options;
   const app = new Hono<JuniorApiEnv>();
 
   app.get(
@@ -57,13 +60,17 @@ export function createCacheWarmingRoutes(
     async (context) =>
       jsonResponse(
         cacheHealthReportSchema,
-        await readCacheHealth(context.req.valid("query").window, models),
+        await readCacheHealth(
+          options.app,
+          context.req.valid("query").window,
+          models,
+        ),
       ),
   );
 
   app.get("/breakers", requireAdmin, async () =>
     jsonResponse(cacheWarmingBreakerListSchema, {
-      breakers: await warmedBreakerStates(models),
+      breakers: await warmedBreakerStates(options.app, models),
     }),
   );
 
@@ -77,7 +84,7 @@ export function createCacheWarmingRoutes(
     ),
     async (context) => {
       const { provider } = context.req.valid("param");
-      if (!(await closeBreaker(await connectedState(), provider))) {
+      if (!(await closeBreaker(await connectedState(options.app), provider))) {
         throwApiError(404, "Breaker not found.");
       }
       logInfo("dashboard.cache_warming.breaker_closed", {

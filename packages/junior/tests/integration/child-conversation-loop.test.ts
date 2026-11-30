@@ -62,6 +62,7 @@ async function startIdleChild(harness: Harness, kind: "task" | "thread") {
 
 async function createDeployWatch(harness: Harness, conversationId: string) {
   await createWatch(
+    getAppContext(),
     {
       conversationId,
       events: ["deployment.failed"],
@@ -495,7 +496,7 @@ describe("child Turns on the Conversation loop", () => {
         });
       }
       await expect(
-        listWatches({
+        listWatches(getAppContext(), {
           conversationId: slackParentConversationId,
           state: harness.state,
         }),
@@ -527,6 +528,7 @@ describe("child Turns on the Conversation loop", () => {
       const childId = await startIdleChild(harness, "thread");
       await createDeployWatch(harness, childId);
       await createWatch(
+        getAppContext(),
         {
           conversationId: slackParentConversationId,
           events: ["agent.update"],
@@ -799,7 +801,7 @@ describe("child Turns on the Conversation loop", () => {
       // The dropped reply's queued work ended, so the child does not show
       // as working.
       await expect(
-        readConversationTreeStates(getDb(), [childId]),
+        readConversationTreeStates(getAppContext(), getDb(), [childId]),
       ).resolves.toEqual(
         new Map([[childId, expect.objectContaining({ treeState: "idle" })]]),
       );
@@ -880,6 +882,7 @@ describe("child Turns on the Conversation loop", () => {
     try {
       const childId = await startIdleChild(harness, "task");
       await createWatch(
+        getAppContext(),
         {
           conversationId: childId,
           events: ["pull_request.merge_conflict"],
@@ -927,7 +930,10 @@ describe("child Turns on the Conversation loop", () => {
 
       // The child keeps its Watch and holds its Events as skipped Messages.
       await expect(
-        listWatches({ conversationId: childId, state: harness.state }),
+        listWatches(getAppContext(), {
+          conversationId: childId,
+          state: harness.state,
+        }),
       ).resolves.toHaveLength(1);
       await expect(stoppedConversationMessageTexts(childId)).resolves.toEqual([
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),

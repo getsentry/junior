@@ -703,7 +703,7 @@ describe("sandbox egress proxy composition", () => {
       new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("authorization"),
     ).toBe("Bearer token-2");
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      consumeSandboxEgressPermissionDeniedSignal(getAppContext(), EGRESS_ID),
     ).resolves.toBeUndefined();
 
     const persistent = await proxy(
@@ -718,7 +718,7 @@ describe("sandbox egress proxy composition", () => {
     expect(issueProviderCredentialLeaseMock).toHaveBeenCalledTimes(4);
     expect(fetchMock).toHaveBeenCalledTimes(4);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      consumeSandboxEgressPermissionDeniedSignal(getAppContext(), EGRESS_ID),
     ).resolves.toMatchObject({
       provider: "sentry",
       grant: { name: "default", access: "read" },

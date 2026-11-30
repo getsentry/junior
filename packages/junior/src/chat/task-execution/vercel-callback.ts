@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import { getChatConfig } from "@/chat/config";
@@ -102,6 +103,7 @@ function queueProcessAttributes(
  * Pass the queue metadata to record time in queue and retries on the span.
  */
 export async function processConversationQueueMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   message: unknown,
   options: ProcessConversationQueueMessageOptions,
   metadata?: QueueTelemetryMetadata,
@@ -114,7 +116,7 @@ export async function processConversationQueueMessage(
       { conversationId: parsed.conversationId },
       async (setSpanAttributes) => {
         try {
-          const result = await processConversationWork(parsed, {
+          const result = await processConversationWork(app, parsed, {
             beforeWorkStops: options.beforeWorkStops,
             checkInIntervalMs: options.checkInIntervalMs,
             conversationStore: options.conversationStore,
@@ -148,11 +150,12 @@ export async function processConversationQueueMessage(
  * and permanent rejection rules apply; signature checks do not.
  */
 export async function consumeConversationQueueMessage(
+  app: Pick<AppContext, "plugins" | "state">,
   message: ConversationQueueMessage,
   options: VercelConversationWorkCallbackOptions & { messageId: string },
 ): Promise<void> {
   const nowMs = Date.now();
-  await conversationWorkCallback(options).consume(message, {
+  await conversationWorkCallback(app, options).consume(message, {
     consumerGroup: "in_process",
     createdAt: new Date(nowMs),
     deliveryCount: 1,
@@ -181,6 +184,7 @@ function logConversationQueueMessageRejected(
 }
 
 function conversationWorkCallback(
+  app: Pick<AppContext, "plugins" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ) {
   return queueCallback<ConversationQueueMessage>({
@@ -203,7 +207,7 @@ function conversationWorkCallback(
       return true;
     },
     run: async (message, metadata) => {
-      await processConversationQueueMessage(message, options, metadata);
+      await processConversationQueueMessage(app, message, options, metadata);
     },
     verify: verifyConversationQueueMessage,
     visibilityTimeoutSeconds:
@@ -214,7 +218,8 @@ function conversationWorkCallback(
 
 /** Create the Vercel Queue push callback for conversation work nudges. */
 export function createVercelConversationWorkCallback(
+  app: Pick<AppContext, "plugins" | "state">,
   options: VercelConversationWorkCallbackOptions,
 ): (request: Request) => Promise<Response> {
-  return conversationWorkCallback(options).create();
+  return conversationWorkCallback(app, options).create();
 }

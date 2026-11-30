@@ -63,13 +63,13 @@ export function createCacheWarmingRecorder(
   // calls have nothing to record. This keeps them free of state reads.
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
-  const toolWait = createToolWaitWarmer(conversationId);
+  const toolWait = createToolWaitWarmer(app, conversationId);
   return {
     wrap:
       (base = streamSimple) =>
       (model, context, options) => {
         if (!warmupsStopped && getChatConfig().cacheWarmingEnabled) {
-          warmupsStopped = stopIdleWarmups(conversationId);
+          warmupsStopped = stopIdleWarmups(app, conversationId);
         }
         // The tools returned, so this request reads the cache.
         toolWait.stop();

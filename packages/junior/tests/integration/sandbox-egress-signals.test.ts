@@ -1,8 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
 import { resetTestEnv } from "../fixtures/stub-env";
 
 describe("sandbox egress signal route", () => {
+  let app: AppContext;
+
   beforeEach(async () => {
     resetTestEnv({
       JUNIOR_SECRET: "test-secret",
@@ -10,7 +13,7 @@ describe("sandbox egress signal route", () => {
       NODE_ENV: "development",
     });
     vi.resetModules();
-    await installFreshAppContext();
+    app = await installFreshAppContext();
   });
 
   afterEach(async () => {
@@ -32,7 +35,7 @@ describe("sandbox egress signal route", () => {
     });
     const context = session.parseSandboxEgressCredentialToken(token);
     expect(context).toBeDefined();
-    await session.setSandboxEgressAuthRequiredSignal(context!, {
+    await session.setSandboxEgressAuthRequiredSignal(app, context!, {
       provider: "github",
       grant: {
         name: "user-write",
@@ -49,8 +52,8 @@ describe("sandbox egress signal route", () => {
       vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         const request = new Request(url, init);
         return request.method === "DELETE"
-          ? await handler.DELETE(request)
-          : await handler.GET(request);
+          ? await handler.DELETE(app, request)
+          : await handler.GET(app, request);
       }),
     );
     const { createLocalSandboxEgressSignalTransport } =
@@ -100,10 +103,10 @@ describe("sandbox egress signal route", () => {
     );
 
     await expect(
-      handler.GET(request).then((result) => result.status),
+      handler.GET(app, request).then((result) => result.status),
     ).resolves.toBe(401);
     await expect(
-      handler.DELETE(request).then((result) => result.status),
+      handler.DELETE(app, request).then((result) => result.status),
     ).resolves.toBe(401);
   });
 
@@ -113,6 +116,7 @@ describe("sandbox egress signal route", () => {
     await expect(
       handler
         .GET(
+          app,
           new Request(
             "https://junior.example/api/internal/sandbox-egress/signals",
           ),
@@ -123,6 +127,7 @@ describe("sandbox egress signal route", () => {
     await expect(
       handler
         .GET(
+          app,
           new Request(
             "http://127.0.0.1:3000/api/internal/sandbox-egress/signals",
           ),

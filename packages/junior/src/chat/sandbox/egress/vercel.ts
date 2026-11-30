@@ -255,7 +255,7 @@ export function isVercelSandboxEgressRequest(request: Request): boolean {
  * `executeSandboxEgressRequest`.
  */
 export async function proxyVercelSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<AppContext, "catalog" | "plugins" | "state">,
   request: Request,
   deps: VercelSandboxEgressProxyDeps = {},
 ): Promise<Response> {

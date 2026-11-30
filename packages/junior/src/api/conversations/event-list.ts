@@ -168,7 +168,7 @@ async function readMessageSeq(
 
 /** Attach mentions and signed cursors to one bounded page of events. */
 export async function conversationEventPageReport(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "plugins" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     conversationId: string;
@@ -185,7 +185,7 @@ export async function conversationEventPageReport(
     encodeConversationCursor({ conversationId, seq });
   return {
     events: (
-      await attachConversationMentions(executor, conversationId, {
+      await attachConversationMentions(app, executor, conversationId, {
         events: page.events.map((event) =>
           formatConversationEventText(app, event),
         ),

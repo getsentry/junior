@@ -511,8 +511,10 @@ describe("sandbox egress proxy integration", () => {
     expect(body).toContain("provider=sandbox-egress-test");
 
     // Auth signal should be recorded in state
-    const signal =
-      await modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID);
+    const signal = await modules.session.consumeSandboxEgressAuthRequiredSignal(
+      modules.context.getAppContext(),
+      EGRESS_ID,
+    );
     expect(signal).toMatchObject({
       provider: "sandbox-egress-test",
       grant: expect.objectContaining({ access: "read" }),
@@ -547,7 +549,10 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=oauth-broker grant=default access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "oauth-broker",
       grant: {
@@ -1100,7 +1105,10 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=managed-egress grant=installation-read access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
       grant: {
@@ -1523,7 +1531,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       message: expect.stringContaining(
         "The runtime never pushes to the default branch (main) of getsentry/junior.",
@@ -1653,7 +1664,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       grant: {
@@ -1725,7 +1739,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual(body);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       grant: { name: "installation-write", access: "write" },
@@ -1789,7 +1806,10 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressPermissionDeniedSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
@@ -1828,7 +1848,10 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
@@ -1984,7 +2007,10 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
@@ -2032,7 +2058,10 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 
@@ -2188,7 +2217,10 @@ describe("sandbox egress proxy integration", () => {
     );
 
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
       grant: {
@@ -2233,7 +2265,10 @@ describe("sandbox egress proxy integration", () => {
     );
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toMatchObject({
       provider: "github",
       kind: "unavailable",
@@ -2327,7 +2362,10 @@ describe("sandbox egress proxy integration", () => {
     expect(bare.upstream[0]?.get("authorization")).toBeNull();
     expect(issueCredential).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(EGRESS_ID),
+      modules.session.consumeSandboxEgressAuthRequiredSignal(
+        modules.context.getAppContext(),
+        EGRESS_ID,
+      ),
     ).resolves.toBeUndefined();
   });
 

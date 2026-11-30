@@ -184,7 +184,7 @@ describe("conversation tree roll-up", () => {
       parentConversationId: conversationId,
       title: "Check the deployment later",
     });
-    const timer = await createTimerWatch({
+    const timer = await createTimerWatch(getAppContext(), {
       afterMs: 600_000,
       conversationId: childConversationId,
       intent: "Check the deployment.",
@@ -195,7 +195,10 @@ describe("conversation tree roll-up", () => {
     await expect(fixture.feedTree(conversationId)).resolves.toEqual(watching);
     await expect(fixture.tree(childConversationId)).resolves.toEqual(watching);
 
-    await cancelWatch({ conversationId: childConversationId, id: timer.id });
+    await cancelWatch(getAppContext(), {
+      conversationId: childConversationId,
+      id: timer.id,
+    });
     await expect(fixture.tree(conversationId)).resolves.toEqual(IDLE);
 
     // A stopped Conversation starts no Turn for its Watches.

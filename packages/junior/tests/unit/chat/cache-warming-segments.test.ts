@@ -157,7 +157,7 @@ describe("cache warming gap segments", () => {
         pending === "child" ? parentConversationId : automationConversationId;
       const watch =
         pending === "timer"
-          ? await createTimerWatch({
+          ? await createTimerWatch(getAppContext(), {
               conversationId: id,
               toolCallId: "automation-timer",
               afterMs: 30 * MINUTE,
@@ -165,7 +165,7 @@ describe("cache warming gap segments", () => {
             })
           : pending === "watch"
             ? // Like the pull request Watch that `createPullRequest` adds.
-              await createWatch({
+              await createWatch(getAppContext(), {
                 conversationId: id,
                 events: ["pull_request.merged"],
                 expiresAtMs: Date.now() + 60 * MINUTE,
@@ -188,7 +188,11 @@ describe("cache warming gap segments", () => {
         expect(await segmentGaps(segment)).toEqual([4 * MINUTE]);
         expect(await segmentGaps("system:1:none")).toEqual([4 * MINUTE]);
       } finally {
-        if (watch) await cancelWatch({ conversationId: id, id: watch.id });
+        if (watch)
+          await cancelWatch(getAppContext(), {
+            conversationId: id,
+            id: watch.id,
+          });
         for (const key of [segment, "system:1:none"]) {
           await state.delete(`junior:cache_warming:gaps:${key}`);
           await state.delete(

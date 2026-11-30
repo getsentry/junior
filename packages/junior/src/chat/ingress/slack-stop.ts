@@ -62,7 +62,7 @@ export function slackStopButtonRequest(args: {
  * https://docs.slack.dev/reference/events/agent_session_stopped
  */
 export async function handleSlackStop(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     adapter: SlackAdapter;
     canonicalThreadId: string;
@@ -110,7 +110,7 @@ export async function handleSlackStop(
     return;
   }
   if (stopped.status === "requested") {
-    await clearSlackPendingReactions({
+    await clearSlackPendingReactions(app, {
       getSlackAdapter: () => args.adapter,
       messages: stopped.pendingMessages,
       state: args.state,

@@ -243,7 +243,7 @@ export async function runHeartbeat(args: {
   });
   try {
     // Last, so a long first run does not delay the work above.
-    await backfillCacheWarmingGaps({ nowMs: args.nowMs });
+    await backfillCacheWarmingGaps(args.app, { nowMs: args.nowMs });
   } catch (error) {
     logException(error, "cache_warming.backfill.failed");
   }
