@@ -508,7 +508,7 @@ describe("Conversation mailbox Turn work", () => {
       title: "Events",
     });
     // The Watch creator's subject must survive the yield.
-    const credentialSubject = bindTimerWatchCredentialSubject({
+    const credentialSubject = bindTimerWatchCredentialSubject(getAppContext(), {
       conversationId,
       userId: "U123",
       watchId: "resource-subscription-1",

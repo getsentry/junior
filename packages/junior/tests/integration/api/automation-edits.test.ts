@@ -106,7 +106,7 @@ describe("Automation edit API", () => {
   });
 
   test("switches an Automation to an installed skill and back", async () => {
-    const { app, fixture, url, read, patch } = await setup("scheduled");
+    // The API reads the skills of the app that it gets, so install them first.
     const removeSkills = await installTestSkills([
       {
         name: "release-check",
@@ -115,6 +115,7 @@ describe("Automation edit API", () => {
         disableModelInvocation: true,
       },
     ]);
+    const { app, fixture, url, read, patch } = await setup("scheduled");
     try {
       const initial = await read();
       const unknown = await patch({

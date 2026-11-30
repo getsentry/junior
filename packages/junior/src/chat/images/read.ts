@@ -48,7 +48,7 @@ function coreSources(
 }
 
 function pluginSource(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   plugin: PluginRegistration,
 ): ImageSource | undefined {
   const images = plugin.images;
@@ -74,7 +74,7 @@ function pluginSource(
 }
 
 function findSource(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   source: string,
 ): ImageSource | undefined {
   const core = coreSources(app);
@@ -117,7 +117,7 @@ async function scaleImage(
  * is unknown, the viewer may not see the image, or the fetch fails.
  */
 export async function readImage(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   viewer: User,
   image: ImageRef,
   width: ImageWidth,

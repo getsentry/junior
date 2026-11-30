@@ -2121,7 +2121,10 @@ describe("createTestSandbox", () => {
       );
 
       expect(
-        parseSandboxEgressCredentialToken(activeCredentialToken),
+        parseSandboxEgressCredentialToken(
+          getAppContext(),
+          activeCredentialToken,
+        ),
       ).toMatchObject({
         credentials: { actor: { type: "user", userId: "U123" } },
         egressId: "sbx_authorize_credentials_session",
@@ -2630,7 +2633,10 @@ describe("createTestSandbox", () => {
       );
 
       expect(
-        parseSandboxEgressCredentialToken(activeCredentialToken),
+        parseSandboxEgressCredentialToken(
+          getAppContext(),
+          activeCredentialToken,
+        ),
       ).toMatchObject({
         credentials: { actor: { platform: "system", name: "scheduler" } },
         egressId: "sbx_authorize_system_credentials_session",

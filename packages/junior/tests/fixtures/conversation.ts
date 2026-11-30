@@ -176,7 +176,7 @@ export async function createConversationWebHarness(
       // longer requires one for web input.
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
-      sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+      sendPluginTask: createVercelPluginTaskSender(app),
     });
   let work = createWork();
   // Sign in like the dashboard and ACP, so the web Actor id is the User id.

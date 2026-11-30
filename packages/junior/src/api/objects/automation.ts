@@ -55,11 +55,11 @@ function automationObjectCard(
 
 /** Return whether the viewer may see the linked Automation. */
 export async function canViewAutomationLink(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
-  const id = parseDashboardTaskLink(url.href);
+  const id = parseDashboardTaskLink(app, url.href);
   return Boolean(id && (await resolveViewerTaskCandidate(app, viewer, id)));
 }
 
@@ -69,8 +69,8 @@ export async function resolveAutomationLink(
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
-  const id = parseDashboardTaskLink(url.href);
-  const link = id && getDashboardTaskLink(id);
+  const id = parseDashboardTaskLink(app, url.href);
+  const link = id && getDashboardTaskLink(app, id);
   const automation =
     link && (await readViewerAutomationSummary(app, viewer, id));
   return automation ? automationObjectCard(automation, link) : undefined;

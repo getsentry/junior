@@ -50,7 +50,7 @@ export class AgentRunError extends Error {
  * `lifecycle` records the end and sends its agent update.
  */
 export async function executeTurn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   agentRunner: AgentRunner,
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,

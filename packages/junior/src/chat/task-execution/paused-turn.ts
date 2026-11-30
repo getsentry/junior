@@ -20,7 +20,7 @@ import {
 } from "@/chat/conversations/projection";
 import { getTurnAuthorization } from "./authorized-turn";
 import {
-  getTurnLifecycle,
+  createTurnLifecycle,
   loadTurnStart,
 } from "@/chat/conversations/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
@@ -348,7 +348,7 @@ async function runPausedTurnInContext(
         options.agentRunner,
         run,
         saveResult,
-        getTurnLifecycle(options.app),
+        createTurnLifecycle(options.app),
       ),
     sendPluginTask: options.sendPluginTask,
     beforeStart: async () => {
@@ -424,7 +424,7 @@ async function runPausedTurnInContext(
               turnId: turn.turnId,
               errorMessage: "Authorization no longer belongs to this request",
             });
-            await getTurnLifecycle(options.app).complete({
+            await createTurnLifecycle(options.app).complete({
               conversationId: payload.conversationId,
               createdAtMs: Date.now(),
               outcome: "cancelled",
@@ -706,7 +706,7 @@ async function failStrandedTurnWithFallback(
     "app.ai.session_id": failed.turnId,
   });
   // Record the failure in history so the next turn knows about it.
-  await getTurnLifecycle(app).fail({
+  await createTurnLifecycle(app).fail({
     conversationId: args.conversationId,
     createdAtMs: Date.now(),
     ...(eventId ? { eventId } : undefined),
@@ -764,6 +764,7 @@ async function failStrandedTurnWithFallback(
     conversationId: args.conversationId,
     replyAttribution,
     text: buildTurnFailureResponse(
+      app,
       requireTurnFailureEventId(eventId, eventName),
     ),
   });

@@ -39,6 +39,7 @@ import {
 const MAX_DISPATCHES_PER_HEARTBEAT = 25;
 
 function bindDispatchCredentialSubject(
+  app: Pick<AppContext, "config">,
   options: SlackDispatchOptions,
   plugin: string,
 ): BoundDispatchOptions {
@@ -52,11 +53,11 @@ function bindDispatchCredentialSubject(
 
   const boundSubject =
     credentialSubject.allowedWhen === "scheduled-automation"
-      ? bindScheduledAutomationCredentialSubject({
+      ? bindScheduledAutomationCredentialSubject(app, {
           plugin,
           subject: credentialSubject,
         })
-      : bindSlackDirectCredentialSubject({
+      : bindSlackDirectCredentialSubject(app, {
           channelId: options.destination.channelId,
           teamId: options.destination.teamId,
           subject: credentialSubject,
@@ -85,7 +86,7 @@ async function dispatch(
     plugin: string;
   },
 ) {
-  await verifyDispatchCredentialSubjectAccess(args.options, args.plugin);
+  await verifyDispatchCredentialSubjectAccess(app, args.options, args.plugin);
   const result = await createOrGetDispatch(app, {
     plugin: args.plugin,
     options: args.options,
@@ -161,6 +162,7 @@ export function createHeartbeatContext(args: {
       async dispatch(options) {
         validateDispatchOptions(options);
         const dispatchOptions = bindDispatchCredentialSubject(
+          args.app,
           options,
           pluginName,
         );
@@ -224,7 +226,7 @@ export async function dispatchEventAutomation(
     args.options;
   validateDispatchOptions({ ...unboundOptions });
   const boundSubject = credentialSubject
-    ? bindEventAutomationCredentialSubject({
+    ? bindEventAutomationCredentialSubject(app, {
         plugin,
         subject: credentialSubject,
       })
@@ -279,7 +281,7 @@ export async function dispatchScheduledAutomation(
     args.options;
   validateDispatchOptions({ ...unboundOptions });
   const boundSubject = credentialSubject
-    ? bindScheduledAutomationCredentialSubject({
+    ? bindScheduledAutomationCredentialSubject(app, {
         plugin,
         subject: credentialSubject,
       })

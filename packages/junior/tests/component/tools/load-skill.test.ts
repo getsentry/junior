@@ -71,12 +71,12 @@ describe("loadSkill tool", () => {
       }),
     }));
 
-    await installFreshAppContext();
+    const app = await installFreshAppContext();
     const { discoverSkills } = await import("@/chat/skills");
     const { createLoadSkillTool } =
       await import("@/chat/tools/skill/load-skill");
 
-    const skills = await discoverSkills();
+    const skills = await discoverSkills(app);
     expect(skills).toEqual([
       expect.objectContaining({
         name: "sentry",

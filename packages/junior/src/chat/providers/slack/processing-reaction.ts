@@ -7,7 +7,6 @@ import {
 } from "@/chat/slack/outbound";
 import { getChannelId, getMessageTs } from "@/chat/runtime/thread-context";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
-import { getChatConfig } from "@/chat/config";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import { logException, logWarn } from "@/chat/logging";
 import { isSlackRequestTimeout, SlackActionError } from "@/chat/slack/client";
@@ -26,11 +25,13 @@ const noProcessingReaction: ProcessingReaction = {
   stop: async () => undefined,
 };
 
-function isProcessingReactionEmoji(value: unknown): boolean {
+function isProcessingReactionEmoji(
+  app: Pick<AppContext, "config">,
+  value: unknown,
+): boolean {
   return (
     typeof value === "string" &&
-    normalizeSlackEmojiName(value) ===
-      getChatConfig().slack.processingReactionEmoji
+    normalizeSlackEmojiName(value) === app.config.slack.processingReactionEmoji
   );
 }
 
@@ -62,11 +63,12 @@ function logProcessingReactionFailure(
 
 /** Return true when a Slack reaction tool invocation keeps the processing reaction. */
 export function shouldKeepProcessingReactionForToolInvocation(
+  app: Pick<AppContext, "config">,
   input: TurnToolInvocation,
 ): boolean {
   return (
     input.toolName === "addReaction" &&
-    isProcessingReactionEmoji(input.params["emoji"])
+    isProcessingReactionEmoji(app, input.params["emoji"])
   );
 }
 
@@ -109,7 +111,7 @@ export async function startProcessingReactionForMessage(
     await addReactionToMessage(app, {
       channelId: args.channelId,
       timestamp: args.timestamp,
-      emoji: getChatConfig().slack.processingReactionEmoji,
+      emoji: app.config.slack.processingReactionEmoji,
       timeoutMs: args.timeoutMs,
     });
   } catch (error) {
@@ -134,7 +136,7 @@ export async function startProcessingReactionForMessage(
       await removeReactionFromMessage(app, {
         channelId: args.channelId,
         timestamp: args.timestamp,
-        emoji: getChatConfig().slack.processingReactionEmoji,
+        emoji: app.config.slack.processingReactionEmoji,
       });
       return true;
     } catch (error) {
@@ -167,7 +169,7 @@ export async function startProcessingReactionForMessage(
         await addReactionToMessage(app, {
           channelId: args.channelId,
           timestamp: args.timestamp,
-          emoji: getChatConfig().slack.completedReactionEmoji,
+          emoji: app.config.slack.completedReactionEmoji,
         });
       } catch (error) {
         logProcessingReactionFailure(

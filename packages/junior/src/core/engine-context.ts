@@ -17,4 +17,6 @@ export interface EngineContext {
   leaseMs: number;
   /** Receives the end of each Turn once, after the commit that ended it. */
   reportTurnEnded?: ReportTurnEnded;
+  /** Signs and checks queue messages. Unset means they cannot be signed. */
+  queueSecret: string | undefined;
 }

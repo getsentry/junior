@@ -15,7 +15,7 @@ import { requireViewer } from "../viewer";
  * address of the image.
  */
 export function createImageRoutes(options: {
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">;
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
 }): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
   app.get(
@@ -24,7 +24,7 @@ export function createImageRoutes(options: {
     validateRequest("param", imageParamsSchema, "Invalid route parameters."),
     validateRequest("query", imageQuerySchema, "Invalid image width."),
     async (context) => {
-      const image = decodeImageId(context.req.valid("param").id);
+      const image = decodeImageId(options.app, context.req.valid("param").id);
       const { v, w } = context.req.valid("query");
       const served =
         image &&

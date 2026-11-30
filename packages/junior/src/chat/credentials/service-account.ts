@@ -75,7 +75,7 @@ export function serviceAccountPlugins(
 
 /** Read the service account status for one plugin. */
 export async function getServiceAccountStatus(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<ServiceAccountStatus> {
   const { manifest } = plugin;
@@ -109,7 +109,7 @@ export async function getServiceAccountStatus(
  * may start it. `startedBy` binds the sign-in to that Admin.
  */
 export async function startServiceAccountSignIn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     plugin: PluginDefinition;
     redirectUrl: string;
@@ -128,7 +128,7 @@ export async function startServiceAccountSignIn(
  * throw.
  */
 export async function finishServiceAccountSignIn(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     callback: URLSearchParams;
     connectedBy?: string;
@@ -148,7 +148,7 @@ export async function finishServiceAccountSignIn(
  * The provider grant stays until someone revokes it in the provider.
  */
 export async function disconnectServiceAccount(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<void> {
   await (plugin.manifest.mcp

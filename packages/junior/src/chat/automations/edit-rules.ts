@@ -50,12 +50,13 @@ export function changesAutomationTask(
  * picks another skill.
  */
 export async function requireAutomationSkill(
+  app: Pick<AppContext, "config">,
   task: AutomationTask,
   current: AutomationTask | undefined,
 ): Promise<void> {
   if (task.kind !== "skill") return;
   if (current?.kind === "skill" && current.skill === task.skill) return;
-  if (await findAutomationSkill(task.skill)) return;
+  if (await findAutomationSkill(app, task.skill)) return;
   throw new AutomationEditError(
     `The skill ${task.skill} is not installed. Choose an installed skill.`,
     "task.skill",
@@ -117,7 +118,7 @@ export async function editAutomationFields(
     }
   }
   const task = input.task ?? current.task;
-  await requireAutomationSkill(task, current.task);
+  await requireAutomationSkill(app, task, current.task);
   const changesOutcomes = !isDeepStrictEqual(outcomes, current.outcomes);
   return {
     title: input.title ?? current.title,

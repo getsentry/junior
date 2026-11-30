@@ -64,7 +64,7 @@ async function updateCard(
   if (!timestamp) return;
   const card = shown
     ? buildSlackInboxItemCard(app, item, subjectUrl)
-    : buildHiddenSlackInboxItemCard(item);
+    : buildHiddenSlackInboxItemCard(app, item);
   await inWorkspace(app, row.teamId, getSlackAdapter, () =>
     updateSlackMessage(app, { ...card, channelId: row.channelId, timestamp }),
   );

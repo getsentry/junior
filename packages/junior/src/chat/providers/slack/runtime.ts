@@ -66,7 +66,7 @@ import {
 } from "@/chat/runtime/turn-input";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
-  getTurnLifecycle,
+  createTurnLifecycle,
   type FailConversationTurnInput,
 } from "@/chat/conversations/turn-lifecycle";
 import { mapBounded } from "@/chat/fan-out";
@@ -382,7 +382,7 @@ export function createSlackTurnRuntime<
 >(
   deps: SlackTurnRuntimeDependencies<TPreparedState>,
 ): SlackTurnRuntime<TPreparedState, TAssistantEvent> {
-  const turnLifecycle = getTurnLifecycle(deps.app);
+  const turnLifecycle = createTurnLifecycle(deps.app);
   const logContext = (args: {
     channelId?: string | undefined;
     actorId?: string | undefined;
@@ -430,7 +430,7 @@ export function createSlackTurnRuntime<
     hooks: ReplyHooks,
   ) => {
     return (invocation: TurnToolInvocation): void => {
-      if (shouldKeepProcessingReactionForToolInvocation(invocation)) {
+      if (shouldKeepProcessingReactionForToolInvocation(deps.app, invocation)) {
         processingReaction.keep();
       }
       hooks.onToolInvocation?.(invocation);
@@ -503,7 +503,7 @@ export function createSlackTurnRuntime<
       await sendSlackReply(deps.app, {
         channelId,
         conversationId: args.conversationId,
-        text: buildTurnErrorResponse(args.error, args.eventId),
+        text: buildTurnErrorResponse(deps.app, args.error, args.eventId),
         ...(threadTs ? { threadTs } : undefined),
       });
     } catch (postError) {

@@ -1,5 +1,7 @@
 import { getAppContext } from "@/app/context";
-import { afterEach, describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
   mockAnthropicStream,
@@ -11,7 +13,8 @@ import { commitMessages } from "@/chat/conversations/projection";
 import { closeConversationFixture } from "../fixtures/conversation";
 import { createAgent } from "../fixtures/agent";
 import { createWorkspace, deleteWorkspace } from "@/chat/workspaces/store";
-import { installTestSkills } from "../fixtures/skill-dirs";
+import { installTestSkills, writeTestSkill } from "../fixtures/skill-dirs";
+import { resetSkillDiscoveryCache } from "@/chat/skills";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signedInViewer } from "../fixtures/user";
 import type { User } from "@sentry/junior-plugin-api";
@@ -162,6 +165,9 @@ describe("model message history", () => {
 
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
+    // The app reads the skill root that it has from the start.
+    onTestFinished(await installTestSkills([]));
+    const skillRoot = getAppContext().config.skills.dirs[0]!;
     const agent = await createAgent({
       responses: ["First.", "Second.", "Third.", "Fourth."],
     });
@@ -183,13 +189,12 @@ describe("model message history", () => {
       "system",
     );
     // A deploy adds a skill, and someone creates a Workspace.
-    const removeSkills = await installTestSkills([
-      {
-        name: "release-notes",
-        description: "Write release notes.",
-        body: "Write them.",
-      },
-    ]);
+    await writeTestSkill(skillRoot, {
+      name: "release-notes",
+      description: "Write release notes.",
+      body: "Write them.",
+    });
+    resetSkillDiscoveryCache();
     const workspace = await createWorkspace(getAppContext(), {
       name: "docs",
       repos: [{ provider: "github", repo: "getsentry/docs" }],
@@ -221,7 +226,8 @@ describe("model message history", () => {
       );
       expect(updates[1]!["workspaces"]).toContain("- docs: getsentry/docs");
     } finally {
-      await removeSkills();
+      await fs.rm(path.join(skillRoot, "release-notes"), { recursive: true });
+      resetSkillDiscoveryCache();
       await deleteWorkspace(getAppContext(), workspace.id);
     }
 

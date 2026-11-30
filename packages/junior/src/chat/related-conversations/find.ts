@@ -49,7 +49,7 @@ function rerankDocument(result: ConversationSearchResult): string | undefined {
 // Only the first request of a Conversation gets related work. Later Turns
 // already know what they work on.
 async function isFirstRequest(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   ctx: UserPromptContext,
   conversationId: string,
 ): Promise<boolean> {
@@ -74,18 +74,19 @@ async function isFirstRequest(
 // A child agent's work shows up in its root, where people follow it, so a
 // related child names its root.
 async function toRelatedConversation(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   result: ConversationSearchResult,
   participants: RelatedParticipants | undefined,
 ): Promise<RelatedConversation> {
-  const url = getDashboardConversationLink(result.conversationId);
+  const url = getDashboardConversationLink(app, result.conversationId);
   const root =
     result.rootConversationId === result.conversationId
       ? undefined
       : await app.stores.conversations.get({
           conversationId: result.rootConversationId,
         });
-  const rootUrl = root && getDashboardConversationLink(root.conversationId);
+  const rootUrl =
+    root && getDashboardConversationLink(app, root.conversationId);
   return {
     conversationId: result.conversationId,
     ...(url ? { url } : undefined),
@@ -107,7 +108,7 @@ async function toRelatedConversation(
 }
 
 async function rankRelatedConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
   conversationId: string,
   query: string,
@@ -174,7 +175,7 @@ async function rankRelatedConversations(
  * requests get none.
  */
 export async function findRelatedConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim().slice(0, MAX_QUERY_CHARS);

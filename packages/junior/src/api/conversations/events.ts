@@ -534,7 +534,9 @@ function reportEventData(
       };
     case "turn_failed": {
       const eventId = data.eventId;
-      const sentryEventUrl = eventId ? buildSentryEventUrl(eventId) : undefined;
+      const sentryEventUrl = eventId
+        ? buildSentryEventUrl(app, eventId)
+        : undefined;
       return {
         type: "turn_lifecycle",
         turnId: data.turnId,

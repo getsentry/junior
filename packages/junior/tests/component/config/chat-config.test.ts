@@ -4,6 +4,7 @@ import { resolveSignInAuthConfig } from "@/chat/sign-in/auth";
 import { loadConfig, type ConfigInput } from "@/config";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -376,10 +377,9 @@ describe("chat config", () => {
     patchConfig({ signIn: config.signIn });
 
     expect(config.trust.allowedDomains).toEqual(["sentry.io", "getsentry.com"]);
-    expect(resolveSignInAuthConfig("junior", []).trustedOrigins).toEqual([
-      "https://a.example.com",
-      "https://b.example.com",
-    ]);
+    expect(
+      resolveSignInAuthConfig(getAppContext(), "junior", []).trustedOrigins,
+    ).toEqual(["https://a.example.com", "https://b.example.com"]);
   });
 
   it("requires dashboard sign-in unless JUNIOR_DASHBOARD_AUTH_REQUIRED is false", () => {

@@ -122,7 +122,7 @@ export function registerGetConversationTool(
     },
     async ({ after, conversationId }) => {
       const afterSeq = after
-        ? decodeConversationCursor({ conversationId, cursor: after })?.seq
+        ? decodeConversationCursor(app, { conversationId, cursor: after })?.seq
         : undefined;
       if (after && afterSeq === undefined) {
         return mcpToolError(
@@ -155,12 +155,12 @@ export function registerGetConversationTool(
             .at(-1);
       const cursorSeq = newer?.seq ?? detail.events.at(-1)?.seq ?? -1;
       return mcpToolResult({
-        conversation: mcpConversation(detail),
+        conversation: mcpConversation(app, detail),
         ...(lastReply ? { lastReply } : undefined),
         ...(newer ? { messages: newer.messages } : undefined),
         ...(newer?.hasMore ? { hasMore: true } : undefined),
         ...(await readMcpPendingWork(app, user, conversationId)),
-        cursor: encodeConversationCursor({
+        cursor: encodeConversationCursor(app, {
           conversationId: conversationId,
           seq: cursorSeq,
         }),

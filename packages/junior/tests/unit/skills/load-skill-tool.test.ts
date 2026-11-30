@@ -7,6 +7,7 @@ import { sandboxSkillDir, sandboxSkillFile } from "@/chat/sandbox/paths";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
 import type { Skill, SkillMetadata } from "@/chat/skills";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -122,7 +123,7 @@ describe("load_skill tool", () => {
   });
 
   it("rejects an unknown skill name", async () => {
-    const availableSkills = await discoverSkills();
+    const availableSkills = await discoverSkills(getAppContext());
     const tool = createLoadSkillTool(availableSkills);
     if (typeof tool.execute !== "function") {
       throw new Error("load_skill execute function missing");

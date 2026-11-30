@@ -52,7 +52,7 @@ export async function readConversationEvents(
   const record = await readConversationRecordFromSql(db, conversationId);
   if (!record) return undefined;
 
-  const position = await boundaryPosition(db, conversationId, boundary);
+  const position = await boundaryPosition(app, db, conversationId, boundary);
   const accessByConversation = await readConversationAccessFromSql(
     db,
     [conversationId],
@@ -97,6 +97,7 @@ export async function readConversationEvents(
 
 /** Resolve a page boundary to a direction and an event seq. */
 async function boundaryPosition(
+  app: Pick<AppContext, "config">,
   db: JuniorDatabase,
   conversationId: string,
   boundary: ConversationEventsBoundary,
@@ -118,7 +119,10 @@ async function boundaryPosition(
       : "around" in boundary
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
-  const cursor = decodeConversationCursor({ conversationId, cursor: value });
+  const cursor = decodeConversationCursor(app, {
+    conversationId,
+    cursor: value,
+  });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
   return { direction, seq: cursor.seq };
 }
@@ -185,7 +189,7 @@ export async function conversationEventPageReport(
 ): Promise<ConversationEventPage> {
   const { conversationId, page } = args;
   const cursorAt = (seq: number) =>
-    encodeConversationCursor({ conversationId, seq });
+    encodeConversationCursor(app, { conversationId, seq });
   return {
     events: (
       await attachConversationMentions(app, executor, conversationId, {

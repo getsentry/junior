@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getChatConfig } from "@/chat/config";
 import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -71,11 +70,13 @@ async function recordEmbeddingCost(
  * `junior_stats` counter. The write runs with the vector query; `settled`
  * waits for it.
  */
-function cachedQueryEmbedder(app: Pick<AppContext, "sql" | "state">): {
+function cachedQueryEmbedder(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+): {
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
 } {
-  const embedder = createPluginEmbedder(getChatConfig().bot, "memory");
+  const embedder = createPluginEmbedder(app.config.bot, "memory");
   const costWrites: Promise<void>[] = [];
   return {
     embedder: {
@@ -111,7 +112,7 @@ function cachedQueryEmbedder(app: Pick<AppContext, "sql" | "state">): {
  * was typed recently; when that fails, words alone match.
  */
 export async function searchPublicMemories(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   text: string,
   limit: number,
 ): Promise<MemorySearchMatch[]> {

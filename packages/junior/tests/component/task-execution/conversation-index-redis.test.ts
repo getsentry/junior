@@ -121,7 +121,10 @@ describe("conversation index Redis storage", () => {
       }),
     ).resolves.toEqual(["conversation-redis"]);
     await expect(
-      listConversationsByActivity({ limit: 5, state: redis.state }),
+      listConversationsByActivity({
+        limit: 5,
+        state: redis.state,
+      }),
     ).resolves.toEqual([
       expect.objectContaining({ conversationId: "conversation-redis" }),
     ]);

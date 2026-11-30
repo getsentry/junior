@@ -35,7 +35,7 @@ async function readRootActorIdentity(
  * A person who runs the Turn is never replaced by someone else.
  */
 export async function resolveWorkOwner(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   input: {
     actor?: Actor | undefined;
     conversationId: string;
@@ -54,7 +54,7 @@ export async function resolveWorkOwner(
   // branch on what started it.
   const run = await readRootAutomationRun(app, conversationId);
   if (!run) return undefined;
-  const url = getDashboardTaskLink(run.automationId);
+  const url = getDashboardTaskLink(app, run.automationId);
   return {
     kind: "system",
     name: "automation",

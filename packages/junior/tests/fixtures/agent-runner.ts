@@ -1,4 +1,4 @@
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { getAppContext } from "@/app/context";
 import {
   createAgentRunner,
@@ -49,7 +49,7 @@ export function createTestTurnExecution(agentRunner: AgentRunner): ExecuteTurn {
       agentRunner,
       run,
       saveResult,
-      getTurnLifecycle(getAppContext()),
+      createTurnLifecycle(getAppContext()),
     );
 }
 

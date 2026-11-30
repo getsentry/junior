@@ -81,12 +81,12 @@ describe("discoverSkills plugin ownership", () => {
     }));
 
     try {
-      await installFreshAppContext();
+      const app = await installFreshAppContext();
       const { discoverSkills, resetSkillDiscoveryCache } =
         await import("@/chat/skills");
       resetSkillDiscoveryCache();
 
-      const skills = await discoverSkills();
+      const skills = await discoverSkills(app);
       expect(skills.find((skill) => skill.name === "triage")).toMatchObject({
         name: "triage",
         pluginProvider: "demo",

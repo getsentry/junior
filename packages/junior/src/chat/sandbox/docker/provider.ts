@@ -38,7 +38,11 @@ async function createSession(
 ): Promise<SandboxSession> {
   const image =
     input.snapshotId ??
-    (await ensureRuntimeImage(input.runtime ?? SANDBOX_RUNTIME, input.signal));
+    (await ensureRuntimeImage(
+      app,
+      input.runtime ?? SANDBOX_RUNTIME,
+      input.signal,
+    ));
   const container = await createContainer(
     app,
     {
@@ -56,7 +60,7 @@ async function createSession(
       await applyEgressPolicy(app, container, input.networkPolicy);
     }
   } catch (error) {
-    await removeContainer(container.name).catch(() => undefined);
+    await removeContainer(app, container.name).catch(() => undefined);
     throw error;
   }
   return adaptSession(app, container, input);
@@ -85,7 +89,7 @@ async function createWorkspaceSnapshotBuilder(
     app,
     {
       name: input.name,
-      image: await ensureRuntimeImage(input.runtime, input.signal),
+      image: await ensureRuntimeImage(app, input.runtime, input.signal),
       timeoutMs: input.timeoutMs,
       persistent: true,
       vcpus: input.resources?.vcpus,
@@ -115,30 +119,35 @@ async function getWorkspaceSnapshotBuilder(
   );
   return {
     session: () => adaptSession(app, container),
-    startDetachedCommand: (input) => startDetachedCommand(container.id, input),
+    startDetachedCommand: (input) =>
+      startDetachedCommand(app, container.id, input),
     async getCommand(commandId) {
       return {
         wait: ({ signal: waitSignal }) =>
-          waitForDetachedCommand(container.id, commandId, waitSignal),
+          waitForDetachedCommand(app, container.id, commandId, waitSignal),
       };
     },
     async snapshot(options) {
       const snapshotId = await commitSnapshot(
+        app,
         container.id,
         name,
         options?.signal,
       );
-      await removeContainer(name);
+      await removeContainer(app, name);
       return { snapshotId };
     },
   };
 }
 
-async function deleteSnapshotTag(name: string): Promise<void> {
+async function deleteSnapshotTag(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<void> {
   try {
     // `force` removes only the tag while running sandboxes still use the
     // image. Docker frees the image when its last container goes away.
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/images/${encodeURIComponent(`${SNAPSHOT_REPOSITORY}:${name}`)}`,
       query: { force: true },
@@ -157,6 +166,7 @@ async function deleteSnapshotTag(name: string): Promise<void> {
  * used. Each name is tried, and the first failure is thrown at the end.
  */
 async function deleteWorkspaceSnapshotBuilders(
+  app: Pick<AppContext, "config">,
   names: Iterable<string>,
 ): Promise<void> {
   const failures: unknown[] = [];
@@ -164,7 +174,7 @@ async function deleteWorkspaceSnapshotBuilders(
     for (const remove of [removeContainer, deleteSnapshotTag]) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- Remove the container before its snapshot tag.
-        await remove(name);
+        await remove(app, name);
       } catch (error) {
         failures.push(error);
       }
@@ -216,7 +226,8 @@ export function createDockerSandboxProvider(
       createWorkspaceSnapshotBuilder(app, input),
     getWorkspaceSnapshotBuilder: (name, signal) =>
       getWorkspaceSnapshotBuilder(app, name, signal),
-    deleteWorkspaceSnapshotBuilders,
+    deleteWorkspaceSnapshotBuilders: (names) =>
+      deleteWorkspaceSnapshotBuilders(app, names),
     selectSnapshotRuntime,
   };
 }

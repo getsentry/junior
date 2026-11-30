@@ -131,12 +131,16 @@ describe("sandbox egress workload identity credentials", () => {
     host: string,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    const credentialToken = createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: "U123" } },
-      egressId: EGRESS_ID,
-      ttlMs: 2 * 60 * 60 * 1000,
-    });
+    const credentialToken = createSandboxEgressCredentialToken(
+      getAppContext(),
+      {
+        credentials: { actor: { type: "user", userId: "U123" } },
+        egressId: EGRESS_ID,
+        ttlMs: 2 * 60 * 60 * 1000,
+      },
+    );
     const policy = toVercelNetworkPolicy(
+      getAppContext(),
       buildSandboxEgressNetworkPolicy({ credentialToken }),
     ) as { allow: Record<string, Array<{ forwardURL: string }>> };
     const forwardURL = policy.allow[host]?.[0]?.forwardURL;
@@ -227,7 +231,8 @@ describe("sandbox egress workload identity credentials", () => {
       "iap-app",
       { name: "installation-workload-identity", access: "read" },
       parseSandboxEgressCredentialToken(
-        createSandboxEgressCredentialToken({
+        getAppContext(),
+        createSandboxEgressCredentialToken(getAppContext(), {
           credentials: { actor: { type: "user", userId: "U123" } },
           egressId: EGRESS_ID,
           ttlMs: 60_000,

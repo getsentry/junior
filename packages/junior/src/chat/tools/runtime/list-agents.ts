@@ -155,10 +155,11 @@ type ListedAgent = z.output<typeof listedAgentFields>;
 // Results of a child agent arrive as new tasks, so only a sibling or a
 // match outside the team offers a Watch.
 function listedChildAgent(
+  app: Pick<AppContext, "config">,
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
-  const url = getDashboardConversationLink(agent.childConversationId);
+  const url = getDashboardConversationLink(app, agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
@@ -185,8 +186,11 @@ function listedChildAgent(
 }
 
 // A match outside the team.
-function listedMatch(match: ConversationSearchResult): ListedAgent {
-  const url = getDashboardConversationLink(match.conversationId);
+function listedMatch(
+  app: Pick<AppContext, "config">,
+  match: ConversationSearchResult,
+): ListedAgent {
+  const url = getDashboardConversationLink(app, match.conversationId);
   return {
     relation: "other",
     conversation_id: match.conversationId,
@@ -450,7 +454,8 @@ export function createListAgentsTool(
         team.map((agent) => [agent.conversation_id, agent]),
       );
       const agents = await mapBounded(matches, async (match) => {
-        const listed = members.get(match.conversationId) ?? listedMatch(match);
+        const listed =
+          members.get(match.conversationId) ?? listedMatch(app, match);
         // Link the dashboard. The provider thread is only a fallback.
         const channelFields = channels
           ? await channels.describeMatch(match, { includeUrl: !listed.url })
@@ -504,7 +509,7 @@ async function listTeamWithRuns(
     members: [
       ...members,
       ...runs.map((match) => ({
-        ...listedMatch(match),
+        ...listedMatch(app, match),
         relation: "sibling" as const,
         ...matchDetails(match),
       })),
@@ -536,7 +541,7 @@ async function listTeam(
       })
     : {};
   return [
-    ...(self ? [listedChildAgent("self", self)] : []),
+    ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
       ? [
           {
@@ -548,7 +553,7 @@ async function listTeam(
           },
         ]
       : []),
-    ...children.map((agent) => listedChildAgent("child", agent)),
-    ...siblings.map((agent) => listedChildAgent("sibling", agent)),
+    ...children.map((agent) => listedChildAgent(app, "child", agent)),
+    ...siblings.map((agent) => listedChildAgent(app, "sibling", agent)),
   ];
 }

@@ -356,7 +356,7 @@ function trustedSlackConversationUrl(
 
 /** Resolve the first plugin conversation URL for finalized Slack footers. */
 export function getPluginSlackConversationLink(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
 ): SlackConversationLink | undefined {
   for (const plugin of app.plugins) {

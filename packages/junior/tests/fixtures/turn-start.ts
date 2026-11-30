@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 
 /**
  * Record the `turn_started` event of a Turn, as its owner does before the
@@ -9,7 +9,7 @@ export async function recordTurnStart(
   conversationId: string,
   turnId: string,
 ): Promise<void> {
-  await getTurnLifecycle(getAppContext()).start({
+  await createTurnLifecycle(getAppContext()).start({
     conversationId,
     createdAtMs: 0,
     inputMessageIds: [`${turnId}:input`],

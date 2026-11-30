@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Context } from "@earendil-works/pi-ai/compat";
 import { loadSnapshot, saveSnapshot } from "@/chat/cache-warming/snapshot";
-import { getChatConfig } from "@/chat/config";
 import {
   createAppState,
   getStateAdapter,
   getStateValues,
   setStateValues,
 } from "@/chat/state/adapter";
+import { getAppContext } from "@/app/context";
 
 // Chat config reads the state adapter when it loads, so set it first. CI
 // runs Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
@@ -49,7 +49,7 @@ describe("batched Redis state values", () => {
   });
 
   it("keeps each app state's batched keys under its own key prefix", async () => {
-    const config = getChatConfig();
+    const config = getAppContext().config;
     const other = createAppState({
       ...config,
       state: { ...config.state, keyPrefix: `junior_test_${randomUUID()}` },

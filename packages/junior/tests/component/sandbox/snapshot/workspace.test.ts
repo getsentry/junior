@@ -17,7 +17,6 @@ vi.mock("@vercel/sandbox", () => ({
 }));
 
 import { closeDb } from "@/chat/db";
-import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { getSandboxProvider } from "@/chat/sandbox/provider";
@@ -465,7 +464,7 @@ describe("Workspace snapshot completion", () => {
     });
     const requestBudgetMs = Math.max(
       1,
-      (getChatConfig().functionMaxDurationSeconds -
+      (getAppContext().config.functionMaxDurationSeconds -
         FUNCTION_TIMEOUT_BUFFER_SECONDS) *
         1_000,
     );
@@ -473,6 +472,7 @@ describe("Workspace snapshot completion", () => {
 
     await expect(
       runWithTurnRequestDeadline(
+        getAppContext(),
         () =>
           resolveWorkspaceSnapshot(getAppContext(), {
             workspace,

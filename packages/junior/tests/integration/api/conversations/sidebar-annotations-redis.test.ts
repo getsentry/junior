@@ -201,7 +201,9 @@ describe("conversation list card reads", () => {
             objectType: "conversation",
             key: conversationId,
             title: "Stored title",
-            url: getDashboardConversationLink(conversationId) ?? "",
+            url:
+              getDashboardConversationLink(getAppContext(), conversationId) ??
+              "",
           });
         }
         const {

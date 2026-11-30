@@ -28,7 +28,7 @@ export type OwnedWatch = {
 
 /** List the active watches that one Conversation owns, oldest first. */
 export async function listOwnedWatches(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
@@ -75,7 +75,7 @@ export async function findOwnedWatch(
  * after the stop, or undefined when it does not exist.
  */
 export async function stopOwnedWatch(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<AppContext, "config" | "state" | "stores">,
   input: {
     conversationId: string;
     watch: Watch;

@@ -296,7 +296,7 @@ export type WarmedModels = Pick<
 
 /** Report whether warming is paused for each provider of the warmed models. */
 export async function warmedBreakerStates(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   models: WarmedModels,
 ) {
   // Only the agent model and its refusal fallback are warmed.
@@ -339,7 +339,7 @@ async function refreshWindow(
  * state is always live.
  */
 export async function readCacheHealth(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   window: CacheHealthWindow,
   models: WarmedModels,
   nowMs = Date.now(),

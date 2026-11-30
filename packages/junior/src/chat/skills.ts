@@ -2,13 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as z from "zod";
 import { parse as parseYaml } from "yaml";
-import { getChatConfig } from "@/chat/config";
 import { skillRoots } from "@/chat/discovery";
 import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import { getAppContext } from "@/app/context";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/chat/fan-out";
+import type { AppContext } from "@/app/context-types";
 
 // ---------------------------------------------------------------------------
 // Skill frontmatter parsing
@@ -255,9 +255,12 @@ export function resetSkillDiscoveryCache(): void {
   skillCache = null;
 }
 
-function resolveSkillRoots(options?: DiscoverSkillsOptions): string[] {
+function resolveSkillRoots(
+  app: Pick<AppContext, "config">,
+  options?: DiscoverSkillsOptions,
+): string[] {
   const additionalRoots = options?.additionalRoots ?? [];
-  const envRoots = getChatConfig().skills.dirs;
+  const envRoots = app.config.skills.dirs;
   const defaults = skillRoots();
   const pluginRoots = getAppContext().catalog.getSkillRoots();
 
@@ -446,9 +449,10 @@ async function readSkillDirectory(
 
 /** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
+  app: Pick<AppContext, "config">,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
-  const roots = resolveSkillRoots(options);
+  const roots = resolveSkillRoots(app, options);
   const cacheKey = roots.join(path.delimiter);
   if (
     skillCache &&

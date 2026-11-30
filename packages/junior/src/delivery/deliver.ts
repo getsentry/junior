@@ -89,7 +89,8 @@ export async function deliverConversation(
     executor,
     queue,
     state,
-  }: Pick<EngineContext, "executor" | "queue" | "state">,
+    queueSecret,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
   conversationId: string,
   delivery: Delivery,
   botName: string,
@@ -108,7 +109,7 @@ export async function deliverConversation(
   for (const { destinationKey } of streams) {
     // oxlint-disable-next-line no-await-in-loop -- One sender at a time keeps the Conversation's posts in a stable order.
     await deliverStream(
-      { executor, queue, state },
+      { executor, queue, queueSecret, state },
       { conversationId, destinationKey },
       delivery,
       botName,
@@ -138,8 +139,9 @@ async function deliverStream(
   {
     executor,
     queue,
+    queueSecret,
     state,
-  }: Pick<EngineContext, "executor" | "queue" | "state">,
+  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "state">,
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
@@ -156,7 +158,7 @@ async function deliverStream(
     }
     if (next.kind === "later") {
       // oxlint-disable-next-line no-await-in-loop -- The loop ends here.
-      await publishDeliveryRetry({ queue }, stream, {
+      await publishDeliveryRetry({ queue, queueSecret }, stream, {
         delayMs: next.delayMs,
         ...(next.idempotencyKey && { idempotencyKey: next.idempotencyKey }),
       });

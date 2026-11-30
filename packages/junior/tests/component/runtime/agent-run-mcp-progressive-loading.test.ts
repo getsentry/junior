@@ -409,7 +409,7 @@ vi.mock("@/chat/oauth-flow", async (importOriginal) => ({
 
 vi.mock("@/chat/mcp/oauth", () => ({
   createMcpOAuthClientProvider: async (
-    app: Pick<AppContext, "state">,
+    app: Pick<AppContext, "config" | "state">,
     input: {
       provider: string;
       conversationId: string;

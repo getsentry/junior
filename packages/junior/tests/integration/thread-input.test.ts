@@ -140,7 +140,7 @@ async function leaveExpiredLease(harness: Harness, threadId: string) {
 async function expireLostWorker(harness: Harness, threadId: string) {
   await leaveExpiredLease(harness, threadId);
   await recoverConversationWork(
-    { state: harness.state, stores: getAppContext().stores },
+    { ...getAppContext(), state: harness.state },
     {
       nowMs: Date.now(),
       queue: harness.queue,

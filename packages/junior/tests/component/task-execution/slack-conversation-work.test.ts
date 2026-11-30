@@ -1252,7 +1252,7 @@ describe("Slack conversation work execution", () => {
       state,
     });
     await recoverConversationWork(
-      { state, stores: getAppContext().stores },
+      { ...getAppContext(), state },
       {
         nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
@@ -1888,7 +1888,7 @@ describe("Slack conversation work execution", () => {
           handleNewMention: async (_thread, _message, hooks) => {
             currentNowMs = 1_000 + CONVERSATION_WORK_LEASE_TTL_MS + 1;
             await recoverConversationWork(
-              { state, stores: getAppContext().stores },
+              { ...getAppContext(), state },
               {
                 nowMs: currentNowMs,
                 queue,

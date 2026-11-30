@@ -75,7 +75,7 @@ export function registerListConversationMessagesTool(
         : undefined;
       if (!record) return mcpToolError("Conversation not found.");
       const beforeSeq = before
-        ? decodeConversationCursor({ conversationId, cursor: before })?.seq
+        ? decodeConversationCursor(app, { conversationId, cursor: before })?.seq
         : undefined;
       if (before && beforeSeq === undefined) {
         return mcpToolError(
@@ -101,7 +101,7 @@ export function registerListConversationMessagesTool(
         ...(olderSeq === undefined
           ? undefined
           : {
-              nextCursor: encodeConversationCursor({
+              nextCursor: encodeConversationCursor(app, {
                 conversationId,
                 seq: olderSeq,
               }),

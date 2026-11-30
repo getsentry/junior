@@ -159,7 +159,7 @@ export interface ConversationSearch {
  * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
  */
 export async function searchConversations(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;

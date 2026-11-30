@@ -52,7 +52,7 @@ export function registerSearchConversationsTool(
       const feed = await readConversationFeed(app, { q, status, viewer: user });
       return mcpToolResult({
         conversations: feed.conversations.map((row) => ({
-          ...mcpConversation(row),
+          ...mcpConversation(app, row),
           kind: row.kind,
           space: row.space ?? undefined,
         })),

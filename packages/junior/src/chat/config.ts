@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { loadConfig, type JuniorConfig } from "@/config";
 
 export interface BotModelConfig {
@@ -65,9 +64,4 @@ export interface RuntimeLimits {
   maxTurnCostUsd?: number;
   /** Agent turn deadline in ms. The function duration still caps it. */
   turnTimeoutMs?: number;
-}
-
-/** Return the config of the app context that the composition root installed. */
-export function getChatConfig(): ChatConfig {
-  return getAppContext().config;
 }

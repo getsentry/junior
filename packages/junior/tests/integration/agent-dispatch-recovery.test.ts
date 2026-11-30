@@ -10,7 +10,6 @@ import {
 import { recoverPendingDispatchMailboxAppends } from "@/chat/agent-dispatch/heartbeat";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
-import { getChatConfig } from "@/chat/config";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
@@ -207,7 +206,7 @@ describe("agent dispatch recovery", () => {
       await createConversationWorkHarness(agentRunner);
 
     const requestBudgetMs =
-      (getChatConfig().functionMaxDurationSeconds -
+      (getAppContext().config.functionMaxDurationSeconds -
         FUNCTION_TIMEOUT_BUFFER_SECONDS) *
       1000;
 
@@ -219,6 +218,7 @@ describe("agent dispatch recovery", () => {
         throw new Error("Dispatch continuation queue did not drain");
       }
       await runWithTurnRequestDeadline(
+        getAppContext(),
         async () =>
           await processConversationQueueMessage(
             getAppContext(),

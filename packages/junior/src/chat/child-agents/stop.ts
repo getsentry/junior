@@ -172,7 +172,7 @@ export async function stopChildAgentsBelow(
  * it read: the Turn's own ack removes nothing more.
  */
 async function dropUnreadLoopReplies(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
   state: StateAdapter,
@@ -207,7 +207,7 @@ async function dropUnreadLoopReplies(
  * is stored: the parent mailbox lock then drops a later reply.
  */
 export async function dropOwnUnreadLoopReplies(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -252,7 +252,7 @@ async function finishStoppedTree(
  * none of them runs after the stop and no stop request outlives the stop.
  */
 export async function cancelWaitingParentMessages(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {

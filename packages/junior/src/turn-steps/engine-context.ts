@@ -19,5 +19,6 @@ export function createEngineContext(
     // claim of that delivery finds the lease expired.
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     reportTurnEnded: turnEndTelemetry({ executor: app.sql }, app.config.bot),
+    queueSecret: app.config.secrets.juniorSecret,
   };
 }

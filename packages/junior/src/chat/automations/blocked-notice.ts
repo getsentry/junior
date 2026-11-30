@@ -19,11 +19,12 @@ export interface BlockedAutomationRef {
 }
 
 function buildBlockedNoticeText(
+  app: Pick<AppContext, "config">,
   automationId: string,
   title: string,
   reason: string,
 ): string {
-  const url = getDashboardTaskLink(automationId);
+  const url = getDashboardTaskLink(app, automationId);
   return [
     `Your automation *${escapeSlackMrkdwnText(title)}* is blocked. It won't run again until you resume it.`,
     `> ${escapeSlackMrkdwnText(reason.replace(/\s+/g, " ").trim())}`,
@@ -68,7 +69,7 @@ export async function notifyAutomationBlocked(
           app,
           task.createdBy.slackUserId,
         ),
-        text: buildBlockedNoticeText(ref.automationId, title, ref.reason),
+        text: buildBlockedNoticeText(app, ref.automationId, title, ref.reason),
       });
     },
     "automation.blocked_notice.failed",

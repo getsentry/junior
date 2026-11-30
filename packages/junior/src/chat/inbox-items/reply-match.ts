@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { getChatConfig } from "@/chat/config";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/chat/inbox-items/request";
@@ -56,7 +55,7 @@ function matchQuestion(item: ReplyMatchItem) {
  * several items, or none. A failed decision throws.
  */
 export async function matchReplyToInboxItems(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     items: ReplyMatchItem[];
@@ -69,9 +68,9 @@ export async function matchReplyToInboxItems(
   const result = await completeDecision(app, {
     metadata: {
       conversationId: args.conversationId,
-      modelId: getChatConfig().bot.decisionModelId,
+      modelId: app.config.bot.decisionModelId,
     },
-    modelId: getChatConfig().bot.decisionModelId,
+    modelId: app.config.bot.decisionModelId,
     operation: "inbox_item_reply_match",
     cost: { conversationId: args.conversationId },
     questions: Object.fromEntries(

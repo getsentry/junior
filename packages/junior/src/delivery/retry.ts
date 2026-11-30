@@ -50,7 +50,7 @@ const deliveryRetryTopic = signedTopic<DeliveryStream>({
  * the same `idempotencyKey` are one message.
  */
 export async function publishDeliveryRetry(
-  ctx: Pick<EngineContext, "queue">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret">,
   stream: DeliveryStream,
   options: { delayMs: number; idempotencyKey?: string },
 ): Promise<void> {
@@ -62,7 +62,7 @@ export async function publishDeliveryRetry(
  * sent each one, then calls `handle`.
  */
 export function readDeliveryRetryMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
   handle: (
     stream: DeliveryStream,
     metadata: QueueMessageMetadata,

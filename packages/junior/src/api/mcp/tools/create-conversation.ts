@@ -79,11 +79,11 @@ export function registerCreateConversationTool(
           accepted.conversationId,
         )),
         // A new Conversation has no events yet.
-        cursor: encodeConversationCursor({
+        cursor: encodeConversationCursor(app, {
           conversationId: accepted.conversationId,
           seq: -1,
         }),
-        url: getDashboardConversationLink(accepted.conversationId),
+        url: getDashboardConversationLink(app, accepted.conversationId),
       });
     },
   );

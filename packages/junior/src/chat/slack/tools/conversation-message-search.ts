@@ -192,7 +192,7 @@ export function createSlackConversationMessageSearchTool(
           }
           // Link the dashboard. The Slack thread is only a fallback.
           const url =
-            getDashboardConversationLink(match.conversationId) ??
+            getDashboardConversationLink(app, match.conversationId) ??
             (await getSlackMessagePermalink(app, {
               channelId: reference.channelId,
               messageTs: reference.threadTs,

@@ -7,7 +7,6 @@ import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 // oxlint-disable-next-line no-restricted-imports -- The agent loop stream. Its Turn records the cost.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
@@ -71,7 +70,7 @@ export function createCacheWarmingRecorder(
     wrap:
       (base = streamSimple) =>
       (model, context, options) => {
-        if (!warmupsStopped && getChatConfig().cacheWarmingEnabled) {
+        if (!warmupsStopped && app.config.cacheWarmingEnabled) {
           warmupsStopped = stopIdleWarmups(app, conversationId);
         }
         // The tools returned, so this request reads the cache.
@@ -79,7 +78,7 @@ export function createCacheWarmingRecorder(
         // With warming off, Pi's own retention applies.
         const cacheRetention =
           options?.cacheRetention ??
-          (getChatConfig().cacheWarmingEnabled ? CACHE_RETENTION : undefined);
+          (app.config.cacheWarmingEnabled ? CACHE_RETENTION : undefined);
         lastRequest = {
           model,
           // Copy the list, so later changes to the run do not change it.
@@ -100,7 +99,7 @@ export function createCacheWarmingRecorder(
       const request = lastRequest;
       lastRequest = undefined;
       await warmupsStopped;
-      if (!getChatConfig().cacheWarmingEnabled || !request) {
+      if (!app.config.cacheWarmingEnabled || !request) {
         return;
       }
       try {

@@ -115,7 +115,7 @@ export async function startConnection(
  * identity that the connection linked to the viewer's User.
  */
 export async function disconnectConnection(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,

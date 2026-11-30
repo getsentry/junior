@@ -72,6 +72,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     engineCtx = {
       executor: fixture.sql,
       queue: getAppContext().queue,
+      queueSecret: getAppContext().config.secrets.juniorSecret,
       state: getAppContext().state,
       owner: "worker-a",
       leaseMs: 60_000,

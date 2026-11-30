@@ -34,7 +34,7 @@ export interface QueueCallbackOptions<Message> {
 
 /** Build the HTTP callback and the in-process consume path for one signed queue. */
 export function queueCallback<Message>(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   options: QueueCallbackOptions<Message>,
 ) {
   const consume = async (
@@ -45,7 +45,9 @@ export function queueCallback<Message>(
       return;
     }
     try {
-      await runWithTurnRequestDeadline(() => options.run(message, metadata));
+      await runWithTurnRequestDeadline(app, () =>
+        options.run(message, metadata),
+      );
     } catch (error) {
       const reason = options.permanentError?.(error);
       if (!reason) {
@@ -75,7 +77,7 @@ export function queueCallback<Message>(
     // Each delivery is its own host request. A new deadline keeps a delivery
     // that runs inside another request's async context from inheriting that
     // request's spent deadline.
-    await runWithNewTurnRequestDeadline(() =>
+    await runWithNewTurnRequestDeadline(app, () =>
       consume(checked.message, metadata),
     );
   };

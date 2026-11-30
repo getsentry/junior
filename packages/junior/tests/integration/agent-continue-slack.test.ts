@@ -1,5 +1,5 @@
 import { getAppContext } from "@/app/context";
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFreshAppContext } from "../fixtures/app-context";
@@ -72,7 +72,7 @@ function continueAgentRun(args: {
 }): Promise<boolean> {
   // Direct resume only. Worker-owned timeout lease handback is covered by
   // durable-queue, not reimplemented here.
-  return requestDeadlineModule.runWithTurnRequestDeadline(() =>
+  return requestDeadlineModule.runWithTurnRequestDeadline(app, () =>
     pausedTurnModule.runPausedTurn(
       {
         conversationId: args.conversationId,
@@ -86,7 +86,7 @@ function continueAgentRun(args: {
         pausedTurns: turnWakeModule.createPausedTurns(app, {
           queue,
         }),
-        sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+        sendPluginTask: createVercelPluginTaskSender(app),
       },
     ),
   );

@@ -176,7 +176,7 @@ function shouldRefreshStoredToken(
  * when the provider rejected it, which removes the stored account.
  */
 async function serviceAccountToken(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   oauth: NonNullable<PluginManifest["oauth"]>,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
@@ -217,7 +217,7 @@ async function serviceAccountToken(
 }
 
 export function createOAuthBearerBroker(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   manifest: PluginManifest,
   credentials: OAuthBearerCredentials,
   deps: { userTokenStore: UserTokenStore },

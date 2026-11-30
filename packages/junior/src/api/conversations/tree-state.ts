@@ -89,7 +89,7 @@ export async function readConversationRollUps(
 
 /** Read the roll-up of each Conversation's tree, and whether it watches. */
 export async function readConversationTreeStates(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   scope: ConversationSubtreeScope,
 ): Promise<Map<string, ConversationTreeRead>> {

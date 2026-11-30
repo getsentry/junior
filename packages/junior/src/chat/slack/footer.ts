@@ -30,7 +30,7 @@ export function formatReplyAttribution(attribution: ReplyAttribution): string {
  * Detailed turn metrics stay in the dashboard instead of Slack-visible copy.
  */
 export function buildSlackReplyFooter(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
     conversationId?: string;
     replyAttribution?: ReplyAttribution | undefined;
@@ -46,8 +46,8 @@ export function buildSlackReplyFooter(
     };
     const conversationUrl =
       getPluginSlackConversationLink(app, conversationId)?.url ??
-      getDashboardConversationLink(conversationId) ??
-      buildSentryConversationUrl(conversationId);
+      getDashboardConversationLink(app, conversationId) ??
+      buildSentryConversationUrl(app, conversationId);
     if (conversationUrl) {
       idItem.url = conversationUrl;
     }

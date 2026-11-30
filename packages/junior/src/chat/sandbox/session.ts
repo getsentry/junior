@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import { getChatConfig } from "@/chat/config";
 import {
   logWarn,
   setSpanAttributes,
@@ -337,7 +336,7 @@ export function createSandboxRuntime(
     workspace: Workspace | undefined,
     signal?: AbortSignal,
   ): Promise<SandboxSession> => {
-    const resources = getSandboxResources(workspace);
+    const resources = getSandboxResources(app, workspace);
     for (let attempt = 0; attempt < SNAPSHOT_BOOT_RETRY_COUNT; attempt += 1) {
       signal?.throwIfAborted();
       const sandboxName =
@@ -395,7 +394,7 @@ export function createSandboxRuntime(
     signal?.throwIfAborted();
     if (!snapshot.snapshotId) {
       const networkPolicy = preflightNetworkPolicy(sandboxName);
-      const resources = getSandboxResources(params.workspace);
+      const resources = getSandboxResources(app, params.workspace);
       const session = await createSession({
         timeoutMs,
         runtime,
@@ -748,7 +747,7 @@ export function createSandboxRuntime(
   };
 
   const extendKeepAlive = async (session: SandboxSession): Promise<void> => {
-    const { keepAliveMs } = getChatConfig().sandbox;
+    const { keepAliveMs } = app.config.sandbox;
     if (keepAliveMs === 0) return;
     try {
       await withSandboxSpan(
@@ -766,7 +765,7 @@ export function createSandboxRuntime(
   };
 
   const startKeepAlive = (session: SandboxSession): void => {
-    const { keepAliveMs } = getChatConfig().sandbox;
+    const { keepAliveMs } = app.config.sandbox;
     if (keepAliveMs === 0 || closed || keepAliveTimer) return;
     const intervalMs = Math.max(
       MIN_KEEPALIVE_INTERVAL_MS,

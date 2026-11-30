@@ -50,7 +50,7 @@ import {
 } from "@/chat/conversations/projection";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import type {
   ConversationTurnFailureCode,
   ConversationTurnFailureReason,
@@ -192,7 +192,7 @@ async function runLocalAgentTurnInContext(
   }
   const destination = localDestination(input.conversationId);
   const source = createLocalSource(destination.conversationId);
-  const lifecycle = getTurnLifecycle(deps.app);
+  const lifecycle = createTurnLifecycle(deps.app);
 
   await deps.app.stores.conversations.recordActivity({
     conversationId: input.conversationId,
@@ -436,7 +436,7 @@ async function runLocalAgentTurnInContext(
     // Failed turns deliver the sanitized fallback (or genuine partial model
     // text), never raw exception strings and never silence.
     modelFailureCaptureAttempted = reply.diagnostics.outcome !== "success";
-    const finalized = finalizeFailedTurnReplyWithEvent({ reply });
+    const finalized = finalizeFailedTurnReplyWithEvent(deps.app, { reply });
     reply = finalized.reply;
     modelFailureEventId = finalized.eventId;
     modelFailureReason = finalized.failureReason;

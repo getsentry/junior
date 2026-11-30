@@ -24,7 +24,7 @@ type ObjectPreviewImage = z.output<typeof objectPreviewImageSchema>;
  * annotations.
  */
 export function objectPreviewImages(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   annotation: LiveAnnotation,
 ): ObjectPreviewImage[] | undefined {
   if (annotation.kind !== "object") return undefined;
@@ -45,7 +45,10 @@ export function objectPreviewImages(
       ref: encodeObjectImageRef({ key: annotation.key, url }),
       source: annotation.plugin,
     };
-    const small = imagePath(image, 320);
-    return { src: small, srcSet: `${small} 1x, ${imagePath(image, 640)} 2x` };
+    const small = imagePath(app, image, 320);
+    return {
+      src: small,
+      srcSet: `${small} 1x, ${imagePath(app, image, 640)} 2x`,
+    };
   });
 }

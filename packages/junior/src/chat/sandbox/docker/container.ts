@@ -107,9 +107,10 @@ export function newSandboxName(): string {
 }
 
 async function listSandboxResources<T>(
+  app: Pick<AppContext, "config">,
   kind: "containers" | "networks",
 ): Promise<T[]> {
-  return await dockerJson<T[]>({
+  return await dockerJson<T[]>(app, {
     path: kind === "containers" ? "/containers/json" : "/networks",
     query: {
       ...(kind === "containers" ? { all: true } : undefined),
@@ -119,34 +120,38 @@ async function listSandboxResources<T>(
 }
 
 /** Remove sandbox networks whose container no longer exists. */
-async function pruneNetworks(): Promise<void> {
+async function pruneNetworks(app: Pick<AppContext, "config">): Promise<void> {
   const containers = await listSandboxResources<{
     Labels: Record<string, string>;
-  }>("containers");
+  }>(app, "containers");
   const used = new Set(
     containers.map((container) => container.Labels[DOCKER_SANDBOX_LABEL]),
   );
   const networks = await listSandboxResources<{
     Name: string;
     Labels: Record<string, string>;
-  }>("networks");
+  }>(app, "networks");
   await mapBounded(
     networks.filter(
       (network) => !used.has(network.Labels[DOCKER_SANDBOX_LABEL]),
     ),
     async (network) => {
       // An egress relay is not a sandbox, but it holds the network.
-      await forceRemove(egressRelayName(network.Name));
-      await removeNetwork(network.Name);
+      await forceRemove(app, egressRelayName(network.Name));
+      await removeNetwork(app, network.Name);
     },
   );
 }
 
-async function createNetwork(name: string, signal?: AbortSignal) {
-  await pruneNetworks();
+async function createNetwork(
+  app: Pick<AppContext, "config">,
+  name: string,
+  signal?: AbortSignal,
+) {
+  await pruneNetworks(app);
   const networks = await listSandboxResources<{
     IPAM: { Config: Array<{ Subnet?: string }> | null };
-  }>("networks");
+  }>(app, "networks");
   const taken = new Set(
     networks.flatMap((network) =>
       (network.IPAM.Config ?? []).map((config) => config.Subnet),
@@ -157,7 +162,7 @@ async function createNetwork(name: string, signal?: AbortSignal) {
     if (taken.has(subnet)) continue;
     try {
       // oxlint-disable-next-line no-await-in-loop -- Try the next free subnet only after the one before fails.
-      await dockerJson({
+      await dockerJson(app, {
         method: "POST",
         path: "/networks/create",
         body: {
@@ -181,9 +186,12 @@ async function createNetwork(name: string, signal?: AbortSignal) {
   throw new Error(`No free ${SUBNET_PREFIX}.x.0/24 subnet for sandbox ${name}`);
 }
 
-async function removeNetwork(name: string): Promise<void> {
+async function removeNetwork(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<void> {
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/networks/${encodeURIComponent(name)}`,
     });
@@ -192,8 +200,12 @@ async function removeNetwork(name: string): Promise<void> {
   }
 }
 
-async function inspect(name: string, signal?: AbortSignal) {
-  return await dockerJson<ContainerInspect>({
+async function inspect(
+  app: Pick<AppContext, "config">,
+  name: string,
+  signal?: AbortSignal,
+) {
+  return await dockerJson<ContainerInspect>(app, {
     path: `/containers/${encodeURIComponent(name)}/json`,
     signal,
   });
@@ -214,11 +226,16 @@ function toContainer(details: ContainerInspect): SandboxContainer {
   };
 }
 
-async function waitUntilReady(id: string, signal?: AbortSignal) {
+async function waitUntilReady(
+  app: Pick<AppContext, "config">,
+  id: string,
+  signal?: AbortSignal,
+) {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     // oxlint-disable-next-line no-await-in-loop -- Poll until the container is ready.
     const result = await runRawExec(
+      app,
       id,
       {
         cmd: [
@@ -254,7 +271,7 @@ async function trustEgressCa(
 ) {
   // Copy the file with the archive API. A command argument has a size limit,
   // and a full CA bundle in `JUNIOR_DOCKER_SANDBOX_EXTRA_CA_CERTS` passes it.
-  await dockerRequest({
+  await dockerRequest(app, {
     method: "PUT",
     path: `/containers/${id}/archive`,
     query: { path: "/" },
@@ -268,7 +285,7 @@ async function trustEgressCa(
       },
     ]),
   });
-  const result = await runRawExec(id, {
+  const result = await runRawExec(app, id, {
     cmd: [
       "sh",
       "-c",
@@ -286,9 +303,13 @@ async function trustEgressCa(
   }
 }
 
-async function start(name: string, signal?: AbortSignal) {
+async function start(
+  app: Pick<AppContext, "config">,
+  name: string,
+  signal?: AbortSignal,
+) {
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "POST",
       path: `/containers/${encodeURIComponent(name)}/start`,
       signal,
@@ -310,9 +331,9 @@ export async function createContainer(
   input: CreateContainerInput,
   egressCaPem: string,
 ): Promise<SandboxContainer> {
-  await createNetwork(input.name, input.signal);
+  await createNetwork(app, input.name, input.signal);
   try {
-    await dockerJson({
+    await dockerJson(app, {
       method: "POST",
       path: "/containers/create",
       query: { name: input.name },
@@ -340,17 +361,17 @@ export async function createContainer(
       signal: input.signal,
     });
   } catch (error) {
-    await removeNetwork(input.name).catch(() => undefined);
+    await removeNetwork(app, input.name).catch(() => undefined);
     throw error;
   }
   try {
-    await start(input.name, input.signal);
-    const details = await inspect(input.name, input.signal);
-    await waitUntilReady(details.Id, input.signal);
+    await start(app, input.name, input.signal);
+    const details = await inspect(app, input.name, input.signal);
+    await waitUntilReady(app, details.Id, input.signal);
     await trustEgressCa(app, details.Id, egressCaPem);
     return toContainer(details);
   } catch (error) {
-    await removeContainer(input.name).catch(() => undefined);
+    await removeContainer(app, input.name).catch(() => undefined);
     throw error;
   }
 }
@@ -365,19 +386,22 @@ export async function getContainer(
   egressCaPem: string,
   signal?: AbortSignal,
 ): Promise<SandboxContainer> {
-  let details = await inspect(name, signal);
+  let details = await inspect(app, name, signal);
   if (!details.State.Running) {
-    await start(name, signal);
-    details = await inspect(name, signal);
+    await start(app, name, signal);
+    details = await inspect(app, name, signal);
   }
-  await waitUntilReady(details.Id, signal);
+  await waitUntilReady(app, details.Id, signal);
   await trustEgressCa(app, details.Id, egressCaPem);
   return toContainer(details);
 }
 
-async function forceRemove(name: string): Promise<void> {
+async function forceRemove(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<void> {
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "DELETE",
       path: `/containers/${encodeURIComponent(name)}`,
       query: { force: true, v: true },
@@ -392,10 +416,13 @@ async function forceRemove(name: string): Promise<void> {
  * Remove a sandbox container, its inner Docker volume, its egress relay, and
  * its network.
  */
-export async function removeContainer(name: string): Promise<void> {
-  await forceRemove(name);
-  await forceRemove(egressRelayName(name));
-  await removeNetwork(name);
+export async function removeContainer(
+  app: Pick<AppContext, "config">,
+  name: string,
+): Promise<void> {
+  await forceRemove(app, name);
+  await forceRemove(app, egressRelayName(name));
+  await removeNetwork(app, name);
 }
 
 /**
@@ -403,10 +430,11 @@ export async function removeContainer(name: string): Promise<void> {
  * not persistent goes away. The next policy update starts a new relay.
  */
 export async function stopContainer(
+  app: Pick<AppContext, "config">,
   container: Pick<SandboxContainer, "id" | "name">,
 ): Promise<void> {
   try {
-    await dockerRequest({
+    await dockerRequest(app, {
       method: "POST",
       path: `/containers/${container.id}/stop`,
       query: { t: 5 },
@@ -414,16 +442,17 @@ export async function stopContainer(
   } catch (error) {
     if (!isStatus(error, 304) && !isStatus(error, 404)) throw error;
   }
-  await forceRemove(egressRelayName(container.name));
+  await forceRemove(app, egressRelayName(container.name));
 }
 
 /** Move the container's stop deadline later by `durationMs`. */
 export async function extendDeadline(
+  app: Pick<AppContext, "config">,
   id: string,
   durationMs: number,
 ): Promise<void> {
   const seconds = Math.ceil(durationMs / 1000);
-  const result = await runRawExec(id, {
+  const result = await runRawExec(app, id, {
     cmd: [
       "sh",
       "-c",

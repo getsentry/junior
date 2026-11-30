@@ -49,7 +49,7 @@ export function createSearchAutomationsTool(
       );
       return {
         automations: automations.map((candidate) =>
-          compactAutomation(candidate, catalog),
+          compactAutomation(app, candidate, catalog),
         ),
         truncated,
       };

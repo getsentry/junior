@@ -30,7 +30,7 @@ import { requireAdmin } from "../viewer";
  * close one before it closes by itself.
  */
 export function createCacheWarmingRoutes(options: {
-  app: Pick<AppContext, "sql" | "state">;
+  app: Pick<AppContext, "config" | "sql" | "state">;
   models: WarmedModels;
 }): Hono<JuniorApiEnv> {
   const { models } = options;

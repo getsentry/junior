@@ -159,7 +159,7 @@ describe("child agents", () => {
       // The timer's Watch belongs to the parent, whose Turn spawned the child.
       const credentialContext = {
         actor: EVENT_SYSTEM_ACTOR,
-        subject: bindTimerWatchCredentialSubject({
+        subject: bindTimerWatchCredentialSubject(getAppContext(), {
           conversationId: slackParentConversationId,
           userId: webTestActor.userId,
           watchId: "watch-1",
@@ -727,7 +727,7 @@ describe("child agents", () => {
         actor: EVENT_SYSTEM_ACTOR,
         credentialContext: {
           actor: EVENT_SYSTEM_ACTOR,
-          subject: bindTimerWatchCredentialSubject({
+          subject: bindTimerWatchCredentialSubject(getAppContext(), {
             conversationId: slackParentConversationId,
             userId: webTestActor.userId,
             watchId: "watch-1",

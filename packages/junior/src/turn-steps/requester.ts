@@ -54,7 +54,7 @@ export type TurnRequester = {
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   conversationId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
@@ -66,7 +66,7 @@ async function verifiedSubject(
 // Main's rule: a system Turn acts with a delegated subject only when every
 // input carries a valid one for the same user. A person acts as themselves.
 async function delegatedSubject(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   conversationId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
@@ -117,7 +117,9 @@ export async function findTurnRequester(
   {
     app,
     executor,
-  }: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "sql"> },
+  }: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
 ): Promise<TurnRequester> {
   const rows = await executor

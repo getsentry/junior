@@ -5,6 +5,7 @@ import {
 } from "@/chat/local/oauth-relay";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -28,12 +29,12 @@ function corruptLocalOAuthState(state: string): string {
 describe("local OAuth relay", () => {
   it("redirects a signed provider callback to the owning loopback server", async () => {
     useConfig({ secrets: { juniorSecret: "test-secret" } });
-    const state = await createLocalOAuthState(43123);
+    const state = await createLocalOAuthState(getAppContext(), 43123);
     const request = new Request(
       `https://junior.example.com/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(state)}`,
     );
 
-    const response = await relayLocalOAuthCallback(request);
+    const response = await relayLocalOAuthCallback(getAppContext(), request);
 
     expect(response?.status).toBe(302);
     expect(response?.headers.get("location")).toBe(
@@ -43,11 +44,12 @@ describe("local OAuth relay", () => {
 
   it("rejects tampered and already-relayed state", async () => {
     useConfig({ secrets: { juniorSecret: "test-secret" } });
-    const state = await createLocalOAuthState(43123);
+    const state = await createLocalOAuthState(getAppContext(), 43123);
     const tampered = corruptLocalOAuthState(state);
 
     expect(
       await relayLocalOAuthCallback(
+        getAppContext(),
         new Request(
           `https://junior.example.com/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(tampered)}`,
         ),
@@ -55,6 +57,7 @@ describe("local OAuth relay", () => {
     ).toBeUndefined();
     expect(
       await relayLocalOAuthCallback(
+        getAppContext(),
         new Request(
           `http://127.0.0.1:43123/api/oauth/callback/github?code=oauth-code&state=${encodeURIComponent(state)}&jr_local_relay=complete`,
         ),

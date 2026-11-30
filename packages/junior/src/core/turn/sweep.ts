@@ -30,7 +30,10 @@ type Stalled = {
  * the Turn-ended messages that are not sent.
  */
 export async function sweepTurns(
-  ctx: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "reportTurnEnded" | "queueSecret"
+  >,
 ): Promise<void> {
   await withSpan(
     "turn.sweep",

@@ -28,7 +28,7 @@ import {
   contextProvenance,
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import type { WebActor } from "@/chat/actor";
 import {
   recordWebConversationActivity,
@@ -507,7 +507,7 @@ export async function loadHistory(args: {
   );
   const tick = () => (clockMs += 1);
   if (!args.started) await recordRoot(conversation, tick(), turns[0]?.input);
-  const lifecycle = getTurnLifecycle(getAppContext());
+  const lifecycle = createTurnLifecycle(getAppContext());
   const state = coerceThreadConversationState({});
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ConversationMessageProvenance[] = [

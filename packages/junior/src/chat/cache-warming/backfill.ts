@@ -14,7 +14,6 @@ import { isTopLevel, turnBehavior } from "@/chat/conversations/kind-behavior";
 import { conversationKindFromRow } from "@/chat/conversations/sql/conversation-row";
 import type { ConversationKind } from "@/chat/conversations/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/chat/conversations/structured-events";
-import { getChatConfig } from "@/chat/config";
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
@@ -626,13 +625,13 @@ function gapsBySegment(
  * otherwise retry each hour.
  */
 export async function backfillCacheWarmingGaps(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
     nowMs: number;
     budgetMs?: number;
   },
 ): Promise<void> {
-  if (!getChatConfig().cacheWarmingEnabled) return;
+  if (!app.config.cacheWarmingEnabled) return;
   const state = app.state;
   await state.connect();
   if (

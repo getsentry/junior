@@ -8,10 +8,7 @@ import { readTurnEndedMessages } from "@/core/turn/ended";
 import { deliverConversation, type Delivery } from "@/delivery/deliver";
 import { createSlackSender } from "@/delivery/slack";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
-import {
-  recordFailureNotice,
-  type FailureNoticeBot,
-} from "@/turn-steps/failure-notice";
+import { recordFailureNotice } from "@/turn-steps/failure-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { recordRunAnswer } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
@@ -42,18 +39,19 @@ export function createDeploymentDelivery(
  * The queue consumer of the messages that a Turn ended. It records the Turn's
  * metrics, then sends its replies, a run's answer, and a failed Turn's notice,
  * so a slow send does not hold back the spend. Last, it closes the Turn's open
- * sign-ins. The host mounts it on `engineCtx.queue`. `bot` authors the replies
- * in main's events and names the models in the notice.
+ * sign-ins. The host mounts it on `engineCtx.queue`. The app's bot
+ * authors the replies in main's events and names the models in the notice.
  */
 export function turnEndedConsumer(
   engineCtx: EngineContext,
   delivery: Delivery,
-  bot: FailureNoticeBot,
+  app: Pick<AppContext, "config">,
 ): QueueConsumer {
+  const bot = app.config.bot;
   return readTurnEndedMessages(engineCtx, async (message) => {
     await recordTurnMetrics(engineCtx, message);
     await recordRunAnswer(engineCtx, message);
-    await recordFailureNotice(engineCtx, message, bot);
+    await recordFailureNotice(app, engineCtx, message);
     await deliverConversation(
       engineCtx,
       message.conversationId,

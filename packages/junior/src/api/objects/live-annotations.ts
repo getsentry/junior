@@ -36,11 +36,11 @@ export type AnnotationFallback = "label" | "title";
  * type, else its key.
  */
 export function annotationLabel(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   annotation: Pick<ConversationAnnotation, "key" | "objectType" | "plugin"> & {
     url: string | null;
   },
-  linkTypes = readObjectLinkTypes(app.plugins),
+  linkTypes = readObjectLinkTypes(app, app.plugins),
 ): string {
   return (
     ownerLinkLabel(app, annotation.plugin, annotation.url, linkTypes) ??
@@ -51,7 +51,7 @@ export function annotationLabel(
 }
 
 function liveAnnotation(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   annotation: ConversationAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,

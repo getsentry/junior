@@ -89,14 +89,17 @@ function markdownLink(label: string, href: string): string {
  * card but never decide it, so the title does not link to them. A link
  * that shows twice shows once.
  */
-function relatedText(item: InboxItem): string | undefined {
+function relatedText(
+  app: Pick<AppContext, "config">,
+  item: InboxItem,
+): string | undefined {
   const links = new Map<string, string>();
   let length = 0;
   for (const entry of item.request?.related ?? []) {
     const href = safeLinkUrl(
       entry.url ??
         (entry.conversationId
-          ? getDashboardConversationLink(entry.conversationId)
+          ? getDashboardConversationLink(app, entry.conversationId)
           : undefined),
     );
     const key = href ?? entry.label;
@@ -127,7 +130,7 @@ function itemText(
   subjectUrl: string | undefined,
 ): string {
   const question = inboxItemQuestion(item.request);
-  const related = relatedText(item);
+  const related = relatedText(app, item);
   // The title and body of a question without a shared question come from
   // its fields' own questions, which the card shows below.
   const fromFields = question !== undefined && !question.question;
@@ -156,8 +159,11 @@ function itemText(
  * Snooze opens the item's snooze form in the dashboard, where the snooze
  * hides it for the person who clicked only.
  */
-function controls(app: Pick<AppContext, "plugins">, item: InboxItem): Button[] {
-  const snoozeUrl = getDashboardInboxItemSnoozeLink(item.id);
+function controls(
+  app: Pick<AppContext, "config" | "plugins">,
+  item: InboxItem,
+): Button[] {
+  const snoozeUrl = getDashboardInboxItemSnoozeLink(app, item.id);
   const quiet: Button[] = [
     {
       type: "button",
@@ -286,7 +292,7 @@ export function buildSlackInboxItemCard(
   text: string;
 } {
   const text = itemText(app, item, subjectUrl);
-  const link = getDashboardInboxItemLink(item.id);
+  const link = getDashboardInboxItemLink(app, item.id);
   // Each part is its own element, so a long answer note cannot push the
   // element over the Slack limit and make the card update fail.
   const details = [
@@ -309,11 +315,14 @@ export function buildSlackInboxItemCard(
 }
 
 /** Render a card for a thread that the item is no longer linked to. */
-export function buildHiddenSlackInboxItemCard(item: InboxItem): {
+export function buildHiddenSlackInboxItemCard(
+  app: Pick<AppContext, "config">,
+  item: InboxItem,
+): {
   blocks: KnownBlock[];
   text: string;
 } {
-  const link = getDashboardInboxItemLink(item.id);
+  const link = getDashboardInboxItemLink(app, item.id);
   const text = link
     ? `This inbox item is not shown in this thread. <${link}|Open the Inbox>.`
     : "This inbox item is not shown in this thread.";

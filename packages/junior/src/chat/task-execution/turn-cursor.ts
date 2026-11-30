@@ -574,7 +574,7 @@ export type StoredTurnFields = Pick<
  * history. A missing cursor gives `undefined`.
  */
 export async function getStoredTurnFields(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   turns: ReadonlyArray<{ conversationId: string; turnId: string }>,
 ): Promise<Array<StoredTurnFields | undefined>> {
   const stateAdapter = app.state;

@@ -10,7 +10,7 @@ import { expect } from "vitest";
 import { readConversationAuthors } from "@/api/conversations/participants";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { hydrateConversationMessages } from "@/chat/conversations/messages";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { coerceThreadConversationState } from "@/chat/state/conversation";
@@ -189,7 +189,7 @@ export async function expectAnotherPersonsTurn(
     actor: expect.objectContaining({ userId: "U0OTHER" }),
   });
   await expect(
-    getTurnLifecycle(getAppContext()).loadInputMessageIds(
+    createTurnLifecycle(getAppContext()).loadInputMessageIds(
       CONVERSATION_ID,
       otherTurnId,
     ),
@@ -231,7 +231,7 @@ export async function expireDeadWorkerLease(
   });
   await expect(
     recoverConversationWork(
-      { state: q.state, stores: getAppContext().stores },
+      { ...getAppContext(), state: q.state },
       {
         nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue: q.wakes,
@@ -247,7 +247,7 @@ export async function expireLiveWorkerLease(
 ) {
   await expect(
     recoverConversationWork(
-      { state: q.state, stores: getAppContext().stores },
+      { ...getAppContext(), state: q.state },
       {
         nowMs: Date.now() + afterMs,
         queue: q.wakes,

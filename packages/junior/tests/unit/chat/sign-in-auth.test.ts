@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { getChatConfig } from "@/chat/config";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
 describe("allowed domains", () => {
   it("reads JUNIOR_ALLOWED_DOMAINS as a JSON array or comma separated values", () => {
     useConfig({ signIn: { allowedDomains: '["Sentry.io", "example.com"]' } });
-    expect(getChatConfig().trust.allowedDomains).toEqual([
+    expect(getAppContext().config.trust.allowedDomains).toEqual([
       "sentry.io",
       "example.com",
     ]);
@@ -16,7 +16,7 @@ describe("allowed domains", () => {
     useConfig({
       signIn: { allowedDomains: " sentry.io, example.com,SENTRY.io " },
     });
-    expect(getChatConfig().trust.allowedDomains).toEqual([
+    expect(getAppContext().config.trust.allowedDomains).toEqual([
       "sentry.io",
       "example.com",
     ]);
@@ -27,7 +27,7 @@ describe("allowed domains", () => {
       signIn: { allowedDomains: "example.com" },
       trust: { allowedDomains: ["Sentry.io"] },
     });
-    expect(getChatConfig().trust.allowedDomains).toEqual(["sentry.io"]);
+    expect(getAppContext().config.trust.allowedDomains).toEqual(["sentry.io"]);
   });
 
   it("does not parse the env list when the createApp option is set", () => {
@@ -35,7 +35,7 @@ describe("allowed domains", () => {
       signIn: { allowedDomains: "[1]" },
       trust: { allowedDomains: ["Sentry.io"] },
     });
-    expect(getChatConfig().trust.allowedDomains).toEqual(["sentry.io"]);
+    expect(getAppContext().config.trust.allowedDomains).toEqual(["sentry.io"]);
   });
 
   it("rejects an env list that is not a JSON string array", () => {

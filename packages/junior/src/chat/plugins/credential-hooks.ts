@@ -75,7 +75,7 @@ function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
 }
 
 function basePluginContext(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: NonNullable<ReturnType<typeof pluginFor>>,
 ) {
   const pluginName = plugin.manifest.name;
@@ -121,7 +121,7 @@ export interface EgressGrantInput {
 
 /** Ask a plugin which grant an outbound request needs. */
 export async function selectPluginGrant(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: EgressGrantInput,
 ): Promise<PluginGrant | undefined> {
   const plugin = pluginFor(app, input.provider);
@@ -173,7 +173,7 @@ export interface EgressResponseEffects {
 
 /** Let the owning plugin inspect an upstream response without changing pass-through behavior. */
 export async function onPluginEgressResponse(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: EgressResponseInput,
 ): Promise<EgressResponseEffects> {
   const plugin = pluginFor(app, input.provider);
@@ -238,7 +238,7 @@ export function getOAuthAccountProviders(
 
 /** Ask a plugin which provider account belongs to an OAuth token. */
 export async function resolvePluginOAuthAccount(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {
     provider: string;
     tokenResponse: Record<string, unknown>;
@@ -266,7 +266,7 @@ export async function resolvePluginOAuthAccount(
 
 /** Ask a plugin to issue headers or describe why the selected grant is unavailable. */
 export async function issuePluginCredential(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: IssueCredentialInput,
 ): Promise<PluginCredentialResult> {
   const plugin = pluginFor(app, input.provider);

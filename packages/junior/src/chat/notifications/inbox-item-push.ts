@@ -63,7 +63,7 @@ function pushTimerId(itemId: string, userId: string): string {
 }
 
 async function scheduleInboxItemPushTimer(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   id: string,
   atMs: number,
 ): Promise<void> {
@@ -83,7 +83,7 @@ async function scheduleInboxItemPushTimer(
  * is due already fires at the next heartbeat.
  */
 async function scheduleSlackCardPushes(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   item: InboxItem,
 ): Promise<void> {
@@ -232,7 +232,7 @@ export async function syncInboxItemPush(
   itemId: string,
   options: { slackWaited?: boolean } = {},
 ): Promise<void> {
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   if (!config) return;
   await runBestEffort(
     async () => {
@@ -246,7 +246,7 @@ export async function syncInboxItemPush(
         return;
       }
       if (!pushesToAssignees(item)) return;
-      const url = getDashboardInboxItemLink(item.id);
+      const url = getDashboardInboxItemLink(app, item.id);
       if (!url) return;
       const userIds = item.assignees.map((assignee) => assignee.userId);
       if (!options.slackWaited && (await hasSlackCard(db, item.id))) {
@@ -288,15 +288,19 @@ export async function syncInboxItemPush(
  * action, or the starter of a reply notice. A Slack card shows nothing new
  * when a snooze wakes, so it does not stop this push.
  */
-function wakePushUrl(item: InboxItem, userId: string): string | undefined {
+function wakePushUrl(
+  app: Pick<AppContext, "config">,
+  item: InboxItem,
+  userId: string,
+): string | undefined {
   if (item.status !== "open" || item.assignedToEveryone) return undefined;
   if (!item.assignees.some((assignee) => assignee.userId === userId)) {
     return undefined;
   }
-  if (item.kind === "action") return getDashboardInboxItemLink(item.id);
+  if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
   const [conversationId] = item.conversationIds;
   if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardConversationLink(conversationId);
+    return getDashboardConversationLink(app, conversationId);
   }
   return undefined;
 }
@@ -311,14 +315,14 @@ export async function pushInboxSnoozeWakes(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   if (!config) return;
   await mapBounded(wakes, (wake) =>
     runBestEffort(
       async () => {
         const db = app.sql.db();
         const item = await getInboxItem(db, wake.inboxItemId);
-        const url = item && wakePushUrl(item, wake.userId);
+        const url = item && wakePushUrl(app, item, wake.userId);
         if (!item || !url) return;
         await withSpan(
           "notification.inbox_item.push",
@@ -360,7 +364,7 @@ export async function pushConversationInboxItemsNow(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   rootConversationId: string,
 ): Promise<void> {
-  if (!readWebPushConfig()) return;
+  if (!readWebPushConfig(app)) return;
   await runBestEffort(
     async () => {
       const rows = await app.sql
@@ -417,7 +421,7 @@ async function pushAfterSlackCard(
         unassigned.add(item.id);
         return;
       }
-      const url = getDashboardInboxItemLink(item.id);
+      const url = getDashboardInboxItemLink(app, item.id);
       if (!url) return;
       await withSpan(
         "notification.inbox_item.push",
@@ -462,7 +466,7 @@ export async function runInboxItemPushTimers(
     nowMs,
   });
   if (timerIds.length === 0) return;
-  const config = readWebPushConfig();
+  const config = readWebPushConfig(app);
   const unassigned = new Set<string>();
   if (config) {
     await mapBounded(timerIds, (id) =>

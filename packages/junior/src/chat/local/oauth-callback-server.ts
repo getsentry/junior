@@ -158,7 +158,7 @@ export async function startLocalOAuthCallbackServer(
               `${provider} authorization completed without a stored credential`,
             );
           }
-          await syncLocalOAuthCredential(provider, tokens);
+          await syncLocalOAuthCredential(app, provider, tokens);
         }
       }
       if (authorization.settled) {

@@ -37,7 +37,7 @@ import {
 } from "@/chat/task-execution/assistant-message";
 import {
   ConversationTurnLifecycleService,
-  getTurnLifecycle,
+  createTurnLifecycle,
   type TurnAnswerText,
 } from "@/chat/conversations/turn-lifecycle";
 import { indexEndedTurnEvents } from "@/chat/conversations/event-embedding";
@@ -185,7 +185,7 @@ export function createConversationTurnWorker(
         state: updates.state,
         watchQueue: () => updates.queue,
       })
-    : getTurnLifecycle(app);
+    : createTurnLifecycle(app);
   return async (
     context: ConversationWorkerContext,
     resolved: MailboxTurnWork,
@@ -339,6 +339,7 @@ export function createConversationTurnWorker(
       credentialSubject =
         resolved.kind === "mailbox"
           ? (timerWatchCredentialSubject(
+              app,
               context.conversationId,
               resolved.batch.map((entry) => entry.message),
             ) ??
@@ -740,7 +741,7 @@ export function createConversationTurnWorker(
 
               modelFailureCaptureAttempted =
                 result.diagnostics.outcome !== "success";
-              const finalized = finalizeFailedTurnReplyWithEvent({
+              const finalized = finalizeFailedTurnReplyWithEvent(app, {
                 reply: result,
               });
               const modelFailureReason = finalized.failureReason;

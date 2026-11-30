@@ -43,7 +43,7 @@ export type OmniSearchResults = {
  * or digits matches nothing and reads nothing.
  */
 export async function omniSearch(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {
     sources: readonly OmniSearchSource[];
     text: string;

@@ -16,7 +16,7 @@ import { readConversationAccessFromSql } from "./access";
  * web messages, or that Junior already read, are left out of the result.
  */
 export async function steerConversationPendingMessagesForViewer(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: SteerConversationPendingMessagesBody,

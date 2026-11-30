@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
 import { getAppContext } from "@/app/context";
 import type { PluginDefinition } from "@/chat/plugins/types";
@@ -25,7 +24,7 @@ function requirePluginWithMcp(provider: string): PluginDefinition {
 
 /** Create one immutable provider authorization attempt for the active turn. */
 export async function createMcpOAuthClientProvider(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   input: {
     provider: string;
     conversationId: string;
@@ -43,7 +42,7 @@ export async function createMcpOAuthClientProvider(
 ): Promise<StateBackedMcpOAuthClientProvider> {
   const plugin = requirePluginWithMcp(input.provider);
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",
@@ -82,7 +81,7 @@ export async function createMcpOAuthClientProvider(
 
 /** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,
@@ -103,7 +102,7 @@ export async function finalizeMcpAuthorization(
     );
   }
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     throw new Error(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",

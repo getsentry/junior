@@ -103,7 +103,7 @@ export type ParentMessageDelivery = "message" | "new_child";
  * stop.
  */
 export async function appendParentMessage(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
@@ -176,7 +176,7 @@ async function endStopForParentMessage(
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   conversationId: string,
   state: StateAdapter,
 ): Promise<void> {

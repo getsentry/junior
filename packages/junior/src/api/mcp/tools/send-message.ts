@@ -96,11 +96,11 @@ export function registerSendMessageTool(
           user,
           accepted.conversationId,
         )),
-        cursor: encodeConversationCursor({
+        cursor: encodeConversationCursor(app, {
           conversationId: accepted.conversationId,
           seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
         }),
-        url: getDashboardConversationLink(accepted.conversationId),
+        url: getDashboardConversationLink(app, accepted.conversationId),
       });
     },
   );

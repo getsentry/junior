@@ -54,7 +54,7 @@ async function proxyPort(session: SandboxSession): Promise<number> {
   if (usesEgressRelay()) {
     const relay = await dockerJson<{
       Config: { Labels: Record<string, string> };
-    }>({
+    }>(getAppContext(), {
       path: `/containers/${session.sandboxId}-egress/json`,
     });
     return Number(relay.Config.Labels["dev.junior.sandbox.relay-target"]);
@@ -205,11 +205,14 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           // the sandbox exists, then updates the policy.
           await session.update({
             networkPolicy: buildSandboxEgressNetworkPolicy({
-              credentialToken: createSandboxEgressCredentialToken({
-                credentials: { actor: { type: "user", userId: "U123" } },
-                egressId: session.sessionId,
-                ttlMs: 60_000,
-              }),
+              credentialToken: createSandboxEgressCredentialToken(
+                getAppContext(),
+                {
+                  credentials: { actor: { type: "user", userId: "U123" } },
+                  egressId: session.sessionId,
+                  ttlMs: 60_000,
+                },
+              ),
               traceConfig: { domains: [TRACE_DOMAIN] },
               traceHeaders: TRACE_HEADERS,
             }),

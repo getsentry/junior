@@ -194,17 +194,23 @@ export function triggerKind(
 
 /** Project an Automation into the model-facing result shape. */
 export function compactAutomation(
+  app: Pick<AppContext, "config">,
   candidate: TaskCandidate,
   catalog: EventCatalog,
 ) {
   return candidate.kind === "scheduled"
-    ? compactTask(candidate.task, candidate.ownedByViewer)
-    : compactEventAutomation(candidate.task, catalog, candidate.ownedByViewer);
+    ? compactTask(app, candidate.task, candidate.ownedByViewer)
+    : compactEventAutomation(
+        app,
+        candidate.task,
+        catalog,
+        candidate.ownedByViewer,
+      );
 }
 
 /** Return the result of a tool that changed one Automation, with its card. */
 export function automationToolResult(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,

@@ -200,7 +200,7 @@ export async function unfurlDashboardConversationLinks(
   let canReceive: Promise<boolean> | undefined;
   const urls = [...new Set(event.links.map((link) => link.url))];
   const unfurlLink = async (url: string): Promise<void> => {
-    const conversationId = parseDashboardConversationLink(url);
+    const conversationId = parseDashboardConversationLink(app, url);
     const conversation = conversationId
       ? await readPublicConversation(app, conversationId)
       : undefined;

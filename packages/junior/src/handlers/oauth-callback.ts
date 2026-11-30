@@ -59,7 +59,6 @@ import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { deleteWebAuthorization } from "@/chat/conversations/web-authorization";
-import { getChatConfig } from "@/chat/config";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { EngineContext } from "@/core/engine-context";
 
@@ -227,7 +226,7 @@ export async function GET(
   waitUntil: WaitUntilFn,
   options: OAuthCallbackOptions,
 ): Promise<Response> {
-  const localRelay = await relayLocalOAuthCallback(request);
+  const localRelay = await relayLocalOAuthCallback(app, request);
   if (localRelay) {
     return localRelay;
   }
@@ -312,7 +311,7 @@ export async function GET(
     );
   }
 
-  const baseUrl = getChatConfig().deployment.baseUrl;
+  const baseUrl = app.config.deployment.baseUrl;
   if (!baseUrl) {
     return htmlErrorResponse(
       options.botName,
