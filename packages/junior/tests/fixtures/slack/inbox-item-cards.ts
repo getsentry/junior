@@ -7,7 +7,7 @@ import { expect, vi } from "vitest";
 import { createConversationRoutes } from "@/api/conversations/routes";
 import type { JuniorApiEnv } from "@/api/route";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { patchConfig } from "../config";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
@@ -55,7 +55,7 @@ export async function slackThread(
   visibility: "public" | "private",
 ): Promise<void> {
   const [, channelId, threadTs] = conversationId.split(":");
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     // Ana takes part, so her agent can link the thread.
     actor: {
       email: "ana@example.com",

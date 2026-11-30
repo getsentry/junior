@@ -25,7 +25,8 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
   return {
     ...actual,
     recordToolExecutionStarted: async (
-      args: Parameters<typeof actual.recordToolExecutionStarted>[0],
+      app: Parameters<typeof actual.recordToolExecutionStarted>[0],
+      args: Parameters<typeof actual.recordToolExecutionStarted>[1],
     ) => {
       if (args.toolCallId === "read-call-2") {
         observations.secondReadPreparing = true;
@@ -33,7 +34,7 @@ vi.mock("@/chat/conversations/projection", async (importOriginal) => {
           observations.releaseSecondRead = resolve;
         });
       }
-      return await actual.recordToolExecutionStarted(args);
+      return await actual.recordToolExecutionStarted(app, args);
     },
   };
 });

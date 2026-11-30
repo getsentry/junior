@@ -5,7 +5,6 @@ import { automationToolContext } from "@/chat/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { getConversationStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { getEventAutomation } from "@/chat/event-automations/store";
 import { getEventCatalog } from "@/chat/events/runtime-catalog";
@@ -127,7 +126,7 @@ describe("Slack channel-message automations", () => {
     await migrateSchema(fixture.sql);
     queue = createConversationWorkQueueTestAdapter();
     // The automation tools save cards to the creation Conversation.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
         platform: "local",

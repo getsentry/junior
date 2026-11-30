@@ -17,7 +17,6 @@ import {
   createAndEnqueueConversation,
   webActorFromUser,
 } from "@/chat/conversations/web-input";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { getStateAdapter } from "@/chat/state/adapter";
 import { juniorCodeRepositories } from "@/db/schema";
@@ -134,7 +133,7 @@ describe("Lead API", () => {
     await expect(
       createAcpConversations(getAppContext(), {
         sql: getAppContext().sql,
-        eventStore: getConversationEventStore(),
+        eventStore: getAppContext().stores.events,
         queue,
         state,
       }).prompt({
@@ -156,7 +155,7 @@ describe("Lead API", () => {
     // What a finished Run of the Lead writes, so the person's profile would
     // count it as a Conversation of theirs.
     const nowMs = Date.now();
-    await getConversationStore().recordExecution({
+    await getAppContext().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
         getAppContext().sql,
         webActorFromUser(viewer),

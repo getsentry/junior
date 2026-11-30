@@ -35,7 +35,6 @@ import {
   contextProvenance,
   type ConversationMessageProvenance,
 } from "@/chat/conversations/provenance";
-import { getConversationEventStore } from "@/chat/db";
 import {
   loadCommittedHistory,
   type CommittedHistory,
@@ -551,9 +550,11 @@ export function renderCompactionSummary(summary: string): string {
   ].join("\n");
 }
 
-async function loadLastInstruction(conversationId: string) {
-  const event =
-    await getConversationEventStore().loadLatestInstruction(conversationId);
+async function loadLastInstruction(
+  app: Pick<AppContext, "stores">,
+  conversationId: string,
+) {
+  const event = await app.stores.events.loadLatestInstruction(conversationId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
     if (event.data.provenance.authority !== "instruction") return undefined;
@@ -624,7 +625,7 @@ export async function compactActiveContextIfNeeded(
     const plan = await planActiveCompaction(args, summarize, source, budget);
     if (!("replacement" in plan)) return plan;
     args.signal?.throwIfAborted();
-    const result = await write(args.conversationId, plan);
+    const result = await write(args.app, args.conversationId, plan);
     if (result.compacted) {
       const { details } = plan.replacement.data;
       setSpanAttributes({
@@ -695,7 +696,7 @@ async function planActiveCompaction(
 
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
-      ? await loadLastInstruction(args.conversationId)
+      ? await loadLastInstruction(args.app, args.conversationId)
       : undefined;
   const instructionMessages = retainedInstruction
     ? [retainedInstruction.message]

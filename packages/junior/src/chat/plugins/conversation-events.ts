@@ -6,7 +6,6 @@ import type {
   PluginConversationEventValue,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 
 function registeredDefinition(
@@ -33,12 +32,15 @@ function eventIdentityVersion(
 }
 
 /** Create a conversation-bound writer for one plugin operation. */
-export function createPluginConversationEvents(args: {
-  conversationId: string;
-  operationId: string;
-  plugin: PluginRegistration;
-  turnId: string;
-}): PluginConversationEvents {
+export function createPluginConversationEvents(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    operationId: string;
+    plugin: PluginRegistration;
+    turnId: string;
+  },
+): PluginConversationEvents {
   return {
     async emit(value) {
       const definition = registeredDefinition(args.plugin, value);
@@ -49,7 +51,7 @@ export function createPluginConversationEvents(args: {
       }
       const content = definition.parse(value.data);
       const identityVersion = eventIdentityVersion(args.plugin, definition);
-      await getConversationEventStore().append(
+      await app.stores.events.append(
         args.conversationId,
         [
           {

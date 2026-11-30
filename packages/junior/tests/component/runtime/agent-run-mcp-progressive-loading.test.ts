@@ -4,7 +4,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { committedHistory } from "../../fixtures/agent-runner";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import { getConversationEventStore } from "@/chat/db";
 import {
   agentInstructionProvenance,
   contextProvenance,
@@ -993,7 +992,7 @@ describe("executeAgentRun progressive MCP loading", () => {
       state: "running",
     });
     const events =
-      await getConversationEventStore().loadCurrentHistory("conversation-2");
+      await getAppContext().stores.events.loadCurrentHistory("conversation-2");
     expect(events.map((event) => event.data)).toContainEqual({
       type: "guardian_action_reviewed",
       turnId: "turn-2",
@@ -1118,7 +1117,7 @@ describe("executeAgentRun progressive MCP loading", () => {
         }),
       ]);
       const events =
-        await getConversationEventStore().loadCurrentHistory(conversationId);
+        await getAppContext().stores.events.loadCurrentHistory(conversationId);
       expect(events.map((event) => event.data)).toContainEqual({
         type: "guardian_action_reviewed",
         turnId: "turn-guardian-deny",
@@ -1151,7 +1150,7 @@ describe("executeAgentRun progressive MCP loading", () => {
   it("restores MCP providers this actor previously connected before building a follow-up turn prompt", async () => {
     listToolsMock.mockReset();
     listToolsMock.mockResolvedValue(makeDemoMcpTools());
-    await recordMcpProviderConnected({
+    await recordMcpProviderConnected(getAppContext(), {
       conversationId: "conversation-restored-provider",
       provider: "demo",
       credentialSubjectId: "U123",
@@ -1176,7 +1175,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     listToolsMock.mockReset();
     listToolsMock.mockResolvedValue(makeDemoMcpTools());
     // Ownership is the credential subject (U123), not the system scheduler actor.
-    await recordMcpProviderConnected({
+    await recordMcpProviderConnected(getAppContext(), {
       conversationId: "conversation-delegated-provider",
       provider: "demo",
       credentialSubjectId: "U123",
@@ -1284,7 +1283,7 @@ describe("executeAgentRun progressive MCP loading", () => {
         timestamp: 2,
       },
     ] as PiMessage[];
-    await recordMcpProviderConnected({
+    await recordMcpProviderConnected(getAppContext(), {
       conversationId: "conversation-restore-auth",
       provider: "demo",
       credentialSubjectId: "U123",
@@ -1701,7 +1700,7 @@ describe("executeAgentRun progressive MCP loading", () => {
     ];
     const expectedResumeMessages = priorMessages.slice(0, 2);
     // Actor-owned connection drives pre-prompt restore; shared Pi history does not.
-    await recordMcpProviderConnected({
+    await recordMcpProviderConnected(getAppContext(), {
       conversationId: "conversation-5",
       provider: "demo",
       credentialSubjectId: "U123",

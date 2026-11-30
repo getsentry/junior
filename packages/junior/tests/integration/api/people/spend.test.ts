@@ -223,7 +223,7 @@ describe("personal spend API", () => {
         platform: "web",
         userId: "alice@example.com",
       } satisfies WebActor;
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(getAppContext(), {
         actor: webAlice,
         conversationId: webConversationId,
         conversationStore: store,

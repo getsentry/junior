@@ -23,7 +23,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
  * @runBuilt sendFiles
  */
 export function createSlackSendFilesTool(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   context: SlackToolContext,
   state: ToolState,
   materializeFile: MaterializeFile,
@@ -70,7 +70,7 @@ export function createSlackSendFilesTool(
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
-      sendFiles(input, options, state, materializeFile, {
+      sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
           ? { attachments: { ...attachments, conversationId } }
           : undefined),

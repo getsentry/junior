@@ -83,7 +83,8 @@ describe("context compaction projection reset", () => {
       usage: { input: 5 },
     });
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toHaveLength(3);
   });
 
@@ -143,8 +144,9 @@ describe("context compaction projection reset", () => {
       messages: [...history, context, prompt],
       newMessageProvenance: { authority: "instruction", actor: alice },
     });
-    const askProvenance = (await loadConversationProjection({ conversationId }))
-      .provenance[4];
+    const askProvenance = (
+      await loadConversationProjection(getAppContext(), { conversationId })
+    ).provenance[4];
 
     const result = await compactActiveContextIfNeeded(
       {
@@ -181,12 +183,13 @@ describe("context compaction projection reset", () => {
       timestamp: 1,
     });
     expect(result.piMessages!.at(-1)).toEqual(prompt);
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     expect(projection.messages).toEqual(result.piMessages);
     expect(projection.provenance[1]).toEqual(askProvenance);
-    const { getConversationEventStore } = await import("@/chat/db");
     const events =
-      await getConversationEventStore().loadCurrentHistory(conversationId);
+      await getAppContext().stores.events.loadCurrentHistory(conversationId);
     expect(
       events.find((event) => event.data.type === "compaction")?.data,
     ).toMatchObject({ costUsd: 0.002 });
@@ -250,7 +253,8 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual(original);
   });
 
@@ -457,7 +461,8 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection({ conversationId })).messages,
+      (await loadConversationProjection(getAppContext(), { conversationId }))
+        .messages,
     ).toEqual(original);
   });
 });

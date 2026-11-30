@@ -118,7 +118,7 @@ describe("conversation work telemetry", () => {
   });
 
   it("records Sentry queue publish and process spans for one conversation wake", async () => {
-    await appendInboundMessage({
+    await appendInboundMessage(getAppContext(), {
       state: getAppContext().state,
       message: inboundMessage("m1"),
       nowMs: 1_000,

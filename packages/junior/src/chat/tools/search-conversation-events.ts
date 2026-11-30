@@ -14,7 +14,6 @@ import {
   searchConversationEventText,
 } from "@/chat/conversations/event-search";
 import { CONVERSATIONS_TOOL_SOURCE } from "@/chat/conversations/tool-source";
-import { getConversationEventStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -202,7 +201,7 @@ export function createSearchConversationEventsTool(
         };
       }
 
-      const page = await getConversationEventStore().query(conversationId, {
+      const page = await context.app.stores.events.query(conversationId, {
         limit,
         ...(afterSeq === undefined ? undefined : { afterSeq }),
         ...(beforeSeq === undefined ? undefined : { beforeSeq }),

@@ -20,7 +20,10 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   input: unknown,
   options: {
     /**
@@ -113,7 +116,7 @@ export async function ingestEvent(
           if (isQuiet(current)) {
             quiet = true;
             if (!turnConversations.has(current.conversationId)) {
-              await addQuietEventNote({ event, subscription: current });
+              await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
           }

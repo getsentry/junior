@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /**
  * Isolated Guardian action-review harness.
  *
@@ -67,7 +68,7 @@ export async function reviewGuardianProposal(
     signal?: AbortSignal;
   },
 ): Promise<ToolActionReviewDecision> {
-  const reviewer = createGuardianActionReviewer({
+  const reviewer = createGuardianActionReviewer(getAppContext(), {
     completeObject,
     ...(options?.destinationFacts
       ? { destinationFacts: options.destinationFacts }

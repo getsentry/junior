@@ -3,7 +3,6 @@ import { setConversationArchive } from "@/api/conversations/archive";
 import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
-import { getConversationStore } from "@/chat/db";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -57,7 +56,7 @@ export function createArchiveAgentTool(
     ...archiveAgentToolDefinition,
     execute: async (input) => {
       const childConversationId = input.conversation_id;
-      const child = await getConversationStore().get({
+      const child = await app.stores.conversations.get({
         conversationId: childConversationId,
       });
       if (!child || child.parentConversationId !== conversationId) {

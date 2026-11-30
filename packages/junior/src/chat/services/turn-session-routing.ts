@@ -91,13 +91,14 @@ function slackSourceForDestination(args: {
  *
  * Reads parent Conversations when this Conversation has no Destination.
  */
-export async function resolveConversationRouting(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-}): Promise<TurnSessionRouting | undefined> {
-  const conversationStore =
-    args.conversationStore ??
-    (await import("@/chat/db")).getConversationStore();
+export async function resolveConversationRouting(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+  },
+): Promise<TurnSessionRouting | undefined> {
+  const conversationStore = args.conversationStore ?? app.stores.conversations;
   const chain = await loadConversationChain(
     args.conversationId,
     conversationStore,
@@ -137,11 +138,14 @@ export async function resolveConversationRouting(args: {
 }
 
 /** Require the Conversation Destination and Source from SQL. */
-export async function resolveTurnSessionRouting(args: {
-  conversationId: string;
-  conversationStore?: ConversationStore | undefined;
-}): Promise<RequiredTurnSessionRouting> {
-  const routing = await resolveConversationRouting(args);
+export async function resolveTurnSessionRouting(
+  app: Pick<AppContext, "stores">,
+  args: {
+    conversationId: string;
+    conversationStore?: ConversationStore | undefined;
+  },
+): Promise<RequiredTurnSessionRouting> {
+  const routing = await resolveConversationRouting(app, args);
   if (!routing?.destination || !routing.source) {
     throw new Error(
       `Conversation ${args.conversationId} is missing durable routing metadata`,
@@ -168,7 +172,7 @@ export interface TurnResumeRouting {
  * Source. Its dispatch record owns the Destination and Source.
  */
 export async function resolveTurnResumeRouting(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -176,7 +180,7 @@ export async function resolveTurnResumeRouting(
   },
 ): Promise<TurnResumeRouting> {
   if (!args.dispatchId) {
-    return await resolveTurnSessionRouting(args);
+    return await resolveTurnSessionRouting(app, args);
   }
   const dispatch = await getDispatchRecord(app, args.dispatchId);
   if (!dispatch) {
@@ -188,7 +192,7 @@ export async function resolveTurnResumeRouting(
       `Dispatch ${dispatch.id} belongs to ${dispatchConversationId}, not ${args.conversationId}`,
     );
   }
-  const location = (await resolveConversationRouting(args))?.location;
+  const location = (await resolveConversationRouting(app, args))?.location;
   return {
     destination: dispatch.destination,
     ...(location ? { location } : undefined),

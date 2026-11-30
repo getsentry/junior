@@ -8,7 +8,6 @@ import { createJuniorApi } from "@/api";
 import { setConversationArchive } from "@/api/conversations/archive";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
-import { getConversationStore } from "@/chat/db";
 import {
   cancelWatch,
   createTimerWatch,
@@ -232,7 +231,7 @@ describe("cache warming gap segments", () => {
         }),
       ]),
     });
-    const store = getConversationStore();
+    const store = getAppContext().stores.conversations;
     await store.recordActivity({
       conversationId: workConversationId,
       destination: { platform: "local", conversationId: workConversationId },
@@ -299,7 +298,7 @@ describe("cache warming gap segments", () => {
       ]),
     });
     const { state } = context;
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: openWorkConversationId,
       destination: {
         platform: "local",

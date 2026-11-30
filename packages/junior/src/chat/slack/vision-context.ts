@@ -249,22 +249,25 @@ function visionCost(conversationId: string | undefined): ConversationModelCost {
   return conversationId ? { conversationId } : { owner: "none" };
 }
 
-async function summarizeImageWithVision(args: {
-  completeText: typeof completeText;
-  visionModelId: string | undefined;
-  cost: ConversationModelCost;
-  imageData: Buffer;
-  mimeType: string;
-  maxTokens: number;
-  prompt: string;
-  metadata: Record<string, string>;
-}): Promise<string | undefined> {
+async function summarizeImageWithVision(
+  app: Pick<AppContext, "stores">,
+  args: {
+    completeText: typeof completeText;
+    visionModelId: string | undefined;
+    cost: ConversationModelCost;
+    imageData: Buffer;
+    mimeType: string;
+    maxTokens: number;
+    prompt: string;
+    metadata: Record<string, string>;
+  },
+): Promise<string | undefined> {
   const visionModelId = args.visionModelId;
   if (!visionModelId) {
     return undefined;
   }
 
-  const result = await args.completeText({
+  const result = await args.completeText(app, {
     modelId: visionModelId,
     maxTokens: args.maxTokens,
     operation: "vision_summary",
@@ -360,7 +363,7 @@ async function storeSlackFile(
 }
 
 async function resolveUserAttachmentsWithDeps(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
   deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
@@ -570,7 +573,7 @@ async function resolveUserAttachmentsWithDeps(
       }
 
       try {
-        const summary = await summarizeImageWithVision({
+        const summary = await summarizeImageWithVision(app, {
           completeText: deps.completeText,
           visionModelId: deps.bot.visionModelId,
           cost: visionCost(context.conversationId),
@@ -653,6 +656,7 @@ async function resolveUserAttachmentsWithDeps(
 }
 
 async function summarizeConversationImage(
+  app: Pick<AppContext, "stores">,
   args: {
     imageData: Buffer;
     mimeType: string;
@@ -673,7 +677,7 @@ async function summarizeConversationImage(
   }
 
   try {
-    const summary = await summarizeImageWithVision({
+    const summary = await summarizeImageWithVision(app, {
       completeText: deps.completeText,
       visionModelId,
       cost: visionCost(args.context.conversationId),
@@ -711,6 +715,7 @@ async function summarizeConversationImage(
 }
 
 async function hydrateConversationVisionContextWithDeps(
+  app: Pick<AppContext, "stores">,
   conversation: ThreadConversationState,
   context: {
     conversationId?: string;
@@ -883,6 +888,7 @@ async function hydrateConversationVisionContextWithDeps(
           }
 
           const summary = await summarizeConversationImage(
+            app,
             {
               imageData,
               mimeType,
@@ -927,7 +933,7 @@ async function hydrateConversationVisionContextWithDeps(
 
 /** Build the vision service that owns thread image hydration and attachment preprocessing. */
 export function createVisionContextService(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   deps: VisionContextDeps,
 ): VisionContextService {
   return {
@@ -935,6 +941,7 @@ export function createVisionContextService(
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
     hydrateConversationVisionContext: async (conversation, context) =>
       await hydrateConversationVisionContextWithDeps(
+        app,
         conversation,
         context,
         deps,

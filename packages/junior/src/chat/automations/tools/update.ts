@@ -69,7 +69,7 @@ type Editor = ReturnType<typeof automationEditor>;
 
 /** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -79,7 +79,7 @@ async function updateScheduled(
 ): Promise<TaskCandidate> {
   const { task, ownedByViewer: isCreator } = current;
   const target = input.destination
-    ? await resolveToolDestination(context, caller, input.destination)
+    ? await resolveToolDestination(app, context, caller, input.destination)
     : undefined;
   const destination = target?.destination;
   const moving =
@@ -150,7 +150,7 @@ async function updateScheduled(
 
 /** Edit and save an event Automation. */
 async function updateEvent(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -161,7 +161,7 @@ async function updateEvent(
 ): Promise<TaskCandidate> {
   const { task } = current;
   const target = input.destination
-    ? await resolveToolDestination(context, caller, input.destination)
+    ? await resolveToolDestination(app, context, caller, input.destination)
     : undefined;
   const moving =
     target !== undefined &&
@@ -242,7 +242,7 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -375,7 +375,7 @@ export function createUpdateAutomationTool(
       if (
         input.destination &&
         !current.ownedByViewer &&
-        (await resolveDestinationVisibility({
+        (await resolveDestinationVisibility(app, {
           destination: current.task.destination,
         })) !== "public"
       ) {

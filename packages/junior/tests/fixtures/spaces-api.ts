@@ -8,7 +8,6 @@ import {
   conversationFeedSchema,
   spaceSchema,
 } from "@/api/schema";
-import { getConversationStore } from "@/chat/db";
 import { createConversationWorkQueueTestAdapter } from "./conversation-work";
 import { signedInViewer } from "./user";
 
@@ -98,7 +97,7 @@ export async function spaceFeed(
 
 /** Start a Thread below a Conversation and return its id. */
 export async function startThread(parentConversationId: string, id: string) {
-  await getConversationStore().createChild({
+  await getAppContext().stores.conversations.createChild({
     childConversationId: id,
     kind: "thread",
     parentConversationId,

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test, vi } from "vitest";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { juniorConversationParticipants } from "@/db/schema";
 import {
@@ -71,7 +71,7 @@ describe("conversation list card reads", () => {
       await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
       await linkGitHubMember();
       const alice = await signedInViewer("alice@example.com");
-      const store = getConversationStore();
+      const store = getAppContext().stores.conversations;
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
@@ -163,7 +163,7 @@ describe("conversation list card reads", () => {
     try {
       await createApp();
       patchConfig({ dashboard: { baseURL: "https://junior.example.com" } });
-      const store = getConversationStore();
+      const store = getAppContext().stores.conversations;
       // Kept cards belong to one viewer, so a new viewer has none.
       const readPage = async (count: number, email: string) => {
         const viewer = await signedInViewer(email);

@@ -12,11 +12,7 @@ import {
   writeCompactionPlan,
 } from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { createCurrentGuardian } from "@/chat/guardian/current";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import type { ToolActionReviewer } from "@/chat/guardian/proposal";
@@ -118,7 +114,7 @@ async function recordSlackConversation(args: {
   conversationId: string;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: {
       platform: "slack",
@@ -146,7 +142,7 @@ describe("readConversationEvent", () => {
       { length: 1_500 },
       (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
     ).join("\n");
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const [toolResult] = await events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 1,
@@ -285,7 +281,7 @@ describe("readConversationEvent", () => {
       conversationId: CURRENT_CONVERSATION_ID,
       messages: earlier,
     });
-    await getConversationEventStore().append(CURRENT_CONVERSATION_ID, [
+    await getAppContext().stores.events.append(CURRENT_CONVERSATION_ID, [
       {
         createdAtMs: 2,
         data: {
@@ -353,7 +349,7 @@ describe("readConversationEvent", () => {
       conversationId: privateConversationId,
       visibility: "private",
     });
-    const [message] = await getConversationEventStore().append(
+    const [message] = await getAppContext().stores.events.append(
       privateConversationId,
       [
         {

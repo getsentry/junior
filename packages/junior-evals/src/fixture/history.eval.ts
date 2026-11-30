@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /**
  * Loaded history must look like the rows a real turn writes, so a test that
  * starts from history exercises the same stored state as production.
@@ -5,7 +6,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect } from "vitest";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { slackMention, reply, webMessage, type MessageInput } from "./inputs";
 import { isRecordedConversation } from "./recorded";
@@ -81,7 +81,7 @@ function stripVolatile(value: unknown): unknown {
 async function comparableRows(
   conversationId: string,
 ): Promise<{ rows: unknown[]; sources: unknown[][] }> {
-  const rows = await getConversationEventStore().loadHistory(conversationId);
+  const rows = await getAppContext().stores.events.loadHistory(conversationId);
   const messages = new Map<string, Record<string, unknown>>();
   // The raw message rows that each folded row came from, for failure output.
   const messageSources = new Map<string, unknown[]>();
@@ -168,7 +168,7 @@ async function compareWithRealTurn(
           `loaded sources: ${JSON.stringify(loadedHistory.sources[differing])}`,
         ].join("\n"),
   ).toEqual(realRows);
-  const store = getConversationStore();
+  const store = getAppContext().stores.conversations;
   expect(
     (await store.get({ conversationId: loaded.conversationId }))?.visibility,
   ).toBe(

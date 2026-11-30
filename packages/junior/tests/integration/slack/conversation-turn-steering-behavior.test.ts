@@ -24,7 +24,6 @@ import {
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import { createSlackRuntime } from "@/chat/app/factory";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
 import {
@@ -217,7 +216,7 @@ async function startThreadWork(harness: ReturnType<typeof ingress>) {
   await state.subscribe(CONVERSATION_ID);
   expect(queue.queuedMessages()).toHaveLength(1);
   return await startRunningChildAgent({
-    conversationStore: getConversationStore(),
+    conversationStore: getAppContext().stores.conversations,
     idempotencyKey: "slack-stop-child",
     parentConversationId: CONVERSATION_ID,
     queue,
@@ -400,7 +399,9 @@ describe("Slack ingress: thread messages", () => {
 
   it("lets Slack retry a `stop` keyword whose claim fails to save", async () => {
     const record = failNextConversationRecord(getStateAdapter());
-    const metadata = failNextExecutionWrite(getConversationStore());
+    const metadata = failNextExecutionWrite(
+      getAppContext().stores.conversations,
+    );
     const harness = ingress(record.state, metadata.store);
     const child = await startThreadWork(harness);
     const stop = {

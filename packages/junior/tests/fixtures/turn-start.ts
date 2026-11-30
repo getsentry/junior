@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore } from "@/chat/db";
 
 /**
  * Record the `turn_started` event of a Turn, as its owner does before the
@@ -30,7 +29,7 @@ async function recordTurnEnd(
     | { type: "turn_completed"; outcome: "no_reply" }
     | { type: "turn_failed"; failureCode: "model_execution_failed" },
 ): Promise<void> {
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: 0,
       data: { ...data, turnId },

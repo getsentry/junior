@@ -187,7 +187,10 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
  * same `messageKey` are safe.
  */
 export async function enqueueAgentMessageToParent(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     actor: Actor;
     messageKey: string;

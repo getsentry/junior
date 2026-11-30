@@ -317,7 +317,6 @@ describe("turn checkpoint", () => {
     const { getStateAdapter } = await import("@/chat/state/adapter");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getConversationStore } = await import("@/chat/db");
     const stateAdapter = getStateAdapter();
     const set = vi.spyOn(stateAdapter, "set");
     const usage = { inputTokens: 7, outputTokens: 3 };
@@ -350,7 +349,9 @@ describe("turn checkpoint", () => {
     }
     expect(redisRecord).toMatchObject({ actor: SLACK_ACTOR });
     await expect(
-      getConversationStore().get({ conversationId: "slack:C123:ops-bag" }),
+      app.stores.conversations.get({
+        conversationId: "slack:C123:ops-bag",
+      }),
     ).resolves.toMatchObject({
       channelName: "runtime-team",
       executionMetrics: { durationMs: 1_500, usage },
@@ -386,10 +387,9 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps session metrics when a work-lease mirror advances the execution run", async () => {
-    const { getConversationStore } = await import("@/chat/db");
     const { getTurnRecord, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const conversationStore = getConversationStore();
+    const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-work-lease";
     const sessionId = "turn-metrics-work-lease";
 
@@ -443,10 +443,9 @@ describe("turn checkpoint", () => {
   });
 
   it("does not inherit metrics from a prior session", async () => {
-    const { getConversationStore } = await import("@/chat/db");
     const { recordTurnSummary, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const conversationStore = getConversationStore();
+    const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-session-scope";
 
     await recordTurnSummary(app, {
@@ -475,10 +474,9 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps an older turn's metrics and the newer turn's status after a newer turn writes metrics", async () => {
-    const { getConversationStore } = await import("@/chat/db");
     const { abandonTurnRecord, getTurnRecordForResume, upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const conversationStore = getConversationStore();
+    const conversationStore = app.stores.conversations;
     const conversationId = "local:metrics-older-turn";
 
     await upsertTurnRecord(app, {
@@ -539,12 +537,11 @@ describe("turn checkpoint", () => {
     vi.useFakeTimers({ now: 10_000 });
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getConversationStore } = await import("@/chat/db");
     const { resolveDestinationVisibility } =
       await import("@/chat/conversations/destination-visibility");
     const { appendInboundMessage } =
       await import("@/chat/task-execution/store");
-    const conversationStore = getConversationStore();
+    const conversationStore = app.stores.conversations;
 
     try {
       await conversationStore.recordActivity({
@@ -554,7 +551,7 @@ describe("turn checkpoint", () => {
         source: "slack",
         visibility: "public",
       });
-      await appendInboundMessage({
+      await appendInboundMessage(app, {
         state: app.state,
         message: {
           input: {
@@ -597,7 +594,9 @@ describe("turn checkpoint", () => {
         visibility: "public",
       });
       await expect(
-        resolveDestinationVisibility({ destination: SLACK_DESTINATION }),
+        resolveDestinationVisibility(app, {
+          destination: SLACK_DESTINATION,
+        }),
       ).resolves.toBe("public");
     } finally {
       vi.useRealTimers();
@@ -918,7 +917,7 @@ describe("turn checkpoint", () => {
       resumeReason: "auth",
       errorMessage: "plugin auth pause",
     });
-    await recordAuthorizationCompleted({
+    await recordAuthorizationCompleted(app, {
       conversationId: "conversation-auth-complete",
       kind: "plugin",
       provider: "sentry",
@@ -951,7 +950,6 @@ describe("turn checkpoint", () => {
     const { getStateAdapter } = await import("@/chat/state/adapter");
     const { turnCursorKey } =
       await import("@/chat/task-execution/turn-cursor-keys");
-    const { getConversationStore } = await import("@/chat/db");
 
     const conversationId = "slack:C123:actor-empty-commit";
     const sessionId = "turn-actor-empty-commit";
@@ -997,7 +995,7 @@ describe("turn checkpoint", () => {
     expect(stored).toMatchObject({ actor });
 
     await expect(
-      getConversationStore().get({ conversationId }),
+      app.stores.conversations.get({ conversationId }),
     ).resolves.toMatchObject({
       actor: {
         platform: "slack",
@@ -1075,7 +1073,7 @@ describe("turn checkpoint", () => {
       ).map(({ message }) => message),
     ).toEqual([currentQuestion]);
     expect(scoped).toMatchObject({ actor: SLACK_ACTOR });
-    const projection = await loadConversationProjection({
+    const projection = await loadConversationProjection(app, {
       conversationId: "conversation-turn-scope",
     });
     expect(projection.messages).toEqual([previousQuestion, currentQuestion]);
@@ -1836,7 +1834,6 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/turn-cursor");
     const { loadConversationProjection, recordAuthorizationCompleted } =
       await import("@/chat/conversations/projection");
-    const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-stale-read";
     const turnId = "turn-stale-read";
     const request = userMessage("help me");
@@ -1860,7 +1857,7 @@ describe("turn checkpoint", () => {
     await save([request], undefined);
     const read = await getTurnRecord(app, conversationId, turnId);
     // Another writer adds model history after the checkpoint read its record.
-    await recordAuthorizationCompleted({
+    await recordAuthorizationCompleted(app, {
       conversationId,
       kind: "mcp",
       provider: "notion",
@@ -1868,7 +1865,7 @@ describe("turn checkpoint", () => {
       authorizationId: "authorization-stale-read",
     });
     const [, authObservation] = (
-      await loadConversationProjection({ conversationId })
+      await loadConversationProjection(app, { conversationId })
     ).messages;
 
     await expect(save([request], read)).rejects.toThrow(
@@ -1880,7 +1877,7 @@ describe("turn checkpoint", () => {
 
     // A history replacement after the read makes the commit read the new
     // history version.
-    await getConversationEventStore().replaceHistory(conversationId, {
+    await app.stores.events.replaceHistory(conversationId, {
       createdAtMs: summary.timestamp,
       data: {
         type: "compaction",
@@ -2095,7 +2092,6 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/turn-cursor");
     const { loadConversationProjection } =
       await import("@/chat/conversations/projection");
-    const { getConversationEventStore } = await import("@/chat/db");
     const oldRequest: PiMessage = {
       role: "user",
       content: [{ type: "text", text: "old request" }],
@@ -2117,23 +2113,20 @@ describe("turn checkpoint", () => {
       resumeReason: "timeout",
       piMessages: [oldRequest],
     });
-    await getConversationEventStore().replaceHistory(
-      "conversation-projection-pin",
-      {
-        createdAtMs: 2,
-        data: {
-          type: "compaction",
-          modelId: "test/model",
-          replacementHistory: [
-            {
-              item: historyItemFromPiMessage(newRequest, {
-                authority: "context",
-              }),
-            },
-          ],
-        },
+    await app.stores.events.replaceHistory("conversation-projection-pin", {
+      createdAtMs: 2,
+      data: {
+        type: "compaction",
+        modelId: "test/model",
+        replacementHistory: [
+          {
+            item: historyItemFromPiMessage(newRequest, {
+              authority: "context",
+            }),
+          },
+        ],
       },
-    );
+    });
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-projection-pin"),
       conversationId: "conversation-projection-pin",
@@ -2158,7 +2151,7 @@ describe("turn checkpoint", () => {
 
     expect(
       (
-        await loadConversationProjection({
+        await loadConversationProjection(app, {
           conversationId: "conversation-projection-pin",
         })
       ).messages,
@@ -2170,7 +2163,6 @@ describe("turn checkpoint", () => {
       await import("@/chat/task-execution/checkpoint");
     const { upsertTurnRecord } =
       await import("@/chat/task-execution/turn-cursor");
-    const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "conversation-replacement-resume";
     const turnId = "turn-replacement-resume";
     const staleRuntimeContext =
@@ -2198,7 +2190,7 @@ describe("turn checkpoint", () => {
       resumeReason: "yield",
       piMessages: [oldRequest],
     });
-    await getConversationEventStore().replaceHistory(conversationId, {
+    await app.stores.events.replaceHistory(conversationId, {
       createdAtMs: 2,
       data: {
         type: "compaction",

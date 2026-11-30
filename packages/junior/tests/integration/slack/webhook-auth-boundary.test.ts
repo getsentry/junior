@@ -3,7 +3,7 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { createApp } from "@/app";
-import { closeDb, getConversationEventStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
@@ -102,7 +102,8 @@ describe("Slack webhook auth boundary", () => {
         await getConversationWorkState({ conversationId: threadId, state }),
       ).toBeUndefined();
       expect(
-        (await getConversationEventStore().loadMessageHistory(threadId)).events,
+        (await getAppContext().stores.events.loadMessageHistory(threadId))
+          .events,
       ).toEqual([]);
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);

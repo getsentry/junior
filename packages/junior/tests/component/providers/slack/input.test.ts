@@ -57,7 +57,9 @@ function steering(queued: QueuedTurnMessage) {
 
 /** Saved agent input with the provenance of each message. */
 async function savedInput(conversationId: string) {
-  const projection = await loadConversationProjection({ conversationId });
+  const projection = await loadConversationProjection(getAppContext(), {
+    conversationId,
+  });
   return projection.messages.map((message, index) => ({
     text: JSON.stringify(message),
     provenance: projection.provenance[index],

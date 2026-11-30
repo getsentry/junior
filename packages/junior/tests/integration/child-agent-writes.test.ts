@@ -28,7 +28,6 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
 import { createStartAgentTool } from "@/chat/tools/runtime/start-agent";
 import { ConversationTurnLifecycleService } from "@/chat/conversations/turn-lifecycle";
-import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { withConversationEventLock } from "@/conversation-events/lock";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -62,7 +61,7 @@ import {
 
 /** Record the start of a parent Turn, as the root Turn code does. */
 async function startParentTurn(turnId = "parent-turn") {
-  await new ConversationTurnLifecycleService(getConversationEventStore(), {
+  await new ConversationTurnLifecycleService(getAppContext().stores.events, {
     app: getAppContext(),
     watchQueue: createConversationWorkQueueTestAdapter,
   }).start({
@@ -461,7 +460,7 @@ describe("spawn and messageAgent", () => {
         async () => {
           locked.resolve();
           await release.promise;
-          await addConversationNote({
+          await addConversationNote(getAppContext(), {
             conversationId: childId,
             createdAtMs: Date.now(),
             key: "lock-order",
@@ -668,7 +667,7 @@ describe("spawn and messageAgent", () => {
       await harness.processUntilRun(childId);
       expect(harness.runs).toHaveLength(1);
       await expect(
-        loadTurnConversationNotes({
+        loadTurnConversationNotes(getAppContext(), {
           conversationId: childId,
           turnId: harness.runs[0]!.turnId,
         }),
@@ -693,6 +692,7 @@ describe("spawn and messageAgent", () => {
         AgentStoppedError,
       );
       const tool = createStartAgentTool(
+        getAppContext(),
         bindSpawnAgent(getAppContext(), parentRun(), {
           maxAgentDepth: getAppContext().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
@@ -809,7 +809,7 @@ describe("spawn and messageAgent", () => {
           state: harness.state,
         },
       );
-      await stopConversationWork({
+      await stopConversationWork(getAppContext(), {
         conversationId: slackParentConversationId,
         state: harness.state,
       });
@@ -842,7 +842,7 @@ describe("spawn and messageAgent", () => {
         stoppedAtMs: Date.now(),
         state: harness.state,
       });
-      await stopConversationWork({
+      await stopConversationWork(getAppContext(), {
         conversationId: slackParentConversationId,
         state: harness.state,
       });

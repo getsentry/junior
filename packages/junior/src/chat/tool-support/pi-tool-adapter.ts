@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
@@ -748,6 +749,7 @@ export interface PiAgentToolsOptions {
  * tool, which runs scripts over this pipeline.
  */
 export function createPiAgentTools(
+  app: Pick<AppContext, "stores">,
   tools: Record<string, AnyToolDefinition>,
   sandbox: SkillSandbox,
   {
@@ -777,6 +779,7 @@ export function createPiAgentTools(
     throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
   }
   visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
+    app,
     plannedTools.catalogTools,
     searchToolsRerank,
   );

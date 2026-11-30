@@ -15,7 +15,6 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueConversation,
 } from "@/chat/conversations/web-input";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ConversationStore } from "@/chat/conversations/store";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -129,7 +128,7 @@ export async function createStatusFixture(agentRunner = neverRunAgentRunner()) {
       conversationWorkQueue: work.queue,
     }),
   );
-  const conversationStore = getConversationStore();
+  const conversationStore = getAppContext().stores.conversations;
   const services = { conversationStore, queue: work.queue, state: work.state };
   const request = async (path: string, init?: RequestInit) =>
     await app.request(`http://localhost${path}`, init);
@@ -244,7 +243,7 @@ export async function recordAnswer(
   createdAtMs = Date.now(),
   source?: "slack",
 ): Promise<void> {
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       data: {
         type: "message",

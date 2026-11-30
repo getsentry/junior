@@ -23,11 +23,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createSlackActor } from "@/chat/actor";
 import { CONVERSATION_METADATA_TASK } from "@/chat/conversations/metadata/task";
 import { webActorFromUser } from "@/chat/conversations/web-input";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { recordConversationParticipant } from "@/chat/conversations/sql/participants";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { PiMessage } from "@/chat/pi/messages";
@@ -258,7 +254,7 @@ async function completeDashboardTurn(
 ): Promise<string[]> {
   const source = createWebSource(conversationId, "private");
   const destination = { platform: "local" as const, conversationId };
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination,
     nowMs: Date.now(),
@@ -298,7 +294,7 @@ async function completeDashboardTurn(
     turnId,
   });
   if (stored) {
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {

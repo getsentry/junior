@@ -36,7 +36,7 @@ export const inboxItemReplyHarness = createHarness<
 >({
   name: "inbox-item-reply",
   run: async ({ input }) => {
-    const ids = await matchReplyToInboxItems({
+    const ids = await matchReplyToInboxItems(getAppContext(), {
       conversationId: "slack:CEVAL:1712345.0001",
       items: input.items,
       text: input.reply,

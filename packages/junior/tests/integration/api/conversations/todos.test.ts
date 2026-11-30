@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationTodosReportSchema } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -36,7 +36,7 @@ describe("conversation To-dos API", () => {
 
   it("shows To-do content only to viewers who can see the Conversation", async () => {
     const conversationId = "local:test:todos";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },
       nowMs: 1_000,

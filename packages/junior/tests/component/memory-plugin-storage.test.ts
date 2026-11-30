@@ -480,7 +480,7 @@ describe("memory host wiring", () => {
         actorEmail: "memory-viewer@example.com",
         idempotencyKey: "web-memory",
       });
-      await recordWebConversationActivity({
+      await recordWebConversationActivity(getAppContext(), {
         actor: webActor,
         conversationId: webConversationId,
         conversationStore: createSqlStore(fixture.sql),
@@ -669,17 +669,23 @@ describe("memory host wiring", () => {
         }),
       });
       const agentToolsFor = (registry: typeof tools) =>
-        createPiAgentTools(registry, new SkillSandbox([], []), {
-          spanContext: {},
-          searchToolsRerank: {
-            cost: { owner: "none" },
-            modelId: "test-fast-model",
+        createPiAgentTools(
+          getAppContext(),
+          registry,
+          new SkillSandbox([], []),
+          {
+            spanContext: {},
+            searchToolsRerank: {
+              cost: { owner: "none" },
+              modelId: "test-fast-model",
+            },
+            codeMode: {
+              maxToolCallsPerTurn:
+                getAppContext().config.bot.maxToolCallsPerTurn,
+              countToolCall: () => 1,
+            },
           },
-          codeMode: {
-            maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
-            countToolCall: () => 1,
-          },
-        });
+        );
       const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
         JSON.stringify(
           agentTools.map(({ name, description, parameters }) => ({

@@ -101,7 +101,7 @@ function pluginSpanAttributeSetter(
 }
 
 export function invocationPluginContext(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   plugin: PluginRegistration,
   context: Pick<
     ToolRuntimeContext,
@@ -121,7 +121,7 @@ export function invocationPluginContext(
   const models = context.app.config.bot;
   const conversationId = context.conversationId;
   const onCost = context.conversationId
-    ? createPluginModelCostRecorder({
+    ? createPluginModelCostRecorder(app, {
         conversationId: context.conversationId,
         pluginName: plugin.manifest.name,
         source: "userPrompt",
@@ -136,7 +136,7 @@ export function invocationPluginContext(
     ...(conversationId
       ? {
           loadHistory: async () =>
-            await loadPluginPromptHistory({
+            await loadPluginPromptHistory(app, {
               conversationId,
               pluginName: plugin.manifest.name,
             }),
@@ -144,7 +144,7 @@ export function invocationPluginContext(
       : undefined),
     ...(context.conversationId && turnId
       ? {
-          events: createPluginConversationEvents({
+          events: createPluginConversationEvents(app, {
             conversationId: context.conversationId,
             operationId: `user-prompt:${turnId}`,
             plugin,

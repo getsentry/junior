@@ -29,7 +29,6 @@ import {
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import type { ConversationStore } from "@/chat/conversations/store";
-import { getConversationStore } from "@/chat/db";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
   appendAndEnqueueInboundMessage,
@@ -227,20 +226,23 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
   return body.event?.type === "app_mention" || body.event?.type === "message";
 }
 
-async function resolveSlackConversationId(args: {
-  canonicalThreadId: string;
-  /** Claim an unowned thread for the Conversation this message starts. */
-  claimAtMs?: number;
-  conversationStore?: ConversationStore | undefined;
-  installation: SlackInstallationContext;
-}): Promise<string> {
+async function resolveSlackConversationId(
+  app: Pick<AppContext, "stores">,
+  args: {
+    canonicalThreadId: string;
+    /** Claim an unowned thread for the Conversation this message starts. */
+    claimAtMs?: number;
+    conversationStore?: ConversationStore | undefined;
+    installation: SlackInstallationContext;
+  },
+): Promise<string> {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
   const providerThread = parseSlackThreadId(args.canonicalThreadId);
-  const conversationStore = args.conversationStore ?? getConversationStore();
+  const conversationStore = args.conversationStore ?? app.stores.conversations;
   if (!providerThread) {
     return args.canonicalThreadId;
   }
-  const ownerId = await findSlackThreadOwnerId({
+  const ownerId = await findSlackThreadOwnerId(app, {
     channelId: providerThread.channelId,
     conversationStore,
     teamId: args.installation.teamId ?? "",
@@ -295,7 +297,10 @@ async function buildSlackInput(args: {
 }
 
 async function persistSlackMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;
@@ -315,7 +320,7 @@ async function persistSlackMessage(
   );
   const conversationId =
     args.conversationId ??
-    (await resolveSlackConversationId({
+    (await resolveSlackConversationId(app, {
       canonicalThreadId,
       ...(args.route === "mention"
         ? { claimAtMs: args.receivedAtMs }
@@ -444,7 +449,7 @@ async function routeParsedMessage(
     args.installation,
     args.allowedBotUserIds,
   );
-  const conversationId = await resolveSlackConversationId({
+  const conversationId = await resolveSlackConversationId(app, {
     canonicalThreadId,
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
@@ -493,7 +498,7 @@ async function routeParsedMessage(
   // worker when passive routing is off. Later explicit mentions still need them.
   // Write to the Conversation that owns the thread, which mention Turns read.
   if (isSubscribed && !isExperimentalFeatureEnabled("passive-routing")) {
-    await saveSkippedSlackMessage({
+    await saveSkippedSlackMessage(app, {
       conversationId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
@@ -561,7 +566,10 @@ async function routeParsedMessage(
  * thread reply.
  */
 async function ingestChannelMessage(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
@@ -706,11 +714,14 @@ async function handleSlackEvent(args: {
             `slack:ingress:slack:${channelId}:${threadTs}`,
             async () => {
               const canonicalThreadId = `slack:${channelId}:${threadTs}`;
-              const conversationId = await resolveSlackConversationId({
-                canonicalThreadId,
-                conversationStore: args.services.conversationStore,
-                installation,
-              });
+              const conversationId = await resolveSlackConversationId(
+                args.services.app,
+                {
+                  canonicalThreadId,
+                  conversationStore: args.services.conversationStore,
+                  installation,
+                },
+              );
               await handleSlackStop(args.services.app, {
                 adapter,
                 canonicalThreadId,
@@ -811,7 +822,10 @@ async function handleSlackEvent(args: {
  * recovery, so a failed queue send after the append does not reject it.
  */
 async function persistSlackMentionWithLock(
-  app: Pick<AppContext, "config" | "plugins" | "queue" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
   args: {
     adapter: SlackAdapter;
     facts?: SlackInteractionInputFacts | undefined;

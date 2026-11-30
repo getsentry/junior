@@ -4,7 +4,6 @@ import {
   commitMessages,
   loadConversationProjection,
 } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import type { PiMessage } from "@/chat/pi/messages";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
@@ -96,16 +95,18 @@ function args(
 /** A write that keeps each plan and writes nothing. */
 function keepingWrite() {
   const plans: CompactionPlan[] = [];
-  const write = vi.fn(async (_conversationId: string, plan: CompactionPlan) => {
-    plans.push(plan);
-    return { compacted: true };
-  });
+  const write = vi.fn(
+    async (_app: unknown, _conversationId: string, plan: CompactionPlan) => {
+      plans.push(plan);
+      return { compacted: true };
+    },
+  );
   return { plans, write };
 }
 
 async function compactionEvents(conversationId: string) {
   const events =
-    await getConversationEventStore().loadCurrentHistory(conversationId);
+    await getAppContext().stores.events.loadCurrentHistory(conversationId);
   return events.filter((event) => event.data.type === "compaction");
 }
 
@@ -119,7 +120,7 @@ describe("compaction with a caller's write", () => {
       conversationId,
       messages: history,
     });
-    await getConversationEventStore().append(conversationId, [
+    await getAppContext().stores.events.append(conversationId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -143,15 +144,21 @@ describe("compaction with a caller's write", () => {
     expect(result).toEqual({ compacted: true });
     expect(plans).toHaveLength(1);
     const [plan] = plans;
-    expect(write).toHaveBeenCalledWith(conversationId, plan);
+    expect(write).toHaveBeenCalledWith(getAppContext(), conversationId, plan);
     expect(plan!.expectedHistoryVersion).toBe(committed.historyVersion);
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
     expect(await compactionEvents(conversationId)).toHaveLength(0);
 
     // Main's write commits the same plan as its next History version.
-    const written = await writeCompactionPlan(conversationId, plan!);
+    const written = await writeCompactionPlan(
+      getAppContext(),
+      conversationId,
+      plan!,
+    );
     expect(written.compacted).toBe(true);
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     expect(projection.messages).toEqual(
       plan!.entries.map((entry) => entry.message),
     );
@@ -224,8 +231,10 @@ describe("compaction with a caller's write", () => {
       conversationId,
       messages: turn("checksum 1f"),
     });
-    const projection = await loadConversationProjection({ conversationId });
-    await getConversationEventStore().replaceHistory(conversationId, {
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
+    await getAppContext().stores.events.replaceHistory(conversationId, {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -244,7 +253,9 @@ describe("compaction with a caller's write", () => {
         ],
       },
     });
-    const replaced = await loadConversationProjection({ conversationId });
+    const replaced = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     await commitMessages(getAppContext(), {
       conversationId,
       messages: [
@@ -259,7 +270,7 @@ describe("compaction with a caller's write", () => {
       conversationId,
     );
     const { replacementSeq: _replacementSeq, ...main } =
-      await loadConversationProjection({ conversationId });
+      await loadConversationProjection(getAppContext(), { conversationId });
 
     expect(committedHistoryFromAgentHistory(core.entries)).toEqual(main);
     expect(main.messages).toHaveLength(4);

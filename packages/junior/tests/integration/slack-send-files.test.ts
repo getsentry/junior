@@ -6,11 +6,7 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import type { AttachmentWrite } from "@/chat/attachments/storage";
 import { pauseConversationDelivery } from "@/chat/conversations/delivery-pause";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
@@ -321,7 +317,7 @@ describe("Slack sendFiles", () => {
 
   it("stores files and records delivered attachment transcript items", async () => {
     const conversationId = "conversation-1";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -403,7 +399,7 @@ describe("Slack sendFiles", () => {
     ).toHaveLength(2);
 
     const history =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     const delivered = history.filter(
       (event) => event.data.type === "attachments_delivered",
     );
@@ -429,7 +425,7 @@ describe("Slack sendFiles", () => {
 
   it("keeps files in the Conversation without posting to a detached thread", async () => {
     const conversationId = "conversation-detached";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -478,7 +474,7 @@ describe("Slack sendFiles", () => {
       [],
     );
     const history =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toHaveLength(1);
@@ -486,7 +482,7 @@ describe("Slack sendFiles", () => {
 
   it("does not re-upload or mint a second delivery item on a cached retry", async () => {
     const conversationId = "conversation-cached-send";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",
@@ -539,7 +535,7 @@ describe("Slack sendFiles", () => {
     ).toHaveLength(1);
 
     const history =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     const delivered = history.filter(
       (event) => event.data.type === "attachments_delivered",
     );
@@ -561,7 +557,7 @@ describe("Slack sendFiles", () => {
   it("revives a purge-marked attachment on later store", async () => {
     const conversationId = "conversation-1";
     const now = new Date("2026-08-12T17:00:00.000Z");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId,
       destination: {
         channelId: "C123",

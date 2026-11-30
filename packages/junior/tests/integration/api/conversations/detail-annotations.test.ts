@@ -15,7 +15,7 @@ import {
 } from "@/api/schema";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { decodeImageId } from "@/chat/images/ids";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { installTestAppContext } from "../../../fixtures/app-context";
@@ -47,7 +47,7 @@ describe("conversation detail annotations", () => {
 
   it("only returns annotations to viewers with private-content access", async () => {
     const conversationId = "slack:C-private:annotated-detail";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -135,7 +135,7 @@ describe("conversation detail annotations", () => {
     await createApp({ plugins: defineJuniorPlugins([githubPlugin()]) });
     await linkGitHubMember();
     const conversationId = "local:test:live-annotations";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -275,7 +275,7 @@ describe("conversation detail annotations", () => {
     );
     await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
     const conversationId = "local:test:sentry-annotations";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       destination: { platform: "local" as const, conversationId },
       conversationId,
       nowMs: 1,
@@ -482,7 +482,7 @@ describe("conversation detail annotations", () => {
 async function annotatedPullRequestPage(number: number) {
   await linkGitHubMember();
   const conversationId = `local:test:provider-change-${number}`;
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1,

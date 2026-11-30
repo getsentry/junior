@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, expect, it } from "vitest";
 import { readConversationDetail } from "@/api/conversations/detail";
 import { recordToolReply } from "@/chat/conversations/tool-replies";
-import { getConversationEventStore } from "@/chat/db";
 import {
   closeConversationFixture,
   createConversationFixture,
@@ -32,7 +31,7 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const url = "https://example.com/pull/1#comment-7";
   const text = "The empty state reuses the skeleton now.";
   const post = () =>
-    recordToolReply({
+    recordToolReply(getAppContext(), {
       conversationId,
       plugin: "forge",
       result: { target: "comment", url, reply: { text, url } },
@@ -43,7 +42,8 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   // A retried tool call records no second reply.
   await post();
 
-  const history = await getConversationEventStore().loadHistory(conversationId);
+  const history =
+    await getAppContext().stores.events.loadHistory(conversationId);
   const posted = history.filter((event) => event.data.type === "reply_posted");
   expect(posted).toHaveLength(1);
   const detail = await readConversationDetail(getAppContext(), conversationId, {

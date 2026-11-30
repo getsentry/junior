@@ -9,7 +9,6 @@ import {
   conversationDetailReportSchema,
   versionsSchema,
 } from "@/api/schema";
-import { getConversationEventStore, getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openConversationProjection } from "@/chat/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
@@ -72,7 +71,7 @@ async function storeAnsweredTurn(
     visibility?: "private" | "public";
   },
 ): Promise<string> {
-  const store = getConversationStore();
+  const store = getAppContext().stores.conversations;
   if (!(await store.get({ conversationId }))) {
     await store.recordActivity({
       conversationId,
@@ -82,7 +81,7 @@ async function storeAnsweredTurn(
       visibility: args.visibility ?? "private",
     });
   }
-  const events = getConversationEventStore();
+  const events = getAppContext().stores.events;
   const lifecycle = getTurnLifecycle(getAppContext());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
@@ -160,8 +159,8 @@ describe("conversation forks", () => {
       answer: "First answer: https://example.com/blue",
       turn: "source",
     });
-    const events = getConversationEventStore();
-    const original = await openConversationProjection({
+    const events = getAppContext().stores.events;
+    const original = await openConversationProjection(getAppContext(), {
       conversationId: source,
     });
     // A newer compaction must not leak later knowledge into an earlier fork.
@@ -232,7 +231,7 @@ describe("conversation forks", () => {
     expect(await links(forkId)).toMatchObject([
       { url: "https://example.com/blue" },
     ]);
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(getAppContext(), {
       conversationId: forkId,
     });
     expect(projection.messages.slice(0, original.messages.length)).toEqual(
@@ -319,8 +318,8 @@ describe("conversation forks", () => {
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {
-    const store = getConversationStore();
-    const events = getConversationEventStore();
+    const store = getAppContext().stores.conversations;
+    const events = getAppContext().stores.events;
     const source = "local:web:private-source";
     await store.recordActivity({
       conversationId: source,
@@ -455,14 +454,16 @@ describe("conversation forks", () => {
     const { conversationId } = forkConversationResponseSchema.parse(
       await response.json(),
     );
-    expect(await getConversationStore().get({ conversationId })).toMatchObject({
+    expect(
+      await getAppContext().stores.conversations.get({ conversationId }),
+    ).toMatchObject({
       visibility: "private",
     });
 
     // The model reads the source history and then one note. The Turn itself
     // keeps the normal system prompt, tools, and model.
     const notes = JSON.stringify(
-      (await getConversationEventStore().loadHistory(conversationId)).find(
+      (await getAppContext().stores.events.loadHistory(conversationId)).find(
         (event) => event.idempotencyKey === "fork:note",
       ),
     );
@@ -499,7 +500,7 @@ describe("conversation forks", () => {
     expect(await feedToken()).not.toBe(emptyFeedToken);
     expect(await sourceForks()).toEqual([conversationId]);
     expect(
-      (await getConversationEventStore().loadHistory(conversationId)).filter(
+      (await getAppContext().stores.events.loadHistory(conversationId)).filter(
         (event) => event.idempotencyKey === "fork:quick-question-kept",
       ),
     ).toHaveLength(1);

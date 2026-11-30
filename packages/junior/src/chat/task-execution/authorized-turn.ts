@@ -5,7 +5,6 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { getConversationEventStore } from "@/chat/db";
 import { getTurnRecord, type TurnRecord } from "./checkpoint";
 
 const authorizationSchema = z.object({
@@ -36,7 +35,7 @@ export async function recordTurnAuthorization(
 ) {
   const turn = await getTurnRecord(app, args.conversationId, args.turnId);
   if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") return;
-  await getConversationEventStore().append(
+  await app.stores.events.append(
     args.conversationId,
     [
       {
@@ -63,8 +62,11 @@ export async function recordTurnAuthorization(
 }
 
 /** Read authorization for the exact pause; a later auth pause needs its own callback. */
-export async function getTurnAuthorization(turn: TurnRecord) {
-  const event = await getConversationEventStore().loadByIdempotencyKey(
+export async function getTurnAuthorization(
+  app: Pick<AppContext, "stores">,
+  turn: TurnRecord,
+) {
+  const event = await app.stores.events.loadByIdempotencyKey(
     turn.conversationId,
     authorizationKey(turn),
   );

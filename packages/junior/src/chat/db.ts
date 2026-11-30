@@ -61,21 +61,6 @@ export function createAppStores(
   };
 }
 
-/** Return the SQL-backed conversation store. */
-export function getConversationStore(): ConversationStore {
-  return getAppContext().stores.conversations;
-}
-
-/** Return the canonical SQL-backed conversation event store. */
-export function getConversationEventStore(): ConversationEventStore {
-  return getAppContext().stores.events;
-}
-
-/** Return the SQL-backed public provider-tenant conversation search store. */
-export function getConversationMessageSearchStore(): ConversationMessageSearchStore {
-  return getAppContext().stores.search;
-}
-
 /**
  * Close the app SQL pool when it has been opened. Title work writes with
  * this pool, so it settles first, as in `AppContext.close`.

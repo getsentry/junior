@@ -3,7 +3,7 @@ import { createSearchInboxItemsTool } from "@/chat/inbox-items/tools/search";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
@@ -84,7 +84,7 @@ async function conversation(
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -512,7 +512,7 @@ describe("inbox item tools", () => {
     // Turn, such as a watched pull request that merged, has a system Actor.
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       actor: { email: "ana@example.com" },
       conversationId: "local:web:shared",
       destination: { platform: "local", conversationId: "local:web:shared" },

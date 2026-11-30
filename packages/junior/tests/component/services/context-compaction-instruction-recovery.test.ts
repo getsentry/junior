@@ -95,7 +95,9 @@ describe("active context compaction instruction recovery", () => {
       "<current-instruction>",
     );
 
-    const projection = await loadConversationProjection({ conversationId });
+    const projection = await loadConversationProjection(getAppContext(), {
+      conversationId,
+    });
     expect(projection.messages[0]).toEqual(instruction);
     expect(projection.provenance[0]).toMatchObject({
       authority: "instruction",

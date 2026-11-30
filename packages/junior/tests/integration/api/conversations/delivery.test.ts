@@ -6,7 +6,7 @@ import { readConversationDetail } from "@/api/conversations/detail";
 import type { JuniorApiEnv } from "@/api/route";
 import { conversationDeliveryResponseSchema } from "@/api/schema";
 import { isConversationDeliveryPaused } from "@/chat/conversations/delivery-pause";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -53,7 +53,7 @@ describe("conversation delivery API", () => {
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
     const conversationId = "slack:C123:1700000000.000100";
     const webConversationId = "local:test:delivery";
-    const store = getConversationStore();
+    const store = getAppContext().stores.conversations;
     await store.recordActivity({
       conversationId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },

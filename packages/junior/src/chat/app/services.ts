@@ -82,7 +82,8 @@ export function createJuniorRuntimeServices(
     subscribedReplyPolicy: createSubscribedReplyPolicy({
       bot,
       completeDecision:
-        overrides.subscribedReplyPolicy?.completeDecision ?? completeDecision,
+        overrides.subscribedReplyPolicy?.completeDecision ??
+        ((params) => completeDecision(app, params)),
     }),
     visionContext,
   };

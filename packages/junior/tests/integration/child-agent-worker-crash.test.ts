@@ -172,7 +172,7 @@ describe("child agent worker crash", () => {
         if (replied === "an earlier Turn") {
           // An earlier Turn read its input and replied.
           const earlier = getAgentReplyMessageId(helperId, "earlier-reply");
-          await appendInboundMessage({
+          await appendInboundMessage(getAppContext(), {
             message: {
               conversationId: childId,
               createdAtMs: Date.now() - 1,
@@ -184,7 +184,7 @@ describe("child agent worker crash", () => {
             },
             state,
           });
-          await dropPendingMessages({
+          await dropPendingMessages(getAppContext(), {
             conversationId: childId,
             inboundMessageIds: [earlier],
             state,

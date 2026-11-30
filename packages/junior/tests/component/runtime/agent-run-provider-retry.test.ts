@@ -688,7 +688,6 @@ vi.mock("@/chat/skills", async (importOriginal) => ({
 import { executeAgentRun } from "@/chat/agent";
 import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import { createSandbox } from "@/chat/sandbox/sandbox";
-import { getConversationStore } from "@/chat/db";
 import { getPausedTurnRequest } from "@/chat/task-execution/turn-wake";
 import { saveTurnCheckpoint } from "@/chat/task-execution/checkpoint";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -711,7 +710,9 @@ async function committedEarlierTurn(
 ): Promise<AgentHistory> {
   await commitMessages(getAppContext(), { conversationId, messages });
   await recordTurnStart(conversationId, turnId);
-  const projection = await loadConversationProjection({ conversationId });
+  const projection = await loadConversationProjection(getAppContext(), {
+    conversationId,
+  });
   return { messages: projection.messages, seqs: projection.seqs };
 }
 
@@ -835,10 +836,10 @@ describe("agent run continuation", () => {
       outputTokens: 4,
     });
     const history = await (
-      await import("@/chat/db")
+      await import("@/app/context")
     )
-      .getConversationEventStore()
-      .loadHistory("conversation-active-compaction");
+      .getAppContext()
+      .stores.events.loadHistory("conversation-active-compaction");
     expect(history.some((event) => event.data.type === "compaction")).toBe(
       true,
     );
@@ -1053,7 +1054,7 @@ describe("agent run continuation", () => {
 
     // Reading the transcript below requires a source-confirmed public
     // destination; a bare C prefix no longer proves the channel public.
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: "slack:C123:1712345.0001",
       destination: TEST_DESTINATION,
       visibility: "public",

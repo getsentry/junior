@@ -1,5 +1,5 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
-import { getConversationStore } from "@/chat/db";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,
@@ -62,12 +62,12 @@ describe("archiveConversation MCP tool", () => {
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: threadId,
       kind: "thread",
       parentConversationId: CONVERSATION_ID,
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: `${threadId}:task`,
       kind: "task",
       parentConversationId: threadId,

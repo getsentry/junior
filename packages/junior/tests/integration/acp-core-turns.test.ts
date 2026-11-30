@@ -9,7 +9,6 @@ import {
 } from "vitest";
 import { createAcpConversations } from "@/api/acp/conversations";
 import { getChatConfig } from "@/chat/config";
-import { getConversationEventStore } from "@/chat/db";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -57,7 +56,7 @@ describe("ACP prompts on the core Turn engine", () => {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: createEngineContext(getAppContext()),
-      eventStore: getConversationEventStore(),
+      eventStore: getAppContext().stores.events,
       queue,
       state,
     });
@@ -143,7 +142,7 @@ describe("ACP prompts on the core Turn engine", () => {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: createEngineContext(getAppContext()),
-      eventStore: getConversationEventStore(),
+      eventStore: getAppContext().stores.events,
       queue,
       state,
     });
@@ -191,7 +190,7 @@ describe("ACP prompts on the core Turn engine", () => {
       sql: getAppContext().sql,
       conversationStore,
       coreTurns: engineCtx,
-      eventStore: getConversationEventStore(),
+      eventStore: getAppContext().stores.events,
       queue,
       state,
     });

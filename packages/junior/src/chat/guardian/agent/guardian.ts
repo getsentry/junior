@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 /**
  * The agent Guardian (`design/guardian.md`). One model call reads the
  * messages, each action, and the plugins' destination facts, never a tool
@@ -110,7 +111,7 @@ export function createAgentGuardian(
     object: z.infer<typeof assessmentSchema>;
   }> => {
     const call = () =>
-      options.completeObject({
+      options.completeObject(getAppContext(), {
         modelId: options.modelId,
         schema: assessmentSchema,
         system: `${AGENT_GUARDIAN_POLICY}\n\n${TASK}`,

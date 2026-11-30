@@ -5,7 +5,6 @@
  */
 import type { AppContext } from "@/app/context-types";
 import type { AutomatedTurnLimitNotice } from "@/chat/conversations/automated-turn-limit";
-import { getConversationStore } from "@/chat/db";
 import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
@@ -27,7 +26,7 @@ function buildAutomatedTurnLimitResponse(
  * detached from get no post. The dashboard still shows the notice.
  */
 export async function postAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     notice: AutomatedTurnLimitNotice;
@@ -36,7 +35,7 @@ export async function postAutomatedTurnLimitNotice(
   },
 ): Promise<void> {
   try {
-    const conversation = await getConversationStore().get({
+    const conversation = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
     // A child's Location is only a copy of its root's.

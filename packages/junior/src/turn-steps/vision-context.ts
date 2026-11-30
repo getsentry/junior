@@ -50,7 +50,10 @@ export async function hydrateTurnVisionContext(
     getAppContext(),
     conversationId,
   );
-  await hydrateConversationMessages({ conversation, conversationId });
+  await hydrateConversationMessages(getAppContext(), {
+    conversation,
+    conversationId,
+  });
   if (
     conversation.vision.backfillCompletedAtMs &&
     !hasPendingImageHydration(conversation)

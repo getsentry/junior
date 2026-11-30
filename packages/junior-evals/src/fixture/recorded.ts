@@ -7,7 +7,6 @@ import { getAppContext } from "@/app/context";
  * as a fork copies rows, so a test can continue a real Conversation.
  */
 import { UNCOPIED_EVENT_TYPES } from "@/chat/conversations/fork";
-import { getConversationStore } from "@/chat/db";
 import { readConversationEventRows } from "@/chat/conversations/sql/history";
 import { juniorConversationEvents } from "@/db/schema";
 
@@ -153,7 +152,9 @@ function createSanitizer(
 export async function exportRecordedConversation(
   conversationId: string,
 ): Promise<RecordedConversation> {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await getAppContext().stores.conversations.get({
+    conversationId,
+  });
   if (!conversation) {
     throw new Error(`Conversation ${conversationId} was not found`);
   }

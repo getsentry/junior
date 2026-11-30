@@ -8,7 +8,6 @@ import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import { patchConfig } from "../fixtures/config";
-import { getConversationStore } from "@/chat/db";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -67,7 +66,7 @@ async function heartbeat(): Promise<number> {
 
 /** Add a public Conversation. */
 async function conversation(id: string): Promise<string> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: id,
     destination: slackDestination,
     nowMs: 1_000,

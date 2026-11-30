@@ -7,7 +7,7 @@ import { readConversationDetail } from "@/api/conversations/detail";
 import { readConversationFeed } from "@/api/conversations/list";
 import type { JuniorApiEnv } from "@/api/route";
 import { renameConversationResponseSchema } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants } from "@/db/schema";
 
@@ -45,7 +45,7 @@ describe("conversation rename API", () => {
 
   it("lets a participant rename a conversation for every viewer", async () => {
     const conversationId = "local:test:rename";
-    const store = getConversationStore();
+    const store = getAppContext().stores.conversations;
     await store.recordActivity({
       conversationId,
       destination: { platform: "local", conversationId },

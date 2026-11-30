@@ -33,11 +33,11 @@ async function loadThreadContext(
     getAppContext(),
     turn.conversationId,
   );
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(getAppContext(), {
     conversation,
     conversationId: turn.conversationId,
   });
-  return await buildTurnThreadContext({
+  return await buildTurnThreadContext(getAppContext(), {
     assistantName: botName,
     conversation,
     conversationId: turn.conversationId,

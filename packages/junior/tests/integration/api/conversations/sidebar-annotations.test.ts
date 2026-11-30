@@ -6,7 +6,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { describe, expect, test, vi } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { juniorConversationParticipants } from "@/db/schema";
 import { readConversationFeedFromSql } from "@/api/conversations/list";
 import { resolveObjectLinks } from "@/api/objects/resolve";
@@ -291,7 +291,7 @@ describe("conversation list sidebar annotations", () => {
       await linkGitHubMember();
       const alice = await signedInViewer("alice@example.com");
       const bob = await signedInViewer("bob@example.com");
-      const store = getConversationStore();
+      const store = getAppContext().stores.conversations;
       await store.recordActivity({
         conversationId: rootId,
         destination: { channelId: "C123", platform: "slack", teamId: "T123" },

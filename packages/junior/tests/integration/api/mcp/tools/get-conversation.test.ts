@@ -1,7 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { getConversationStore } from "@/chat/db";
 import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { juniorConversations } from "@/db/schema";
 import { storeConversationMetadataFixture } from "../../../../fixtures/conversation-metadata";
@@ -93,7 +92,7 @@ describe("getConversation MCP tool", () => {
       title: "Viewer incident",
     });
     const childConversationId = "agent:mcp-asking-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId,
       kind: "task",
       parentConversationId: CONVERSATION_ID,

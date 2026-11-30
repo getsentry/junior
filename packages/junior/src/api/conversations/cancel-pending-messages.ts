@@ -33,7 +33,7 @@ export async function cancelConversationPendingMessagesForViewer(
   }
 
   try {
-    const result = await cancelHumanFacingPendingMessages({
+    const result = await cancelHumanFacingPendingMessages(app, {
       state: app.state,
       conversationId,
       ...(body.inboundMessageIds

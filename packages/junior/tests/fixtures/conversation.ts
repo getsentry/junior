@@ -24,11 +24,7 @@ import {
 } from "@/chat/app/conversation-work";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import type { ConversationStore } from "@/chat/conversations/store";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRun } from "@/chat/agent/types";
 import { disconnectStateAdapter, getStateAdapter } from "@/chat/state/adapter";
@@ -74,7 +70,7 @@ export type ConversationFixture = {
  * Callers should run `closeConversationFixture` from `afterEach`.
  */
 export async function createConversationFixture(): Promise<ConversationFixture> {
-  const conversationStore = getConversationStore();
+  const conversationStore = getAppContext().stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
   const state = getStateAdapter();
   await state.connect();
@@ -157,7 +153,7 @@ export async function createConversationWebHarness(
     "Conversation request complete.",
   ),
 ): Promise<ConversationWebHarness> {
-  const conversationStore = getConversationStore();
+  const conversationStore = getAppContext().stores.conversations;
   const queue = createConversationWorkQueueTestAdapter();
   // The app that the harness drives. `conversationWork` moves the harness
   // to the app that createApp builds, so both use one state.
@@ -285,7 +281,7 @@ export async function createConversationWebHarness(
     },
     historyTexts: async (conversationId) => {
       const history =
-        await getConversationEventStore().loadMessageHistory(conversationId);
+        await getAppContext().stores.events.loadMessageHistory(conversationId);
       return history.events
         .filter((event) => event.data.type === "message")
         .map((event) => {
@@ -317,7 +313,7 @@ export async function stoppedConversationMessageTexts(
   conversationId: string,
 ): Promise<string[]> {
   const history =
-    await getConversationEventStore().loadMessageHistory(conversationId);
+    await getAppContext().stores.events.loadMessageHistory(conversationId);
   return projectConversationMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);

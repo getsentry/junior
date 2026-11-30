@@ -20,7 +20,6 @@ import {
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
 import { readTurnWatch } from "@/chat/events/turn-watch";
-import { getConversationEventStore } from "@/chat/db";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
   claimConversationAttempt,
@@ -55,7 +54,7 @@ async function timerConversation() {
     actorEmail: fixture.actor.email,
     idempotencyKey: crypto.randomUUID(),
   });
-  await recordWebConversationActivity({
+  await recordWebConversationActivity(getAppContext(), {
     actor: fixture.actor,
     conversationId,
     conversationStore: fixture.conversationStore,
@@ -78,7 +77,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
     actorEmail: actor.email,
     idempotencyKey: "timer-creator",
   });
-  await recordWebConversationActivity({
+  await recordWebConversationActivity(getAppContext(), {
     actor,
     conversationId,
     conversationStore,
@@ -86,7 +85,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   });
   const request = "watch the export deploy and tell me when it lands";
   // The person's request, saved by the Turn that set the timer.
-  await getConversationEventStore().append(conversationId, [
+  await getAppContext().stores.events.append(conversationId, [
     {
       createdAtMs: clock(),
       data: {
@@ -706,7 +705,10 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
 
   // A worker starts an attempt with the first timer, then a person stops
   // the root before that Turn saves its input.
-  const lease = await startConversationWork({ conversationId, state });
+  const lease = await startConversationWork(getAppContext(), {
+    conversationId,
+    state,
+  });
   if (lease.status !== "acquired") throw new Error("Expected a lease");
   await expect(
     claimConversationAttempt({
@@ -726,12 +728,12 @@ it("leaves a running attempt's timer to its Turn when a stop holds the rest", as
 
   // The attempt ends without saving its timer. The next worker holds it and
   // starts no Turn.
-  await releaseConversationWork({
+  await releaseConversationWork(getAppContext(), {
     conversationId,
     leaseToken: lease.leaseToken,
     state,
   });
-  await ensureConversationWake({
+  await ensureConversationWake(getAppContext(), {
     conversationId,
     idempotencyKey: "after-attempt",
     queue,

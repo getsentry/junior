@@ -171,7 +171,7 @@ export function getPluginTools(
     );
     const resolveActor =
       context.resolveActorIdentity ?? (async () => undefined);
-    const onCost = createPluginModelCostRecorder({
+    const onCost = createPluginModelCostRecorder(context.app, {
       conversationId: context.conversationId,
       pluginName,
       source: "tool",
@@ -373,7 +373,7 @@ export function getPluginTools(
                   context.app,
                   context.conversationId,
                   pluginName,
-                  await recordToolReply({
+                  await recordToolReply(context.app, {
                     conversationId: context.conversationId,
                     plugin: pluginName,
                     result: await execute(input, options, pluginContext),

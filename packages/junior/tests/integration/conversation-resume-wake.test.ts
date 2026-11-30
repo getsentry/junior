@@ -43,9 +43,12 @@ async function leaveEmptyWake(
   state: StateAdapter,
 ): Promise<void> {
   const work = await getConversationWorkState({ conversationId, state });
-  const lease = await startConversationWork({ conversationId, state });
+  const lease = await startConversationWork(getAppContext(), {
+    conversationId,
+    state,
+  });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
-  await ackMessages({
+  await ackMessages(getAppContext(), {
     conversationId,
     inboundMessageIds: work!.messages.map(
       (message) => message.inboundMessageId,
@@ -53,7 +56,7 @@ async function leaveEmptyWake(
     leaseToken: lease.leaseToken,
     state,
   });
-  await stopConversationWork({ conversationId, state });
+  await stopConversationWork(getAppContext(), { conversationId, state });
   await expect(
     completeConversationWork(getAppContext(), {
       conversationId,
@@ -62,7 +65,7 @@ async function leaveEmptyWake(
       state,
     }),
   ).resolves.toBe("pending");
-  await ensureConversationWake({
+  await ensureConversationWake(getAppContext(), {
     conversationId,
     idempotencyKey: `${conversationId}:empty-wake`,
     queue,
@@ -175,7 +178,7 @@ describe("Conversation resume wake routing", () => {
       conversationId,
       destination: undefined,
     });
-    await appendInboundMessage({ message: input, state });
+    await appendInboundMessage(getAppContext(), { message: input, state });
     await leaveEmptyWake(conversationId, queue, state);
 
     // The wake has no input, no open Turn, and no Destination to run.

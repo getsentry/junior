@@ -32,7 +32,6 @@ import {
   getConversationWorkState,
 } from "@/chat/task-execution/store";
 import { loadConversationProjection } from "@/chat/conversations/projection";
-import { getConversationEventStore } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
@@ -243,7 +242,7 @@ describe("child agent task work", () => {
       ).resolves.toMatchObject({ batch: [{ actor: EVENT_SYSTEM_ACTOR }] });
       expect(
         (
-          await loadConversationProjection({
+          await loadConversationProjection(getAppContext(), {
             conversationId: childConversationId,
           })
         ).messages,
@@ -406,7 +405,7 @@ describe("child agent task work", () => {
       // The helper's result is data, not the person's instruction. The
       // Turn still runs as the person.
       const helperInput = (
-        await getConversationEventStore().loadCurrentHistory(
+        await getAppContext().stores.events.loadCurrentHistory(
           childConversationId,
         )
       ).find(
@@ -899,7 +898,7 @@ describe("child agent task work", () => {
           getTurnRecord(getAppContext(), childConversationId, turnId),
         ).resolves.not.toMatchObject({ state: "paused" });
         const projection = (
-          await loadConversationProjection({
+          await loadConversationProjection(getAppContext(), {
             conversationId: childConversationId,
           })
         ).messages;
@@ -914,7 +913,7 @@ describe("child agent task work", () => {
         // once across the pause and the pick-up.
         expect(markDone).toHaveBeenCalledOnce();
         const events =
-          await getConversationEventStore().loadHistory(childConversationId);
+          await getAppContext().stores.events.loadHistory(childConversationId);
         expect(
           events.filter(
             (event) => event.data.type === "guardian_action_reviewed",

@@ -13,7 +13,6 @@ import {
   appendAndEnqueueWebMessage,
   recordWebConversationActivity,
 } from "@/chat/conversations/web-input";
-import { getConversationStore } from "@/chat/db";
 import { renderEventBatchInputs } from "@/chat/events/notification";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
@@ -85,13 +84,13 @@ describe("inbox item prompt inputs", () => {
 
   it("gives each answer and typed message its own part, and a dismiss none", async () => {
     const fixture = await createConversationFixture();
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
       conversationStore: fixture.conversationStore,
       nowMs: 1,
     });
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: CLI_CONVERSATION_ID,
       destination: { platform: "local", conversationId: CLI_CONVERSATION_ID },
       nowMs: 1,
@@ -312,7 +311,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
 
   it("stores an answer's tag as a runtime input, and keeps its text for the transcript", async () => {
     const fixture = await createConversationFixture();
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor: fixture.actor,
       conversationId: WEB_CONVERSATION_ID,
       conversationStore: fixture.conversationStore,

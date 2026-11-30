@@ -11,11 +11,7 @@ import {
   conversationEventPageSchema,
   conversationReadPositionSchema,
 } from "@/api/schema";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationEvents,
@@ -40,7 +36,7 @@ async function recordConversation(
   conversationId: string,
   visibility: "private" | "public" = "public",
 ) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     destination: { platform: "local" as const, conversationId },
     conversationId,
     nowMs: 1_000,
@@ -162,7 +158,7 @@ describe("conversation read position API", () => {
   it("pages both ways from a read position that is older than the latest page", async () => {
     const conversationId = "local:test:read-position-paging";
     await recordConversation(conversationId);
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       conversationId,
       Array.from({ length: 30 }, (_, seq) => ({
         createdAtMs: 1_000 + seq,
@@ -272,7 +268,7 @@ describe("conversation read position API", () => {
       [3, identities[0]!.id],
       [5, identities[1]!.id],
     ]);
-    await getConversationEventStore().append(
+    await getAppContext().stores.events.append(
       conversationId,
       Array.from({ length: 7 }, (_, seq) => {
         const authorIdentityId = authorBySeq.get(seq);

@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import {
-  closeDb,
-  getConversationEventStore,
-  getConversationStore,
-} from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { indexConversationEvents } from "@/chat/conversations/event-embedding";
 import { backfillEventSearchIndex } from "@/chat/conversations/event-search-backfill";
 import { SEARCHABLE_EVENT_TYPES } from "@/chat/conversations/event-search-text";
@@ -111,14 +107,14 @@ describe("event search index of ended Turns", () => {
       // A Turn that ends with more events than one run embeds stores every
       // vector, without the backfill.
       const longTurnId = "slack:C123:1700000000.500000";
-      await getConversationStore().recordActivity({
+      await getAppContext().stores.conversations.recordActivity({
         conversationId: longTurnId,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: Date.now(),
         source: "slack",
         visibility: "public",
       });
-      await getConversationEventStore().append(
+      await getAppContext().stores.events.append(
         longTurnId,
         Array.from({ length: 600 }, (_, index) => ({
           createdAtMs: index + 1,

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
 import { escapeJsonLineBreaks, labelLines } from "@sentry/junior-plugin-api";
@@ -178,12 +179,15 @@ export function guardianDecision(
 }
 
 /** Create the structured Guardian reviewer used for permissioned tool actions. */
-export function createGuardianActionReviewer(options: {
-  modelId: string;
-  completeObject: CompleteObject;
-  /** Install-configured plugin facts about where writes go. */
-  destinationFacts?: readonly GuardianDestinationFact[];
-}): ToolActionReviewer {
+export function createGuardianActionReviewer(
+  app: Pick<AppContext, "stores">,
+  options: {
+    modelId: string;
+    completeObject: CompleteObject;
+    /** Install-configured plugin facts about where writes go. */
+    destinationFacts?: readonly GuardianDestinationFact[];
+  },
+): ToolActionReviewer {
   const system = guardianSystemPrompt(options.destinationFacts);
   return {
     async review(proposal, reviewOptions) {
@@ -193,7 +197,7 @@ export function createGuardianActionReviewer(options: {
         : timeoutSignal;
       const completeReview = async () => {
         try {
-          return await options.completeObject({
+          return await options.completeObject(app, {
             modelId: options.modelId,
             schema: guardianAssessmentSchema,
             system,

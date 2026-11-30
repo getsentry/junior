@@ -75,7 +75,7 @@ export async function findOwnedWatch(
  * after the stop, or undefined when it does not exist.
  */
 export async function stopOwnedWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "state" | "stores">,
   input: {
     conversationId: string;
     watch: Watch;
@@ -91,7 +91,7 @@ export async function stopOwnedWatch(
     stopped?.status === "cancelled" &&
     stopped.conversationId !== input.conversationId
   ) {
-    await addConversationNote({
+    await addConversationNote(app, {
       conversationId: stopped.conversationId,
       createdAtMs: stopped.updatedAtMs,
       key: `watch_stopped:${stopped.id}`,

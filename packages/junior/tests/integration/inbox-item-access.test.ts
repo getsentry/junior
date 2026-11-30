@@ -1,6 +1,6 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import {
   canReadInboxItem,
@@ -26,7 +26,7 @@ async function conversation(
   conversationId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId,
     destination: {
       platform: "slack",
@@ -42,7 +42,7 @@ async function conversation(
 /** A Task under `parentConversationId`, which owns items of its own. */
 async function childTask(parentConversationId: string): Promise<string> {
   const childConversationId = `${parentConversationId}:task`;
-  await getConversationStore().createChild({
+  await getAppContext().stores.conversations.createChild({
     childConversationId,
     kind: "task",
     parentConversationId,

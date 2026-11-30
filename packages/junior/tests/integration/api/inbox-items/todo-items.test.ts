@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { getConversationStore } from "@/chat/db";
 import { getInboxItem } from "@/chat/inbox-items/store";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -448,7 +447,7 @@ describe("To-dos for a person in the Inbox", () => {
       .select({ id: juniorConversations.conversationId })
       .from(juniorConversations)
       .where(eq(juniorConversations.spaceId, space.id));
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: SPACE_THREAD,
       kind: "thread",
       nowMs: NOW_MS,
@@ -526,7 +525,7 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   async function conversationThread() {
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: THREAD,
       kind: "thread",
       nowMs: NOW_MS,

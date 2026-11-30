@@ -7,7 +7,6 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { readConversationAccessFromSql } from "@/api/conversations/access";
-import { getConversationStore } from "@/chat/db";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import { getConversationWorkState } from "@/chat/task-execution/store";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
@@ -24,7 +23,9 @@ import {
 
 /** Read the Conversation and the first Message that an Identity dispatch made. */
 async function readStartedConversation(conversationId: string) {
-  const conversation = await getConversationStore().get({ conversationId });
+  const conversation = await getAppContext().stores.conversations.get({
+    conversationId,
+  });
   const work = await getConversationWorkState({
     state: getAppContext().state,
     conversationId,

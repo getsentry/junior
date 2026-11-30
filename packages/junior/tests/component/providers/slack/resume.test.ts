@@ -71,7 +71,6 @@ describe("Slack resume result handling", () => {
 
   it("posts the safe fallback when failure-state persistence fails", async () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
-    const { getConversationEventStore } = await import("@/chat/db");
     const conversationId = "slack:T123:C123:1700000000.009";
     const turnId = "turn_1700000000_009";
 
@@ -117,7 +116,7 @@ describe("Slack resume result handling", () => {
     ]);
 
     const lifecycle = (
-      await getConversationEventStore().loadHistory(conversationId)
+      await getAppContext().stores.events.loadHistory(conversationId)
     ).filter((event) => event.data.type.startsWith("turn_"));
     expect(lifecycle.map((event) => event.data)).toEqual([
       expect.objectContaining({
@@ -172,7 +171,6 @@ describe("Slack resume result handling", () => {
 
   it("binds the Slack thread to the Conversation of a resumed dispatch", async () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
-    const { getConversationStore } = await import("@/chat/db");
     const threadTs = "1700000000.007";
     const conversationId = "agent-dispatch:resume-binding";
 
@@ -208,12 +206,14 @@ describe("Slack resume result handling", () => {
     );
     // A later message in the thread reaches the Conversation of the dispatch.
     await expect(
-      getConversationStore().getConversationIdByProviderConversation({
-        provider: "slack",
-        providerDestinationId: "C123",
-        providerTenantId: "T123",
-        providerConversationId: threadTs,
-      }),
+      getAppContext().stores.conversations.getConversationIdByProviderConversation(
+        {
+          provider: "slack",
+          providerDestinationId: "C123",
+          providerTenantId: "T123",
+          providerConversationId: threadTs,
+        },
+      ),
     ).resolves.toBe(conversationId);
   });
 

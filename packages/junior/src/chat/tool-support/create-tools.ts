@@ -174,7 +174,7 @@ function workspaceWriteTool(
 
 // Embeds the query of a Conversation search, at the cost of this Turn.
 function conversationSearchEmbedder(run: ToolRun) {
-  return createConversationEmbedder({
+  return createConversationEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
       conversationId: run.context.conversationId,
@@ -247,6 +247,7 @@ const STATIC_TOOL_BINDERS = {
   writeFile: () => createWriteFileTool(),
   webSearch: (run) =>
     createWebSearchTool(
+      run.context.app,
       run.context.app.config.bot.webSearchModelId,
       run.modelCost,
       run.hooks.toolOverrides?.webSearch,
@@ -323,7 +324,7 @@ const STATIC_TOOL_BINDERS = {
       run.context,
       isEventEmbeddingsEnabled()
         ? {
-            embedder: createConversationEmbedder({
+            embedder: createConversationEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
                 conversationId: run.context.conversationId,
@@ -339,7 +340,7 @@ const STATIC_TOOL_BINDERS = {
   readConversationEvent: (run) => createReadConversationEventTool(run.context),
   startAgent: (run) =>
     run.context.spawnAgent
-      ? createStartAgentTool(run.context.spawnAgent, {
+      ? createStartAgentTool(run.context.app, run.context.spawnAgent, {
           cost: run.modelCost,
           modelId: run.context.app.config.bot.fastModelId,
         })
@@ -359,6 +360,7 @@ const STATIC_TOOL_BINDERS = {
       ...(run.slack
         ? {
             channels: createSlackConversationSearchChannelPort(
+              run.context.app,
               run.slack.teamId,
             ),
           }
@@ -383,14 +385,16 @@ const STATIC_TOOL_BINDERS = {
   slackCanvasEdit: (run) => createSlackCanvasEditTool(run.state),
   slackCanvasWrite: (run) => createSlackCanvasWriteTool(run.state),
   slackThreadRead: (run) =>
-    createSlackThreadReadTool(slackOf(run), {
+    createSlackThreadReadTool(run.context.app, slackOf(run), {
       conversationId: run.context.conversationId,
       db: run.context.app.sql,
     }),
-  slackChannelJoin: (run) => createSlackChannelJoinTool(slackOf(run)),
+  slackChannelJoin: (run) =>
+    createSlackChannelJoinTool(run.context.app, slackOf(run)),
   searchConversationMessages: (run) =>
     isPublic(run)
       ? createSlackConversationMessageSearchTool(
+          run.context.app,
           slackOf(run).teamId,
           run.context.conversationId,
         )
@@ -416,7 +420,7 @@ const STATIC_TOOL_BINDERS = {
   // Channel history is available in any Slack context, including DMs, so the
   // model can read the active destination or another accessible public channel.
   slackChannelListMessages: (run) =>
-    createSlackChannelListMessagesTool(slackOf(run)),
+    createSlackChannelListMessagesTool(run.context.app, slackOf(run)),
   // Inbox items link to root Conversations, where a person can see them.
   // `askUserQuestion` is how the agent asks a person anything, so it is
   // loaded in every root Turn. A child agent asks its parent instead.
@@ -576,6 +580,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   imageGenerate: (run) =>
     run.hooks.writeGeneratedFiles
       ? createImageGenerateTool(
+          run.context.app,
           { writeGeneratedFiles: run.hooks.writeGeneratedFiles },
           {
             enrichmentModelId: run.context.app.config.bot.fastModelId,
@@ -592,6 +597,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const attachments = attachmentStore(run);
     if (run.slack || !attachments) return undefined;
     return createSendFilesTool(
+      run.context.app,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       attachments,
@@ -629,7 +635,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const storage = run.context.attachmentStorage;
     const createDownloadUrl = storage?.createDownloadUrl?.bind(storage);
     return storage && createDownloadUrl
-      ? createTranscribeAudioTool({
+      ? createTranscribeAudioTool(run.context.app, {
           conversationId: run.context.conversationId,
           db: run.context.app.sql,
           modelCost: run.modelCost,

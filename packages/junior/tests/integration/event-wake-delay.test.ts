@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { enqueueEventNotification } from "@/chat/events/notification";
 import { createWatch } from "@/chat/events/store";
 import type { AgentRun } from "@/chat/agent/types";
-import { getConversationEventStore } from "@/chat/db";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { findActorIdentityId } from "@/chat/identities/actor";
 import {
@@ -57,7 +56,7 @@ describe("event wake delay", () => {
       actorEmail: actor.email,
       idempotencyKey: "event-burst-1",
     });
-    await recordWebConversationActivity({
+    await recordWebConversationActivity(getAppContext(), {
       actor,
       conversationId,
       conversationStore,
@@ -232,7 +231,7 @@ describe("event wake delay", () => {
     expect(agentRuns).toHaveLength(2);
 
     const savedEvents =
-      await getConversationEventStore().loadHistory(conversationId);
+      await getAppContext().stores.events.loadHistory(conversationId);
     const userMessages = savedEvents.flatMap((event) =>
       event.data.type === "message" && event.data.role === "user"
         ? [event.data]

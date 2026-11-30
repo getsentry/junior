@@ -120,7 +120,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     decideSubscribedReply: async (args) => {
       const decision = await services.subscribedReplyPolicy(args);
       if (decision.costUsd !== undefined && args.context.runId) {
-        await recordSubscribedReplyRoute({
+        await recordSubscribedReplyRoute(options.app, {
           conversationId: args.context.conversationId,
           costUsd: decision.costUsd,
           reason: decision.reason,

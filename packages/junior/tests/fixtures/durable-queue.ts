@@ -80,7 +80,7 @@ export async function expectTerminalTurn(
   const conversation = coerceThreadConversationState(
     await getPersistedThreadState(getAppContext(), CONVERSATION_ID),
   );
-  await hydrateConversationMessages({
+  await hydrateConversationMessages(getAppContext(), {
     conversation,
     conversationId: CONVERSATION_ID,
   });
@@ -138,8 +138,11 @@ export async function expectNextTurn(
 /** Assert that SQL history keeps an assistant message with `text`. */
 export async function expectAssistantInSql(text: string): Promise<void> {
   expect(
-    (await loadConversationProjection({ conversationId: CONVERSATION_ID }))
-      .messages,
+    (
+      await loadConversationProjection(getAppContext(), {
+        conversationId: CONVERSATION_ID,
+      })
+    ).messages,
   ).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -215,22 +218,25 @@ export async function expectAnotherPersonsTurn(
 export async function expireDeadWorkerLease(
   q: DurableQueueHarness,
 ): Promise<void> {
-  await requestConversationWork({
+  await requestConversationWork(getAppContext(), {
     conversationId: CONVERSATION_ID,
     destination: SLACK_DESTINATION,
     nowMs: 1_000,
     state: q.state,
   });
-  await startConversationWork({
+  await startConversationWork(getAppContext(), {
     conversationId: CONVERSATION_ID,
     nowMs: 1_000,
     state: q.state,
   });
   await expect(
-    recoverConversationWork(q, {
-      nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
-      queue: q.wakes,
-    }),
+    recoverConversationWork(
+      { state: q.state, stores: getAppContext().stores },
+      {
+        nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
+        queue: q.wakes,
+      },
+    ),
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }
 
@@ -240,10 +246,13 @@ export async function expireLiveWorkerLease(
   afterMs: number,
 ) {
   await expect(
-    recoverConversationWork(q, {
-      nowMs: Date.now() + afterMs,
-      queue: q.wakes,
-    }),
+    recoverConversationWork(
+      { state: q.state, stores: getAppContext().stores },
+      {
+        nowMs: Date.now() + afterMs,
+        queue: q.wakes,
+      },
+    ),
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }
 

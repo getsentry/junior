@@ -8,7 +8,6 @@ import type { AppContext } from "@/app/context-types";
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { getConversationEventStore } from "@/chat/db";
 import type {
   ConversationEvent,
   HistoryReplacementResult,
@@ -152,6 +151,7 @@ export async function compactWithPreparedSummary(
  * changes, or the wait ends. Return the newest fact at that time.
  */
 async function waitForRunningSummary(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
   request: LatestBackgroundCompaction,
   waitUntilMs: number,
@@ -165,7 +165,7 @@ async function waitForRunningSummary(
       undefined,
       { signal },
     );
-    latest = await loadLatestBackgroundCompaction(conversationId);
+    latest = await loadLatestBackgroundCompaction(app, conversationId);
   }
   /* oxlint-enable no-await-in-loop */
   return latest;
@@ -197,7 +197,10 @@ async function swapPreparedCompaction(
   if (estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
-  const first = await loadLatestBackgroundCompaction(args.conversationId);
+  const first = await loadLatestBackgroundCompaction(
+    args.app,
+    args.conversationId,
+  );
   if (!first) {
     return { compacted: false };
   }
@@ -224,6 +227,7 @@ async function swapPreparedCompaction(
         }
         await args.onCompactionStart?.();
         latest = await waitForRunningSummary(
+          args.app,
           args.conversationId,
           first,
           waitUntilMs,
@@ -294,7 +298,10 @@ export async function swapPreparedCompactionOnIdle(args: {
   requestOverheadTokens: number;
   shouldReplace: (replacementTokens: number) => boolean;
 }): Promise<CompactContextResult> {
-  const latest = await loadLatestBackgroundCompaction(args.conversationId);
+  const latest = await loadLatestBackgroundCompaction(
+    args.app,
+    args.conversationId,
+  );
   const prepared = latest?.event.data;
   if (
     !latest ||
@@ -313,7 +320,7 @@ export async function swapPreparedCompactionOnIdle(args: {
     if (prepared.historyVersion !== latest.historyVersion) {
       return discard("history_version_changed");
     }
-    const projection = await loadConversationProjection({
+    const projection = await loadConversationProjection(args.app, {
       conversationId: args.conversationId,
     });
     return await applyPreparedSummary(
@@ -366,7 +373,7 @@ async function applyPreparedSummary(
   if (!("replacement" in plan)) return plan;
   args.signal?.throwIfAborted();
   await budget.beforeReplace?.();
-  const result = await write(args.conversationId, plan);
+  const result = await write(args.app, args.conversationId, plan);
   if (result.reason === "history_conflict") {
     return { ...discard("conflict"), reason: "history_conflict" };
   }
@@ -516,11 +523,12 @@ async function planPreparedSwap(
 
 /** Write a compaction plan as the Conversation's next History version. */
 export async function writeCompactionPlan(
+  app: Pick<AppContext, "stores">,
   conversationId: string,
   plan: CompactionPlan,
 ): Promise<CompactContextResult> {
   const { expectedHistoryVersion } = plan;
-  const result = await getConversationEventStore().replaceHistory(
+  const result = await app.stores.events.replaceHistory(
     conversationId,
     plan.replacement,
     ...(expectedHistoryVersion === undefined

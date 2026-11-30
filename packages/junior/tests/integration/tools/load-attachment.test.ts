@@ -13,7 +13,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { readSlackAttachmentSource } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
@@ -72,7 +72,7 @@ async function recordLargeSlackFile(args: {
 }
 
 async function recordConversation(): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: CONVERSATION_ID,
     destination: { channelId: "CLOAD", platform: "slack", teamId: "TLOAD" },
     nowMs: 1,
@@ -502,7 +502,7 @@ describe("loadAttachment tool", () => {
     const db = getAppContext().sql;
     const parentConversationId = "slack:D-load-attachment:parent";
     const childConversationId = "slack:D-load-attachment:parent:child";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: parentConversationId,
       destination: { channelId: "DLOAD", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,
@@ -510,7 +510,7 @@ describe("loadAttachment tool", () => {
       title: "Parent conversation",
       visibility: "private",
     });
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId,
       kind: "thread",
       nowMs: 2,
@@ -548,7 +548,7 @@ describe("loadAttachment tool", () => {
     await recordConversation();
     // Private, in another tree and at another Destination.
     const otherConversationId = "slack:D-load-attachment:other";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: otherConversationId,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,

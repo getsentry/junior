@@ -50,11 +50,14 @@ function forkHistoryFrom(
 /**
  * Load the start history of a fork child from its parent Conversation.
  */
-async function loadForkHistory(fork: {
-  parentConversationId: string;
-  parentToolCallId: string;
-}): Promise<PiMessage[]> {
-  const parent = await openConversationProjection({
+async function loadForkHistory(
+  app: Pick<AppContext, "stores">,
+  fork: {
+    parentConversationId: string;
+    parentToolCallId: string;
+  },
+): Promise<PiMessage[]> {
+  const parent = await openConversationProjection(app, {
     conversationId: fork.parentConversationId,
   });
   return forkHistoryFrom(parent.messages, fork.parentToolCallId);
@@ -95,7 +98,7 @@ export async function commitForkHistory(
     parentToolCallId: string;
   },
 ): Promise<void> {
-  const child = await openConversationProjection({
+  const child = await openConversationProjection(app, {
     conversationId: args.childConversationId,
   });
   if (
@@ -104,7 +107,7 @@ export async function commitForkHistory(
   ) {
     return;
   }
-  const messages = await loadForkHistory(args);
+  const messages = await loadForkHistory(app, args);
   if (messages.length === 0) {
     return;
   }

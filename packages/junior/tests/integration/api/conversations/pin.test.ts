@@ -15,7 +15,7 @@ import {
   pinConversationResponseSchema,
   reorderPinnedConversationsResponseSchema,
 } from "@/api/schema";
-import { closeDb, getConversationStore } from "@/chat/db";
+import { closeDb } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   juniorConversationParticipants,
@@ -39,7 +39,7 @@ async function storeConversation(args: {
   nowMs: number;
   visibility: "private" | "public";
 }) {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: args.conversationId,
     destination: { platform: "local", conversationId: args.conversationId },
     nowMs: args.nowMs,
@@ -151,7 +151,7 @@ describe("conversation pin API", () => {
     // A child uses its root's pin, so the API refuses a child pin or unpin
     // and names the root.
     const child = "agent:pin-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: child,
       kind: "task",
       parentConversationId: newer,
@@ -342,7 +342,7 @@ describe("conversation pin API", () => {
     // A child of a hidden conversation must not reveal it, so access comes
     // before the child refusal, which names the root.
     const hiddenChild = "agent:pin-private-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: hiddenChild,
       kind: "task",
       parentConversationId: hidden,

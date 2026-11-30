@@ -84,7 +84,7 @@ export function createWebSteeringDrain(
           webConversationMessage(message, author),
         );
       }
-      await persistConversationMessages({
+      await persistConversationMessages(app, {
         conversation,
         conversationId: context.conversationId,
       });

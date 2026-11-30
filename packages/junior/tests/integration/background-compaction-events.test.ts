@@ -11,7 +11,6 @@ import { Type } from "@sinclair/typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAgentModelRequest } from "@/chat/agent/context-summary";
 import { readChatConfig } from "@/chat/config";
-import { getConversationEventStore } from "@/chat/db";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
@@ -56,7 +55,7 @@ describe("background compaction events", () => {
   afterEach(closeConversationFixture);
 
   it("round-trips bookkeeping events without adding model context", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
       {
@@ -118,7 +117,7 @@ describe("background compaction events", () => {
       },
     ]);
 
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(getAppContext(), {
       conversationId: CONVERSATION_ID,
     });
     expect(projection.messages).toEqual([
@@ -131,7 +130,7 @@ describe("background compaction events", () => {
   });
 
   it("writes nothing when the expected history version is stale", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -164,7 +163,7 @@ describe("background compaction events", () => {
       historyVersion: 2,
       seq: afterConflict[1]!.seq + 1,
     });
-    const projection = await openConversationProjection({
+    const projection = await openConversationProjection(getAppContext(), {
       conversationId: CONVERSATION_ID,
     });
     expect(projection.messages).toMatchObject([
@@ -293,7 +292,7 @@ async function completeTurn(
 
 async function bookkeeping() {
   const history =
-    await getConversationEventStore().loadCurrentHistory(CONVERSATION_ID);
+    await getAppContext().stores.events.loadCurrentHistory(CONVERSATION_ID);
   return history.flatMap((event) =>
     event.data.type === "compaction_requested" ||
     event.data.type === "compaction_prepared"
@@ -322,7 +321,7 @@ describe("background compaction job", () => {
         timestamp: 2,
       },
     ];
-    const stored = await getConversationEventStore().append(
+    const stored = await getAppContext().stores.events.append(
       CONVERSATION_ID,
       history.map((message) => ({
         createdAtMs: message.timestamp,
@@ -391,7 +390,7 @@ describe("background compaction job", () => {
   });
 
   it("records a fixed failure label and stops after two failed attempts", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -432,7 +431,7 @@ describe("background compaction job", () => {
   });
 
   it("keeps a ready summary for later Turns below the threshold", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -464,7 +463,7 @@ describe("background compaction job", () => {
   });
 
   it("writes nothing when the history was replaced before the job ran", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -488,7 +487,7 @@ describe("background compaction job", () => {
   });
 
   it("writes nothing when the history is replaced during the summary call", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
@@ -513,7 +512,7 @@ describe("background compaction job", () => {
   });
 
   it("summarizes the replacement history when it keeps older messages", async () => {
-    const events = getConversationEventStore();
+    const events = getAppContext().stores.events;
     const [first] = await events.append(CONVERSATION_ID, [
       { createdAtMs: 1, data: userMessage("Remember the blue option.", 1) },
     ]);

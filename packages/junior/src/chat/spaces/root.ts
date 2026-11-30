@@ -7,7 +7,6 @@
 import { eq } from "drizzle-orm";
 import type { Conversation } from "@/chat/conversations/store";
 import type { AppContext } from "@/app/context";
-import { getConversationStore } from "@/chat/db";
 import { juniorConversations } from "@/db/schema";
 
 /**
@@ -15,7 +14,7 @@ import { juniorConversations } from "@/db/schema";
  * with its root, so a missing root is a failure.
  */
 export async function getSpaceRoot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "sql" | "stores">,
   spaceId: string,
 ): Promise<Conversation> {
   const [row] = await app.sql
@@ -25,7 +24,7 @@ export async function getSpaceRoot(
     .where(eq(juniorConversations.spaceId, spaceId))
     .limit(1);
   const root = row
-    ? await getConversationStore().get({ conversationId: row.id })
+    ? await app.stores.conversations.get({ conversationId: row.id })
     : undefined;
   if (!root) throw new Error("The Space has no root Conversation");
   return root;

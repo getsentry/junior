@@ -9,7 +9,6 @@ import {
 import { setFirstConversationLocation } from "@/chat/conversations/sql/location";
 import { withConversationMutationLock } from "@/chat/conversations/sql/store";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import { getConversationStore } from "@/chat/db";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -108,6 +107,7 @@ async function movedMessageText(
 
 /** Make sure Junior can post in a public channel, then post there. */
 async function postMovedMessage(
+  app: Pick<AppContext, "stores">,
   channel: ContinueInSlackChannel,
   text: string,
   threadTs: SlackMessageTs | undefined,
@@ -115,7 +115,7 @@ async function postMovedMessage(
   | { channelName?: string; permalink?: string; ts: SlackMessageTs }
   | { refused: string }
 > {
-  const access = await checkSlackChannelReadAccess({
+  const access = await checkSlackChannelReadAccess(app, {
     currentChannelIds: [],
     targetChannelId: channel.channelId,
     teamId: channel.teamId,
@@ -203,7 +203,7 @@ export async function alreadyContinuesInSlackMessage(
  * Slack installation of `channel.teamId`.
  */
 export async function continueConversationInSlack(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actorName: string;
     channel: ContinueInSlackChannel;
@@ -239,6 +239,7 @@ export async function continueConversationInSlack(
   }
 
   const posted = await postMovedMessage(
+    app,
     channel,
     await movedMessageText(conversation, args.actorName),
     args.threadTs,
@@ -253,7 +254,7 @@ export async function continueConversationInSlack(
     channelId: channel.channelId,
   };
   // The live channel check above proved that the channel is public.
-  await getConversationStore().recordDestinationVisibility({
+  await app.stores.conversations.recordDestinationVisibility({
     destination,
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
@@ -314,7 +315,7 @@ export async function continueConversationInSlack(
       timestamp: posted.ts,
     });
     if (moved === "busy") return { status: "busy" };
-    const current = await getConversationStore().get({ conversationId });
+    const current = await app.stores.conversations.get({ conversationId });
     return {
       message: threadTaken
         ? THREAD_TAKEN

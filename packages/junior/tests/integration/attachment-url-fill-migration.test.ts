@@ -1,8 +1,8 @@
+import { getAppContext } from "@/app/context";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
-import { getConversationEventStore } from "@/chat/db";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import { createSqlStore } from "@/chat/conversations/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
@@ -67,7 +67,7 @@ describe("attachment url fill migration", () => {
       const mentions = [undefined, false, true, "false", undefined];
       for (const [index, text] of texts.entries()) {
         const explicitMention = mentions[index % mentions.length];
-        await getConversationEventStore().append(recentId, [
+        await getAppContext().stores.events.append(recentId, [
           {
             createdAtMs: Date.now(),
             data: {
@@ -99,18 +99,18 @@ describe("attachment url fill migration", () => {
           },
         };
       };
-      await getConversationEventStore().append(recentId, [
+      await getAppContext().stores.events.append(recentId, [
         edit(0, "Edited to https://edited.example/zero only"),
         edit(2, "First edit https://edited.example/first"),
       ]);
-      await getConversationEventStore().append(recentId, [
+      await getAppContext().stores.events.append(recentId, [
         edit(
           2,
           "Second edit https://edited.example/second and https://edited.example/third",
         ),
         edit(5, "Edited away"),
       ]);
-      await getConversationEventStore().append(oldId, [
+      await getAppContext().stores.events.append(oldId, [
         {
           createdAtMs: Date.now(),
           data: {

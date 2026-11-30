@@ -143,11 +143,12 @@ async function promptHookContext(
 // Turn's first inputs shows them. It need not be step 0: that step can close
 // an earlier Turn's dangling tool calls.
 async function loadNotes(
+  app: Pick<AppContext, "stores">,
   { turn, inputs }: PromptBuildContext,
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
   if (turnInputs.length > inputs.length) return undefined;
-  return await loadTurnConversationNotes({
+  return await loadTurnConversationNotes(app, {
     conversationId: turn.conversationId,
     turnId: turn.turnId,
   });
@@ -178,7 +179,7 @@ async function loadTurnContext(
         pluginPromptHistoryMessages(ctx.history, pluginName),
       turnId: ctx.turn.turnId,
     }),
-    loadNotes(ctx, requester.inputs),
+    loadNotes(deps.app, ctx, requester.inputs),
     isUserActor(actor) ? loadUserCustomization(deps.app, context) : undefined,
     loadAskerTimezone(deps.app, actor, context),
   ]);

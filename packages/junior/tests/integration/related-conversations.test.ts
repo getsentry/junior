@@ -1,6 +1,5 @@
 import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
-import { getConversationStore } from "@/chat/db";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorConversationParticipants, juniorIdentities } from "@/db/schema";
 import { createAgent } from "../fixtures/agent";
@@ -23,7 +22,7 @@ async function recordOpenConversation(input: {
   summary: string;
   title: string;
 }): Promise<void> {
-  await getConversationStore().recordActivity({
+  await getAppContext().stores.conversations.recordActivity({
     conversationId: input.conversationId,
     channelName: input.channelId.toLowerCase(),
     destination: {
@@ -99,7 +98,7 @@ describe("related conversations", () => {
       title: "New Inbox",
     });
     // A Thread has its spawn title before its first Turn completes.
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: LINKS_THREAD_ID,
       kind: "thread",
       parentConversationId: INBOX_CONVERSATION_ID,

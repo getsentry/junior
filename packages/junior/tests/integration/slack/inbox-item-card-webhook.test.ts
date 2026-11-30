@@ -7,7 +7,6 @@ import {
   pauseConversationDelivery,
   resumeConversationDelivery,
 } from "@/chat/conversations/delivery-pause";
-import { getConversationStore } from "@/chat/db";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { actOnInboxItem } from "@/chat/inbox-items/actions";
 import {
@@ -153,12 +152,14 @@ describe("Slack webhook: Inbox item cards", () => {
     // The click starts input in a thread no Conversation claimed, so it
     // claims the thread for this one.
     await expect(
-      getConversationStore().getConversationIdByProviderConversation({
-        provider: "slack",
-        providerConversationId: "1712345.0001",
-        providerDestinationId: "C123",
-        providerTenantId: "T123",
-      }),
+      getAppContext().stores.conversations.getConversationIdByProviderConversation(
+        {
+          provider: "slack",
+          providerConversationId: "1712345.0001",
+          providerDestinationId: "C123",
+          providerTenantId: "T123",
+        },
+      ),
     ).resolves.toBe(THREAD);
     // The other linked thread learns about it once, from the person.
     const other = await getConversationWorkState({
@@ -206,7 +207,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const { click, state } = inboxItemCardHarness();
     // An Automation run owns this Slack thread under its own id.
     const run = "scheduled-automation:auto-1:run-1";
-    await getConversationStore().recordActivity({
+    await getAppContext().stores.conversations.recordActivity({
       conversationId: run,
       destination: {
         channelId: "C123",
@@ -218,7 +219,7 @@ describe("Slack webhook: Inbox item cards", () => {
       source: "slack",
       visibility: "public",
     });
-    await getConversationStore().bindProviderConversation({
+    await getAppContext().stores.conversations.bindProviderConversation({
       conversationId: run,
       provider: "slack",
       providerConversationId: "1712345.0001",
@@ -352,7 +353,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(THREAD, "public");
     // A child agent shares the thread of its parent.
     const child = "agent:card-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: child,
       kind: "thread",
       nowMs: 1,
@@ -398,7 +399,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(THREAD, "public");
     // A child agent's item reads the detach of its root.
     const child = "agent:detached-child";
-    await getConversationStore().createChild({
+    await getAppContext().stores.conversations.createChild({
       childConversationId: child,
       kind: "thread",
       nowMs: 1,
