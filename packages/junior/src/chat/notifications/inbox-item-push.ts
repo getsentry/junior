@@ -124,7 +124,7 @@ async function isSnoozedBy(db: JuniorDatabase, itemId: string, userId: string) {
 }
 
 async function skipReason(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   db: JuniorDatabase,
   itemId: string,
   userId: string,
@@ -142,7 +142,7 @@ async function skipReason(
  * needs no push.
  */
 async function deliverPush(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   args: {
     afterSlackCard?: boolean;
     config: WebPushConfig;
@@ -163,7 +163,7 @@ async function deliverPush(
   const nowMs = Date.now();
   const reason =
     (await skipReason(app, db, item.id, userId, nowMs)) ??
-    (args.afterSlackCard && (await isActiveInSlack(db, userId))
+    (args.afterSlackCard && (await isActiveInSlack(app, db, userId))
       ? "slack_active"
       : undefined);
   const recorded = await args.record({
@@ -228,7 +228,7 @@ function pushesToAssignees(item: InboxItem) {
  * it.
  */
 export async function syncInboxItemPush(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   itemId: string,
   options: { slackWaited?: boolean } = {},
 ): Promise<void> {
@@ -308,7 +308,7 @@ function wakePushUrl(item: InboxItem, userId: string): string | undefined {
  * optional UI: a failure is logged, and nothing retries it.
  */
 export async function pushInboxSnoozeWakes(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
   const config = readWebPushConfig();
@@ -357,7 +357,7 @@ export async function pushInboxSnoozeWakes(
  * second push.
  */
 export async function pushConversationInboxItemsNow(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   rootConversationId: string,
 ): Promise<void> {
   if (!readWebPushConfig()) return;
@@ -402,7 +402,7 @@ export async function pushConversationInboxItemsNow(
  * nothing. An item whose User is not assigned goes in `unassigned`.
  */
 async function pushAfterSlackCard(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,
   config: WebPushConfig,
   timerId: string,
@@ -451,7 +451,7 @@ async function pushAfterSlackCard(
  * adds back the timers of each item with a User who was not assigned.
  */
 export async function runInboxItemPushTimers(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

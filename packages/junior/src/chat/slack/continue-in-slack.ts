@@ -107,7 +107,7 @@ async function movedMessageText(
 
 /** Make sure Junior can post in a public channel, then post there. */
 async function postMovedMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   channel: ContinueInSlackChannel,
   text: string,
   threadTs: SlackMessageTs | undefined,
@@ -130,14 +130,14 @@ async function postMovedMessage(
   }
   const channelName = access.channelName ?? channel.channelName;
   if (access.isMember !== true) {
-    const joined = await joinPublicChannelForRead({
+    const joined = await joinPublicChannelForRead(app, {
       targetChannelId: channel.channelId,
       ...(channelName ? { channelName } : undefined),
     });
     if (!joined.ok) return { refused: joined.error };
   }
   // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
-  const posted = await postSlackMessage({
+  const posted = await postSlackMessage(app, {
     channelId: channel.channelId,
     includePermalink: true,
     text,
@@ -171,6 +171,7 @@ async function readChannelLocationId(
 
 /** Say which Slack thread a Conversation that already moved continues in. */
 export async function alreadyContinuesInSlackMessage(
+  app: Pick<AppContext, "config">,
   conversation: Pick<Conversation, "channelName" | "location">,
 ): Promise<string> {
   const { location } = conversation;
@@ -183,7 +184,7 @@ export async function alreadyContinuesInSlackMessage(
   );
   const url =
     channelId && threadTs
-      ? await getSlackMessagePermalink({ channelId, messageTs: threadTs })
+      ? await getSlackMessagePermalink(app, { channelId, messageTs: threadTs })
       : undefined;
   const place = conversation.channelName
     ? `#${conversation.channelName}`
@@ -203,7 +204,7 @@ export async function alreadyContinuesInSlackMessage(
  * Slack installation of `channel.teamId`.
  */
 export async function continueConversationInSlack(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     actorName: string;
     channel: ContinueInSlackChannel;
@@ -310,7 +311,7 @@ export async function continueConversationInSlack(
   });
   if (moved !== "moved") {
     // A Run started, or another move won the race. Remove the extra post.
-    await deleteSlackMessage({
+    await deleteSlackMessage(app, {
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
@@ -319,7 +320,7 @@ export async function continueConversationInSlack(
     return {
       message: threadTaken
         ? THREAD_TAKEN
-        : await alreadyContinuesInSlackMessage(current ?? conversation),
+        : await alreadyContinuesInSlackMessage(app, current ?? conversation),
       status: "refused",
     };
   }

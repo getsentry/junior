@@ -17,7 +17,7 @@ const SLACK_PAUSE_BUCKET_MS = 60_000;
  * cannot answer.
  */
 export async function isPausedBySlack(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,
@@ -29,6 +29,7 @@ export async function isPausedBySlack(
       const slack = await linkedSlackUser(db, userId);
       const value = slack
         ? await isSlackDndActive(
+            app,
             slack.userId,
             nowMs,
             AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
@@ -46,9 +47,12 @@ export async function isPausedBySlack(
  * answer.
  */
 export async function isActiveInSlack(
+  app: Pick<AppContext, "config">,
   db: JuniorDatabase,
   userId: string,
 ): Promise<boolean> {
   const slack = await linkedSlackUser(db, userId);
-  return slack ? ((await isSlackUserActive(slack.userId)) ?? false) : false;
+  return slack
+    ? ((await isSlackUserActive(app, slack.userId)) ?? false)
+    : false;
 }

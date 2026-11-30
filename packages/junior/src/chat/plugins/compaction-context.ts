@@ -13,7 +13,10 @@ import { renderPluginContextSection } from "@/chat/prompt";
  * lose it.
  */
 export async function appendPluginCompactionContext(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   summaryText: string,
   conversationId: string,
 ): Promise<string> {

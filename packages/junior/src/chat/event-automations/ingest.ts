@@ -109,7 +109,13 @@ function eventInput(
 export async function ingestEventAutomations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   input: unknown,
   options: {

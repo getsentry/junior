@@ -95,7 +95,7 @@ export interface McpAuthOrchestration {
 
 /** Create MCP authorization orchestration for a single agent run. */
 export function createMcpAuthOrchestration(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   let pendingPause: McpAuthorizationPauseError | undefined;
@@ -246,12 +246,16 @@ export function createMcpAuthOrchestration(
         label: `Connect your ${providerLabel} account`,
         completionText: "Once you've authorized, I'll continue automatically.",
       };
-      const delivery = await deliverOAuthAuthorization(authorizationRequest, {
-        authorization: input.authorization,
-        channelId: authSession.channelId,
-        threadTs: authSession.threadTs,
-        userId: authSession.userId,
-      });
+      const delivery = await deliverOAuthAuthorization(
+        app,
+        authorizationRequest,
+        {
+          authorization: input.authorization,
+          channelId: authSession.channelId,
+          threadTs: authSession.threadTs,
+          userId: authSession.userId,
+        },
+      );
       if (!delivery) {
         await deleteMcpAuthSession(app, authSessionId);
         await recordPendingAuth(input.pendingAuth);

@@ -195,7 +195,10 @@ function projectEventPage(
 
 /** Resolve entity starts that precede the page, then project it once. */
 async function projectConversationEvents(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     canExposePayload: boolean;
     conversationId: string;
@@ -290,7 +293,10 @@ async function projectConversationEvents(
  * that precede it, which can only undercount, so the scan never stops early.
  */
 async function scanConversationEventPage(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     afterSeq?: number | SQL;
     beforeSeq?: number | undefined;
@@ -359,7 +365,10 @@ async function scanConversationEventPage(
  * Turns, so it holds whole Turns when they fit in `limit`.
  */
 export async function readConversationEventPage(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
@@ -406,7 +415,10 @@ export async function readConversationEventPage(
  * unread events after it in one page.
  */
 export async function readConversationEventPageAround(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     canExposePayload: boolean;
     conversationId: string;
@@ -451,7 +463,10 @@ export async function readConversationEventPageAround(
  * page around the read position, so this page reads nothing before it.
  */
 export async function readConversationEventPageAfter(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     afterSeq: number;
     canExposePayload: boolean;

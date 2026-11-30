@@ -14,7 +14,7 @@ import type { SlackInteractivePayload } from "./slack-payload";
  * a note to sign in.
  */
 export async function resolveSlackActingUser(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
     /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
@@ -34,6 +34,7 @@ export async function resolveSlackActingUser(
   }
   if (
     !(await isSlackWorkspaceMember(
+      app,
       { user: slackUserId, user_team: payload.user?.team_id },
       args.state,
     )) ||

@@ -49,7 +49,7 @@ function deny(
  * closed. Channel-id prefixes alone cannot prove a channel public.
  */
 export async function checkSlackChannelReadAccess(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     currentChannelIds: Array<SlackChannelId | undefined>;
     targetChannelId: SlackChannelId;
@@ -75,7 +75,7 @@ export async function checkSlackChannelReadAccess(
   // Live Slack metadata is the only proof a non-current channel is public.
   // Persisted public visibility may be stale after a channel is converted.
   try {
-    const info = await getConversationInfo(args.targetChannelId);
+    const info = await getConversationInfo(app, args.targetChannelId);
     if (!isPublicSlackChannel(info)) {
       return deny("private", DENIED_PRIVATE);
     }
@@ -108,15 +108,18 @@ export async function checkSlackChannelReadAccess(
  *
  * Callers should try the read first, then use this helper on `not_in_channel`.
  */
-export async function joinPublicChannelForRead(args: {
-  channelName?: string | undefined;
-  targetChannelId: SlackChannelId;
-}): Promise<
+export async function joinPublicChannelForRead(
+  app: Pick<AppContext, "config">,
+  args: {
+    channelName?: string | undefined;
+    targetChannelId: SlackChannelId;
+  },
+): Promise<
   | { ok: true; channelName?: string }
   | { ok: false; error: string; reason: SlackChannelReadDenialReason }
 > {
   try {
-    await joinPublicChannel(args.targetChannelId);
+    await joinPublicChannel(app, args.targetChannelId);
     return {
       ok: true,
       ...(args.channelName ? { channelName: args.channelName } : undefined),

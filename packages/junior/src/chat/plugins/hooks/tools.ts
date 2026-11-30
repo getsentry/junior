@@ -110,7 +110,10 @@ function pluginToolDefinitions(
 
 /** Model-facing definitions of every plugin tool, with no Turn. */
 export function getStaticPluginToolDefinitions(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
   for (const plugin of getRegistrations(app)) {
@@ -224,7 +227,7 @@ export function getPluginTools(
         async resolveTimezone() {
           const actor = context.actor;
           const resolved = await resolveActor();
-          return await resolveUserTimezone({
+          return await resolveUserTimezone(context.app, {
             db,
             nowMs: Date.now(),
             ...(actor?.platform === "slack"

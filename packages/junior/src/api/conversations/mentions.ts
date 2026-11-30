@@ -49,7 +49,7 @@ function withMentions<T extends object>(
  * mention, resolved at read time.
  */
 export async function attachConversationMentions(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   conversationId: string,
   content: { events: ConversationReportEvent[]; summary?: string },
@@ -82,7 +82,7 @@ export async function attachConversationMentions(
  * feed already read with its rows.
  */
 export async function attachActivityPreviewMentions(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   previews: ReadonlyMap<string, ConversationActivityPreview>,
   tenants: ReadonlyMap<string, string>,

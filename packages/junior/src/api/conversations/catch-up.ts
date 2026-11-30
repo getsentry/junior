@@ -18,7 +18,10 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   range: ConversationCatchUpBody,
 ): Promise<{ events: ConversationReportEvent[]; omittedEarlierRows: boolean }> {
@@ -51,7 +54,10 @@ async function readUnreadEvents(
  * place and nothing is stored to share.
  */
 export async function catchUpOnConversation(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   viewer: User,
   conversationId: string,
   range: ConversationCatchUpBody,

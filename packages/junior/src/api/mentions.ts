@@ -37,7 +37,7 @@ function mentionedSlackUserIds(texts: MentionSource["texts"]): string[] {
  * workspace.
  */
 export async function resolveMentions(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   sources: readonly MentionSource[],
 ): Promise<ActorIdentity[][]> {
@@ -82,7 +82,7 @@ const userPhotos = alias(juniorIdentities, "mention_user_photos");
  * user, because that email is the People profile route.
  */
 async function readMentionedPeople(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   tenantId: string | undefined,
   userIds: string[],

@@ -36,7 +36,10 @@ type ConversationEventsBoundary =
 
 /** Read one bounded page of reporting events before, after, or around a boundary. */
 export async function readConversationEvents(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   conversationId: string,
   boundary: ConversationEventsBoundary,
   options: {
@@ -168,7 +171,7 @@ async function readMessageSeq(
 
 /** Attach mentions and signed cursors to one bounded page of events. */
 export async function conversationEventPageReport(
-  app: Pick<AppContext, "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     conversationId: string;

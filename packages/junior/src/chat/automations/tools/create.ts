@@ -105,7 +105,7 @@ type NewAutomation = {
 
 /** Compile a schedule in the timezone that the request or creator uses. */
 async function compileSchedule(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   caller: AutomationToolCaller,
   creator: NewAutomation["creator"],
   destination: AutomationDestination,
@@ -114,7 +114,7 @@ async function compileSchedule(
 ) {
   const timezone =
     trigger.schedule.timezone ??
-    (await resolveUserTimezone({
+    (await resolveUserTimezone(app, {
       db: app.sql.db(),
       nowMs,
       slack: {
@@ -221,7 +221,16 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    | "config"
+    | "plugins"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -413,6 +422,7 @@ export function createAutomationTool(
         task,
         credentialMode: input.credential_mode ?? "system",
         outcomes: await resolveTaskOutcomes(
+          app,
           input.outcomes,
           destination,
           createdBy.slackUserId,

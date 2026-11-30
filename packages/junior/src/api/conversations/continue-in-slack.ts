@@ -48,7 +48,7 @@ async function readSlackChannelLocation(
 
 /** Move a participant's public dashboard Conversation to a new Slack thread. */
 export async function continueConversationInSlackForViewer(
-  app: Pick<AppContext, "slackAdapter" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
   conversationId: string,
   body: ContinueConversationInSlackBody,

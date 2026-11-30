@@ -13,12 +13,14 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiError,
 } from "../msw/handlers/slack-api";
+import { getAppContext } from "@/app/context";
 
 describe("OAuth private Slack delivery", () => {
   it("delivers a channel authorization button ephemerally", async () => {
     const authorizationUrl =
       "https://example.com/oauth/authorize?state=private";
     const result = await deliverOAuthAuthorization(
+      getAppContext(),
       {
         authorizationUrl,
         label: "Connect to Hex",
@@ -48,7 +50,7 @@ describe("OAuth private Slack delivery", () => {
   });
 
   it("delivers a direct-message authorization link in the existing DM", async () => {
-    const result = await deliverPrivateMessage({
+    const result = await deliverPrivateMessage(getAppContext(), {
       channelId: TEST_DM_CHANNEL_ID,
       threadTs: TEST_THREAD_TS,
       userId: TEST_USER_ID,
@@ -74,7 +76,7 @@ describe("OAuth private Slack delivery", () => {
       error: "channel_not_found",
     });
 
-    const result = await deliverPrivateMessage({
+    const result = await deliverPrivateMessage(getAppContext(), {
       channelId: TEST_CHANNEL_ID,
       threadTs: TEST_THREAD_TS,
       userId: TEST_USER_ID,

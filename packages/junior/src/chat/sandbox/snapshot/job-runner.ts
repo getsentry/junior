@@ -34,7 +34,13 @@ const JOB_STOP_BUFFER_MS = 40_000;
 async function publishFinishedEvent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
@@ -46,7 +52,15 @@ async function publishFinishedEvent(
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
@@ -82,7 +96,15 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},

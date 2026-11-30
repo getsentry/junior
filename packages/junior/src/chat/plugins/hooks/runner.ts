@@ -104,7 +104,7 @@ function normalizeEnv(value: unknown): Record<string, string> {
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
-    "catalog" | "config" | "plugins" | "sql" | "state" | "stores"
+    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   input: {
     actor?: Actor | undefined;

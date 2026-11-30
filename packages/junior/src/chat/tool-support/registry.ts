@@ -103,7 +103,10 @@ export interface ToolDefinitionsKey {
  * the listed Turn tools.
  */
 export interface ToolRegistryScope {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
 }
@@ -396,7 +399,10 @@ function modelFacing(definition: StaticZodToolDefinition) {
  * name, in provider order. Run-built tools are not in it.
  */
 export function staticToolDefinitions(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   key: ToolDefinitionsKey,
 ): ToolRegistry {
   const scope = {

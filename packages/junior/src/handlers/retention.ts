@@ -15,7 +15,10 @@ import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
  */
 export async function GET(
   request: Request,
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   options: { attachmentStorage?: AttachmentStorage } = {},
 ): Promise<Response> {
   if (!verifySchedulerRequest(request)) {

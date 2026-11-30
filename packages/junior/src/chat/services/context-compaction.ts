@@ -96,7 +96,10 @@ export interface CompactContextResult {
 
 /** Inputs of a capacity compaction or a prepared-summary swap. */
 export interface ActiveContextCompactionArgs {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   conversationId: string;
   modelId: string;
   contextWindowTokens: number;

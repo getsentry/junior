@@ -7,7 +7,13 @@ import { takeDueTimerWatches } from "@/chat/events/store";
 export async function runTimerWatchHeartbeat(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     nowMs: number;

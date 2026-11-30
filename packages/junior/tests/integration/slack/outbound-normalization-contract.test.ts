@@ -70,7 +70,7 @@ describe("Slack contract: outbound normalization", () => {
   });
 
   it("normalizes adapter-scoped ids and disables unfurls before chat.postMessage", async () => {
-    await postSlackMessage({
+    await postSlackMessage(getAppContext(), {
       channelId: "slack:C123",
       text: "hello",
     });
@@ -123,7 +123,7 @@ describe("Slack contract: outbound normalization", () => {
         },
       });
       const post = () =>
-        postSlackMessage({
+        postSlackMessage(getAppContext(), {
           channelId: "C123",
           threadTs: "1700000000.000100",
           text: "private-message",
@@ -182,7 +182,10 @@ describe("Slack contract: outbound normalization", () => {
     });
 
     await expect(
-      postSlackMessage({ channelId: "C123", text: "private-message" }),
+      postSlackMessage(getAppContext(), {
+        channelId: "C123",
+        text: "private-message",
+      }),
     ).rejects.toMatchObject({ apiError: "invalid_metadata_schema" });
 
     expect(spans).toHaveLength(1);
@@ -196,7 +199,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects Task fields on Item entities before chat.postMessage", async () => {
     await expect(
-      postSlackMessage({
+      postSlackMessage(getAppContext(), {
         channelId: "C123",
         text: "The object is ready.",
         entities: [
@@ -221,7 +224,7 @@ describe("Slack contract: outbound normalization", () => {
       conversationId: "slack:C123:1700000000.000100",
     });
 
-    await postSlackMessage({
+    await postSlackMessage(getAppContext(), {
       channelId: "slack:C123",
       text: "hello",
       blocks: buildSlackReplyBlocks("hello", footer),
@@ -275,7 +278,7 @@ describe("Slack contract: outbound normalization", () => {
       conversationId: "slack:C123:1700000000.000100",
     });
 
-    await postSlackMessage({
+    await postSlackMessage(getAppContext(), {
       channelId: "slack:C123",
       text: "hello",
       blocks: buildSlackReplyBlocks("hello", footer),
@@ -317,7 +320,7 @@ describe("Slack contract: outbound normalization", () => {
       }),
     });
 
-    await uploadFilesToThread({
+    await uploadFilesToThread(getAppContext(), {
       channelId: "slack:C123",
       threadTs: "1700000000.000100",
       files: [{ data: Buffer.from("hello"), filename: "hello.txt" }],
@@ -339,7 +342,7 @@ describe("Slack contract: outbound normalization", () => {
       throw new Error("Test message timestamp must be a valid Slack ts");
     }
 
-    await addReactionToMessage({
+    await addReactionToMessage(getAppContext(), {
       channelId: "slack:C123",
       timestamp,
       emoji: ":wave:",
@@ -358,7 +361,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("rejects synthetic unknown users before chat.postEphemeral", async () => {
     await expect(
-      postSlackEphemeralMessage({
+      postSlackEphemeralMessage(getAppContext(), {
         channelId: "slack:C123",
         userId: "unknown",
         text: "hello",

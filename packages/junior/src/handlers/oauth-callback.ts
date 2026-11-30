@@ -102,12 +102,12 @@ function oauthTokenErrorAttributes(
 
 /** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
   // Dashboard sign-in verified the web actor email.
   const identityActor =
-    actor.platform === "web" ? actor : await slackProfileActor(actor);
+    actor.platform === "web" ? actor : await slackProfileActor(app, actor);
   const identityId = await resolveActorIdentityId(app, app.sql, identityActor);
   return identityId
     ? (await readIdentityById(app, identityId))?.user?.id
@@ -115,12 +115,15 @@ async function resolveOAuthActorUserId(
 }
 
 /** Refresh a Slack actor with the profile Slack returns for that user. */
-async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
+async function slackProfileActor(
+  app: Pick<AppContext, "config">,
+  actor: SlackActor,
+): Promise<SlackActor> {
   const slackUserId = parseSlackUserId(actor.userId);
   if (!slackUserId) {
     throw new Error("OAuth Slack actor user id is invalid");
   }
-  const profile = await lookupSlackUserProfile(slackUserId);
+  const profile = await lookupSlackUserProfile(app, slackUserId);
   return {
     platform: "slack",
     teamId: actor.teamId,
@@ -141,7 +144,7 @@ async function slackProfileActor(actor: SlackActor): Promise<SlackActor> {
  * identity when it matches the actor's user.
  */
 async function linkOAuthAccountIdentity(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
     account: PluginProviderAccount;
     actor: SlackActor | WebActor;
@@ -511,7 +514,8 @@ export async function GET(
     waitUntil(async () => {
       try {
         await publishAppHomeView(
-          getSlackClient(),
+          app,
+          getSlackClient(app),
           stored.userId,
           userTokenStore,
         );
@@ -578,7 +582,7 @@ export async function GET(
     const { channelId, threadTs } = stored;
     waitUntil(() =>
       // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
-      postSlackMessage({
+      postSlackMessage(app, {
         channelId,
         threadTs,
         text: `Your ${providerLabel} account is now connected. You can start using ${providerLabel} commands.`,

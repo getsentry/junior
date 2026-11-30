@@ -469,11 +469,11 @@ export async function loadUserCustomization(
  * a lookup that fails on one slice does not duplicate the instruction.
  */
 export async function loadAskerTimezone(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  return await findActorTimezone({
+  return await findActorTimezone(app, {
     actor,
     db: app.sql.db(),
     nowMs: Date.now(),
@@ -564,7 +564,10 @@ function planPromptReplay(args: PromptReplayArgs) {
  * runs.
  */
 export async function loadPromptTurnContext(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: PromptReplayArgs & {
     context: PromptHookContext;
     currentActor?: Actor | undefined;
@@ -638,7 +641,10 @@ export function promptPlatform(
 
 /** Assemble prompt history, instructions, and telemetry input for one slice. */
 export async function assemblePrompt(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     botName: string;

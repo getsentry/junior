@@ -8,7 +8,7 @@ import type { AutomationListItem } from "../schema/automation";
 export async function attachAutomationMentions<
   Automation extends AutomationListItem,
 >(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   automations: readonly Automation[],
 ): Promise<Automation[]> {

@@ -8,7 +8,10 @@ import { findUserByEmail } from "@/chat/plugins/viewer";
 
 /** Read sanitized person-scoped plugin reports for one profile subject. */
 export async function readPeoplePluginReports(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   args: {
     email: string;
     viewer: User;

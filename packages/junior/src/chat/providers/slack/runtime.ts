@@ -469,7 +469,7 @@ export function createSlackTurnRuntime<
           }
         }
 
-        const started = await startProcessingReaction({
+        const started = await startProcessingReaction(deps.app, {
           thread,
           message: targetMessage,
         });

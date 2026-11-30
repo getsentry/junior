@@ -276,7 +276,10 @@ async function swapPreparedCompaction(
  * estimated size. A running summary is not awaited: the caller warms instead.
  */
 export async function swapPreparedCompactionOnIdle(args: {
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">;
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >;
   beforeReplace: () => Promise<void>;
   conversationId: string;
   modelId: string;

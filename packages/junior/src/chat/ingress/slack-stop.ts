@@ -103,7 +103,7 @@ export async function handleSlackStop(
     // The person asked to stop, so Slack stops showing the status either way.
     // A duplicate leaves the status of newer work alone.
     if (!duplicate) {
-      await createSlackWebApiStatusSender({
+      await createSlackWebApiStatusSender(app, {
         channelId: args.slackThread?.channelId,
         threadTs: args.slackThread?.threadTs,
       })("");

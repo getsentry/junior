@@ -172,7 +172,7 @@ export async function presentSlackAutomationDetails(
   teamId: string | undefined,
 ): Promise<void> {
   const parsed = detailsEventSchema.safeParse(event);
-  const client = getSlackClient();
+  const client = getSlackClient(app);
   const triggerId = event["trigger_id"];
   if (typeof triggerId !== "string" || !triggerId) return;
 

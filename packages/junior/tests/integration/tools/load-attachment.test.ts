@@ -14,7 +14,7 @@ import {
   storeAttachment,
 } from "@/chat/attachments/store";
 import { closeDb } from "@/chat/db";
-import { readSlackAttachmentSource } from "@/chat/slack/attachments";
+import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
 import { juniorAttachments, juniorConversations } from "@/db/schema";
@@ -250,7 +250,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
       storage,
       workspace,
     });
@@ -331,7 +331,7 @@ describe("loadAttachment tool", () => {
         createLoadAttachmentTool({
           conversationId: CONVERSATION_ID,
           db,
-          readAttachmentSource: readSlackAttachmentSource,
+          readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
           storage,
           workspace: localWorkspace(workspaceRoot),
         }).execute?.({ attachment_id: stored.id }, {});
@@ -398,7 +398,7 @@ describe("loadAttachment tool", () => {
       const tool = createLoadAttachmentTool({
         conversationId: CONVERSATION_ID,
         db,
-        readAttachmentSource: readSlackAttachmentSource,
+        readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
         storage,
         workspace: localWorkspace(root),
       });
@@ -442,7 +442,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
       storage,
       workspace,
     });
@@ -467,7 +467,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
       storage,
       workspace,
     });
@@ -565,7 +565,7 @@ describe("loadAttachment tool", () => {
     const tool = createLoadAttachmentTool({
       conversationId: CONVERSATION_ID,
       db,
-      readAttachmentSource: readSlackAttachmentSource,
+      readAttachmentSource: slackAttachmentSourceReader(getAppContext()),
       storage,
       workspace: localWorkspace(root),
     });

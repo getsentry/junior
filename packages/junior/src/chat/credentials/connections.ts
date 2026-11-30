@@ -86,7 +86,7 @@ export function isConnectableProvider(provider: string): boolean {
  * The callback stores tokens under the viewer's web actor id.
  */
 export async function startConnection(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   actor: WebActor,
 ): Promise<

@@ -755,7 +755,7 @@ export async function releaseConversationWork(
 
 /** Finish a leased conversation and report whether runnable work remains. */
 export async function completeConversationWork(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -780,7 +780,7 @@ export async function completeConversationWork(
  * failure is logged here, so it never fails the Run that already finished.
  */
 async function runDeferredMove(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     getSlackAdapter?: (() => SlackAdapter) | undefined;
