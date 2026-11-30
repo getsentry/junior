@@ -482,6 +482,70 @@ describe("assemblePrompt", () => {
     });
   });
 
+  it("folds the system messages before the first reply into the system prompt", async () => {
+    const sections = (text: string) => ({
+      role: "system" as const,
+      content: "",
+      sections: { skills: text },
+    });
+    const reply: Message = {
+      role: "assistant",
+      content: [{ type: "text", text: "Done." }],
+      api: "anthropic-messages",
+      provider: "test",
+      model: "test",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "stop",
+      timestamp: 0,
+    };
+    const layout = definePromptLayout({
+      systemPrompt: [{ name: "identity", text: "You are Junior." }],
+      messages: withInputs([
+        fragment("sections", { format: () => sections("<skills>b</skills>") }),
+      ]),
+    });
+    const first = { ...sections("<skills>a</skills>"), timestamp: 0 };
+
+    const before = await assemble(layout, {
+      ...CTX,
+      history: [first],
+      inputs: [INPUT],
+    });
+    const after = await assemble(layout, {
+      ...CTX,
+      history: [first, userText("Earlier", 0), reply],
+      inputs: [INPUT],
+    });
+
+    // The later sections message replaces the earlier one by name.
+    expect(before).toMatchObject({
+      systemPrompt: "You are Junior.\n\n<skills>b</skills>",
+      messages: [userText("How many Turns?", INPUT_TIME)],
+    });
+    // After a reply, a new sections message stays in place.
+    expect(after).toMatchObject({
+      systemPrompt: "You are Junior.\n\n<skills>a</skills>",
+      messages: [
+        userText("Earlier", 0),
+        reply,
+        { ...sections("<skills>b</skills>"), timestamp: STEP_TIME },
+        userText("How many Turns?", INPUT_TIME),
+      ],
+    });
+    // The history keeps every system message.
+    expect(before.newMessages.map(({ message }) => message.role)).toEqual([
+      "system",
+      "user",
+    ]);
+  });
+
   it("aborts each load when the step's signal aborts", async () => {
     let loadSignal: AbortSignal | undefined;
     let markStarted = () => {};
