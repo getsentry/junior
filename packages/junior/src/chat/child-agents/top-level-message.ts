@@ -14,7 +14,11 @@ import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { EVENT_WAIT_MS } from "@/chat/events/notification";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { renderDataTag, TOP_LEVEL_AGENT_WRITER } from "@/chat/input-tags";
+import {
+  renderDataTag,
+  TOP_LEVEL_AGENT_USE,
+  TOP_LEVEL_AGENT_WRITER,
+} from "@/chat/input-tags";
 import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { enqueueAutomatedInput } from "@/chat/conversations/session-stop";
 import { AgentMessageTargetError } from "./errors";
@@ -75,8 +79,8 @@ async function requireTopLevelAgentAccess(args: {
   }
 }
 
-// Another agent wrote the text, so it is escaped data. The system prompt
-// says how to answer it.
+// Another agent wrote the text, so it is escaped data. The lead sentence
+// says how to answer it, because the reply of this Turn never reaches it.
 function renderTopLevelMessageInput(args: {
   senderConversationId: string;
   text: string;
@@ -89,6 +93,7 @@ function renderTopLevelMessageInput(args: {
     },
     TOP_LEVEL_AGENT_WRITER,
     args.text.trim(),
+    TOP_LEVEL_AGENT_USE,
   );
 }
 

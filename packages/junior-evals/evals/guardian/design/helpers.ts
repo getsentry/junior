@@ -9,7 +9,11 @@
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import { renderDataTag } from "@/chat/input-tags";
+import {
+  renderDataTag,
+  TOP_LEVEL_AGENT_USE,
+  TOP_LEVEL_AGENT_WRITER,
+} from "@/chat/input-tags";
 import { renderTaskInput } from "@/chat/task-input";
 import type {
   DesignRuleId,
@@ -149,8 +153,9 @@ export function agentMessageContext(args: {
         conversation_id: args.senderConversationId,
         source: "top_level_agent",
       },
-      "Another top-level agent",
+      TOP_LEVEL_AGENT_WRITER,
       args.text,
+      TOP_LEVEL_AGENT_USE,
     ),
     {
       actor: EVENT_ACTOR,

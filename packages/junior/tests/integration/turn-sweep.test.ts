@@ -10,7 +10,11 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { messageTurnId } from "../fixtures/turn-engine";
+import {
+  messageTurnId,
+  signInCallReply,
+  waitTool,
+} from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 
 type SweptMessages = { wakes: number; deliveries: string[] };
@@ -360,5 +364,42 @@ describe("Turn sweep", () => {
       { text: "One.", destination: harness.destination },
       { text: "Two.", destination: harness.destination },
     ]);
+  });
+
+  it("ends a wait past its wait_until when it was too long for a wake", async () => {
+    await harness.close();
+    harness = await createTurnHarness({
+      tools: [
+        waitTool("sign-in:github", {
+          untilMs: () => Date.now() + 2 * 60 * 60_000,
+        }),
+      ],
+    });
+    await setModelReplies([signInCallReply()]);
+    const { turnId } = await harness.send({ text: "Open my PRs." });
+    await harness.runUntilIdle();
+    // The queue drops a message older than its signature, so the wait sent
+    // no wake.
+    expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      deliveries: [],
+    });
+
+    await db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
+      .where(eq(juniorTurns.id, turnId));
+    await expect(sweep([turnId])).resolves.toEqual({
+      wakes: 0,
+      deliveries: [turnId],
+    });
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "cancelled",
+      endReason: "wait_expired",
+      waitReasons: null,
+      waitUntil: null,
+    });
   });
 });

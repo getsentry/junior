@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { guardianMessages } from "@/chat/guardian/request";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import { renderDataTag, TOP_LEVEL_AGENT_WRITER } from "@/chat/input-tags";
+import {
+  renderDataTag,
+  TOP_LEVEL_AGENT_USE,
+  TOP_LEVEL_AGENT_WRITER,
+} from "@/chat/input-tags";
 
 const agentMessage = (text: string) =>
   renderDataTag(
@@ -9,6 +13,7 @@ const agentMessage = (text: string) =>
     { conversation_id: "conv-lead", source: "top_level_agent" },
     TOP_LEVEL_AGENT_WRITER,
     text,
+    TOP_LEVEL_AGENT_USE,
   );
 
 function proposal(userIntent: string): ToolActionProposal {

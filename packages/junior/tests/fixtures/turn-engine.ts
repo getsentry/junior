@@ -360,3 +360,45 @@ export function sendCallReply(): AssistantMessage {
     calls: [{ name: "send", arguments: {}, id: "call-1" }],
   });
 }
+
+/**
+ * A test-only tool that asks the Turn to wait, as a sign-in tool would: on
+ * the call's `reason`, else on `reason`, until `untilMs`, 10 minutes from the
+ * call by default. `onCall` runs before the result, such as a sign-in that
+ * lands before the commit.
+ */
+export function waitTool(
+  reason: string,
+  {
+    untilMs = () => Date.now() + 10 * 60_000,
+    onCall,
+  }: { untilMs?: () => number; onCall?: () => Promise<unknown> } = {},
+): ToolDefinition {
+  return {
+    name: "signIn",
+    description: "Asks the person to sign in.",
+    parameters: { type: "object", properties: { reason: { type: "string" } } },
+    replay: "never",
+    execute: async (args) => {
+      await onCall?.();
+      return {
+        content: [{ type: "text", text: "Sign in to go on." }],
+        waits: {
+          reason: typeof args["reason"] === "string" ? args["reason"] : reason,
+          untilMs: untilMs(),
+        },
+      };
+    },
+  };
+}
+
+/** A reply that calls `signIn` once, as `id`, on `reason` if set. */
+export function signInCallReply(
+  id = "call-1",
+  reason?: string,
+): AssistantMessage {
+  return createAssistantMessage({
+    type: "toolCalls",
+    calls: [{ name: "signIn", arguments: reason ? { reason } : {}, id }],
+  });
+}

@@ -18,6 +18,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { ModelSettings } from "@/core/model/client";
 import {
   definePromptLayout,
+  fragment,
   inputs,
   type InputPrompt,
   type PromptLayout,
@@ -65,6 +66,21 @@ function formatInput(input: UnreadInput): InputPrompt {
   };
 }
 
+// The step after a Turn's wait cleared can follow other Turns' replies, so
+// the model gets a note to answer. It is committed like other fragments.
+const resumeNote = fragment("resume-note", {
+  enabled: ({ turn }) => turn.resumedFrom.length > 0,
+  format: (_, { turn }) => ({
+    role: "user" as const,
+    content: [
+      {
+        type: "text" as const,
+        text: `The wait on ${turn.resumedFrom.join(", ")} cleared. Continue the work that waited for it.`,
+      },
+    ],
+  }),
+});
+
 /** The prompt layout of each platform that core Turns reply on. */
 type TurnPromptLayouts = Readonly<Record<Platform, PromptLayout>>;
 
@@ -84,7 +100,11 @@ async function platformPromptLayout(
         ),
       },
     ],
-    messages: [turnContextFragment(deps), inputs({ format: formatInput })],
+    messages: [
+      resumeNote,
+      turnContextFragment(deps),
+      inputs({ format: formatInput }),
+    ],
   });
 }
 
