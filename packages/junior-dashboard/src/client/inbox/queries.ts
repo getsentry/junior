@@ -627,20 +627,24 @@ export function useClosingInboxItem(
   if (last.status === "success") return last.closed ?? item;
   if (last.status !== "pending" || !viewer) return item;
   const { body } = last;
+  // The server's item replaces this one when the action succeeds. The
+  // dashboard shows a person by email and name, not by `userId`.
+  const closer = {
+    avatarUrl: viewer.avatarUrl || undefined,
+    displayName: viewer.name?.trim() || undefined,
+    email: viewer.email,
+    userId: "",
+  };
   return {
     ...item,
     ...(body.action === "submit"
-      ? { answer: { ...body.answer, requestId: item.id } }
+      ? {
+          answer: { ...body.answer, requestId: item.id },
+          answeredBy: closer,
+        }
       : undefined),
     closedAt: new Date(last.submittedAt).toISOString(),
-    // The server's item replaces this one when the action succeeds. The
-    // dashboard shows a person by email and name, not by `userId`.
-    closedBy: {
-      avatarUrl: viewer.avatarUrl || undefined,
-      displayName: viewer.name?.trim() || undefined,
-      email: viewer.email,
-      userId: "",
-    },
+    closedBy: closer,
     status: body.action === "dismiss" ? "dismissed" : "done",
   };
 }
