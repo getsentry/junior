@@ -41,8 +41,8 @@ import type { ChildAgent, ChildAgentSender } from "./types";
 /**
  * Render the parent agent input for one child agent result as one
  * `<agent-result>`, the agent update that a Watch on the child also gets.
- * The system prompt says what to do for each status. A Lead's done result
- * also reminds it that only a status update with no news needs no reply.
+ * It says how to act on its status. A Lead's done result also reminds it
+ * that only a status update with no news needs no reply.
  */
 function renderResultInput(
   sender: ChildAgentSender,
@@ -55,6 +55,7 @@ function renderResultInput(
     source: "child_agent",
     title: sender.title,
     update: { status: result.status, text: result.output },
+    use: resultUse(result.status, openSiblings.length > 0),
     // Fan-out: one Turn per result would post partial findings. Name the
     // open siblings so the parent can wait for them.
     waitingOn: openSiblings.length
@@ -64,6 +65,32 @@ function renderResultInput(
   return result.status === "done"
     ? withNoReplyReminder(sender, agentResult)
     : agentResult;
+}
+
+const MENTION_USE =
+  'It names people by their Slack mention. Write to a person that it names as "you", not in the third person.';
+
+const STATUS_USE: Record<AgentUpdateStatus, string> = {
+  blocked:
+    "It is missing something. If you can give it, send it to the child agent. If only a person can, such as an approval, ask them and name the exact action, or change the question that you already asked for this block. After they answer, pass the answer to the child agent with that action and tell it to try again. If nobody here can give it, tell people what is missing.",
+  done: "Continue the work with its result, and do not repeat what it did.",
+  failed:
+    "If you still need this work, ask the same child agent to try again, or tell people what is blocked.",
+  stopped:
+    "It was stopped on purpose. Do not start this work again unless a person asks.",
+  waiting: "",
+};
+
+function resultUse(status: AgentUpdateStatus, waiting: boolean): string {
+  return [
+    STATUS_USE[status],
+    waiting
+      ? "The agents in `waiting_on` have not reported yet. Unless this result is useful to people alone, wait for them before you report."
+      : "",
+    MENTION_USE,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 const NO_REPLY_REMINDER = `If this is only a status update with no news for a member, end with \`${NO_REPLY_TOOL_NAME}\`. A done signal that is now true is news.`;
@@ -148,6 +175,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
       },
       "A child agent that you started",
       text.trim(),
+      `It may still be working, and its result comes later. If it needs an answer, message it. ${MENTION_USE}`,
     ),
   );
 }
