@@ -85,10 +85,12 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
+          {/* The pin's head sits above its box center, so a 1px nudge
+              centers it on the title. */}
           {pinned ? (
             <Pin
               aria-label="Pinned"
-              className="size-3.5 justify-self-center text-dashboard-text-muted"
+              className="size-3.5 translate-y-px justify-self-center text-dashboard-text-muted"
               role="img"
             />
           ) : null}
