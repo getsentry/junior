@@ -1152,7 +1152,6 @@
     "packages/junior/tests/unit/local/oauth-relay.test.ts": 1,
     "packages/junior/tests/unit/services/plugin-auth-orchestration.test.ts": 1,
     "packages/junior/tests/unit/state/conversation-state.test.ts": 1,
-    "scripts/bump-release-versions.mjs": 1,
     "scripts/check-dashboard-styles.mjs": 3,
     "scripts/check-file-length.mjs": 2,
     "scripts/check-inbox-item-fields.mjs": 1,
