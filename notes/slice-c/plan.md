@@ -111,3 +111,18 @@ PROGRESS (10:00Z): review fixes applied via rebase --update-refs (not yet pushed
 - CodeQL on #4832/#4793: 3 high "password hash" alerts, source createEvalOAuthAccountApp (test fixture) -> sha256 cache keys/HMAC. False positive; dismissing needs security_events (person). Not ci / required.
 - ci / required passes on #4757..#4832 and #4793.
 - evals+dashboard tsc 0 on every commit #4760..#4832.
+
+## Status (written by the parent conversation, after the reset)
+- PR44a getsentry/junior#4849: jr/test-integration-root-a 5bb3d3c69, base
+  jr/test-integration-api-b. 80 simple root integration files (list in
+  pr44a-files.txt, codemod scripts/mig/simple-testapp.py). combined = 5bb3d3c69.
+- Next, PR44b: the other 44 root files. 8 were excluded from PR44a because
+  they install through fixtures (useGitHubEvents, installTestSkills) or
+  failed with testApp(): event-automation-blocking,
+  event-automation-management, github-pull-request-snoozes,
+  model-message-history, oauth-identity-link, turn-auth-gate,
+  cache-warming-backfill, related-conversations. Plus 21 createApp files,
+  6 own-install files, 9 useConfig/patchConfig files.
+- Then component/cli (2 files), unit app-context-lifecycle, fixtures/slack-harness,
+  junior-evals fixtures, dashboard, then delete installAppContext/getAppContext/
+  installed and the setup-file install, then paired median vs main.
