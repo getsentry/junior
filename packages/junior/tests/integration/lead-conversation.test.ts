@@ -18,7 +18,7 @@ import {
   getDb,
 } from "@/chat/db";
 import { getSpaceLead } from "@/chat/lead/conversation";
-import { readSpaceStates } from "@/api/spaces/state";
+import { readConversationTreeStates } from "@/api/conversations/tree-state";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace, readSpace, updateSpace } from "@/chat/spaces/store";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
@@ -605,7 +605,7 @@ describe("Lead", () => {
       readRunsAgentRunner().agentRunner,
     );
     const ana = await signedInViewer("lead-stop@example.com");
-    const { lead, space } = await spaceLead(ana);
+    const { lead } = await spaceLead(ana);
     const leadTurn = {
       conversationId: lead.conversationId,
       person: ana,
@@ -619,12 +619,11 @@ describe("Lead", () => {
       "call-stop-grandchild",
     );
 
-    // The sidebar rolls up the Lead's direct children.
-    const states = await readSpaceStates(getDb(), [space.id], ana.id);
-    expect(states.get(space.id)).toEqual({
-      latestTurnFailed: false,
-      treeState: "working",
-    });
+    // The sidebar rolls up the Lead's tree.
+    const states = await readConversationTreeStates(getDb(), [
+      lead.conversationId,
+    ]);
+    expect(states.get(lead.conversationId)?.treeState).toBe("working");
 
     // A stop of the Lead stops the whole Space tree.
     await stopConversation({

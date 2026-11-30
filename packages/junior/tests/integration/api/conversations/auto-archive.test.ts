@@ -21,6 +21,7 @@ import {
   getDb,
   getSqlExecutor,
 } from "@/chat/db";
+import { setConversationStatus } from "@/chat/conversations/sql/stored-status";
 import {
   saveHeldInput,
   stopConversationTree,
@@ -391,6 +392,10 @@ describe("conversation auto-archive API", () => {
       },
       title: "Follow-up",
     });
+    // The Turn that asked ended waiting on the answer.
+    await setConversationStatus(getDb(), [waitingId], {
+      status: "needs_input",
+    });
     // A Space's Lead is not a feed row, so it stays however long it has
     // been quiet.
     const space = await createSpace({
@@ -485,16 +490,12 @@ describe("conversation auto-archive API", () => {
     // A person's message in a Thread asked for the connection.
     const childConnectingId = "local:test:archive-auth-child-connecting";
     const connectedId = "local:test:archive-auth-connected";
-    // The connect link expired before anyone used it.
-    const expiredId = "local:test:archive-auth-expired";
-    const ids = [connectingId, childConnectingId, connectedId, expiredId];
-    const requestedMsById = (id: string) =>
-      id === expiredId ? nowMs - 25 * hour : nowMs - 3 * hour;
+    const ids = [connectingId, childConnectingId, connectedId];
     for (const conversationId of ids) {
       await getConversationStore().recordActivity({
         destination: { platform: "local" as const, conversationId },
         conversationId,
-        nowMs: requestedMsById(conversationId),
+        nowMs: nowMs - 3 * hour,
         source: "internal",
       });
     }
@@ -532,7 +533,6 @@ describe("conversation auto-archive API", () => {
     };
     await requestedIn(connectingId, nowMs - 3 * hour);
     await requestedIn(`${childConnectingId}:child`, nowMs - 3 * hour);
-    await requestedIn(expiredId, nowMs - 25 * hour);
     const connectedAuthorizationId = await requestedIn(
       connectedId,
       nowMs - 3 * hour,
@@ -558,7 +558,7 @@ describe("conversation auto-archive API", () => {
       await getDb()
         .insert(juniorConversationParticipants)
         .values({
-          lastMessageAt: new Date(requestedMsById(conversationId)),
+          lastMessageAt: new Date(nowMs - 3 * hour),
           rootConversationId: conversationId,
           userId: viewer.id,
         });
@@ -568,23 +568,6 @@ describe("conversation auto-archive API", () => {
     });
     await createApp({ dashboard: { disabled: true } });
 
-    // The Turn parked for the connection leaves every conversation idle and
-    // quiet, but the feed shows the waits that have not expired.
-    const feed = await readConversationFeedFromSql({ viewer });
-    expect(
-      Object.fromEntries(
-        feed.conversations.map((conversation) => [
-          conversation.conversationId,
-          conversation.awaitingAuthorization ?? false,
-        ]),
-      ),
-    ).toEqual({
-      [childConnectingId]: true,
-      [connectedId]: false,
-      [connectingId]: true,
-      [expiredId]: false,
-    });
-
     const { app } = await authenticatedApi(viewer.email);
     const response = await app.request(
       "http://localhost/api/conversations/archive-done",
@@ -592,7 +575,7 @@ describe("conversation auto-archive API", () => {
     );
     expect(
       archiveDoneConversationsResponseSchema.parse(await response.json()),
-    ).toEqual({ archived: 2 });
+    ).toEqual({ archived: 1 });
     const remaining = await readConversationFeedFromSql({ viewer });
     expect(
       remaining.conversations
@@ -612,6 +595,7 @@ describe("conversation auto-archive API", () => {
     const todoDoneId = "local:test:archive-needs-todo-done";
     const childTodoId = "local:test:archive-needs-child-todo";
     const childAgentTodoId = "local:test:archive-needs-child-agent-todo";
+    // An unread reply is not a status, so it keeps nothing, like its twin.
     const unreadId = "local:test:archive-needs-unread";
     const readId = "local:test:archive-needs-read";
     // Only an action item that the tree added needs a person. An item that
@@ -621,6 +605,8 @@ describe("conversation auto-archive API", () => {
     // adding Messages. Its twin stopped inside the grace period.
     const stoppedId = "local:test:archive-stopped";
     const stoppedRecentlyId = "local:test:archive-stopped-recently";
+    // A failed Turn waits on a person to try again.
+    const failedId = "local:test:archive-needs-failed";
     const ids = [
       childItemId,
       childItemClosedId,
@@ -633,6 +619,7 @@ describe("conversation auto-archive API", () => {
       linkedItemId,
       stoppedId,
       stoppedRecentlyId,
+      failedId,
     ];
     for (const conversationId of ids) {
       await getConversationStore().recordActivity({
@@ -665,7 +652,12 @@ describe("conversation auto-archive API", () => {
       autoArchiveGraceHours: 1,
     });
 
-    // An action item for Everyone waits on a person too, until it closes.
+    await setConversationStatus(getDb(), [failedId], { status: "failed" });
+    // A question for Everyone waits on a person too. The Turn that asked
+    // it ended waiting on the answer.
+    await setConversationStatus(getDb(), [`${childItemId}:child`], {
+      status: "needs_input",
+    });
     for (const conversationId of [childItemId, childItemClosedId]) {
       const item = await insertInboxItem(getDb(), {
         subject: { id: `archive-needs:${conversationId}`, kind: "question" },
@@ -777,8 +769,8 @@ describe("conversation auto-archive API", () => {
     expect(response.status).toBe(200);
     // A tree that needs a person is not a candidate.
     await expect(response.json()).resolves.toEqual({
-      archived: 6,
-      scanned: 6,
+      archived: 7,
+      scanned: 7,
     });
     const archived = await getDb()
       .select({ conversationId: juniorConversations.conversationId })
@@ -790,6 +782,7 @@ describe("conversation auto-archive API", () => {
         todoDoneId,
         childAgentTodoId,
         readId,
+        unreadId,
         linkedItemId,
         stoppedId,
       ].sort(),

@@ -306,6 +306,7 @@ describe("people list API", () => {
           updatedAtMs: Date.parse(at),
         });
       }
+      await recordTurnFailure("slack:C1:ana-own", "ana-own-2");
       const profile = await readPeopleProfileFromSql("ana@example.com");
       // Recent order follows Ana's own last Turn, not Ben's later activity.
       expect(

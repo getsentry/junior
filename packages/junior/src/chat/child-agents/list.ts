@@ -7,7 +7,6 @@ import {
 } from "@/chat/conversations/sql/subtree";
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import type { ConversationStatus } from "@/chat/conversations/store";
 import { conversationLastTurnOutcomeSql } from "@/chat/conversations/sql/status";
 import { TURN_OUTCOME_STATUSES } from "@/chat/conversations/turn-update";
 import { getConversationStore, getSqlExecutor } from "@/chat/db";
@@ -276,10 +275,9 @@ export async function listDescendantAgents(
   }));
 }
 
-/** Conversation execution state of the parent of a child agent. */
+/** The parent of a child agent, with the time of its latest activity. */
 export type ParentAgent = {
   conversationId: string;
-  status: ConversationStatus;
   updatedAtMs: number;
 };
 
@@ -314,7 +312,6 @@ export async function listAgentRelatives(input: {
       ? {
           parent: {
             conversationId: parent.conversationId,
-            status: parent.execution.status,
             updatedAtMs: parent.execution.updatedAtMs ?? parent.updatedAtMs,
           },
         }

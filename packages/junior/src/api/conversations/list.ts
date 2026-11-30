@@ -52,10 +52,7 @@ import {
   conversationRecordColumns,
   conversationRecordJoins,
 } from "./record";
-import {
-  conversationIsActiveSql,
-  conversationTurnFailedSql,
-} from "@/chat/conversations/sql/status";
+import { conversationIsActiveSql } from "@/chat/conversations/sql/status";
 import { nestFeedThreads, readFeedThreadRecords } from "./threads";
 import {
   CONVERSATION_FEED_WAITING_LIMIT,
@@ -73,10 +70,6 @@ import { listConversationSidebarAnnotations } from "@/chat/plugins/conversation-
 import { listConversationWork } from "@/chat/plugins/unfinished-work";
 import { readConversationTrees } from "@/chat/conversations/sql/conversation-tree";
 import { waitingConversationIdsQuery } from "@/chat/inbox-items/waiting";
-import {
-  hasUnexpiredAuthorizationRequest,
-  treeAwaitsAuthorization,
-} from "@/chat/conversations/sql/authorization-wait";
 import { lastMessageAtSql } from "@/chat/conversations/sql/last-message";
 import { isConversationPriority } from "./priority";
 import { readSpaceRefs } from "@/chat/spaces/conversations";
@@ -228,11 +221,6 @@ async function conversationRows(
         sql<Date | null>`coalesce(${juniorConversations.lastMessageAt}, ${lastMessageAtSql(db)})`.mapWith(
           juniorConversations.lastMessageAt,
         ),
-      // The feed row read shows the wait, so it needs no query of its own.
-      awaitingAuthorization: treeAwaitsAuthorization(
-        juniorConversations.conversationId,
-      ),
-      latestTurnFailed: conversationTurnFailedSql(juniorConversations),
       links: include.includes("links") ? feedLinksSql(db) : sql<null>`null`,
       media: include.includes("media") ? feedMediaSql(db) : sql<null>`null`,
     })
@@ -389,14 +377,14 @@ export function conversationFeedVersionQuery(
   const rowState = (row: typeof juniorConversations) =>
     sql`case
       when ${conversationIsActiveSql(row)}
-      then concat('active:', ${ownedItemsVersion(row.conversationId)})
+      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
       else ${row.detailVersion}::text
     end`;
   // The tree's members, and the state of each one but the root, which its
-  // row holds, plus the root's live authorization requests. A running Thread
-  // hides its version, but a Turn can set its title and an archive hides it,
-  // so the tree holds both. A Lead's child row reads its Lead's whole tree:
-  // that moves the token for other Space work too, but never misses its own.
+  // row holds. A running Thread hides its version, but a Turn can set its
+  // title and status, and an archive hides it, so the tree holds all three.
+  // A Lead's child row reads its Lead's whole tree: that moves the token for
+  // other Space work too, but never misses its own.
   const feedRowTreeRoot = sql`coalesce(${juniorConversations.rootConversationId}, ${conversationId})`;
   const child = sql`${feedTree.conversationId} <> ${conversationId}`;
   const active = conversationIsActiveSql(feedTree);
@@ -413,7 +401,9 @@ export function conversationFeedVersionQuery(
         md5(string_agg(${feedTree.title}, ',' order by ${feedTree.conversationId}) filter (
           where ${child} and ${active} and ${feedTree.kind} = 'thread'
         )),
-        count(*) filter (where ${hasUnexpiredAuthorizationRequest(feedTree.conversationId)})
+        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.conversationId}) filter (
+          where ${child} and ${active}
+        ))
       )`,
     })
     .from(feedTree)
@@ -727,7 +717,7 @@ export async function readConversationFeedFromSql(
     readConversationActivityPreviews(db, conversationIds),
     readAutomationTitlesByConversationId(conversations),
     readFirstHumanMessageTexts(db, conversations),
-    readConversationTreeStates(db, conversationIds, options.viewer?.id),
+    readConversationTreeStates(db, conversationIds),
     // A Thread shows only while its root is not archived.
     readFeedThreadRecords(
       db,
@@ -738,7 +728,6 @@ export async function readConversationFeedFromSql(
             feedRowShowsThreads(conversation.kind),
         )
         .map(({ conversationId }) => conversationId),
-      options.viewer?.id,
     ),
     readSpaceRefs(
       db,
@@ -871,12 +860,6 @@ export async function readConversationFeedFromSql(
         ...summary,
         ...work,
         ...treeRead,
-        ...(row.awaitingAuthorization
-          ? { awaitingAuthorization: true as const }
-          : undefined),
-        ...(row.latestTurnFailed
-          ? { latestTurnFailed: true as const }
-          : undefined),
         ...(lastMessageAt ? { lastMessageAt } : undefined),
         ...(threads ? { threads: threads.threads } : undefined),
         ...(threads?.omittedThreadCount

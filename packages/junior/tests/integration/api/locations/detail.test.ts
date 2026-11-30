@@ -47,7 +47,7 @@ describe("location detail API", () => {
         recentConversations: [
           expect.objectContaining({
             conversationId: "slack:C1:detail",
-            status: "done",
+            status: "idle",
           }),
         ],
       });

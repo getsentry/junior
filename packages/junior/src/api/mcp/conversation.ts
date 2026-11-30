@@ -1,7 +1,7 @@
 /** Own the MCP view of one Conversation, shared by the conversation tools. */
 import * as z from "zod";
+import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import {
-  conversationReportStatusSchema,
   conversationSurfaceSchema,
   type ActorIdentity,
   type ConversationReportEvent,
@@ -13,7 +13,6 @@ import { logException } from "@/chat/logging";
 import type { User } from "@sentry/junior-plugin-api";
 import { readConversationPendingMessages } from "@/api/conversations/pending-messages";
 import { conversationPendingMessageDeliverySchema } from "@/api/schema/conversation-pending-messages";
-import { conversationTreeStateSchema } from "@/api/schema/conversation-tree-state";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpConversationSchema = z
@@ -25,17 +24,17 @@ export const mcpConversationSchema = z
       .optional()
       .describe("What was asked and what happened, as of the last Turn."),
     status: conversationReportStatusSchema.describe(
-      "`needs_input` while it waits on a person: an Inbox item it added, a sign-in, a failed latest Turn, or an answer its starter has not read. `working` while a Turn runs or waits to start. `done` otherwise, also after a stop.",
+      "Its own work: `working` while a Turn runs or waits to start, `needs_input` while it waits on a person to sign in or answer, `failed` when its latest Turn failed, `stopped` after a stop, `done` when its work is done, and `idle` otherwise.",
     ),
     turnActive: z
       .boolean()
       .describe(
         "True while a Turn runs or waits to start, whatever `status` is. To follow a Conversation, wait until it is false.",
       ),
-    treeState: conversationTreeStateSchema
+    treeState: conversationReportStatusSchema
       .optional()
       .describe(
-        "Your viewer state, over this Conversation and all its child agents. `needs_you` when one of them waits on you or on everyone. `working` while a Turn runs or waits to start in any of them. `done` otherwise. Show this in a list, not `status`.",
+        "The roll-up over this Conversation and all its child agents: the first of `needs_input`, `failed`, `working`, or `idle` that one of them has, else `stopped` when this one is stopped, else `done`. Show this in a list, not `status`.",
       ),
     watching: z
       .boolean()

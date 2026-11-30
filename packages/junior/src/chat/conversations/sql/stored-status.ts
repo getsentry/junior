@@ -2,7 +2,8 @@
 // event that changes it writes it here, with the status that the event
 // means. Nothing recomputes it, so a missed event leaves it stale until the
 // next one.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ConversationEventData } from "@/chat/conversations/history";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorConversationEvents, juniorConversations } from "@/db/schema";
@@ -17,6 +18,29 @@ export type StoredConversationStatus =
   | "stopped"
   | "idle"
   | "done";
+
+/** SQL: the stored status of a row, or an alias's. A null reads `idle`. */
+export function conversationStatusColumn(conversation: {
+  status: AnyPgColumn;
+}): SQL<StoredConversationStatus> {
+  return sql<StoredConversationStatus>`coalesce(${conversation.status}, 'idle')`;
+}
+
+/** Read the stored status of each Conversation that exists. */
+export async function readConversationStatuses(
+  db: JuniorDatabase,
+  conversationIds: readonly string[],
+): Promise<Map<string, StoredConversationStatus>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      conversationId: juniorConversations.conversationId,
+      status: conversationStatusColumn(juniorConversations),
+    })
+    .from(juniorConversations)
+    .where(inArray(juniorConversations.conversationId, [...conversationIds]));
+  return new Map(rows.map((row) => [row.conversationId, row.status]));
+}
 
 /** The status that one event sets, and when it may set it. */
 export interface ConversationStatusWrite {
