@@ -28,7 +28,7 @@ import {
   validatePluginEgressCredentialHooks,
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import { withCliAppContext } from "./context";
 
 export const CHAT_USAGE =
@@ -281,7 +281,8 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     app,
     authorization: {
       cancel: oauthCallback.cancelAuthorization,
-      createState: async () => await createLocalOAuthState(oauthCallback.port),
+      createState: async () =>
+        await createLocalOAuthState(app, oauthCallback.port),
       deliver: async (request) => {
         oauthCallback.beginAuthorization(request.authorizationUrl);
         await reportStatus(

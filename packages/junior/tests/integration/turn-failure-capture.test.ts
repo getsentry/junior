@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import {
   afterAll,
   afterEach,
@@ -8,7 +9,6 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { getChatConfig } from "@/chat/config";
 import { registerLogRecordSink, type EmittedLogRecord } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { ToolDefinition } from "@/core/tool";
@@ -116,7 +116,7 @@ function stepContext(conversationId: string, turnId: string) {
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
-    "gen_ai.agent.name": getChatConfig().bot.userName,
+    "gen_ai.agent.name": getAppContext().config.bot.userName,
   };
 }
 
@@ -148,7 +148,7 @@ describe("the failure reports of a core Turn's steps", () => {
         user: expect.objectContaining({ id: ACTOR.userId }),
         tags: expect.objectContaining({
           "app.actor.type": "user",
-          "gen_ai.agent.name": getChatConfig().bot.userName,
+          "gen_ai.agent.name": getAppContext().config.bot.userName,
         }),
       }),
     ]);
@@ -186,7 +186,7 @@ describe("the failure reports of a core Turn's steps", () => {
     const { turnId } = await harness.send({ text: "Send it." });
     await harness.runUntilIdle();
 
-    const { bot } = getChatConfig();
+    const { bot } = getAppContext().config;
     const op = (span: (typeof spans)[number]) => span.attributes?.["sentry.op"];
     const childOps = (parent: (typeof spans)[number] | undefined) =>
       spans.filter((span) => span.parent_span_id === parent?.span_id).map(op);
@@ -274,7 +274,7 @@ describe("the step facts of a core Turn, in main's names", () => {
 
   it("logs agent.turn.timed_out for a step that the deadline cut off", async () => {
     harness = await createTurnHarness();
-    const { bot } = getChatConfig();
+    const { bot } = getAppContext().config;
 
     reportStepFacts(
       { kind: "deadline_reached", budgetMs: 290_000, remainingMs: 12 },
@@ -424,7 +424,7 @@ describe("the end spans of a core Turn", () => {
         attributes: expect.objectContaining({
           ...base,
           "messaging.destination.name": harness.location.channelId,
-          "gen_ai.request.model": getChatConfig().bot.modelId,
+          "gen_ai.request.model": getAppContext().config.bot.modelId,
           "app.ai.outcome": "success",
           "app.ai.assistant_messages": 2,
           "app.ai.tool_call_count": 1,

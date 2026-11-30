@@ -26,14 +26,14 @@ describe("sandbox egress signal route", () => {
   it("returns and consumes broker signals", async () => {
     const session = await import("@/chat/sandbox/egress/session");
     const handler = await import("@/handlers/sandbox-egress-signals");
-    const token = session.createSandboxEgressCredentialToken({
+    const token = session.createSandboxEgressCredentialToken(app, {
       credentials: {
         actor: { type: "user", userId: "local-cli" },
       },
       egressId: "sbx_local_oauth",
       ttlMs: 60_000,
     });
-    const context = session.parseSandboxEgressCredentialToken(token);
+    const context = session.parseSandboxEgressCredentialToken(app, token);
     expect(context).toBeDefined();
     await session.setSandboxEgressAuthRequiredSignal(app, context!, {
       provider: "github",
@@ -123,11 +123,13 @@ describe("sandbox egress signal route", () => {
         )
         .then((result) => result.status),
     ).resolves.toBe(404);
-    await installFreshAppContext({ env: { NODE_ENV: "production" } });
+    const production = await installFreshAppContext({
+      env: { NODE_ENV: "production" },
+    });
     await expect(
       handler
         .GET(
-          app,
+          production,
           new Request(
             "http://127.0.0.1:3000/api/internal/sandbox-egress/signals",
           ),

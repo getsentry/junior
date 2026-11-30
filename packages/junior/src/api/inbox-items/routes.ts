@@ -608,7 +608,7 @@ export function createInboxItemRoutes(services: {
       );
       // The Automations badge counts the alerts that its To do lists.
       let automations = 0;
-      const linkTypes = readObjectLinkTypes(services.app.plugins);
+      const linkTypes = readObjectLinkTypes(services.app, services.app.plugins);
       let codeChanges = 0;
       let decisions = 0;
       let needsViewer = 0;

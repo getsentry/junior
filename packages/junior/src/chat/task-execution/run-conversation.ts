@@ -42,7 +42,7 @@ type ConversationWorkers = {
  * them, such as an empty wake after a stop, completes.
  */
 export async function runConversation(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   context: ConversationWorkerContext,
   workers: ConversationWorkers,
 ): Promise<ConversationWorkerResult> {

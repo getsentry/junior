@@ -21,7 +21,6 @@ import { eventInboxItemInputs } from "@/chat/inbox-items/prompt-input";
 import { getInboxItem, insertInboxItem } from "@/chat/inbox-items/store";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { webTurnInputs } from "@/chat/task-execution/mailbox-input";
-import { getChatConfig } from "@/chat/config";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -333,7 +332,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
     );
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
 
     await actOnInboxItem(getAppContext(), {

@@ -134,7 +134,7 @@ async function build(
     },
     async () => {
       const startedAtMs = Date.now();
-      const resources = getSandboxResources();
+      const resources = getSandboxResources(app);
       const sandbox = await getSandboxProvider(app).createSession({
         timeoutMs,
         runtime,
@@ -333,7 +333,7 @@ export async function resolve(
       const cached = await getCachedSnapshot(app, currentProfile.hash);
       const cachedNeedsRebuild = Boolean(
         cached?.snapshotId &&
-        profile.isStale(currentProfile, cached.createdAtMs),
+        profile.isStale(app, currentProfile, cached.createdAtMs),
       );
 
       if (!params.forceRebuild && cached?.snapshotId && !cachedNeedsRebuild) {
@@ -365,7 +365,7 @@ export async function resolve(
           // call but can reuse a fresh snapshot produced by a concurrent builder.
           return candidate.snapshotId !== cached?.snapshotId;
         }
-        return !profile.isStale(currentProfile, candidate.createdAtMs);
+        return !profile.isStale(app, currentProfile, candidate.createdAtMs);
       };
 
       const lockResult = await withBuildLock(

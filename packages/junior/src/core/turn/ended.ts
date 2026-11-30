@@ -52,7 +52,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
  * that must try its work again later sends it again with a delay.
  */
 export async function publishTurnEnded(
-  ctx: Pick<EngineContext, "queue">,
+  ctx: Pick<EngineContext, "queue" | "queueSecret">,
   message: TurnEndedMessage,
   options: { delayMs?: number } = {},
 ): Promise<void> {
@@ -72,7 +72,7 @@ export type HandleTurnEnded = (
  * consumer on its queue provider.
  */
 export function readTurnEndedMessages(
-  ctx: Pick<EngineContext, "queue" | "leaseMs">,
+  ctx: Pick<EngineContext, "queue" | "leaseMs" | "queueSecret">,
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>

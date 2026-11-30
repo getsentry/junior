@@ -61,7 +61,9 @@ export function recordWakeOutcome(outcome: WakeOutcome): void {
 
 /** The hooks that give core's step telemetry main's names and context. */
 export function stepTelemetry(
-  deps: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "sql"> },
+  deps: Pick<EngineContext, "executor"> & {
+    app: Pick<AppContext, "config" | "sql">;
+  },
   bot: Pick<BotConfig, "userName" | "modelId" | "reasoningLevel">,
 ): Required<
   Pick<

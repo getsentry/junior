@@ -12,7 +12,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import { recordCodeChange } from "@/chat/code/store";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { sendInboxItemMessages } from "@/chat/inbox-items/messages";
 import {
   closeInboxItem,
@@ -972,7 +972,7 @@ describe("inbox item actions API", () => {
     ]);
     // The next Turn gets the dismiss as a note, so the agent does not keep
     // treating the item as open.
-    await getTurnLifecycle(getAppContext()).start({
+    await createTurnLifecycle(getAppContext()).start({
       conversationId: "slack:CPUB:1.000001",
       createdAtMs: Date.now(),
       inputMessageIds: ["after-dismiss-message"],

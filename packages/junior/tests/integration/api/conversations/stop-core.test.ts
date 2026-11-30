@@ -21,7 +21,6 @@ import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { getAppContext } from "@/app/context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
-import { getChatConfig } from "@/chat/config";
 import { projectConversationMessages } from "@/chat/conversations/message-projection";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
@@ -61,7 +60,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("drops an Event sent after a timed stop's cutoff, so the core Turns stay stopped", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
@@ -113,7 +112,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("saves the Events that a stopped core Conversation holds, also one waiting at the stop, as skipped messages, and the next person Turn reads them", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
@@ -161,7 +160,7 @@ describe("conversation stop API on the core Turn engine", () => {
           return model.complete(request, signal);
         },
       },
-      bot: getChatConfig().bot,
+      bot: getAppContext().config.bot,
       tools: staticTools([]),
     });
     const runWake = async () => {
@@ -229,7 +228,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("returns the viewer's queued text from the core Turns it stops, and a second stop finds no work", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
@@ -274,7 +273,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("drops a person's input that waits with no core Turn, and returns its text", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
@@ -323,7 +322,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("ends the stop for a person's input sent after its cutoff, when the stop finds nothing to cancel", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
@@ -374,7 +373,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("reports a core stop as saved once it commits, before it ends the stop for later input", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const { actor, conversationStore, queue, state } =
       await createConversationFixture();
@@ -431,7 +430,7 @@ describe("conversation stop API on the core Turn engine", () => {
   it("does not return the input that the running core Turn already shows in the transcript", async () => {
     patchConfig({
       turnEngine: "core",
-      queue: { ...getChatConfig().queue, apiUrl: queueServer.url.href },
+      queue: { ...getAppContext().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createConversationFixture();
     const { actor, conversationStore, queue, state } = fixture;
@@ -474,7 +473,7 @@ describe("conversation stop API on the core Turn engine", () => {
           return model.complete(request, signal);
         },
       },
-      bot: getChatConfig().bot,
+      bot: getAppContext().config.bot,
       tools: staticTools([]),
     });
 

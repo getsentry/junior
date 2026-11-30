@@ -4,7 +4,6 @@ import { mapBounded } from "@/chat/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import { STOPPED_CONVERSATION_SKIP_REASON } from "@/chat/conversations/held-input";
-import { getChatConfig } from "@/chat/config";
 import { toStoredConversationMessage } from "@/chat/conversations/messages";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ConversationStore } from "@/chat/conversations/store";
@@ -87,7 +86,7 @@ export async function enqueueAutomatedInput(
  * too.
  */
 export async function holdPendingInput(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   options: {
     conversationStore?: ConversationStore | undefined;
@@ -201,7 +200,7 @@ export async function stopConversationTree(
   return await mapBounded(conversationIds, async (conversationId) => {
     await holdPendingInput(app, conversationId, options);
     await cancelSignInWait(app, conversationId, options.state);
-    if (getChatConfig().turnEngine === "core") {
+    if (app.config.turnEngine === "core") {
       return await stopCoreTurns(app, conversationId, options);
     }
     return await stopConversationWork(app, {

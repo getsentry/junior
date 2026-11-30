@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { getChatConfig } from "@/chat/config";
 import type { Workspace } from "@/chat/workspaces/types";
 import { getAppContext } from "@/app/context";
 import type {
@@ -120,7 +119,7 @@ export function create(
     return null;
   }
 
-  const { rebuildEpoch } = getChatConfig().sandbox.snapshot;
+  const { rebuildEpoch } = app.config.sandbox.snapshot;
   // Plugin postinstall commands may fetch mutable artifacts, so profiles
   // containing them expire on the same schedule as floating npm selectors.
   const floating =
@@ -160,10 +159,14 @@ export function hash(
 }
 
 /** Decide whether a cached snapshot has outlived a floating profile. */
-export function isStale(profile: Profile, createdAtMs: number): boolean {
+export function isStale(
+  app: Pick<AppContext, "config">,
+  profile: Profile,
+  createdAtMs: number,
+): boolean {
   if (!profile.floating) {
     return false;
   }
-  const maxAgeMs = getChatConfig().sandbox.snapshot.floatingMaxAgeMs;
+  const maxAgeMs = app.config.sandbox.snapshot.floatingMaxAgeMs;
   return maxAgeMs === 0 || Date.now() - createdAtMs > maxAgeMs;
 }

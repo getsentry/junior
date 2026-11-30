@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAT_USAGE, runChat } from "@/cli/chat";
 import { getAppContext } from "@/app/context";
-import { getChatConfig } from "@/chat/config";
 import type {
   LocalAgentReply,
   LocalAgentTurnResult,
@@ -162,7 +161,7 @@ describe("chat cli", () => {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getChatConfig().state.adapter;
+      stateAdapter = getAppContext().config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;
@@ -322,7 +321,7 @@ export const plugins = {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getChatConfig().state.adapter;
+      stateAdapter = getAppContext().config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;
@@ -345,7 +344,7 @@ export const plugins = {
     process.env["REDIS_URL"] = "redis://localhost:6379";
     let stateAdapter: string | undefined;
     runner.runLocalAgentTurn.mockImplementation(async (_input, deps) => {
-      stateAdapter = getChatConfig().state.adapter;
+      stateAdapter = getAppContext().config.state.adapter;
       const result = reply("success");
       await deps.deliverReply(result.reply);
       return result;

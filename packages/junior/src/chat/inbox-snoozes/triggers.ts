@@ -217,7 +217,7 @@ export async function collectInboxSnoozeMatchKeys(
  * snoozes commit wakes them itself if the fire time passed meanwhile.
  */
 export async function scheduleInboxSnoozeTimer(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   timerId: string,
   firesAtMs: number,
 ): Promise<void> {
@@ -257,7 +257,10 @@ export async function runInboxSnoozeTimers(
     nowMs,
   );
   await mapBounded(timerIds, (id) =>
-    updateTimerIndex(state, INBOX_SNOOZE_TIMER_INDEX, { id, kind: "remove" }),
+    updateTimerIndex(state, INBOX_SNOOZE_TIMER_INDEX, {
+      id,
+      kind: "remove",
+    }),
   );
   return woken;
 }

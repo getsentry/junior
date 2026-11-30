@@ -7,6 +7,7 @@ import {
 } from "@/chat/encryption/secret";
 import { loadConfig } from "@/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -35,29 +36,39 @@ function unreadableReason(read: () => unknown): string | undefined {
 
 describe("encryptSecret", () => {
   it("decrypts only with the context it was encrypted for", () => {
-    const envelope = encryptSecret("access-token", "oauth-token:U1:github");
+    const envelope = encryptSecret(
+      getAppContext(),
+      "access-token",
+      "oauth-token:U1:github",
+    );
 
     expect(envelope).toMatch(/^jenc:v1:test:/);
     expect(envelope).not.toContain("access-token");
-    expect(decryptSecret(envelope, "oauth-token:U1:github")).toEqual({
+    expect(
+      decryptSecret(getAppContext(), envelope, "oauth-token:U1:github"),
+    ).toEqual({
       stale: false,
       text: "access-token",
     });
     expect(
-      unreadableReason(() => decryptSecret(envelope, "oauth-token:U2:github")),
+      unreadableReason(() =>
+        decryptSecret(getAppContext(), envelope, "oauth-token:U2:github"),
+      ),
     ).toBe("invalid");
   });
 
   it("rejects malformed and altered envelopes", () => {
-    const envelope = encryptSecret("access-token", "key");
+    const envelope = encryptSecret(getAppContext(), "access-token", "key");
     const altered = `${envelope.slice(0, -4)}AAAA`;
 
-    expect(unreadableReason(() => decryptSecret(altered, "key"))).toBe(
-      "invalid",
-    );
-    expect(unreadableReason(() => decryptSecret("jenc:v1:test:x", "key"))).toBe(
-      "invalid",
-    );
+    expect(
+      unreadableReason(() => decryptSecret(getAppContext(), altered, "key")),
+    ).toBe("invalid");
+    expect(
+      unreadableReason(() =>
+        decryptSecret(getAppContext(), "jenc:v1:test:x", "key"),
+      ),
+    ).toBe("invalid");
   });
 
   it("decrypts with a key that is not active and reports it stale", () => {
@@ -67,14 +78,21 @@ describe("encryptSecret", () => {
       JUNIOR_ENCRYPTION_KEY_ID: "new",
     });
     const newOnly = keyring({ JUNIOR_ENCRYPTION_KEYS: NEW_KEY });
-    const envelope = encryptSecret("access-token", "key", oldOnly);
+    const envelope = encryptSecret(
+      getAppContext(),
+      "access-token",
+      "key",
+      oldOnly,
+    );
 
-    expect(decryptSecret(envelope, "key", rotated)).toEqual({
+    expect(decryptSecret(getAppContext(), envelope, "key", rotated)).toEqual({
       stale: true,
       text: "access-token",
     });
     expect(
-      unreadableReason(() => decryptSecret(envelope, "key", newOnly)),
+      unreadableReason(() =>
+        decryptSecret(getAppContext(), envelope, "key", newOnly),
+      ),
     ).toBe("unknown_key");
   });
 });

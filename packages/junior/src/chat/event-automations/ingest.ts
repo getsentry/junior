@@ -37,7 +37,6 @@ import {
   findAutomationSkill,
   missingAutomationSkillReason,
 } from "@/chat/automations/skill";
-import { getChatConfig } from "@/chat/config";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
@@ -145,7 +144,7 @@ export async function ingestEventAutomations(
   for (const task of tasks) {
     try {
       const skill = task.task.kind === "skill" ? task.task.skill : undefined;
-      if (skill && !(await findAutomationSkill(skill))) {
+      if (skill && !(await findAutomationSkill(app, skill))) {
         const reason = missingAutomationSkillReason(skill);
         if (await blockEventAutomation(app, db, task.id, reason)) {
           await notifyAutomationBlocked(app, {
@@ -167,7 +166,7 @@ export async function ingestEventAutomations(
         runKey: idempotencyKey,
       });
       if (admission === "limited") {
-        const reason = eventAutomationRunLimitReason();
+        const reason = eventAutomationRunLimitReason(app);
         logWarn("event_automation.run_limit.exceeded", {
           "app.task.id": task.id,
           "app.task.type": "event",
@@ -185,9 +184,9 @@ export async function ingestEventAutomations(
             extra: {
               "app.event.event_type": event.eventType,
               "app.event_automation.max_runs":
-                getChatConfig().bot.maxEventAutomationRuns,
+                app.config.bot.maxEventAutomationRuns,
               "app.event_automation.run_window_ms":
-                getChatConfig().bot.eventAutomationRunWindowMs,
+                app.config.bot.eventAutomationRunWindowMs,
               "app.event_automation.resource_type":
                 task.trigger.resourceType ?? "any",
               "app.task.id": task.id,

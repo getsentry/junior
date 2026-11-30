@@ -16,7 +16,6 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
-import { getChatConfig } from "@/chat/config";
 
 // Module overview: store the short-lived state that connects a sandbox command
 // to host egress.
@@ -99,8 +98,8 @@ function fromBase64Url(input: string): string {
  * `JUNIOR_SECRET` is the shared secret so proxy URLs cannot be forged by code
  * running inside the sandbox.
  */
-function signPayload(payload: string): string {
-  return createHmac("sha256", getSandboxEgressSecret())
+function signPayload(app: Pick<AppContext, "config">, payload: string): string {
+  return createHmac("sha256", getSandboxEgressSecret(app))
     .update(`${SANDBOX_EGRESS_HMAC_CONTEXT}:${payload}`)
     .digest("base64url");
 }
@@ -144,8 +143,8 @@ function parseLease(value: unknown): SandboxEgressCredentialLease | undefined {
   return result.data;
 }
 
-function getSandboxEgressSecret(): string {
-  const secret = getChatConfig().secrets.juniorSecret;
+function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
+  const secret = app.config.secrets.juniorSecret;
   if (secret) {
     return secret;
   }
@@ -159,13 +158,16 @@ function getSandboxEgressSecret(): string {
  * short expiry. Vercel OIDC proves which VM sent a request; this token proves
  * which Junior actor and credential context that VM is allowed to use.
  */
-export function createSandboxEgressCredentialToken(input: {
-  conversationId?: string | undefined;
-  credentials: CredentialContext;
-  egressId: string;
-  source?: CredentialAuditSource | undefined;
-  ttlMs?: number;
-}): string {
+export function createSandboxEgressCredentialToken(
+  app: Pick<AppContext, "config">,
+  input: {
+    conversationId?: string | undefined;
+    credentials: CredentialContext;
+    egressId: string;
+    source?: CredentialAuditSource | undefined;
+    ttlMs?: number;
+  },
+): string {
   const ttlMs = Math.max(1, input.ttlMs ?? DEFAULT_SESSION_TTL_MS);
   const now = Date.now();
   const context: SandboxEgressCredentialContext = {
@@ -181,7 +183,7 @@ export function createSandboxEgressCredentialToken(input: {
   const payload = `${SANDBOX_EGRESS_TOKEN_VERSION}.${base64Url(
     JSON.stringify(context),
   )}`;
-  return `${payload}.${signPayload(payload)}`;
+  return `${payload}.${signPayload(app, payload)}`;
 }
 
 /**
@@ -191,6 +193,7 @@ export function createSandboxEgressCredentialToken(input: {
  * signed with the current `JUNIOR_SECRET`.
  */
 export function parseSandboxEgressCredentialToken(
+  app: Pick<AppContext, "config">,
   token: string | undefined,
 ): SandboxEgressCredentialContext | undefined {
   if (!token) {
@@ -206,7 +209,7 @@ export function parseSandboxEgressCredentialToken(
     return undefined;
   }
   const payload = `${parts[0]}.${encodedSession}`;
-  if (!timingSafeMatch(signPayload(payload), signature)) {
+  if (!timingSafeMatch(signPayload(app, payload), signature)) {
     return undefined;
   }
   try {
@@ -224,7 +227,7 @@ export function parseSandboxEgressCredentialToken(
  * it does not shorten a shared installation grant for other sandboxes.
  */
 export async function setSandboxEgressCredentialLease(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   _context: SandboxEgressCredentialContext,
   lease: SandboxEgressCredentialLease,
 ): Promise<void> {
@@ -238,7 +241,7 @@ export async function setSandboxEgressCredentialLease(
   const ttlMs = Math.max(1, leaseExpiresAtMs - Date.now());
   const state = app.state;
   await state.connect();
-  await createEncryptedState(state).set(
+  await createEncryptedState(app, state).set(
     leaseKey(lease.provider, lease.grant),
     lease,
     ttlMs,
@@ -247,7 +250,7 @@ export async function setSandboxEgressCredentialLease(
 
 /** Load remembered auth headers for a shared installation grant. */
 export async function getSandboxEgressCredentialLease(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
   _context: SandboxEgressCredentialContext,
@@ -259,7 +262,11 @@ export async function getSandboxEgressCredentialLease(
   await state.connect();
   // A stale lease is a cache miss. The next issue saves it with the active
   // key.
-  const stored = await readEncryptedState(state, leaseKey(provider, grant));
+  const stored = await readEncryptedState(
+    app,
+    state,
+    leaseKey(provider, grant),
+  );
   return stored?.stale ? undefined : parseLease(stored?.value);
 }
 

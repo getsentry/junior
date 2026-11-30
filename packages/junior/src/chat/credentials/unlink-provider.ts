@@ -9,7 +9,7 @@ import {
 
 /** Remove one provider connection and its exact stored account identity. */
 export async function unlinkProvider(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,

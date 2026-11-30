@@ -44,7 +44,7 @@ function assertSubjectKind(
  * plugin makes, for the tool result and its Message cards.
  */
 export async function saveObjectAnnotations(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   plugin: string,
   value: unknown,
@@ -95,7 +95,7 @@ export function assertToolChangesObjects(
 
 /** Save the annotations of a plugin tool result and attach their cards. */
 export async function annotateToolResult(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   plugin: string,
   result: unknown,

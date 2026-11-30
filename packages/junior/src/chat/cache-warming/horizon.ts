@@ -9,7 +9,7 @@ import { sendCacheWarmup } from "./queue";
  * ends that long after the last, and the last step ends at `horizonMs`.
  */
 export async function sendCacheWarmingHorizon(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   input: {
     conversationId: string;
     generation: string;

@@ -197,6 +197,7 @@ export function describeEventAutomationTrigger(
 
 /** Project an event automation into the bounded tool-result shape. */
 export function compactEventAutomation(
+  app: Pick<AppContext, "config">,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
@@ -213,7 +214,7 @@ export function compactEventAutomation(
     status: task.status,
     status_reason: task.statusReason ?? null,
     title: task.title?.trim() || null,
-    url: getDashboardTaskLink(task.id) ?? null,
+    url: getDashboardTaskLink(app, task.id) ?? null,
     task: task.task,
     trigger: {
       namespace: task.trigger.namespace,
@@ -236,7 +237,7 @@ export function compactEventAutomation(
 
 /** Return the standard successful event-automation tool result. */
 export async function eventAutomationToolResult(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,
@@ -246,7 +247,7 @@ export async function eventAutomationToolResult(
   return saveAutomationCardResult(
     app,
     conversationId,
-    compactEventAutomation(task, catalog, isCreator),
+    compactEventAutomation(app, task, catalog, isCreator),
     { task: task.task, fallbackTitle: "Event automation" },
     action,
   );

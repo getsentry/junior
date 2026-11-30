@@ -12,7 +12,7 @@ import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
  * sender check, so the child continues the work of the parent's timer Turn.
  */
 export async function verifiedTimerWatchSubject(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   conversationId: string,
   subject: CredentialSubject | undefined,
   fromParent: boolean,
@@ -30,7 +30,7 @@ export async function verifiedTimerWatchSubject(
   ) {
     return undefined;
   }
-  return verifyTimerWatchCredentialSubject({
+  return verifyTimerWatchCredentialSubject(app, {
     conversationId: watchConversationId,
     subject,
     watchId: subject.binding.watchId,

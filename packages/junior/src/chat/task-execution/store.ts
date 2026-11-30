@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
-import { getChatConfig } from "@/chat/config";
 import { logException } from "@/chat/logging";
 import type { ConversationStore } from "@/chat/conversations/store";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
@@ -160,7 +159,7 @@ export async function getConversationWorkState(args: {
 
 /** Return the persisted work records of several Conversations in one read. */
 export async function getConversationWorkStates(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   conversationIds: readonly string[],
 ) {
   return await workState.getConversationWorkStates(app, conversationIds);
@@ -168,7 +167,7 @@ export async function getConversationWorkStates(
 
 /** Count one failed conversation execution and persist its terminal retry state. */
 export async function recordConversationRetry(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
     conversationId: string;
@@ -191,7 +190,7 @@ export async function recordConversationRetry(
  * or known-stale deliveries where another queue nudge must exist.
  */
 export async function ensureConversationWake(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -248,7 +247,7 @@ export async function ensureConversationWake(
 
 /** Persist one inbound message idempotently in its conversation mailbox. */
 export async function appendInboundMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     message: InboundMessage;
     conversationStore?: ConversationStore;
@@ -271,7 +270,7 @@ export async function appendInboundMessage(
  * redelivery can claim it again.
  */
 export async function claimInboundMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     message: workState.InboundMessageClaim;
     conversationStore?: ConversationStore | undefined;
@@ -299,7 +298,7 @@ export async function claimInboundMessage(
 }
 
 async function enqueueAfterAppend(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     appendResult: AppendExclusiveInboundMessageResult;
     message: InboundMessage;
@@ -396,7 +395,7 @@ export async function appendAndEnqueueInboundMessage(
     state: StateAdapter;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
-  if (getChatConfig().turnEngine === "core") {
+  if (app.config.turnEngine === "core") {
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
@@ -439,7 +438,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   },
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   // Core has no exclusive input: the message joins or waits like any other.
-  if (getChatConfig().turnEngine === "core") {
+  if (app.config.turnEngine === "core") {
     return await appendCoreInboundMessage(app, args.message, {
       conversationStore: metadataStore(app, args),
       state: args.state,
@@ -459,7 +458,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
 
 /** Persist a stop request for the current Conversation run. */
 export async function stopConversationWork(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -481,7 +480,7 @@ export async function stopConversationWork(
 
 /** Finish an observed stop request under the current worker lease. */
 export async function completeConversationStop(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -500,7 +499,7 @@ export async function completeConversationStop(
 
 /** Clear an accepted wake marker after its delivery finds no runnable work. */
 export async function clearConsumedConversationWake(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -517,7 +516,7 @@ export async function clearConsumedConversationWake(
 
 /** Mark a conversation runnable when there is no new mailbox message. */
 export async function requestConversationWork(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     destination: InboundMessage["destination"];
@@ -537,7 +536,7 @@ export async function requestConversationWork(
 
 /** Record visible conversation activity without making the conversation runnable. */
 export async function recordConversationActivity(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: Parameters<ConversationStore["recordActivity"]>[0] & {
     conversationStore?: ConversationStore;
     state: StateAdapter;
@@ -553,7 +552,7 @@ export async function recordConversationActivity(
 
 /** Record that a wake-up nudge was accepted for the conversation. */
 async function markConversationWorkEnqueued(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -567,7 +566,7 @@ async function markConversationWorkEnqueued(
 
 /** Try to acquire the durable execution lease for one conversation. */
 export async function startConversationWork(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore | undefined;
@@ -595,7 +594,7 @@ export async function checkInConversationWork(args: {
 
 /** Drain pending mailbox entries after the caller accepts responsibility. */
 export async function drainConversationMailbox(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: Parameters<typeof workState.drainConversationMailbox>[0] & {
     conversationStore?: ConversationStore | undefined;
     state: StateAdapter;
@@ -621,7 +620,7 @@ export async function claimConversationAttempt(args: {
 
 /** Acknowledge leased mailbox entries after the handler accepts responsibility. */
 export async function ackMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     inboundMessageIds: string[];
@@ -638,7 +637,7 @@ export async function ackMessages(
 
 /** Cancel human-facing pending mailbox rows without requiring a worker lease. */
 export async function cancelHumanFacingPendingMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     inboundMessageIds?: readonly string[];
@@ -657,7 +656,7 @@ export async function cancelHumanFacingPendingMessages(
 
 /** Drop pending mailbox rows by id without requiring a worker lease. */
 export async function dropPendingMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     inboundMessageIds: readonly string[];
@@ -675,7 +674,7 @@ export async function dropPendingMessages(
 
 /** Remove and return the pending Event input of a Conversation. */
 export async function takePendingEventMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     conversationStore?: ConversationStore;
@@ -704,7 +703,7 @@ export async function steerWebPendingMessages(args: {
 
 /** Mark the leased conversation as needing another queue-delivered slice. */
 export async function requestAnotherSlice(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     destination: InboundMessage["destination"];
@@ -721,7 +720,7 @@ export async function requestAnotherSlice(
 
 /** Begin a requested turn resume without releasing the current lease. */
 export async function beginConversationResume(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -739,7 +738,7 @@ export async function beginConversationResume(
 
 /** Release the durable execution lease without changing completion state. */
 export async function releaseConversationWork(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -803,7 +802,7 @@ async function runDeferredMove(
 
 /** Record one failed delivery attempt and dead-letter messages at their limit. */
 export async function recordAttemptFailure(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     inboundMessageIds: string[];
@@ -822,7 +821,7 @@ export async function recordAttemptFailure(
 
 /** Record a terminal failure completion for a leased conversation. */
 export async function deadLetterAttempt(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -838,7 +837,7 @@ export async function deadLetterAttempt(
 
 /** Recover an expired lease and persist the resulting retry state. */
 export async function clearExpiredConversationLease(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
     conversationId: string;

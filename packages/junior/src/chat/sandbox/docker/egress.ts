@@ -89,7 +89,7 @@ type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
   /** The app context that serves the container's requests. */
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">;
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   /** Container id. It is also the egress id that the credential token binds. */
   egressId: string;
   /** Container name. It is also the name of the container's own network. */
@@ -356,7 +356,7 @@ async function ownsAddress(route: Route, sourceIp: string): Promise<boolean> {
     const details = await dockerJson<{
       State: { Running: boolean };
       NetworkSettings: { Networks: Record<string, { IPAddress: string }> };
-    }>({ path: `/containers/${route.egressId}/json` });
+    }>(route.app, { path: `/containers/${route.egressId}/json` });
     return (
       details.State.Running &&
       details.NetworkSettings.Networks[route.name]?.IPAddress === sourceIp
@@ -603,12 +603,12 @@ export async function applyEgressPolicy(
       policy,
     });
     target = usesEgressRelay()
-      ? await ensureEgressRelay(container, proxy.ca, proxy.port)
+      ? await ensureEgressRelay(app, container, proxy.ca, proxy.port)
       : `${container.gateway}:${proxy.port}`;
   } else if (proxyPromise) {
     (await proxyPromise).routes.delete(container.ip);
   }
-  const result = await runRawExec(container.id, {
+  const result = await runRawExec(app, container.id, {
     cmd: ["sh", "-c", rulesScript(target)],
     root: true,
   });

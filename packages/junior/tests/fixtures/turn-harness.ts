@@ -10,7 +10,6 @@ import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { getAppContext, installAppContext } from "@/app/context";
-import { getChatConfig } from "@/chat/config";
 import {
   destinationSchema,
   exactDestinationKey,
@@ -291,12 +290,13 @@ export async function createTurnHarness({
   const engineCtx: EngineContext = {
     executor: fixture.sql,
     queue,
+    queueSecret: getAppContext().config.secrets.juniorSecret,
     state: getAppContext().state,
     owner: "worker-a",
     leaseMs,
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql },
-      getChatConfig().bot,
+      getAppContext().config.bot,
     ),
   };
   queue.mount(
@@ -304,20 +304,20 @@ export async function createTurnHarness({
     await turnWakeConsumer(engineCtx, {
       app: getAppContext(),
       client: emulatedModelClient(),
-      bot: getChatConfig().bot,
+      bot: getAppContext().config.bot,
       tools: typeof tools === "function" ? tools : staticTools(tools),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(engineCtx, recording.delivery, getChatConfig().bot),
+    turnEndedConsumer(engineCtx, recording.delivery, getAppContext()),
   );
   queue.mount(
     DELIVERY_RETRY_TOPIC,
     deliveryRetryConsumer(
       engineCtx,
       recording.delivery,
-      getChatConfig().bot.userName,
+      getAppContext().config.bot.userName,
     ),
   );
 

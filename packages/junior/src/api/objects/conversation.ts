@@ -20,11 +20,12 @@ import type { PrefetchedObjectCard } from "./link-types";
  * in. A link to no Conversation returns false.
  */
 export async function canViewConversationLink(
+  app: Pick<AppContext, "config">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
-  const conversationId = parseDashboardConversationLink(url.href);
+  const conversationId = parseDashboardConversationLink(app, url.href);
   if (!conversationId) return false;
   return (
     (await readConversationAccessFromSql(db, [conversationId], viewer)).get(
@@ -39,7 +40,7 @@ export async function canViewConversationLink(
  * nothing.
  */
 export async function resolveConversationLink(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
@@ -55,15 +56,15 @@ export async function resolveConversationLink(
  * each, in one batch of statements. Returns each link by `href`.
  */
 export async function prefetchConversationLinks(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],
 ): Promise<Map<string, PrefetchedObjectCard>> {
   const links = urls.flatMap((url) => {
-    const conversationId = parseDashboardConversationLink(url.href);
+    const conversationId = parseDashboardConversationLink(app, url.href);
     const canonicalUrl = conversationId
-      ? getDashboardConversationLink(conversationId)
+      ? getDashboardConversationLink(app, conversationId)
       : undefined;
     return conversationId && canonicalUrl
       ? [{ canonicalUrl, conversationId, href: url.href }]

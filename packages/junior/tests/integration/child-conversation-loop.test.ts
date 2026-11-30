@@ -167,7 +167,7 @@ describe("child Turns on the Conversation loop", () => {
         actor: EVENT_SYSTEM_ACTOR,
         credentialContext: {
           actor: EVENT_SYSTEM_ACTOR,
-          subject: bindTimerWatchCredentialSubject({
+          subject: bindTimerWatchCredentialSubject(getAppContext(), {
             conversationId: childId,
             userId: webTestActor.userId,
             watchId: "watch-1",

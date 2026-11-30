@@ -294,7 +294,7 @@ export function turnTerminalKey(turnId: string): string {
 }
 
 /** Build the Turn lifecycle that records Conversation events for `app`. */
-export function getTurnLifecycle(
+export function createTurnLifecycle(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "sql" | "state" | "stores"

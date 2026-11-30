@@ -42,7 +42,7 @@ async function tryRecordWorkspaceSwitchStat(
 }
 
 async function stopWorkspaceSnapshotWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   input: {
     conversationId: string;
     subscriptionId: string;

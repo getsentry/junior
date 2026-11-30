@@ -24,6 +24,7 @@ import {
 } from "@/chat/sentry-links";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -44,7 +45,9 @@ describe("sentry links", () => {
       projectId: "4501",
     });
 
-    expect(buildSentryEventUrl("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      buildSentryEventUrl(getAppContext(), "0123456789abcdef0123456789abcdef"),
+    ).toBe(
       "https://my-org.sentry.io/issues/?project=4501&query=0123456789abcdef0123456789abcdef",
     );
   });
@@ -57,7 +60,9 @@ describe("sentry links", () => {
       projectId: "4501",
     });
 
-    expect(buildSentryEventUrl("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      buildSentryEventUrl(getAppContext(), "0123456789abcdef0123456789abcdef"),
+    ).toBe(
       "https://sentry.example.com/organizations/my-org/issues/?project=4501&query=0123456789abcdef0123456789abcdef",
     );
   });
@@ -71,11 +76,14 @@ describe("sentry links", () => {
     });
 
     expect(
-      buildSentryEventUrl("0123456789abcdef0123456789abcdef"),
+      buildSentryEventUrl(getAppContext(), "0123456789abcdef0123456789abcdef"),
     ).toBeUndefined();
-    expect(formatSentryEventReference("0123456789abcdef0123456789abcdef")).toBe(
-      "`event_id=0123456789abcdef0123456789abcdef`",
-    );
+    expect(
+      formatSentryEventReference(
+        getAppContext(),
+        "0123456789abcdef0123456789abcdef",
+      ),
+    ).toBe("`event_id=0123456789abcdef0123456789abcdef`");
   });
 
   it("links failure references to the Sentry event", () => {
@@ -86,7 +94,12 @@ describe("sentry links", () => {
       projectId: "4501",
     });
 
-    expect(formatSentryEventReference("0123456789abcdef0123456789abcdef")).toBe(
+    expect(
+      formatSentryEventReference(
+        getAppContext(),
+        "0123456789abcdef0123456789abcdef",
+      ),
+    ).toBe(
       "[event_id=0123456789abcdef0123456789abcdef](https://my-org.sentry.io/issues/?project=4501&query=0123456789abcdef0123456789abcdef)",
     );
   });

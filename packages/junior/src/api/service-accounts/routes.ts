@@ -8,7 +8,6 @@ import {
   serviceAccountPlugins,
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
-import { getChatConfig } from "@/chat/config";
 import { logInfo } from "@/chat/logging";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { escapeHtml } from "@/api/html";
@@ -32,9 +31,13 @@ import { requireAdmin } from "../viewer";
  * The Vercel URL is not used here: it can name another host than the one
  * the Admin signed in on.
  */
-function callbackUrl(request: Request, provider: string): string {
+function callbackUrl(
+  app: Pick<AppContext, "config">,
+  request: Request,
+  provider: string,
+): string {
   const base =
-    getChatConfig().deployment.configuredBaseUrl ?? new URL(request.url).origin;
+    app.config.deployment.configuredBaseUrl ?? new URL(request.url).origin;
   return new URL(
     `api/service-accounts/${encodeURIComponent(provider)}/callback`,
     base.endsWith("/") ? base : `${base}/`,
@@ -73,7 +76,7 @@ function callbackPage(
  * also accepts only a sign-in that the same Admin started.
  */
 export function createServiceAccountRoutes(options: {
-  app: Pick<AppContext, "catalog" | "state">;
+  app: Pick<AppContext, "catalog" | "config" | "state">;
   botName: string;
 }): Hono<JuniorApiEnv> {
   const { botName } = options;
@@ -98,7 +101,7 @@ export function createServiceAccountRoutes(options: {
         options.app,
         {
           plugin: requirePlugin(options.app, provider),
-          redirectUrl: callbackUrl(context.req.raw, provider),
+          redirectUrl: callbackUrl(options.app, context.req.raw, provider),
           startedBy: context.get("viewer").email,
         },
       );

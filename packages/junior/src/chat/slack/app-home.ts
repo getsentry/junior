@@ -45,8 +45,10 @@ function loadDescriptionText(): string {
   return DEFAULT_DESCRIPTION_TEXT;
 }
 
-async function buildSkillsSummaryText(): Promise<string> {
-  const skills = (await discoverSkills()).filter(
+async function buildSkillsSummaryText(
+  app: Pick<AppContext, "config">,
+): Promise<string> {
+  const skills = (await discoverSkills(app)).filter(
     (skill) => !HIDDEN_HOME_SKILLS.has(skill.name),
   );
   if (skills.length === 0) {
@@ -78,7 +80,7 @@ function connectedAccountText(
 }
 
 async function hasConnectedMcpAccount(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
   plugin: PluginDefinition,
 ): Promise<boolean> {
@@ -107,7 +109,7 @@ export async function buildHomeView(
   userTokenStore: UserTokenStore,
 ): Promise<HomeView> {
   const descriptionText = loadDescriptionText();
-  const skillsSummaryText = await buildSkillsSummaryText();
+  const skillsSummaryText = await buildSkillsSummaryText(app);
   const providers = app.catalog.getProviders();
   const connections = await mapBounded(providers, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(

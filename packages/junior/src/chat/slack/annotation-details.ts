@@ -110,8 +110,12 @@ export async function presentSlackAnnotationDetails(
   const [annotation] = await readLiveAnnotations(app, identity.user, [saved]);
   const entity =
     annotation &&
-    renderSlackObjectCard(annotationCard(annotation), conversationId, "details")
-      .entity;
+    renderSlackObjectCard(
+      app,
+      annotationCard(annotation),
+      conversationId,
+      "details",
+    ).entity;
   if (!entity) {
     await missing();
     return;

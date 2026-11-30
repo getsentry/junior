@@ -21,7 +21,6 @@ import {
   type Event,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import type { TagAuthor } from "@/chat/input-tags";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -99,7 +98,10 @@ function isCoreIdentityProvider(provider: string): boolean {
   return provider === "junior" || isNativeIdentityProvider(provider);
 }
 
-function isSlackProfileDomainAllowed(profile: { email?: string }): boolean {
+function isSlackProfileDomainAllowed(
+  app: Pick<AppContext, "config">,
+  profile: { email?: string },
+): boolean {
   // Slack verifies the profile email, so only its domain is read. A person
   // with no email has no domain and is not allowed. Listed bots have no
   // email and are trusted before this check.
@@ -108,7 +110,7 @@ function isSlackProfileDomainAllowed(profile: { email?: string }): boolean {
   const allowed = isAllowedDomain(
     separator > 0 ? email?.slice(separator + 1) : undefined,
     {
-      allowedDomains: getChatConfig().trust.allowedDomains,
+      allowedDomains: app.config.trust.allowedDomains,
       ifNoDomains: "allow",
     },
   );
@@ -184,7 +186,7 @@ async function linkedMemberDecision(
   if (args.email && member.email?.trim().toLowerCase() !== args.email) {
     return { trusted: false, reason: "email_changed" };
   }
-  if (!isSlackProfileDomainAllowed(member)) {
+  if (!isSlackProfileDomainAllowed(app, member)) {
     return { trusted: false, reason: "domain_not_allowed" };
   }
   // The same names as on this person's Slack messages, so their Event
@@ -253,7 +255,7 @@ export async function isTrustedSlackAuthor(
 ): Promise<boolean> {
   const userId = parseSlackUserId(args.user);
   if (!userId || !args.teamId) return false;
-  const { allowedBotUserIds, allowedDomains } = getChatConfig().trust;
+  const { allowedBotUserIds, allowedDomains } = app.config.trust;
   if (args.isBot) return allowedBotUserIds.includes(userId);
   if (allowedBotUserIds.includes(userId) || allowedDomains.length === 0) {
     return true;
@@ -268,7 +270,7 @@ export async function isTrustedSlackAuthor(
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
       const trusted =
-        profile.id === userId && isSlackProfileDomainAllowed(profile);
+        profile.id === userId && isSlackProfileDomainAllowed(app, profile);
       return {
         value: trusted,
         ttlMs: trusted ? SLACK_TRUSTED_TTL_MS : SLACK_UNTRUSTED_TTL_MS,

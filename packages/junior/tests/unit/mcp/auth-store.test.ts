@@ -92,6 +92,7 @@ describe("MCP auth session store", () => {
     await state.set(
       key,
       encryptSecret(
+        getAppContext(),
         JSON.stringify({ ...buildSession("legacy-auth"), schemaVersion: 1 }),
         key,
       ),

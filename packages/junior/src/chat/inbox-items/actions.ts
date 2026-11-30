@@ -331,7 +331,7 @@ export async function actOnInboxItem(
  * the provider's webhook closed it first and this dismiss took that over.
  */
 async function leavePluginItemOnDismiss(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   item: InboxItem,
   user: User,
   nowMs: number,

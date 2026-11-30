@@ -728,11 +728,7 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(
-        engine.engineCtx,
-        recording.delivery,
-        getAppContext().config.bot,
-      ),
+      turnEndedConsumer(engine.engineCtx, recording.delivery, getAppContext()),
     );
   });
 

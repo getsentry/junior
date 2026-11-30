@@ -118,7 +118,7 @@ const noProviderCall = () =>
 const NO_PROVIDER_EGRESS: PluginEgress = { fetch: noProviderCall };
 const NO_PROVIDER_MCP: PluginViewerMcp = { callTool: noProviderCall };
 
-function coreLinkTypes(): ObjectLinkType[] {
+function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
   // Slack runtime is in core until Slack is a plugin.
   const slack: ObjectLinkType = {
     // Slack reads do not go through plugin egress.
@@ -131,9 +131,9 @@ function coreLinkTypes(): ObjectLinkType[] {
     owner: "junior",
     resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
   };
-  const automations = getDashboardLinkFilter("/automations/*");
-  const conversations = getDashboardLinkFilter("/conversations/*");
-  const people = getDashboardLinkFilter("/people/*");
+  const automations = getDashboardLinkFilter(app, "/automations/*");
+  const conversations = getDashboardLinkFilter(app, "/conversations/*");
+  const people = getDashboardLinkFilter(app, "/people/*");
   // Any other public page. Its filters are the least specific.
   const webPages = webPageLinkType();
   // These links need the dashboard: each card links to a dashboard page.
@@ -156,7 +156,7 @@ function coreLinkTypes(): ObjectLinkType[] {
       cacheCards: true,
       cacheOnlyReads: true,
       canView: (app, viewer, url) =>
-        canViewConversationLink(app.sql.db(), viewer, url),
+        canViewConversationLink(app, app.sql.db(), viewer, url),
       filters: [conversations],
       objectTypes: ["conversation"],
       owner: "junior",
@@ -253,7 +253,8 @@ function objectLinkContext(
       pluginAuth: { async handleAuthRequired() {} },
     }),
     // The width of web page thumbnails, so every card looks the same.
-    imagePath: (ref, version) => imagePath({ ref, source: name }, 640, version),
+    imagePath: (ref, version) =>
+      imagePath(app, { ref, source: name }, 640, version),
     findPerson: (account) => resolvePersonByAccount(app, app.sql.db(), account),
     log: createPluginLogger(name),
     plugin: { name },
@@ -323,9 +324,13 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
  * claim the same URLs, so app setup fails at load time.
  */
 export function readObjectLinkTypes(
+  app: Pick<AppContext, "config">,
   plugins: readonly PluginRegistration[],
 ): ObjectLinkType[] {
-  const linkTypes = [...coreLinkTypes(), ...plugins.flatMap(pluginLinkTypes)];
+  const linkTypes = [
+    ...coreLinkTypes(app),
+    ...plugins.flatMap(pluginLinkTypes),
+  ];
   assertNoObjectLinkConflicts(linkTypes);
   return linkTypes;
 }
@@ -338,9 +343,9 @@ export function readObjectLinkTypes(
  * a pull request, names no type from the URL alone.
  */
 export function readLinkObjectType(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   url: string,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app.plugins),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
 ): ObjectType | undefined {
   if (!URL.canParse(url)) return undefined;
   const objectTypes = findObjectLinkType(linkTypes, new URL(url))?.objectTypes;
@@ -415,7 +420,10 @@ export async function viewerCanViewPluginLink(
   url: URL,
   plugin: string,
 ): Promise<boolean> {
-  const linkType = findObjectLinkType(readObjectLinkTypes(app.plugins), url);
+  const linkType = findObjectLinkType(
+    readObjectLinkTypes(app, app.plugins),
+    url,
+  );
   if (linkType?.owner !== plugin) return false;
   return await withCardReadDeadline(async (signal) => {
     const read = { now: true, signal } as const;
@@ -476,7 +484,7 @@ export async function resolveObjectLinks(
   urls: readonly string[],
   read: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Array<{ object: OwnedObjectAnnotation; url: string }>> {
-  const linkTypes = readObjectLinkTypes(app.plugins);
+  const linkTypes = readObjectLinkTypes(app, app.plugins);
   const links = [...new Set(urls)].flatMap((url) => {
     const parsed = URL.canParse(url) ? new URL(url) : undefined;
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);

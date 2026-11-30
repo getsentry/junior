@@ -53,7 +53,9 @@ export function registerSearchAutomationsTool(
         automationListQuerySchema.parse({ page, q, scope, skill, state }),
       );
       return mcpToolResult({
-        automations: list.automations.map(mcpAutomation),
+        automations: list.automations.map((automation) =>
+          mcpAutomation(app, automation),
+        ),
         total: list.total,
       });
     },

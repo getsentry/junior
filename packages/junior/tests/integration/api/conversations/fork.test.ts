@@ -13,7 +13,7 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openConversationProjection } from "@/chat/conversations/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/conversations/provenance";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeConversationFixture } from "../../../fixtures/conversation";
 import {
   juniorAttachments,
@@ -82,7 +82,7 @@ async function storeAnsweredTurn(
     });
   }
   const events = getAppContext().stores.events;
-  const lifecycle = getTurnLifecycle(getAppContext());
+  const lifecycle = createTurnLifecycle(getAppContext());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
   await events.append(conversationId, [

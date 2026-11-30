@@ -55,7 +55,6 @@ import {
   consumeSandboxEgressPermissionDeniedSignal,
   createSandboxEgressCredentialToken,
 } from "@/chat/sandbox/egress/session";
-import { getChatConfig } from "@/chat/config";
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
 import { disconnectStateAdapter } from "@/chat/state/adapter";
 import type { CredentialSubject } from "@/chat/credentials/context";
@@ -142,7 +141,7 @@ function installPlugins(...plugins: InlinePluginManifestDefinition[]): void {
 }
 
 function setSandboxEgressUserActor(userId = ACTOR_ID): void {
-  activeCredentialToken = createSandboxEgressCredentialToken({
+  activeCredentialToken = createSandboxEgressCredentialToken(getAppContext(), {
     credentials: { actor: { type: "user", userId } },
     egressId: EGRESS_ID,
     ttlMs: 60_000,
@@ -153,7 +152,7 @@ function setSandboxEgressSystemActor(input?: {
   name?: string;
   subject?: CredentialSubject;
 }): void {
-  activeCredentialToken = createSandboxEgressCredentialToken({
+  activeCredentialToken = createSandboxEgressCredentialToken(getAppContext(), {
     credentials: {
       actor: { platform: "system", name: input?.name ?? "scheduler" },
       ...(input?.subject ? { subject: input.subject } : undefined),
@@ -271,7 +270,7 @@ describe("sandbox egress proxy composition", () => {
   it("builds provider-neutral egress policy for provider domains", () => {
     expect(matchesSandboxEgressDomain("SENTRY.IO", "sentry.io")).toBe(true);
     expect(matchesSandboxEgressDomain("eu.sentry.io", "sentry.io")).toBe(false);
-    const token = createSandboxEgressCredentialToken({
+    const token = createSandboxEgressCredentialToken(getAppContext(), {
       credentials: { actor: { type: "user", userId: ACTOR_ID } },
       egressId: EGRESS_ID,
       ttlMs: 60_000,
@@ -319,14 +318,14 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("does not reuse Slack signing secret for sandbox egress tokens", () => {
-    const config = getChatConfig();
+    const config = getAppContext().config;
     patchConfig({
       secrets: { ...config.secrets, juniorSecret: undefined },
       slack: { ...config.slack, signingSecret: "test-slack-signing-secret" },
     });
 
     expect(() =>
-      createSandboxEgressCredentialToken({
+      createSandboxEgressCredentialToken(getAppContext(), {
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -384,18 +383,21 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("rejects unbound delegated credential subjects under signed egress contexts", async () => {
-    activeCredentialToken = createSandboxEgressCredentialToken({
-      credentials: {
-        actor: { platform: "system", name: "scheduler" },
-        subject: {
-          type: "user",
-          userId: ACTOR_ID,
-          allowedWhen: "private-direct-conversation",
-        } as any,
+    activeCredentialToken = createSandboxEgressCredentialToken(
+      getAppContext(),
+      {
+        credentials: {
+          actor: { platform: "system", name: "scheduler" },
+          subject: {
+            type: "user",
+            userId: ACTOR_ID,
+            allowedWhen: "private-direct-conversation",
+          } as any,
+        },
+        egressId: EGRESS_ID,
+        ttlMs: 60_000,
       },
-      egressId: EGRESS_ID,
-      ttlMs: 60_000,
-    });
+    );
 
     const response = await proxy(
       egressRequest({
@@ -913,11 +915,14 @@ describe("sandbox egress proxy composition", () => {
   });
 
   it("rejects credential context tokens from a different sandbox session", async () => {
-    activeCredentialToken = createSandboxEgressCredentialToken({
-      credentials: { actor: { type: "user", userId: ACTOR_ID } },
-      egressId: "different-egress-session",
-      ttlMs: 60_000,
-    });
+    activeCredentialToken = createSandboxEgressCredentialToken(
+      getAppContext(),
+      {
+        credentials: { actor: { type: "user", userId: ACTOR_ID } },
+        egressId: "different-egress-session",
+        ttlMs: 60_000,
+      },
+    );
     mockSentryLease();
 
     const response = await proxy(egressRequest());

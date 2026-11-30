@@ -179,7 +179,7 @@ async function getActiveConversationTurnId(
 
 /** Return the web and event mailbox Turns that are paused or running. */
 export async function listActiveMailboxTurns(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<TurnRecord[]> {
   const summaries = (await listTurnSummaries(app, conversationId)).filter(
@@ -213,7 +213,7 @@ export async function listActiveMailboxTurns(
  * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
  */
 export async function listActiveMailboxTurnSources(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationIds: readonly string[],
 ): Promise<Map<string, Array<Source | undefined>>> {
   const limit = pLimit(FAN_OUT_CONCURRENCY);
@@ -272,7 +272,7 @@ function isActiveMailboxTurn(
 
 /** Return the active web or event mailbox Turn. */
 async function getActiveMailboxTurnId(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<string | undefined> {
   const active = await listActiveMailboxTurns(app, conversationId);
@@ -450,7 +450,7 @@ export type MailboxTurnWork =
  * Saved Actor data identifies a resumed event Turn.
  */
 export async function resolveMailboxTurnWork(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   context: ConversationWorkerContext,
 ): Promise<MailboxTurnWork | undefined> {
   const batch = parseWebMessages(context.attempt.messages);

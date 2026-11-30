@@ -7,7 +7,7 @@ import { completeAcpAuthorization } from "@/api/acp/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
 import { createAcpConversations } from "@/api/acp/conversations";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
   closeConversationFixture,
@@ -802,7 +802,7 @@ describe("remote ACP recovery", () => {
     if (second.status !== "accepted") {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
-    await getTurnLifecycle(getAppContext()).start({
+    await createTurnLifecycle(getAppContext()).start({
       conversationId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],

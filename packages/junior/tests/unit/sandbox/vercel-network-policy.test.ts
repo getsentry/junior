@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -21,7 +22,7 @@ describe("toVercelNetworkPolicy", () => {
 
   it("forwards credentialed domains and transforms trace domains", () => {
     expect(
-      toVercelNetworkPolicy({
+      toVercelNetworkPolicy(getAppContext(), {
         credentialEgress: {
           credentialToken: "signed-token",
           domains: ["us.sentry.io", "sentry.io"],
@@ -44,8 +45,12 @@ describe("toVercelNetworkPolicy", () => {
   });
 
   it("keeps every other domain open", () => {
-    expect(toVercelNetworkPolicy("allow-all")).toBe("allow-all");
-    expect(toVercelNetworkPolicy({})).toEqual({ allow: { "*": [] } });
+    expect(toVercelNetworkPolicy(getAppContext(), "allow-all")).toBe(
+      "allow-all",
+    );
+    expect(toVercelNetworkPolicy(getAppContext(), {})).toEqual({
+      allow: { "*": [] },
+    });
   });
 
   it("fails without a public callback URL for credentialed domains", () => {
@@ -55,7 +60,7 @@ describe("toVercelNetworkPolicy", () => {
     useConfig();
 
     expect(() =>
-      toVercelNetworkPolicy({
+      toVercelNetworkPolicy(getAppContext(), {
         credentialEgress: {
           credentialToken: "signed-token",
           domains: ["sentry.io"],

@@ -8,7 +8,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
 
 const RUN_LIST_PREFIX = "junior:event_automation_runs:v1";
 // Extra entries kept past the cap. A run looks for its own entry, so it must
@@ -27,19 +26,20 @@ function runListKey(automationId: string): string {
   return `${RUN_LIST_PREFIX}:${automationId}`;
 }
 
-function runListMaxLength(): number {
-  return getChatConfig().bot.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
+function runListMaxLength(app: Pick<AppContext, "config">): number {
+  return app.config.bot.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
 }
 
 async function appendRunEntry(
+  app: Pick<AppContext, "config">,
   state: StateAdapter,
   automationId: string,
   entry: RunEntry,
 ): Promise<void> {
   await state.connect();
   await state.appendToList(runListKey(automationId), entry, {
-    maxLength: runListMaxLength(),
-    ttlMs: getChatConfig().bot.eventAutomationRunWindowMs,
+    maxLength: runListMaxLength(app),
+    ttlMs: app.config.bot.eventAutomationRunWindowMs,
   });
 }
 
@@ -61,12 +61,12 @@ function describeRunWindow(windowMs: number): string {
 }
 
 /** Reason stored on an Event automation that the run limit blocked. */
-export function eventAutomationRunLimitReason(): string {
-  const window = describeRunWindow(
-    getChatConfig().bot.eventAutomationRunWindowMs,
-  );
+export function eventAutomationRunLimitReason(
+  app: Pick<AppContext, "config">,
+): string {
+  const window = describeRunWindow(app.config.bot.eventAutomationRunWindowMs);
   return (
-    `This automation reached its limit of ${getChatConfig().bot.maxEventAutomationRuns} runs per ${window}. ` +
+    `This automation reached its limit of ${app.config.bot.maxEventAutomationRuns} runs per ${window}. ` +
     "Check that its trigger is not too broad, then resume it."
   );
 }
@@ -89,7 +89,7 @@ function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
  * they count as one run.
  */
 export async function admitEventAutomationRun(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   args: {
     automationId: string;
     nowMs: number;
@@ -108,13 +108,12 @@ export async function admitEventAutomationRun(
     return { entries, length: values.length };
   };
   if (!hasRunKey((await readEntries()).entries, args.runKey)) {
-    await appendRunEntry(state, args.automationId, {
+    await appendRunEntry(app, state, args.automationId, {
       atMs: args.nowMs,
       id: args.runKey,
     });
   }
-  const windowStartMs =
-    args.nowMs - getChatConfig().bot.eventAutomationRunWindowMs;
+  const windowStartMs = args.nowMs - app.config.bot.eventAutomationRunWindowMs;
   const { entries, length } = await readEntries();
   // Only runs after the last reset count. A retry finds its entry there too,
   // so a resume or revive also clears the answer for an earlier delivery.
@@ -127,7 +126,7 @@ export async function admitEventAutomationRun(
   const oldest = entries[0];
   const full =
     lastReset === -1 &&
-    length >= runListMaxLength() &&
+    length >= runListMaxLength(app) &&
     oldest !== undefined &&
     "atMs" in oldest &&
     oldest.atMs > windowStartMs;
@@ -138,7 +137,7 @@ export async function admitEventAutomationRun(
       runKeys.add(entry.id);
     }
     if (entry.id === args.runKey) {
-      return full || runKeys.size > getChatConfig().bot.maxEventAutomationRuns
+      return full || runKeys.size > app.config.bot.maxEventAutomationRuns
         ? "limited"
         : "allowed";
     }
@@ -156,8 +155,8 @@ export async function admitEventAutomationRun(
  * old full count and block it again.
  */
 export async function clearEventAutomationRuns(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   automationId: string,
 ): Promise<void> {
-  await appendRunEntry(app.state, automationId, { reset: true });
+  await appendRunEntry(app, app.state, automationId, { reset: true });
 }

@@ -122,7 +122,7 @@ describe("oauth callback integration", () => {
     const callback = await startLocalOAuthCallbackServer(app);
 
     try {
-      const state = await createLocalOAuthState(callback.port);
+      const state = await createLocalOAuthState(app, callback.port);
       const authorizationUrl = `https://example.com/authorize?state=${encodeURIComponent(state)}`;
       await stateAdapterModule.getStateAdapter().set(`oauth-state:${state}`, {
         userId: "local-cli",

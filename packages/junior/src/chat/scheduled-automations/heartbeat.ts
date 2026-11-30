@@ -390,7 +390,7 @@ export async function runScheduledAutomationHeartbeat(
     }
 
     const skill = task.task.kind === "skill" ? task.task.skill : undefined;
-    if (skill && !(await findAutomationSkill(skill))) {
+    if (skill && !(await findAutomationSkill(app, skill))) {
       await finishClaimedRun(app, {
         db,
         errorMessage: missingAutomationSkillReason(skill),

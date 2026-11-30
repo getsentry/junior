@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { getChatConfig } from "@/chat/config";
 import { logWarn, withLogContext, withSpan } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import { type QueueMessageMetadata } from "@/chat/queue/provider";
@@ -60,7 +59,8 @@ function parseConversationQueueMessage(
 
 /** Resolve queue visibility so redelivery waits past the host timeout boundary. */
 export function resolveConversationWorkVisibilityTimeoutSeconds(
-  functionMaxDurationSeconds = getChatConfig().functionMaxDurationSeconds,
+  app: Pick<AppContext, "config">,
+  functionMaxDurationSeconds = app.config.functionMaxDurationSeconds,
 ): number {
   return (
     functionMaxDurationSeconds +
@@ -200,7 +200,7 @@ function conversationWorkCallback(
       isConversationQueueMessageRejectedError(error) ? error.reason : undefined,
     // Kill switch must ack before sign checks so a missing secret cannot retry.
     skip: (metadata) => {
-      if (getChatConfig().conversationWorkEnabled) {
+      if (app.config.conversationWorkEnabled) {
         return false;
       }
       logWarn("conversation.work.processing.disabled", {
@@ -214,10 +214,10 @@ function conversationWorkCallback(
     run: async (message, metadata) => {
       await processConversationQueueMessage(app, message, options, metadata);
     },
-    verify: verifyConversationQueueMessage,
+    verify: (value) => verifyConversationQueueMessage(app, value),
     visibilityTimeoutSeconds:
       options.visibilityTimeoutSeconds ??
-      resolveConversationWorkVisibilityTimeoutSeconds(),
+      resolveConversationWorkVisibilityTimeoutSeconds(app),
   });
 }
 

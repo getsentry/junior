@@ -18,7 +18,7 @@ import type {
 
 /** Build the context fields that every plugin hook receives. */
 export function basePluginContext(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
 ) {
   const name = plugin.manifest.name;

@@ -208,7 +208,10 @@ describe("connections API", () => {
     );
     const legacyUserId = legacyWebActorUserId("person@example.com");
     // Read the raw keys: the runtime store moves legacy tokens on read.
-    const rawStore = new StateAdapterTokenStore(getStateAdapter());
+    const rawStore = new StateAdapterTokenStore(
+      getAppContext(),
+      getStateAdapter(),
+    );
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "legacy-access",
       account: { id: "eval-account-1", label: "person" },

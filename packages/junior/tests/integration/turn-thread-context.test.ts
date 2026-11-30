@@ -2,7 +2,6 @@ import type { Message } from "chat";
 import { getAppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { getChatConfig } from "@/chat/config";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import { juniorTurns } from "@/db/schema";
 import {
@@ -166,7 +165,7 @@ describe("the thread context of a core Turn", () => {
     harness = await createTurnHarness();
     // The vision model answers through the AI Gateway.
     await installGateway();
-    const visionModel = getChatConfig().bot.visionModelId;
+    const visionModel = getAppContext().config.bot.visionModelId;
     await setModelReplies([
       {
         match: { model: visionModel ?? undefined },

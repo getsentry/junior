@@ -21,7 +21,7 @@ export async function GET(
   >,
   options: { attachmentStorage?: AttachmentStorage } = {},
 ): Promise<Response> {
-  if (!verifySchedulerRequest(request)) {
+  if (!verifySchedulerRequest(app, request)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

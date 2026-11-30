@@ -40,7 +40,7 @@ export async function findTurnSkills(
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
   const [available, conversationSkillNames] = await Promise.all([
-    discoverRunSkills({}),
+    discoverRunSkills(getAppContext(), {}),
     loadConversationSkillNames(getAppContext(), turn.conversationId),
   ]);
   return {

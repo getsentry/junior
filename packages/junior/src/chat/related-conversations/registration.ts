@@ -11,7 +11,7 @@ export const RELATED_CONVERSATIONS_REGISTRATION_NAME = "related-conversations";
  * runs without this context.
  */
 export function relatedConversationsRegistration(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
 ): PluginRegistration {
   return {
     manifest: {

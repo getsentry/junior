@@ -12,7 +12,7 @@ import { createCache } from "@/chat/state/cache";
  * reads of one request, such as a page of cards.
  */
 export function createPluginCache(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: string,
   onStale?: (storedAtMs: number) => void,
   reads?: BatchedReads,

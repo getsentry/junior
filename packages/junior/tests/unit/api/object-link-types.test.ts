@@ -7,6 +7,7 @@ import { findObjectLinkType } from "@/api/objects/link-types";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import { getAppContext } from "@/app/context";
 
 useAppContext();
 
@@ -25,7 +26,10 @@ function plugin(name: string, filters: ObjectLinkFilter[]) {
 }
 
 function ownerOf(url: string, plugins: ReturnType<typeof plugin>[]) {
-  return findObjectLinkType(readObjectLinkTypes(plugins), new URL(url))?.owner;
+  return findObjectLinkType(
+    readObjectLinkTypes(getAppContext(), plugins),
+    new URL(url),
+  )?.owner;
 }
 
 describe("object link types", () => {
@@ -71,7 +75,7 @@ describe("object link types", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const types = readObjectLinkTypes([]);
+    const types = readObjectLinkTypes(getAppContext(), []);
     expect(
       [
         "https://junior.example.com/conversations/slack%3AC1%3A1.2",
@@ -91,13 +95,13 @@ describe("object link types", () => {
 
   it("rejects two link types that claim the same URLs", () => {
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(getAppContext(), [
         plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
         plugin("second", [{ host: "x.com", pathPattern: "/jack/*/*" }]),
       ]),
     ).toThrow(/"first\/item" and "second\/item" claim the same URLs/);
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(getAppContext(), [
         plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
         plugin("second", [{ host: "x.com", pathPattern: "/*/likes/*" }]),
       ]),
@@ -110,13 +114,13 @@ describe("object link types", () => {
       target: { param: "continue", filters: [{ host }] },
     });
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(getAppContext(), [
         plugin("first", [chooser("calendar.example.com")]),
         plugin("second", [chooser("docs.example.com")]),
       ]),
     ).not.toThrow();
     expect(() =>
-      readObjectLinkTypes([
+      readObjectLinkTypes(getAppContext(), [
         plugin("first", [chooser("calendar.example.com")]),
         plugin("second", [chooser("calendar.example.com")]),
       ]),
@@ -133,7 +137,7 @@ describe("object link types", () => {
       { host: "calendar.example.com", pathPrefix: "/r" },
     ]) {
       expect(() =>
-        readObjectLinkTypes([
+        readObjectLinkTypes(getAppContext(), [
           plugin("first", [chooserOf(broad)]),
           plugin("second", [
             chooserOf({ host: "calendar.example.com", path: "/r/event" }),
@@ -148,7 +152,9 @@ describe("object link types", () => {
       },
     });
     expect(() =>
-      readObjectLinkTypes([plugin("mail", [{ scheme: "mailto" }])]),
+      readObjectLinkTypes(getAppContext(), [
+        plugin("mail", [{ scheme: "mailto" }]),
+      ]),
     ).toThrow(/"junior\/person" and "mail\/item"/);
   });
 });

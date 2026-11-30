@@ -55,7 +55,7 @@ function askedInboxItem(
  * an Inbox item does not count.
  */
 export async function readPendingWork(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
   messages: Context["messages"],
   final: AssistantMessage,

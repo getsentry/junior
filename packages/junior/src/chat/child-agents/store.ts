@@ -34,7 +34,7 @@ export async function getChildAgentLabel(
  * parent as a message, not as the child's result.
  */
 export async function childAgentStillWorks(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<boolean> {
   if ((await listOpenChildAgents(app, conversationId)).length > 0) {

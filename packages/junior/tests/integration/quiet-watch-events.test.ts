@@ -8,7 +8,7 @@ import { createAndEnqueueConversation } from "@/chat/conversations/web-input";
 import { getSpaceRoot } from "@/chat/spaces/root";
 import { setConversationSpace } from "@/chat/spaces/conversations";
 import { createSpace } from "@/chat/spaces/store";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import { closeDb } from "@/chat/db";
 import { ingestEvent } from "@/chat/events/ingest";
 import { createWatch, listWatches } from "@/chat/events/store";
@@ -174,7 +174,7 @@ async function merge(): Promise<void> {
 
 /** Start the next Turn and return its runtime turn context. */
 async function nextTurnContext(turnId: string): Promise<string> {
-  await getTurnLifecycle(getAppContext()).start({
+  await createTurnLifecycle(getAppContext()).start({
     conversationId: CONVERSATION_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],

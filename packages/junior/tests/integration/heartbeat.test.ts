@@ -50,7 +50,7 @@ function createTestHeartbeatContext(
   return createHeartbeatContext({
     ...args,
     conversationWorkQueue,
-    sendPluginTask: createVercelPluginTaskSender(getAppContext()),
+    sendPluginTask: createVercelPluginTaskSender(args.app),
     dispatchForIdentity: createIdentityDispatcher(getAppContext(), {
       conversationWorkQueue: () => conversationWorkQueue,
     }),

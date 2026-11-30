@@ -151,7 +151,10 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardConversationLink(tool.conversationId);
+      const conversationUrl = getDashboardConversationLink(
+        app,
+        tool.conversationId,
+      );
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",

@@ -93,7 +93,7 @@ describe("web page cards", () => {
     const thumbnail =
       facts?.type === "web_page" ? facts.thumbnailUrl : undefined;
     const id = thumbnail?.match(/^\/api\/images\/([^?]+)\?w=640$/)?.[1];
-    expect(id && decodeImageId(id)).toEqual({
+    expect(id && decodeImageId(getAppContext(), id)).toEqual({
       ref: "https://i.ytimg.com/vi/demo/hqdefault.jpg",
       source: "public",
     });
@@ -309,7 +309,7 @@ describe("web page cards", () => {
     const thumbnail =
       facts?.type === "web_page" ? facts.thumbnailUrl : undefined;
     const id = thumbnail?.match(/^\/api\/images\/([^?]+)\?w=640$/)?.[1];
-    expect(id && decodeImageId(id)).toEqual({
+    expect(id && decodeImageId(getAppContext(), id)).toEqual({
       ref: "https://cdn.example.com/secure.png",
       source: "public",
     });

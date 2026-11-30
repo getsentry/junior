@@ -84,7 +84,7 @@ export function egressBash(credentials: CredentialContext): ToolDefinition {
         }),
         egressId,
         upstreamUrl: new URL(ISSUES_URL),
-        credentialToken: createSandboxEgressCredentialToken({
+        credentialToken: createSandboxEgressCredentialToken(getAppContext(), {
           credentials,
           egressId,
         }),

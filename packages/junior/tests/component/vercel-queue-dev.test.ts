@@ -2,7 +2,6 @@ import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageMetadata, QueueClient } from "@vercel/queue";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
-import { getChatConfig } from "@/chat/config";
 import {
   createVercelPluginTaskCallback,
   pluginTaskId,
@@ -218,7 +217,7 @@ describe("plugin task Vercel queue integration", () => {
     expect(mocks.processPluginTask).not.toHaveBeenCalled();
 
     useConfig({ secrets: { juniorSecret: "plugin-task-secret" } });
-    const signedMessage = signPluginTaskQueueMessage(message);
+    const signedMessage = signPluginTaskQueueMessage(app, message);
     await expect(handler(signedMessage, metadata)).resolves.toBeUndefined();
     expect(mocks.processPluginTask).toHaveBeenCalledWith(message, {
       app,
@@ -315,7 +314,7 @@ describe("Turn wake Vercel queue integration", () => {
     // createApp installs the host's max duration after this module loads.
     useConfig({ functionMaxDurationSeconds: 600 });
 
-    const chatConfig = getChatConfig();
+    const chatConfig = getAppContext().config;
     const engineCtx = createEngineContext(getAppContext());
     engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {

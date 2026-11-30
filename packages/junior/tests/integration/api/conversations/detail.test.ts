@@ -732,7 +732,7 @@ describe("conversation detail API", () => {
       await migrateSchema(fixture.sql);
       const dispatch = await createAgentDispatchTestRecord(
         "source-task-detail",
-        bindScheduledAutomationCredentialSubject({
+        bindScheduledAutomationCredentialSubject(getAppContext(), {
           plugin: "scheduler",
           subject: {
             type: "user",

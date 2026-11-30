@@ -148,6 +148,7 @@ export function getPluginTools(
         })
       : undefined;
     const dashboardConversationUrl = getDashboardConversationLink(
+      context.app,
       context.conversationId,
     );
     const slackContext: SlackToolRegistrationHookContext | undefined =

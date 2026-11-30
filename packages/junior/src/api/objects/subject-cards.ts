@@ -50,10 +50,10 @@ export interface ObjectCardView {
  * the link, else the host of the link. Undefined without a link.
  */
 export function ownerLinkLabel(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   plugin: string,
   url: string | null | undefined,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app.plugins),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
 ): string | undefined {
   const parsed = url ? URL.parse(url) : null;
   if (!parsed) return undefined;
@@ -84,7 +84,7 @@ export async function resolveObjectCards(
     subjects.length > 0
       ? await readSubjectLinks(app, app.sql.db(), subjects)
       : new Map<string, string>();
-  const linkTypes = readObjectLinkTypes(app.plugins);
+  const linkTypes = readObjectLinkTypes(app, app.plugins);
   const labels: Array<string | undefined> = [];
   const urls = sources.map((source, index) => {
     const url =

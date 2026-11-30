@@ -21,7 +21,7 @@ useAppContext();
 const failTurn = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("@/chat/conversations/turn-lifecycle", () => ({
-  getTurnLifecycle: () => ({ fail: failTurn }),
+  createTurnLifecycle: () => ({ fail: failTurn }),
 }));
 
 interface TestState {

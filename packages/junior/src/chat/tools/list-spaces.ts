@@ -6,6 +6,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import type { AppContext } from "@/app/context-types";
 
 const spaceMatchSchema = z
   .object({
@@ -45,8 +46,11 @@ export const listSpacesToolDefinition = zodToolDefinition({
   }),
 });
 
-function spaceMatch(space: Space): z.output<typeof spaceMatchSchema> {
-  const url = getDashboardSpaceLink(space.id);
+function spaceMatch(
+  app: Pick<AppContext, "config">,
+  space: Space,
+): z.output<typeof spaceMatchSchema> {
+  const url = getDashboardSpaceLink(app, space.id);
   return {
     id: space.id,
     name: space.name,
@@ -83,7 +87,7 @@ export function createListSpacesTool(
             (space) =>
               space.visibility === "public" || space.id === context.spaceId,
           )
-          .map(spaceMatch),
+          .map((space) => spaceMatch(context.app, space)),
       };
     },
   });

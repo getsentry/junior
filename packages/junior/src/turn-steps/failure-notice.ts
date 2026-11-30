@@ -2,7 +2,7 @@
 // sent to the Turn's Destination after its replies. Like main's, it is a
 // visible message only and never enters the agent history.
 import { destinationSchema } from "@sentry/junior-plugin-api";
-import type { BotConfig } from "@/chat/config";
+import type { AppContext } from "@/app/context-types";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { logException } from "@/chat/logging";
 import {
@@ -20,22 +20,17 @@ import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
 
-/** The bot config that authors the notice and names its models. */
-export type FailureNoticeBot = Pick<
-  BotConfig,
-  "userName" | "modelId" | "guardianModelId"
->;
-
 /**
  * Writes the failure notice of a failed Turn that ran, and its outbox row
  * when the Turn has a Destination. A rerun writes neither again. Call it
  * before the Turn's replies are delivered, so the notice goes out last.
  */
 export async function recordFailureNotice(
+  app: Pick<AppContext, "config">,
   engineCtx: Pick<EngineContext, "executor" | "state">,
   message: { conversationId: string; turnId: string },
-  bot: FailureNoticeBot,
 ): Promise<void> {
+  const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
   if (turn?.state !== "failed" || !turn.startedAt) {
     return;
@@ -50,7 +45,7 @@ export async function recordFailureNotice(
   if (!eventId) {
     return;
   }
-  const text = failureNoticeText(turn, eventId, bot);
+  const text = failureNoticeText(app, turn, eventId);
   const { executor } = engineCtx;
   await executor.transaction(async () => {
     const place = await findTurnPlace({ executor }, turn.turnId);
@@ -76,13 +71,14 @@ export async function recordFailureNotice(
 
 // Main's text for each stored failure. A model failure names its provider.
 function failureNoticeText(
+  app: Pick<AppContext, "config">,
   turn: TurnRecord,
   eventId: string,
-  bot: FailureNoticeBot,
 ): string {
+  const bot = app.config.bot;
   const reason = turn.failureReason;
   if (reason === "execution_limit") {
-    return buildTurnLimitResponse(eventId);
+    return buildTurnLimitResponse(app, eventId);
   }
   if (reason === "action_review_unavailable") {
     // The stored reason keeps no provider kind, so the wording is generic.
@@ -92,19 +88,21 @@ function failureNoticeText(
     });
     return (
       buildProviderFailureResponse(
+        app,
         new ToolActionReviewUnavailableError({ cause: providerError }),
         eventId,
-      ) ?? buildTurnFailureResponse(eventId)
+      ) ?? buildTurnFailureResponse(app, eventId)
     );
   }
   const kind = providerKind(turn);
   return (
     (kind &&
       buildProviderFailureResponse(
+        app,
         createProviderError(new Error(kind), { kind, modelId: bot.modelId }),
         eventId,
       )) ??
-    buildTurnFailureResponse(eventId)
+    buildTurnFailureResponse(app, eventId)
   );
 }
 

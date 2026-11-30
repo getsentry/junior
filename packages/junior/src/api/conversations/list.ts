@@ -845,6 +845,7 @@ export async function readConversationFeedFromSql(
       const links =
         access?.canViewPrivateContent && row.links
           ? pickFeedLinks(
+              app,
               conversation.conversationId,
               row.links,
               annotationUrls(

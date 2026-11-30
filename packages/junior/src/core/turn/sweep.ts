@@ -28,7 +28,10 @@ type Stalled = {
  * and of inputs that no placement will reach, and ends expired waits.
  */
 export async function sweepTurns(
-  ctx: Pick<EngineContext, "executor" | "queue" | "reportTurnEnded">,
+  ctx: Pick<
+    EngineContext,
+    "executor" | "queue" | "reportTurnEnded" | "queueSecret"
+  >,
 ): Promise<void> {
   await withSpan(
     "turn.sweep",

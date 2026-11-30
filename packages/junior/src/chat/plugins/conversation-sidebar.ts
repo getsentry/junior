@@ -11,7 +11,7 @@ import { mapBounded } from "@/chat/fan-out";
 
 /** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listConversationSidebarAnnotations(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   conversationIds: string[],
   annotationsByConversation: Map<string, LiveAnnotation[]>,
 ): Promise<Record<string, ConversationSidebarAnnotation[]>> {

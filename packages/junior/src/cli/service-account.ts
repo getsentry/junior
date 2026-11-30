@@ -16,7 +16,7 @@ import {
   serviceAccountPlugins,
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
-import type { AppContext } from "@/app/context";
+import type { AppContext } from "@/app/context-types";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { JuniorPluginSet } from "@/plugins";
 import { withCliAppContext } from "./context";
@@ -98,7 +98,7 @@ function requireServiceAccountPlugin(
 }
 
 async function runConnect(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<number> {
   const provider = plugin.manifest.name;
@@ -143,7 +143,7 @@ async function runConnect(
 }
 
 async function runStatus(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<number> {
   const status = await getServiceAccountStatus(app, plugin);
@@ -156,7 +156,7 @@ async function runStatus(
 }
 
 async function runDisconnect(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<number> {
   const provider = plugin.manifest.name;

@@ -247,7 +247,7 @@ export async function GET(
   waitUntil: WaitUntilFn,
   options: McpOAuthCallbackOptions,
 ): Promise<Response> {
-  const localRelay = await relayLocalOAuthCallback(request);
+  const localRelay = await relayLocalOAuthCallback(app, request);
   if (localRelay) {
     return localRelay;
   }

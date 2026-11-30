@@ -93,12 +93,12 @@ export class PluginMcpClient {
   private listedTools?: ListedTool[] | undefined;
   private readonly resourceHost?: string | undefined;
 
-  private readonly app: Pick<AppContext, "sql" | "state">;
+  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
   private readonly plugin: PluginDefinition;
   private readonly options: PluginMcpClientOptions;
 
   constructor(
-    app: Pick<AppContext, "sql" | "state">,
+    app: Pick<AppContext, "config" | "sql" | "state">,
     plugin: PluginDefinition,
     options: PluginMcpClientOptions = {},
   ) {

@@ -203,7 +203,7 @@ function credentialRequestInput(
  * credentials and contact the upstream provider.
  */
 export async function executeSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: SandboxEgressRequest,
   deps: SandboxEgressProxyDeps = {},
 ): Promise<Response> {
@@ -229,6 +229,7 @@ export async function executeSandboxEgressRequest(
   // credential context identifies which provider credentials may be issued
   // lazily for that session.
   const credentialContext = parseSandboxEgressCredentialToken(
+    app,
     input.credentialToken,
   );
   if (!credentialContext || credentialContext.egressId !== activeEgressId) {

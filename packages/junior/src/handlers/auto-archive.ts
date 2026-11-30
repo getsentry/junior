@@ -8,10 +8,10 @@ import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
  * sweep. Failures stay here so archive state never affects task execution.
  */
 export async function GET(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   request: Request,
 ): Promise<Response> {
-  if (!verifySchedulerRequest(request)) {
+  if (!verifySchedulerRequest(app, request)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

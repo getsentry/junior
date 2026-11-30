@@ -103,7 +103,7 @@ function updateEventKey(conversationId: string, key: UpdateKey): string {
 export type MatchedWatch = { eventType: string; watch: Watch };
 
 async function findUpdateWatches(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   conversationId: string,
   nowMs: number,
   state: StateAdapter | undefined,

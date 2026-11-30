@@ -74,7 +74,7 @@ function gitHubViewer(login: string): User {
 }
 
 function publicImage(url: string, width: 128 | 320 | 1280 = 320) {
-  return imagePath({ ref: url, source: "public" }, width);
+  return imagePath(getAppContext(), { ref: url, source: "public" }, width);
 }
 
 async function expectWebp(
@@ -390,7 +390,11 @@ describe("image API", () => {
         }),
       ]),
     });
-    const path = imagePath({ ref: "octocat", source: "code-host" }, 64);
+    const path = imagePath(
+      getAppContext(),
+      { ref: "octocat", source: "code-host" },
+      64,
+    );
 
     await expectWebp(await requestImage(path, "member@example.com"), {
       height: 64,
@@ -402,6 +406,7 @@ describe("image API", () => {
     // A public id for the same URL fetches without the credential, so it
     // does not get the cached private image.
     const publicPath = imagePath(
+      getAppContext(),
       { ref: "https://code.example.com/avatars/octocat.png", source: "public" },
       64,
     );
@@ -412,7 +417,7 @@ describe("image API", () => {
     expect(
       (
         await requestImage(
-          imagePath({ ref: "octocat", source: "unknown" }, 64),
+          imagePath(getAppContext(), { ref: "octocat", source: "unknown" }, 64),
           "member@example.com",
         )
       ).status,
@@ -475,7 +480,12 @@ describe("image API", () => {
     const [resolved] = (await cards.json()).objects;
     const path = resolved.object.facts.thumbnailUrl;
     expect(path).toBe(
-      imagePath({ ref: "report", source: "file-host" }, 640, "7"),
+      imagePath(
+        getAppContext(),
+        { ref: "report", source: "file-host" },
+        640,
+        "7",
+      ),
     );
 
     await expectWebp(await requestImage(path, "member@example.com"), {
@@ -562,9 +572,10 @@ describe("image API", () => {
       // Nothing is fetched with the App credential for a viewer who cannot
       // see the repository, or who has no linked GitHub account.
       for (const viewer of [gitHubViewer("outsider"), "nobody@example.com"]) {
-        expect((await requestImage(imagePath(image, 320), viewer)).status).toBe(
-          404,
-        );
+        expect(
+          (await requestImage(imagePath(getAppContext(), image, 320), viewer))
+            .status,
+        ).toBe(404);
       }
       expect(attachmentReads).toEqual([]);
       expect(signedReads).toEqual([]);
@@ -572,12 +583,19 @@ describe("image API", () => {
       // A failed access read denies only that read. It is not kept as a
       // denial.
       expect(
-        (await requestImage(imagePath(image, 640), gitHubViewer("member")))
-          .status,
+        (
+          await requestImage(
+            imagePath(getAppContext(), image, 640),
+            gitHubViewer("member"),
+          )
+        ).status,
       ).toBe(404);
       expect(attachmentReads).toEqual([]);
       await expectWebp(
-        await requestImage(imagePath(image, 640), gitHubViewer("member")),
+        await requestImage(
+          imagePath(getAppContext(), image, 640),
+          gitHubViewer("member"),
+        ),
         { height: 400, width: 640 },
       );
       expect(attachmentReads).toHaveLength(1);

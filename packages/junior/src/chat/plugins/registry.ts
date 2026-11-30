@@ -51,7 +51,7 @@ interface PluginCatalogRuntimeState {
 
 export interface PluginCatalogRuntime {
   createBroker(
-    app: Pick<AppContext, "state">,
+    app: Pick<AppContext, "config" | "state">,
     provider: string,
     deps: PluginBrokerDeps,
   ): CredentialBroker;

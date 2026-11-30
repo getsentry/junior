@@ -32,7 +32,7 @@ import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-serve
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { loadTurnConversationNotes } from "@/chat/conversations/notes";
-import { getTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
 import {
   createModelAgentRunnerForRun,
   neverRunAgentRunner,
@@ -286,7 +286,7 @@ describe("local agent runner", () => {
           authorization: {
             cancel: oauthCallback.cancelAuthorization,
             createState: async () =>
-              await createLocalOAuthState(oauthCallback!.port),
+              await createLocalOAuthState(getAppContext(), oauthCallback!.port),
             deliver: async (request) => {
               authorizationRequests.push(request);
               oauthCallback!.beginAuthorization(request.authorizationUrl);
@@ -431,7 +431,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain("provider.invalid");
 
     // The next turn gets a note that this one failed, without the raw error.
-    await getTurnLifecycle(getAppContext()).start({
+    await createTurnLifecycle(getAppContext()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
@@ -944,7 +944,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain(rawDeliveryError);
 
     // The next turn learns that the person never saw the lost reply.
-    await getTurnLifecycle(getAppContext()).start({
+    await createTurnLifecycle(getAppContext()).start({
       conversationId: conversationId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],

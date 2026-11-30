@@ -221,7 +221,7 @@ export function createSandbox(
       throw new Error("Sandbox credential egress is not configured");
     }
     const now = Date.now();
-    const token = createSandboxEgressCredentialToken({
+    const token = createSandboxEgressCredentialToken(app, {
       conversationId: options.conversationId,
       credentials: credentialEgress,
       egressId,

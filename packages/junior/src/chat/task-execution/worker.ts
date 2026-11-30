@@ -3,7 +3,6 @@ import { isTopLevel } from "@/chat/conversations/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { getChatConfig } from "@/chat/config";
 import {
   logException,
   logInfo,
@@ -136,7 +135,7 @@ function now(options: ProcessConversationWorkOptions): number {
  * `conversation.work.dead_lettered` trail with its terminal attempt count.
  */
 async function recordFailedDeliveryAttempt(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "stores">,
   args: {
     conversationId: string;
     leaseToken: string;
@@ -407,8 +406,7 @@ async function processConversationWorkInContext(
   const startedAtMs = now(options);
   const softYieldDeadlineMs =
     startedAtMs +
-    (options.softYieldAfterMs ??
-      getChatConfig().conversationWorkSoftYieldAfterMs);
+    (options.softYieldAfterMs ?? app.config.conversationWorkSoftYieldAfterMs);
   let attemptMessageIds: string[] = [];
   let attemptSelectedMessageIds = new Set<string>();
   let attemptStartInterruptIds = new Set<string>();

@@ -9,7 +9,6 @@ import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
-import { getChatConfig } from "@/chat/config";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
@@ -213,7 +212,7 @@ const snapshotAttributes = (size: SnapshotSize) => ({
 // Send the warmup that refreshes the cache that a request at
 // `requestStartedAtMs` read or wrote.
 async function scheduleWarmup(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   message: Omit<
     Extract<CacheWarmupMessage, { kind: "warmup" }>,
     "cacheExpiresAtMs"
@@ -313,7 +312,7 @@ async function startIdlePeriod(
       cacheTtlMs: ttlMs,
     }),
   );
-  const mayCompact = mayCompactOnIdle({
+  const mayCompact = mayCompactOnIdle(app, {
     modelId: request.model.id,
     prefixTokens,
   });
@@ -353,7 +352,7 @@ async function startIdlePeriod(
     });
     // Compaction on idle needs no snapshot, so a large prefix keeps its
     // first slot for that.
-    if (!mayCompact || !getChatConfig().idleCompactionEnabled) {
+    if (!mayCompact || !app.config.idleCompactionEnabled) {
       return { ...idle, prefixTokens };
     }
   }

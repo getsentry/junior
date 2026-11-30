@@ -15,7 +15,7 @@ import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support
  * from a tool or from the answer to one of its Inbox items.
  */
 export function createPluginWatches(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
   creator?: WatchCreator,
@@ -79,7 +79,7 @@ export function createPluginWatches(
  * tool call, such as when a person answers one of its Inbox items.
  */
 export function createPluginConversationWatches(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   conversationId: string,
 ): PluginConversationWatches {

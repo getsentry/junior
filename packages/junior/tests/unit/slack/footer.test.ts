@@ -190,13 +190,13 @@ describe("getDashboardTaskLink", () => {
       },
     });
 
-    expect(getDashboardTaskLink("sched_abc")).toBe(
+    expect(getDashboardTaskLink(getAppContext(), "sched_abc")).toBe(
       "https://junior.example.com/ops/automations/sched_abc",
     );
   });
 
   it("returns undefined when dashboard links are disabled", async () => {
     const { getDashboardTaskLink } = await import("@/chat/dashboard-link");
-    expect(getDashboardTaskLink("sched_abc")).toBeUndefined();
+    expect(getDashboardTaskLink(getAppContext(), "sched_abc")).toBeUndefined();
   });
 });

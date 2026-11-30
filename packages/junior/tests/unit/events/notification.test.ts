@@ -66,7 +66,7 @@ describe("timer Watch credential subject", () => {
       },
       subscription: {
         conversationId,
-        credentialSubject: bindTimerWatchCredentialSubject({
+        credentialSubject: bindTimerWatchCredentialSubject(getAppContext(), {
           conversationId,
           userId,
           watchId: boundTo,
@@ -78,25 +78,25 @@ describe("timer Watch credential subject", () => {
 
   it("uses the subject only when every event binds the same user to its own Watch", () => {
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(getAppContext(), conversationId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U123"),
       ]),
     ).toMatchObject({ userId: "U123", allowedWhen: "timer-watch" });
     // A subject signed for another Watch does not transfer.
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(getAppContext(), conversationId, [
         timerMessage("timer-2", "U123", "timer-1"),
       ]),
     ).toBeUndefined();
     expect(
-      timerWatchCredentialSubject(conversationId, [
+      timerWatchCredentialSubject(getAppContext(), conversationId, [
         timerMessage("timer-1", "U123"),
         timerMessage("timer-2", "U456"),
       ]),
     ).toBeUndefined();
     expect(
-      timerWatchCredentialSubject("conversation-2", [
+      timerWatchCredentialSubject(getAppContext(), "conversation-2", [
         timerMessage("timer-1", "U123"),
       ]),
     ).toBeUndefined();

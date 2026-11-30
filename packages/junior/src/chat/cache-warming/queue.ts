@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 /** Send and receive delayed cache warmup messages. */
 import * as z from "zod";
-import { getChatConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import { type QueueMessageMetadata } from "@/chat/queue/provider";
@@ -58,13 +57,13 @@ const cacheWarmupSign = {
 
 /** Send a cache warming message that is delivered after `delayMs`. */
 export async function sendCacheWarmup(
-  app: Pick<AppContext, "queue">,
+  app: Pick<AppContext, "config" | "queue">,
   message: CacheWarmupMessage,
   delayMs: number,
 ): Promise<void> {
   await app.queue.send(
     CACHE_WARMUP_QUEUE_TOPIC,
-    signQueueMessage(cacheWarmupSign, message),
+    signQueueMessage(app.config.secrets.juniorSecret, cacheWarmupSign, message),
     {
       delaySeconds: Math.max(0, Math.floor(delayMs / 1000)),
       // A late warmup cannot refresh an expired cache, so drop it. A late
@@ -117,8 +116,13 @@ function cacheWarmupCallback(
       await runCacheWarmup(app, message);
     },
     // The kill switch also drops warmups that were already queued.
-    skip: () => !getChatConfig().cacheWarmingEnabled,
-    verify: (value) => verifyQueueMessage(cacheWarmupSign, value),
+    skip: () => !app.config.cacheWarmingEnabled,
+    verify: (value) =>
+      verifyQueueMessage(
+        app.config.secrets.juniorSecret,
+        cacheWarmupSign,
+        value,
+      ),
   });
 }
 
