@@ -120,6 +120,8 @@ describe("Guardian action review", () => {
         description: "Acme API",
         configKeys: [],
         reviewContext: "The Docs space is public.",
+        // The token env var is also in command env, as in the Sentry plugin.
+        commandEnv: { ACME_TOKEN: "host_managed_credential" },
         credentials: {
           type: "oauth-bearer",
           domains: ["api.acme.test", "uploads.acme.test"],
@@ -145,6 +147,13 @@ describe("Guardian action review", () => {
         configKeys: [],
         domains: ["api.plain.test"],
         commandEnv: { PLAIN_READ_ONLY: "1" },
+      },
+      {
+        name: "offline",
+        displayName: "Offline",
+        description: "Placeholder with no egress domains",
+        configKeys: [],
+        commandEnv: { OFFLINE_TOKEN: "host_managed_credential" },
       },
     ]);
 
