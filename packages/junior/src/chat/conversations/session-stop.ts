@@ -114,7 +114,7 @@ export async function holdPendingInput(
  * keeps that stop, so a retried or cascaded stop does not move it back.
  */
 export async function stopConversationTree(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationIds: readonly string[],
   options: {
     conversationStore?: ConversationStore | undefined;

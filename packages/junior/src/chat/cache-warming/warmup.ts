@@ -270,7 +270,7 @@ async function recordGap(
 // Start the idle period of a Turn that ended. Return none for an ending that
 // starts no idle period.
 async function startIdlePeriod(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   state: ConnectedState,
   conversationId: string,
   request: ModelRequest,
@@ -427,7 +427,7 @@ async function recordSavings(
  * start the idle period of a Turn that it ends.
  */
 export async function recordModelCall(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,

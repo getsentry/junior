@@ -403,7 +403,7 @@ it("keeps a root stopped when the stop drops queued input", async () => {
   // A watch re-created on the same resource after the stop is held too.
   // Each held Event is saved when it arrives, so it forms no batch.
   const recreated = await deployWatch();
-  await enqueueEventNotification({
+  await enqueueEventNotification(getAppContext(), {
     event: {
       eventKey: "vercel:deploy-1:deployment.succeeded",
       eventType: "deployment.succeeded",

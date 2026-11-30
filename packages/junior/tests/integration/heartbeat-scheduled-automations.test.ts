@@ -183,6 +183,7 @@ describe("scheduled automation heartbeat", () => {
     global.fetch = fetchMock;
     const db = scheduledAutomationDb();
     await saveScheduledAutomation(
+      getAppContext(),
       db,
       createTask({
         createdBy: {
@@ -254,7 +255,11 @@ describe("scheduled automation heartbeat", () => {
       label: "Automation",
     });
 
-    await markDispatchCompleted(running!.dispatchId!, "1700000000.000001");
+    await markDispatchCompleted(
+      getAppContext(),
+      running!.dispatchId!,
+      "1700000000.000001",
+    );
 
     await runAuthorizedHeartbeat();
 
@@ -293,6 +298,7 @@ describe("scheduled automation heartbeat", () => {
     async ({ conversationAccess, destination }) => {
       const db = scheduledAutomationDb();
       await saveScheduledAutomation(
+        getAppContext(),
         db,
         createTask({
           conversationAccess,
@@ -351,17 +357,21 @@ describe("scheduled automation heartbeat", () => {
     "tells the creator about a blocked run only when the heartbeat $case",
     async ({ change, status, notices: expectedNotices }) => {
       const db = scheduledAutomationDb();
-      await saveScheduledAutomation(db, createTask());
+      await saveScheduledAutomation(getAppContext(), db, createTask());
       const notices = () => getCapturedSlackApiCalls("conversations.open");
       await runAuthorizedHeartbeat();
       const run = await readScheduledRun(
         db,
         `sched_plugin_1:${TEST_RUN_AT_MS}`,
       );
-      await markDispatchBlocked(run!.dispatchId!, "Channel archived.");
+      await markDispatchBlocked(
+        getAppContext(),
+        run!.dispatchId!,
+        "Channel archived.",
+      );
       if (change) {
         const current = await readScheduledAutomation(db, "sched_plugin_1");
-        await saveScheduledAutomation(db, {
+        await saveScheduledAutomation(getAppContext(), db, {
           ...current!,
           ...change,
         });
@@ -380,7 +390,7 @@ describe("scheduled automation heartbeat", () => {
   it("keeps a run's Conversation when its dispatch fails after the link", async () => {
     const db = scheduledAutomationDb();
     const task = createTask();
-    await saveScheduledAutomation(db, task);
+    await saveScheduledAutomation(getAppContext(), db, task);
     // The dispatch links the run to its Conversation, then the queue fails.
     // Work that the Conversation already holds still belongs to the run.
     conversationWorkQueue.rejectSends();
@@ -398,16 +408,16 @@ describe("scheduled automation heartbeat", () => {
   it("settles a run whose Scheduled automation was deleted while it ran", async () => {
     const db = scheduledAutomationDb();
     const task = createTask();
-    await saveScheduledAutomation(db, task);
+    await saveScheduledAutomation(getAppContext(), db, task);
     await runAuthorizedHeartbeat();
     const running = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
-    await saveScheduledAutomation(db, {
+    await saveScheduledAutomation(getAppContext(), db, {
       ...task,
       nextRunAtMs: undefined,
       status: "deleted",
     });
 
-    await markDispatchCompleted(running!.dispatchId!);
+    await markDispatchCompleted(getAppContext(), running!.dispatchId!);
     await runAuthorizedHeartbeat();
 
     await expect(readScheduledRun(db, running!.id)).resolves.toMatchObject({
@@ -421,7 +431,7 @@ describe("scheduled automation heartbeat", () => {
     });
     global.fetch = fetchMock;
     const db = scheduledAutomationDb();
-    await saveScheduledAutomation(db, createTask());
+    await saveScheduledAutomation(getAppContext(), db, createTask());
 
     await runAuthorizedHeartbeat();
 
@@ -454,7 +464,7 @@ describe("scheduled automation heartbeat", () => {
     const dayMs = 24 * 60 * 60 * 1000;
     const db = scheduledAutomationDb();
     const task = createDailyTask({ nextRunAtMs: TEST_RUN_AT_MS });
-    await saveScheduledAutomation(db, task);
+    await saveScheduledAutomation(getAppContext(), db, task);
     await runAuthorizedHeartbeat();
     const stuck = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
     expect(stuck).toMatchObject({ status: "running" });
@@ -486,6 +496,7 @@ describe("scheduled automation heartbeat", () => {
     try {
       const db = scheduledAutomationDb();
       await saveScheduledAutomation(
+        getAppContext(),
         db,
         createTask({
           task: {
@@ -520,6 +531,7 @@ describe("scheduled automation heartbeat", () => {
   it("blocks a skill run when the skill is no longer installed", async () => {
     const db = scheduledAutomationDb();
     await saveScheduledAutomation(
+      getAppContext(),
       db,
       createTask({ task: { kind: "skill", skill: "removed-digest" } }),
     );
@@ -550,7 +562,7 @@ describe("scheduled automation heartbeat", () => {
     global.fetch = fetchMock;
     const db = scheduledAutomationDb();
     const task = createDailyTask();
-    await saveScheduledAutomation(db, task);
+    await saveScheduledAutomation(getAppContext(), db, task);
 
     await runAuthorizedHeartbeat();
 
@@ -581,8 +593,8 @@ describe("scheduled automation heartbeat", () => {
       id: "sched_plugin_duplicate_b",
       createdAtMs: Date.parse("2026-05-24T12:00:01.000Z"),
     });
-    await saveScheduledAutomation(db, first);
-    await saveScheduledAutomation(db, duplicate);
+    await saveScheduledAutomation(getAppContext(), db, first);
+    await saveScheduledAutomation(getAppContext(), db, duplicate);
 
     await runAuthorizedHeartbeat();
 

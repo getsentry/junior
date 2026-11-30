@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { BlockedReport } from "@/chat/child-agents/blocked-report";
 import { getDispatchIdForConversation } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/chat/automations/blocked-notice";
@@ -13,6 +14,7 @@ import { blockScheduledAutomation } from "@/chat/scheduled-automations/tasks";
  * outcome. Its creator is told when the block is first stored.
  */
 export async function blockRunAutomation(
+  app: Pick<AppContext, "config" | "plugins">,
   conversationId: string,
   blocked: BlockedReport,
 ): Promise<void> {
@@ -27,8 +29,13 @@ export async function blockRunAutomation(
   const { automationId, kind } = automation;
   const stored =
     kind === "scheduled"
-      ? await blockScheduledAutomation(getDb(), automationId, blocked.missing)
-      : await blockEventAutomation(getDb(), automationId, blocked.missing);
+      ? await blockScheduledAutomation(
+          app,
+          getDb(),
+          automationId,
+          blocked.missing,
+        )
+      : await blockEventAutomation(app, getDb(), automationId, blocked.missing);
   if (stored) {
     await notifyAutomationBlocked({
       automationId,

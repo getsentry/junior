@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { claimDueScheduledRun } from "@/chat/scheduled-automations/runs";
 import {
@@ -69,12 +70,12 @@ describe("scheduled-automation SQL storage", () => {
       const creatorIdentityId = await prepareDatabase(fixture.sql);
       const db = fixture.sql.db();
       const task = createTask(creatorIdentityId);
-      await saveScheduledAutomation(db, task);
+      await saveScheduledAutomation(getAppContext(), db, task);
 
       await expect(readTask(db, task.id)).resolves.toMatchObject(task);
       const [first, second] = await Promise.all([
-        claimDueScheduledRun(db, { nowMs: TEST_NOW_MS }),
-        claimDueScheduledRun(db, { nowMs: TEST_NOW_MS }),
+        claimDueScheduledRun(getAppContext(), db, { nowMs: TEST_NOW_MS }),
+        claimDueScheduledRun(getAppContext(), db, { nowMs: TEST_NOW_MS }),
       ]);
       const run = first ?? second;
       expect([first, second].filter(Boolean)).toHaveLength(1);
@@ -85,8 +86,8 @@ describe("scheduled-automation SQL storage", () => {
       });
       const reclaimedAtMs = TEST_NOW_MS + 60_000;
       const reclaimed = await Promise.all([
-        claimDueScheduledRun(db, { nowMs: reclaimedAtMs }),
-        claimDueScheduledRun(db, { nowMs: reclaimedAtMs }),
+        claimDueScheduledRun(getAppContext(), db, { nowMs: reclaimedAtMs }),
+        claimDueScheduledRun(getAppContext(), db, { nowMs: reclaimedAtMs }),
       ]);
       expect(reclaimed.filter(Boolean)).toHaveLength(1);
       expect(reclaimed.find(Boolean)).toMatchObject({
@@ -107,8 +108,8 @@ describe("scheduled-automation SQL storage", () => {
       const task = createTask(creatorIdentityId, {
         id: "sched_delete_stops_runs",
       });
-      await saveScheduledAutomation(db, task);
-      const claimed = await claimDueScheduledRun(db, {
+      await saveScheduledAutomation(getAppContext(), db, task);
+      const claimed = await claimDueScheduledRun(getAppContext(), db, {
         nowMs: TEST_NOW_MS,
       });
       expect(claimed).toMatchObject({
@@ -116,7 +117,7 @@ describe("scheduled-automation SQL storage", () => {
         status: "pending",
       });
 
-      await saveScheduledAutomation(db, {
+      await saveScheduledAutomation(getAppContext(), db, {
         ...task,
         nextRunAtMs: undefined,
         runNowAtMs: undefined,
@@ -137,7 +138,7 @@ describe("scheduled-automation SQL storage", () => {
         status: "skipped",
       });
       await expect(
-        claimDueScheduledRun(db, {
+        claimDueScheduledRun(getAppContext(), db, {
           nowMs: TEST_NOW_MS + 60_000,
         }),
       ).resolves.toBeUndefined();
@@ -156,13 +157,13 @@ describe("scheduled-automation SQL storage", () => {
         id: "sched_concurrent_missed_save",
         title: "Original title",
       });
-      await saveScheduledAutomation(db, task);
+      await saveScheduledAutomation(getAppContext(), db, task);
       const missedNowMs = TEST_RUN_AT_MS + 24 * 60 * 60 * 1000 + 1;
       const savedNextRunAtMs = missedNowMs + 60_000;
       const saveCanCommit = deferred();
       const saveWritten = deferred();
       const saving = db.transaction(async (tx) => {
-        await saveScheduledAutomation(tx, {
+        await saveScheduledAutomation(getAppContext(), tx, {
           ...task,
           nextRunAtMs: savedNextRunAtMs,
           title: "Concurrent edit",
@@ -173,7 +174,7 @@ describe("scheduled-automation SQL storage", () => {
       });
       await saveWritten.promise;
 
-      const claiming = claimDueScheduledRun(db, {
+      const claiming = claimDueScheduledRun(getAppContext(), db, {
         nowMs: missedNowMs,
       });
       try {
@@ -234,11 +235,11 @@ describe("scheduled-automation SQL storage", () => {
           TEST_RUN_AT_MS - 1,
         ],
       );
-      await saveScheduledAutomation(db, task);
+      await saveScheduledAutomation(getAppContext(), db, task);
 
       await expect(readTask(db, "sched_bad_record")).resolves.toBeUndefined();
       await expect(
-        claimDueScheduledRun(db, { nowMs: TEST_NOW_MS }),
+        claimDueScheduledRun(getAppContext(), db, { nowMs: TEST_NOW_MS }),
       ).resolves.toMatchObject({ taskId: task.id });
     } finally {
       await fixture.close();

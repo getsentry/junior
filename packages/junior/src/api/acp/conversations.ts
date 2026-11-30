@@ -151,7 +151,7 @@ async function latestEventCursor(
 
 /** Create the ACP view of Junior's Conversation runtime. */
 export function createAcpConversations(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   options: ConversationOptions,
 ): AcpConversations {
   return {

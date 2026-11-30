@@ -179,7 +179,7 @@ export function createPluginEventPublisher(
 
 /** Collect route handlers exposed by plugins for app-level mounting. */
 export function getPluginRoutes(options: {
-  app: Pick<AppContext, "plugins" | "sql" | "stores">;
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">;
   dispatchForIdentity: IdentityDispatcher;
   /** Shows an Inbox item that a plugin route changed. App setup supplies it. */
   showInboxItem?: ShowInboxItem;

@@ -138,7 +138,7 @@ function submittedAnswer(
  * Turn. `exceptConversationId`, where the person acted, gets no message.
  */
 export async function actOnInboxItem(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   args: {
     action: InboxItemAction;
     answer?: UserInputAnswer;
@@ -293,7 +293,7 @@ export async function actOnInboxItem(
   // retry of the same answer takes it again.
   if (action === "submit" && isAutomationAlertItem(closed)) {
     try {
-      await answerAutomationAlert({ item: closed, user });
+      await answerAutomationAlert(app, { item: closed, user });
     } catch (error) {
       if (error instanceof ViewerTaskNotFoundError) {
         throw new InboxItemActionError("not_found", "Automation not found.");

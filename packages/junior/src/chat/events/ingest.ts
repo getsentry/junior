@@ -20,7 +20,7 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 
 /** Match a normalized event and enqueue notifications into conversations. */
 export async function ingestEvent(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   input: unknown,
   options: {
     /**
@@ -113,7 +113,7 @@ export async function ingestEvent(
             }
             return true;
           }
-          const result = await enqueueEventNotification({
+          const result = await enqueueEventNotification(app, {
             author,
             doneBy,
             event,

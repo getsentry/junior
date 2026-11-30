@@ -13,7 +13,7 @@ import { readConversationAccessFromSql } from "./access";
  * resource type, event types, and times of each Watch.
  */
 export async function requireConversationWatches(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   conversationId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ConversationWatchesReport> {
@@ -31,7 +31,7 @@ export async function requireConversationWatches(
   const canExposePayload =
     accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
 
-  const catalog = getEventCatalog();
+  const catalog = getEventCatalog(app);
   const watches = owned.map(({ childAgent, watch }) => {
     const url = canExposePayload
       ? catalog[watch.namespace]?.resourceUrl?.({

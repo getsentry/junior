@@ -31,6 +31,7 @@ import { installTestSkills } from "../../fixtures/skill-dirs";
 import {
   destination,
   originalInstruction,
+  automationEditApiApp,
   setupAutomationEditApi as setup,
 } from "../../fixtures/automation-edit-api";
 import { installTestAppContext } from "../../fixtures/app-context";
@@ -78,7 +79,10 @@ describe("Automation edit API", () => {
       expect(await read()).toEqual(initial);
       vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
       installTestAppContext({ plugins: [githubPlugin()] });
-      const catalog = await app.request("/api/automations/event-catalog");
+      // The API reads plugins from the app context that it is built with.
+      const catalog = await automationEditApiApp("creator@example.com").request(
+        "/api/automations/event-catalog",
+      );
       expect(catalog.status).toBe(200);
       // The dashboard parses the JSON body with this same schema.
       const choices = automationEventCatalogSchema.parse(await catalog.json());
@@ -179,7 +183,7 @@ describe("Automation edit API", () => {
       const { app, fixture, id, url, read, patch, user } = await setup(kind);
       try {
         const initial = await read();
-        await recordAutomationExecution(id, {
+        await recordAutomationExecution(getAppContext(), id, {
           executionId: "retained-run",
           nowMs: Date.now(),
           status: "completed",
@@ -222,7 +226,7 @@ describe("Automation edit API", () => {
             createUpdateAutomationTool(
               getAppContext(),
               slackToolContext(),
-              getEventCatalog(),
+              getEventCatalog(getAppContext()),
             ),
             {
               automation_id: id,
@@ -580,7 +584,7 @@ describe("Automation edit API", () => {
       });
       const task = await readScheduledAutomation(getDb(), id);
       if (!task) throw new Error("Missing scheduled Automation");
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(getAppContext(), getDb(), {
         ...task,
         status: "completed",
         nextRunAtMs: undefined,
@@ -714,7 +718,7 @@ describe("Automation edit API", () => {
       // Automation reports an unavailable trigger and says why.
       const stored = await getEventAutomation(getDb(), id);
       if (!stored) throw new Error("Missing event Automation");
-      await saveEventAutomation(getDb(), {
+      await saveEventAutomation(getAppContext(), getDb(), {
         ...stored,
         trigger: { ...stored.trigger, match: { authorUsername: "dcramer" } },
       });

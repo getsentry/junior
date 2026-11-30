@@ -263,17 +263,17 @@ const STATIC_TOOL_BINDERS = {
   stopWatchingResources: (run) => createStopWatchingResourcesTool(run.context),
   searchAutomations: (run) =>
     withDisabledReason(
-      createSearchAutomationsTool(run.automation, run.catalog),
+      createSearchAutomationsTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
   deleteAutomation: (run) =>
     withDisabledReason(
-      createDeleteAutomationTool(run.automation, run.catalog),
+      createDeleteAutomationTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
   runAutomationNow: (run) =>
     withDisabledReason(
-      createRunAutomationNowTool(run.automation, run.catalog),
+      createRunAutomationNowTool(run.context.app, run.automation, run.catalog),
       run.automationDisabledReason,
     ),
   // Runs have no person, so this read stays out of the Automation gate.
@@ -702,7 +702,7 @@ export function createTools(
     options,
     state: createToolState(),
     slack,
-    catalog: getEventCatalog(),
+    catalog: getEventCatalog(context.app),
     modelCost: {
       conversationId: context.conversationId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),

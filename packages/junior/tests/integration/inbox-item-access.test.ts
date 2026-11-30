@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { closeDb, getConversationStore, getDb } from "@/chat/db";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -70,7 +71,7 @@ async function addItem(input: {
     // Each run has its own channel, so it keeps its own visibility.
     ownerId = `slack:CRUN${input.key.replaceAll("-", "").toUpperCase()}:1.000001`;
     await conversation(ownerId, input.visibility);
-    await recordAutomationExecution(input.automationId, {
+    await recordAutomationExecution(getAppContext(), input.automationId, {
       conversationId: ownerId,
       executionId: `run-${input.key}`,
     });

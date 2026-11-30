@@ -125,10 +125,13 @@ async function runPluginHeartbeats(args: {
  * This index is only an ingress receipt; conversation work owns execution,
  * leases, retries, and continuation after the mailbox append succeeds.
  */
-export async function recoverPendingDispatchMailboxAppends(args: {
-  conversationWorkQueue: ConversationWorkQueue;
-  nowMs: number;
-}): Promise<void> {
+export async function recoverPendingDispatchMailboxAppends(
+  app: Pick<AppContext, "config" | "plugins">,
+  args: {
+    conversationWorkQueue: ConversationWorkQueue;
+    nowMs: number;
+  },
+): Promise<void> {
   const ids = (await listPendingDispatchMailboxAppends()).slice(
     0,
     DISPATCH_MAILBOX_APPEND_LIMIT,
@@ -143,6 +146,7 @@ export async function recoverPendingDispatchMailboxAppends(args: {
       }
       if (args.nowMs - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
         await markDispatchFailed(
+          app,
           id,
           "Dispatch expired before its conversation mailbox append completed",
         );
@@ -180,17 +184,17 @@ export async function runHeartbeat(args: {
   await recoverConversationWork({
     beforeWorkStops: async (conversationId, inboundMessageIds) => {
       await endStoppedChildWork(conversationId, inboundMessageIds);
-      await failStoppedDispatch(conversationId);
+      await failStoppedDispatch(args.app, conversationId);
     },
     nowMs: args.nowMs,
     queue,
   });
-  await recoverPendingDispatchMailboxAppends({
+  await recoverPendingDispatchMailboxAppends(args.app, {
     conversationWorkQueue: queue,
     nowMs: args.nowMs,
   });
   try {
-    const dispatchCount = await runScheduledAutomationHeartbeat({
+    const dispatchCount = await runScheduledAutomationHeartbeat(args.app, {
       conversationWorkQueue: queue,
       nowMs: args.nowMs,
     });
@@ -218,7 +222,7 @@ export async function runHeartbeat(args: {
     logException(error, "inbox_item_push.heartbeat.failed");
   }
   try {
-    await syncAutomationAlerts(args.app.sql.db(), args.nowMs);
+    await syncAutomationAlerts(args.app, args.app.sql.db(), args.nowMs);
   } catch (error) {
     logException(error, "automation_alerts.heartbeat.failed");
   }

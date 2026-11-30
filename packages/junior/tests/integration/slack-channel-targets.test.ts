@@ -127,7 +127,11 @@ describe("Slack channel targets", () => {
   });
 
   it("gives no facts for a run that a person did not start", async () => {
-    const tool = createRunAutomationNowTool(context, NO_EVENTS);
+    const tool = createRunAutomationNowTool(
+      getAppContext(),
+      context,
+      NO_EVENTS,
+    );
 
     await expect(
       tool.guardian?.({ automation_id: "a1" }),

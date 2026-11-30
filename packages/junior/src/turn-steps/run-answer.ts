@@ -1,6 +1,7 @@
 // The answer of an Automation run's Turn, as main's worker handles it at the
 // Turn's end: `reply` posts to each answer Destination, and an Event Turn's
 // `reportBlocked` blocks the Automation.
+import { getAppContext } from "@/app/context";
 import {
   exactDestinationKey,
   type Destination,
@@ -81,7 +82,11 @@ export async function recordRunAnswer(
       source.kind === "event" &&
       behavior.tools.reportBlocked === "automation"
     ) {
-      await blockRunAutomation(turn.conversationId, answer.blocked);
+      await blockRunAutomation(
+        getAppContext(),
+        turn.conversationId,
+        answer.blocked,
+      );
     }
     return;
   }

@@ -33,7 +33,7 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
@@ -75,7 +75,7 @@ function shouldStopJob(): boolean {
 
 /** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: WorkspaceSnapshotJobMessage,
   options: { signal?: AbortSignal } = {},
 ): Promise<void> {

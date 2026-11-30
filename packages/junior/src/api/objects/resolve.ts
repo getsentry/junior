@@ -150,7 +150,7 @@ function coreLinkTypes(): ObjectLinkType[] {
       label: () => "Automation",
       objectTypes: ["automation"],
       owner: "junior",
-      resolve: (_app, viewer, url) => resolveAutomationLink(viewer, url),
+      resolve: (app, viewer, url) => resolveAutomationLink(app, viewer, url),
     },
     {
       cacheCards: true,

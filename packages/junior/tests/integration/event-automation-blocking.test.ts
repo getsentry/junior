@@ -96,7 +96,7 @@ describe("event automation blocking", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: automation.id,
@@ -111,6 +111,7 @@ describe("event automation blocking", () => {
     // The work owner blocks the dispatch when a run cannot get authorization.
     const blockRun = (index: number) =>
       markDispatchBlocked(
+        getAppContext(),
         queue
           .sentRecords()
           [index]!.conversationId.replace(/^agent-dispatch:/, ""),
@@ -151,7 +152,7 @@ describe("event automation blocking", () => {
         createUpdateAutomationTool(
           getAppContext(),
           automationToolContext(context("U999")),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: automation.id,
@@ -201,7 +202,7 @@ describe("event automation blocking", () => {
           createAutomationTool(
             getAppContext(),
             automationToolContext(context()),
-            getEventCatalog(),
+            getEventCatalog(getAppContext()),
           ),
           {
             skill,
@@ -233,16 +234,27 @@ describe("event automation blocking", () => {
       const tools = automationToolContext(context());
       const update = (input: Record<string, unknown>) =>
         execute(
-          createUpdateAutomationTool(getAppContext(), tools, getEventCatalog()),
+          createUpdateAutomationTool(
+            getAppContext(),
+            tools,
+            getEventCatalog(getAppContext()),
+          ),
           {
             automation_id: automation.id,
             ...input,
           },
         );
       const search = (skill: string) =>
-        execute(createSearchAutomationsTool(tools, getEventCatalog()), {
-          skill,
-        }) as Promise<{
+        execute(
+          createSearchAutomationsTool(
+            getAppContext(),
+            tools,
+            getEventCatalog(getAppContext()),
+          ),
+          {
+            skill,
+          },
+        ) as Promise<{
           automations: Array<{ id: string; task: unknown }>;
         }>;
       await update({ context: "Only check getsentry/junior." });
@@ -368,7 +380,7 @@ describe("event automation blocking", () => {
       createUpdateAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         automation_id: automation.id,
@@ -383,8 +395,9 @@ describe("event automation blocking", () => {
     const remove = (automationId: string) =>
       execute(
         createDeleteAutomationTool(
+          getAppContext(),
           automationToolContext(context()),
-          getEventCatalog(),
+          getEventCatalog(getAppContext()),
         ),
         {
           automation_id: automationId,
@@ -408,7 +421,7 @@ describe("event automation blocking", () => {
       createAutomationTool(
         getAppContext(),
         automationToolContext(context()),
-        getEventCatalog(),
+        getEventCatalog(getAppContext()),
       ),
       {
         instruction: "Summarize the failed deployment.",

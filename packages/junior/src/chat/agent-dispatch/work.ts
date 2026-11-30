@@ -365,6 +365,7 @@ async function readDispatchTurnResult(
 }
 
 async function projectDispatchTurnResult(
+  app: Pick<AppContext, "config" | "plugins">,
   dispatchId: string,
   result: Exclude<
     DispatchTurnResult,
@@ -377,6 +378,7 @@ async function projectDispatchTurnResult(
       break;
     case "blocked":
       await markDispatchBlocked(
+        app,
         dispatchId,
         result.errorMessage ??
           "Dispatch requires authorization that is unavailable for background work",
@@ -385,17 +387,22 @@ async function projectDispatchTurnResult(
       break;
     case "failed":
       await markDispatchFailed(
+        app,
         dispatchId,
         result.errorMessage ?? "Agent turn failed",
         result.resultMessageTs,
       );
       break;
     case "completed":
-      await markDispatchCompleted(dispatchId, result.resultMessageTs);
+      await markDispatchCompleted(app, dispatchId, result.resultMessageTs);
       break;
     case "not_started":
       // Without a turn record, nothing can advance this dispatch.
-      await markDispatchFailed(dispatchId, "Dispatch turn record is missing");
+      await markDispatchFailed(
+        app,
+        dispatchId,
+        "Dispatch turn record is missing",
+      );
       break;
   }
 }
@@ -411,7 +418,7 @@ function getDispatchBlockingError(
 }
 
 async function persistBlockedDispatchTurn(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "stores">,
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
@@ -431,6 +438,7 @@ async function persistBlockedDispatchTurn(
     surface: "api",
   });
   await markDispatchBlocked(
+    app,
     dispatch.id,
     error instanceof AuthorizationFlowDisabledError
       ? missingAuthorizationReason(error.provider, {
@@ -442,7 +450,7 @@ async function persistBlockedDispatchTurn(
 
 /** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchConversationWorker(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   options: AgentDispatchConversationWorkerOptions,
 ): (
   context: ConversationWorkerContext,
@@ -494,12 +502,13 @@ export function createAgentDispatchConversationWorker(
       durableResult.outcome === "completed" ||
       durableResult.outcome === "failed"
     ) {
-      await projectDispatchTurnResult(dispatch.id, durableResult);
+      await projectDispatchTurnResult(app, dispatch.id, durableResult);
       await acknowledge();
       return { status: "completed" };
     }
     if (Date.now() - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
       await markDispatchFailed(
+        app,
         dispatch.id,
         "Dispatch exceeded its maximum processing age",
       );
@@ -553,7 +562,7 @@ export function createAgentDispatchConversationWorker(
           result.errorMessage ?? `Dispatch turn ${dispatch.id} failed`,
         );
       }
-      await projectDispatchTurnResult(dispatch.id, result);
+      await projectDispatchTurnResult(app, dispatch.id, result);
       if (!acknowledged) {
         await acknowledge();
       }
@@ -589,6 +598,7 @@ export function createAgentDispatchConversationWorker(
         throw error;
       }
       await markDispatchFailed(
+        app,
         dispatch.id,
         error instanceof Error ? error.message : "Dispatch turn failed",
       );
@@ -607,11 +617,13 @@ export function createAgentDispatchConversationWorker(
  * waits on it settles instead of blocking later runs.
  */
 export async function failStoppedDispatch(
+  app: Pick<AppContext, "config" | "plugins">,
   conversationId: string,
 ): Promise<void> {
   const dispatchId = getDispatchIdForConversation(conversationId);
   if (dispatchId) {
     await markDispatchFailed(
+      app,
       dispatchId,
       "Dispatch work stopped after repeated failed attempts.",
     );

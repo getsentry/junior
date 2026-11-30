@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   asc,
@@ -169,6 +170,7 @@ export async function linkAutomationRunConversation(args: {
  * out-of-order write cannot leave an older run.
  */
 export async function refreshAutomationLastRun(
+  app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
   automationId: string,
 ): Promise<void> {
@@ -180,7 +182,7 @@ export async function refreshAutomationLastRun(
       lastRunId: latest(sql`${juniorAutomationRuns.id}`),
     })
     .where(eq(juniorAutomations.id, automationId));
-  await syncAutomationAlert(db, automationId);
+  await syncAutomationAlert(app, db, automationId);
 }
 
 /**
@@ -190,6 +192,7 @@ export async function refreshAutomationLastRun(
  * heartbeat settles a started event run later.
  */
 export async function recordAutomationExecution(
+  app: Pick<AppContext, "config" | "plugins">,
   automationId: string,
   options: {
     conversationId?: string;
@@ -235,7 +238,7 @@ export async function recordAutomationExecution(
             "running",
           ]),
         });
-      await refreshAutomationLastRun(tx, automationId);
+      await refreshAutomationLastRun(app, tx, automationId);
     });
   } catch (error) {
     logWarn("task.execution.stat_failed", {

@@ -271,7 +271,7 @@ describe("people code API", () => {
         fixture.sql.db(),
         "alice@example.com",
       );
-      await saveScheduledAutomation(fixture.sql.db(), {
+      await saveScheduledAutomation(getAppContext(), fixture.sql.db(), {
         id: "sched_sweep",
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: nowMs - 60_000,
@@ -299,7 +299,7 @@ describe("people code API", () => {
         task: { kind: "instruction", instruction: "Bump dependencies." },
         updatedAtMs: nowMs,
       });
-      await recordAutomationExecution("sched_sweep", {
+      await recordAutomationExecution(getAppContext(), "sched_sweep", {
         conversationId: "agent-dispatch:sweep-run",
         executionId: "sweep-run",
         nowMs,

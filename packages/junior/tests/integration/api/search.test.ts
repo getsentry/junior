@@ -132,7 +132,7 @@ async function automation(args: {
   );
   if (!identity) throw new Error(`missing Slack identity for ${args.id}`);
   const nowMs = Date.now();
-  await saveScheduledAutomation(getDb(), {
+  await saveScheduledAutomation(getAppContext(), getDb(), {
     id: args.id,
     conversationAccess: { audience: "channel", visibility: args.visibility },
     createdAtMs: nowMs,

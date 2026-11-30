@@ -39,7 +39,7 @@ export type EventAppPublisher = {
 
 /** Build the core event publisher used by plugin routes. */
 export function createEventAppPublisher(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
   args: {
     conversationWork: () => {
       queue?: ConversationWorkQueue;
@@ -71,7 +71,7 @@ export function createEventAppPublisher(
               app.sql.db(),
               events,
               eventAutomationTeamId,
-              getEventCatalog(),
+              getEventCatalog(app),
             )
           : Promise.resolve([]),
         hasInboxSnoozeMatch(app.sql.db(), events),
@@ -93,7 +93,7 @@ export function createEventAppPublisher(
         }),
         eventAutomationTeamId
           ? collectEventAutomationMatchKeys(app.sql.db(), {
-              catalog: getEventCatalog(),
+              catalog: getEventCatalog(app),
               ...(input.data ? { data: input.data } : undefined),
               eventTypes: input.eventTypes,
               identifiers: input.identifiers,

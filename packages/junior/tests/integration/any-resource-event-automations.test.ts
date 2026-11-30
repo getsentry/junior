@@ -73,7 +73,7 @@ describe("event automations with no identifier", () => {
       ]),
     });
     try {
-      const catalog = getEventCatalog();
+      const catalog = getEventCatalog(getAppContext());
       const create = (trigger: Record<string, unknown>, toolCallId: string) =>
         execute(
           createAutomationTool(
@@ -317,7 +317,7 @@ describe("event automations with no identifier", () => {
     vi.stubEnv("SENTRY_WEBHOOK_SECRET", "test-secret");
     await createApp({ plugins: defineJuniorPlugins([sentryPlugin()]) });
     try {
-      const catalog = getEventCatalog();
+      const catalog = getEventCatalog(getAppContext());
       const trigger = {
         type: "event",
         namespace: "sentry",

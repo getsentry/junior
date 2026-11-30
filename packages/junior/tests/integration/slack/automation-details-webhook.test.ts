@@ -130,7 +130,7 @@ async function saveReminder(): Promise<ScheduledAutomation> {
         "Remind me to drink water.\n\n- Keep the reminder brief.\n- Include **one** useful tip.",
     },
   };
-  await saveScheduledAutomation(getDb(), task);
+  await saveScheduledAutomation(getAppContext(), getDb(), task);
   return task;
 }
 
@@ -360,7 +360,7 @@ describe("Slack Work Object details", () => {
         url,
       },
     ]);
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "paused",
     });
@@ -422,7 +422,7 @@ describe("Slack Work Object details", () => {
         },
       },
     });
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       title: "Updated reminder",
       status: "blocked",
@@ -438,7 +438,7 @@ describe("Slack Work Object details", () => {
       title: "Reminder execution",
     });
     const executedAtMs = Date.now();
-    await recordAutomationExecution(task.id, {
+    await recordAutomationExecution(getAppContext(), task.id, {
       conversationId: "agent-dispatch:reminder-run",
       executionId: "reminder-run",
       nowMs: executedAtMs,
@@ -479,7 +479,7 @@ describe("Slack Work Object details", () => {
       },
     });
     // A completed Automation does not need attention.
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "completed",
     });
@@ -525,7 +525,7 @@ describe("Slack Work Object details", () => {
       providerTenantId: "T123",
       providerSubjectId: "U999",
     });
-    await createEventAutomation(getDb(), {
+    await createEventAutomation(getAppContext(), getDb(), {
       id: "event_public",
       title: "Issue updates",
       createdAtMs: Date.now(),
@@ -587,7 +587,12 @@ describe("Slack Work Object details", () => {
       },
     });
     const reason = "This run needs a connected Linear account.";
-    await blockEventAutomation(getDb(), "event_public", reason);
+    await blockEventAutomation(
+      getAppContext(),
+      getDb(),
+      "event_public",
+      reason,
+    );
     expect(await requestDetails("event_public")).toMatchObject({
       metadata: {
         entity_payload: {
@@ -621,7 +626,7 @@ describe("Slack Work Object details", () => {
       trigger_id: `trigger-${task.id}`,
       error: { status: "not_found" },
     });
-    await saveScheduledAutomation(getDb(), {
+    await saveScheduledAutomation(getAppContext(), getDb(), {
       ...task,
       status: "deleted",
     });

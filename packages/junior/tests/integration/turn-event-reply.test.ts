@@ -283,7 +283,7 @@ describe("a Watch Event's Turn on core", () => {
         providerTenantId: teamId,
         providerSubjectId: "U123",
       });
-      await saveScheduledAutomation(getDb(), {
+      await saveScheduledAutomation(getAppContext(), getDb(), {
         id: automationId,
         conversationAccess: { audience: "channel", visibility: "public" },
         createdAtMs: Date.now(),
@@ -308,7 +308,7 @@ describe("a Watch Event's Turn on core", () => {
         task: { kind: "instruction", instruction: "Send the digest." },
         updatedAtMs: Date.now(),
       });
-      await recordAutomationExecution(automationId, {
+      await recordAutomationExecution(getAppContext(), automationId, {
         conversationId: harness.conversationId,
         executionId: `${automationId}:run`,
       });
