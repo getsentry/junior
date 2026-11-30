@@ -518,18 +518,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Frameshift saves or compares one screenshot set per run, so it runs once,
-  # on the screenshots of every e2e job.
-  dashboard-screenshots:
-    name: test / dashboard screenshots
+  # Frameshift saves or compares one screenshot set per run, and a pull
+  # request gets one report, so this job compares the dashboard shots of
+  # every e2e job and the iOS shots together.
+  screenshots:
+    name: test / screenshots
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    needs: dashboard-e2e
+    needs:
+      - changes
+      - dashboard-e2e
+      - ios
+    if: >-
+      !cancelled() &&
+      (needs.dashboard-e2e.result == 'success' ||
+      (needs.ios.result == 'success' && needs.changes.outputs.ios_app == 'true'))
     permissions:
       actions: read
       contents: read
     outputs:
       frameshift-mode: ${{ steps.frameshift-report.outcome == 'success' && 'report' || steps.frameshift.outputs.mode }}
     timeout-minutes: 10
+    env:
+      DASHBOARD: ${{ needs.dashboard-e2e.result == 'success' }}
+      # The ios job runs only for pull requests. CI takes no base iOS shots
+      # for a fork.
+      IOS: ${{ needs.ios.result == 'success' && needs.changes.outputs.ios_app == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -540,21 +553,10 @@ jobs:
         with:
           node-version: "24.22.1"
       - run: node --test scripts/frameshift-baseline.test.mjs
-      - name: Download dashboard screenshots
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: dashboard-screenshots-*
-          merge-multiple: true
-          path: .playwright/junior-dashboard/screenshots
-      - name: Save dashboard screenshots
-        if: github.event_name != 'pull_request'
-        id: frameshift
-        uses: dcramer/frameshift/ci@d4a91aec378eb01520f0f6f0b2ad6866f67600ff # v0.2.1
-        with:
-          screenshots: .playwright/junior-dashboard/screenshots
       # Forks cannot read saved screenshots.
       - name: Find Frameshift baseline
         if: >-
+          env.DASHBOARD == 'true' &&
           github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository
         id: frameshift-baseline
@@ -563,6 +565,23 @@ jobs:
           script: |
             const { findFrameshiftBaseline } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/frameshift-baseline.mjs`);
             await findFrameshiftBaseline({ github, context, core });
+      # With no baseline, every dashboard shot would show as added, so the
+      # report leaves them out.
+      - name: Download dashboard screenshots
+        if: >-
+          env.DASHBOARD == 'true' &&
+          (github.event_name != 'pull_request' || steps.frameshift-baseline.outputs.found == 'true')
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dashboard-screenshots-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/frameshift/after
+      - name: Save dashboard screenshots
+        if: env.DASHBOARD == 'true' && github.event_name != 'pull_request'
+        id: frameshift
+        uses: dcramer/frameshift/ci@d4a91aec378eb01520f0f6f0b2ad6866f67600ff # v0.2.1
+        with:
+          screenshots: ${{ runner.temp }}/frameshift/after
       # The ci action compares with the newest default-branch commit, and it
       # cannot take another one. That commit often has no saved screenshots
       # yet, so every shot shows as added. Compare with the `main` that this
@@ -572,20 +591,36 @@ jobs:
         uses: dcramer/frameshift/baseline@d4a91aec378eb01520f0f6f0b2ad6866f67600ff # v0.2.1
         with:
           sha: ${{ steps.frameshift-baseline.outputs.sha }}
-          path: ${{ runner.temp }}/frameshift-before
+          path: ${{ runner.temp }}/frameshift/before
           wait-seconds: "0"
-      - name: Compare dashboard screenshots
-        if: steps.frameshift-baseline.outputs.found == 'true'
+      # The iOS jobs take the base shots in the same run, so they need no
+      # saved baseline.
+      - name: Download iOS screenshots
+        if: env.IOS == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ios-*-screenshots
+          merge-multiple: true
+          path: ${{ runner.temp }}/frameshift/after/ios
+      - name: Download iOS base screenshots
+        if: env.IOS == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ios-*-screenshots-base
+          merge-multiple: true
+          path: ${{ runner.temp }}/frameshift/before/ios
+      - name: Compare screenshots
+        if: steps.frameshift-baseline.outputs.found == 'true' || env.IOS == 'true'
         uses: dcramer/frameshift@d4a91aec378eb01520f0f6f0b2ad6866f67600ff # v0.2.1
         with:
-          baseline: ${{ runner.temp }}/frameshift-before
-          candidate: .playwright/junior-dashboard/screenshots
+          baseline: ${{ runner.temp }}/frameshift/before
+          candidate: ${{ runner.temp }}/frameshift/after
           output: ${{ runner.temp }}/frameshift/report
           pull-request-number: ${{ github.event.pull_request.number }}
           pull-request-title: ${{ github.event.pull_request.title }}
       # The frameshift job publishes the report from this artifact.
       - name: Save screenshot report
-        if: steps.frameshift-baseline.outputs.found == 'true'
+        if: steps.frameshift-baseline.outputs.found == 'true' || env.IOS == 'true'
         id: frameshift-report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -596,10 +631,10 @@ jobs:
           compression-level: 0
 
   frameshift:
-    name: visual / dashboard
-    needs: dashboard-screenshots
+    name: visual / screenshots
+    needs: screenshots
     if: >-
-      needs.dashboard-screenshots.outputs.frameshift-mode == 'report' &&
+      needs.screenshots.outputs.frameshift-mode == 'report' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -720,6 +755,8 @@ jobs:
     uses: ./.github/workflows/ios.yml
     with:
       skip_ui: ${{ needs.changes.outputs.ios_app != 'true' }}
+      # The screenshots job compares these for the Frameshift report.
+      base_screenshots: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
 
   required:
     name: ci / required
@@ -737,7 +774,7 @@ jobs:
       - plugin-tests
       - dashboard-tests
       - dashboard-e2e
-      - dashboard-screenshots
+      - screenshots
       - build-packages
       - build-example
       - docs-check

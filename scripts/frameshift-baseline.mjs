@@ -1,9 +1,9 @@
 /**
- * `actions/github-script` step of the dashboard screenshots job. A pull
- * request run builds the merge commit, so its screenshots show the merge
- * commit's first parent: the `main` that was built. `pull_request.base.sha`
- * can be older than that `main`, and then the changes on `main` since it show
- * as changes of the pull request.
+ * `actions/github-script` step of the CI screenshots job, for the dashboard
+ * shots. A pull request run builds the merge commit, so its screenshots show
+ * the merge commit's first parent: the `main` that was built.
+ * `pull_request.base.sha` can be older than that `main`, and then the changes
+ * on `main` since it show as changes of the pull request.
  */
 
 /** The artifact name of the screenshots that Frameshift saves for a commit. */

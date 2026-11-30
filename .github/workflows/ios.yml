@@ -1,7 +1,8 @@
 name: iOS
 
 # Tests and builds apps/ios, and saves iPhone, iPad, and iPhone Duo screenshots
-# of its main screens for pull request review.
+# of its main screens for pull request review. CI's Frameshift report compares
+# them with shots of the base commit.
 on:
   push:
     branches: [main]
@@ -14,6 +15,10 @@ on:
     inputs:
       skip_ui:
         description: Skip the UI tests and screenshots, and run only the build.
+        type: boolean
+        default: false
+      base_screenshots:
+        description: Also take the screenshots on the base commit, for Frameshift.
         type: boolean
         default: false
   # CI does not run for pull requests into other branches, so this workflow
@@ -113,7 +118,7 @@ jobs:
     name: screenshots / ${{ matrix.device }} ${{ matrix.orientation }}
     if: ${{ !inputs.skip_ui && (github.workflow != 'iOS' || !contains(fromJSON('["main", "core-next"]'), github.event.pull_request.stack.base.ref)) }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.base_screenshots && 50 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -133,9 +138,14 @@ jobs:
     env:
       JUNIOR_IOS_DEVICE: ${{ matrix.simulator }}
       ORIENTATION: ${{ matrix.orientation }}
+      # One folder per device, so CI can merge every device's shots into one
+      # Frameshift report.
+      SCREENSHOTS: ${{ matrix.device }}-${{ matrix.orientation }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # The base commit is the merge commit's first parent.
+          fetch-depth: ${{ inputs.base_screenshots && 2 || 1 }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - name: Install the CI tools
@@ -154,11 +164,37 @@ jobs:
         if: matrix.device == 'iphone-duo' && matrix.orientation == 'portrait'
         run: apps/ios/scripts/sim.sh ui-test NavigationUITests/testHomeOpensConversation NavigationUITests/testRenameConversation
       - name: Take screenshots
-        run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots" "$ORIENTATION"
+        run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-device-screenshots/$SCREENSHOTS" "$ORIENTATION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots
           path: ${{ runner.temp }}/ios-device-screenshots
+          if-no-files-found: error
+      # The `main` that this run merged into. A main push saves no shots,
+      # because the mock server serves the dashboard's mock data, and most
+      # commits that change it do not run this workflow. The checkout keeps
+      # the build cache, so only the changed files build again.
+      - name: Check out the base commit
+        if: inputs.base_screenshots
+        run: git checkout --detach HEAD^1
+      - name: Install the base dependencies
+        if: inputs.base_screenshots
+        run: pnpm install --frozen-lockfile
+      - name: Start the base mock MCP server
+        if: inputs.base_screenshots
+        env:
+          PORT: "4318"
+        run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/base-mock-server.log"
+      - name: Take base screenshots
+        if: inputs.base_screenshots
+        env:
+          JUNIOR_IOS_SERVER: http://127.0.0.1:4318
+        run: apps/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-base-screenshots/$SCREENSHOTS" "$ORIENTATION"
+      - if: inputs.base_screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-${{ matrix.device }}-${{ matrix.orientation }}-screenshots-base
+          path: ${{ runner.temp }}/ios-base-screenshots
           if-no-files-found: error
       # After the upload, so a failed delete does not skip it.
       - name: Delete the simulator
