@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import type { AutomationToolContext } from "@/chat/automations/tool-access";
 import { createAutomationTool } from "@/chat/automations/tools/create";
@@ -30,7 +31,7 @@ function queueSharedChannel(channelId: string, name: string) {
 describe("Slack channel targets", () => {
   it("counts a move to a Slack Connect channel as world", async () => {
     queueSharedChannel("CEXT", "acme-shared");
-    const tool = createUpdateAutomationTool(context, NO_EVENTS);
+    const tool = createUpdateAutomationTool(getAppContext(), context, NO_EVENTS);
 
     await expect(
       tool.guardian?.({
@@ -43,7 +44,7 @@ describe("Slack channel targets", () => {
   });
 
   it("gives an update that keeps the destination no facts", async () => {
-    const tool = createUpdateAutomationTool(context, NO_EVENTS);
+    const tool = createUpdateAutomationTool(getAppContext(), context, NO_EVENTS);
 
     await expect(
       tool.guardian?.({ automation_id: "a1", title: "Weekly" } as never),
@@ -52,7 +53,7 @@ describe("Slack channel targets", () => {
 
   it("checks this Conversation's own channel the same way", async () => {
     queueSharedChannel("CHOME", "partner-room");
-    const tool = createAutomationTool(context, NO_EVENTS);
+    const tool = createAutomationTool(getAppContext(), context, NO_EVENTS);
 
     const described = await tool.guardian?.({
       title: "Weekly figures",

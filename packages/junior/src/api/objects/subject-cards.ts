@@ -3,6 +3,7 @@
  * subject of an Inbox item or the object of an Annotation. Junior reads
  * each object for one viewer and stores no card.
  */
+import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import type {
   ObjectType,
@@ -49,9 +50,10 @@ export interface ObjectCardView {
  * the link, else the host of the link. Undefined without a link.
  */
 export function ownerLinkLabel(
+  app: Pick<AppContext, "plugins">,
   plugin: string,
   url: string | null | undefined,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app.plugins),
 ): string | undefined {
   const parsed = url ? URL.parse(url) : null;
   if (!parsed) return undefined;
@@ -80,9 +82,9 @@ export async function resolveObjectCards(
   );
   const links =
     subjects.length > 0
-      ? await readSubjectLinks(app.sql.db(), subjects)
+      ? await readSubjectLinks(app, app.sql.db(), subjects)
       : new Map<string, string>();
-  const linkTypes = readObjectLinkTypes();
+  const linkTypes = readObjectLinkTypes(app.plugins);
   const labels: Array<string | undefined> = [];
   const urls = sources.map((source, index) => {
     const url =
@@ -100,7 +102,7 @@ export async function resolveObjectCards(
     ) {
       return undefined;
     }
-    labels[index] = ownerLinkLabel(plugin, url, [linkType]);
+    labels[index] = ownerLinkLabel(app, plugin, url, [linkType]);
     return url;
   });
   const read = [...new Set(urls.filter((url) => url !== undefined))];

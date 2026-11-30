@@ -192,6 +192,7 @@ export function getPluginTools(
         : undefined),
       conversationId: context.conversationId,
       conversations: createPluginConversations(
+        context.app,
         context.conversationId,
         pluginName,
       ),
@@ -244,7 +245,7 @@ export function getPluginTools(
           return await findLinkedHandle(context.app, {
             egress: context.egress,
             provider,
-            providers: userLookupIdentityProviders(),
+            providers: userLookupIdentityProviders(context.app),
             query,
             teamId,
           });
@@ -368,6 +369,7 @@ export function getPluginTools(
           ? {
               execute: async (input: unknown, options: ToolExecuteOptions) =>
                 annotateToolResult(
+                  context.app,
                   context.conversationId,
                   pluginName,
                   await recordToolReply({

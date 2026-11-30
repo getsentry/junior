@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
@@ -165,6 +166,7 @@ async function readPersonActivity(
  * person again reads nothing.
  */
 export async function readPersonCard(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   state: StateAdapter,
   email: string,
@@ -184,7 +186,7 @@ export async function readPersonCard(
       link ? resolvePersonLink(db, new URL(link)) : undefined,
       readPersonActivity(db, normalizedEmail, viewer, Date.now()),
       // The People profile lists the same code changes to every viewer.
-      readPersonMergedChanges(db, {
+      readPersonMergedChanges(app, db, {
         email: normalizedEmail,
         limit: PERSON_CARD_RECENT_LIMIT,
       }),

@@ -728,7 +728,7 @@ describe("child agent identity and concurrency", () => {
           resolveActorIdentity: async () => undefined,
           source: { kind: "scheduled_automation" },
         },
-        createSlackInboxItemToolServices(() => harness.queue),
+        createSlackInboxItemToolServices(getAppContext(), () => harness.queue),
       ) as any;
       const added = (await tool.execute(
         tool.prepareArguments({

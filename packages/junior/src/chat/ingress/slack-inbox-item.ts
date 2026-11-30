@@ -106,7 +106,7 @@ function resolveActingUser(
 
 /** Show the current state of an item, such as after a click on a stale card. */
 async function refreshCards(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   services: SlackInboxItemServices,
   user: User,
   itemId: string,
@@ -115,7 +115,7 @@ async function refreshCards(
     () => undefined,
   );
   if (!item) return;
-  await syncInboxItemSlackCards({
+  await syncInboxItemSlackCards(app, {
     getSlackAdapter: () => services.adapter,
     itemId: item.id,
   });
@@ -130,7 +130,7 @@ async function refreshCards(
  * closed, goes to the person as an ephemeral message.
  */
 async function act(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     action: InboxItemAction;
     answer?: (item: InboxItem) => UserInputAnswer;
@@ -153,7 +153,7 @@ async function act(
   });
   const delivery: InboxItemDelivery = {
     queue: services.queue,
-    show: createInboxItemShow(() => services.adapter),
+    show: createInboxItemShow(app, () => services.adapter),
   };
   let recordOnly = args.action === "dismiss";
   let item: InboxItem;
@@ -228,7 +228,7 @@ function cardTarget(payload: SlackInteractivePayload): CardTarget {
 }
 
 async function openAnswerForm(
-  app: Pick<AppContext, "sql">,
+  app: Pick<AppContext, "plugins" | "sql">,
   args: {
     itemId: string;
     payload: SlackInteractivePayload;
@@ -272,7 +272,7 @@ async function openAnswerForm(
 
 /** Handle one click on an Inbox item card. */
 export async function handleSlackInboxItemClick(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     action: NonNullable<SlackInteractivePayload["actions"]>[number];
     click: SlackInboxItemClick;
@@ -332,7 +332,7 @@ export async function handleSlackInboxItemClick(
 
 /** Submit the answer of an Inbox item form. */
 export async function handleSlackInboxItemSubmission(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     payload: SlackInteractivePayload;
     services: SlackInboxItemServices;

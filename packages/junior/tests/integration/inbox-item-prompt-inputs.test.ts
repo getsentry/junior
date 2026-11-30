@@ -52,7 +52,7 @@ async function addItem(
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
     },
-    createSlackInboxItemToolServices(() => fixture.queue),
+    createSlackInboxItemToolServices(getAppContext(), () => fixture.queue),
   );
   const result = await (tool as any).execute(
     (tool as any).prepareArguments(input),

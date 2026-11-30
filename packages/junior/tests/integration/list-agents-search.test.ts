@@ -690,7 +690,11 @@ describe("listAgents query", () => {
       visibility: "public",
     });
 
-    const conversations = createPluginConversations(ownChild, "github");
+    const conversations = createPluginConversations(
+      getAppContext(),
+      ownChild,
+      "github",
+    );
 
     const workingMatch = {
       conversationId: working,
@@ -758,7 +762,11 @@ describe("listAgents query", () => {
       url,
     });
 
-    const conversations = createPluginConversations(requester, "github");
+    const conversations = createPluginConversations(
+      getAppContext(),
+      requester,
+      "github",
+    );
 
     await expect(
       conversations.search({ subject, url: url.toUpperCase() }),

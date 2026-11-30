@@ -158,7 +158,7 @@ async function readConversationOwner(
  * stored title, the label, and the link.
  */
 export async function loadPendingMessageCards(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
   conversationId: string,
 ): Promise<MessageCard[]> {
   const selection: CardSelection = { cards: new Map(), deleted: new Set() };

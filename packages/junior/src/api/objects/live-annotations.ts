@@ -4,6 +4,7 @@
  * object's subject, title, and link, so a card that cannot read the object
  * shows only the label that the plugin makes from the link.
  */
+import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import {
   objectPresentation,
@@ -35,13 +36,14 @@ export type AnnotationFallback = "label" | "title";
  * type, else its key.
  */
 export function annotationLabel(
+  app: Pick<AppContext, "plugins">,
   annotation: Pick<ConversationAnnotation, "key" | "objectType" | "plugin"> & {
     url: string | null;
   },
-  linkTypes = readObjectLinkTypes(),
+  linkTypes = readObjectLinkTypes(app.plugins),
 ): string {
   return (
-    ownerLinkLabel(annotation.plugin, annotation.url, linkTypes) ??
+    ownerLinkLabel(app, annotation.plugin, annotation.url, linkTypes) ??
     (annotation.objectType
       ? objectPresentation({ objectType: annotation.objectType }).label
       : annotation.key)
@@ -49,6 +51,7 @@ export function annotationLabel(
 }
 
 function liveAnnotation(
+  app: Pick<AppContext, "plugins">,
   annotation: ConversationAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,
@@ -76,7 +79,7 @@ function liveAnnotation(
   }
   // A subject link follows a renamed repository; the stored link does not.
   const url = view?.url ?? annotation.url;
-  const label = view?.label ?? annotationLabel({ ...annotation, url });
+  const label = view?.label ?? annotationLabel(app, { ...annotation, url });
   if (fallback === "title" && annotation.kind === "object") {
     return {
       kind: "object",
@@ -131,7 +134,7 @@ export async function readLiveAnnotations(
     mode,
   );
   return annotations.map((annotation, index) =>
-    liveAnnotation(annotation, views[index], fallback),
+    liveAnnotation(app, annotation, views[index], fallback),
   );
 }
 

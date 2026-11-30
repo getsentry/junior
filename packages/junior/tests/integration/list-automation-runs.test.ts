@@ -1,3 +1,4 @@
+import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/chat/automations/execution-stats";
 import { createListAutomationRunsTool } from "@/chat/automations/tools/list-runs";
@@ -100,7 +101,11 @@ describe("listAutomationRuns", () => {
     });
 
     const result = await executeTool(
-      createListAutomationRunsTool({ conversationId: child, db: getDb() }),
+      createListAutomationRunsTool({
+        app: getAppContext(),
+        conversationId: child,
+        db: getDb(),
+      }),
       {},
     );
 
@@ -116,7 +121,11 @@ describe("listAutomationRuns", () => {
     ]);
     await expect(
       executeTool(
-        createListAutomationRunsTool({ conversationId: oldRun, db: getDb() }),
+        createListAutomationRunsTool({
+          app: getAppContext(),
+          conversationId: oldRun,
+          db: getDb(),
+        }),
         {
           query: "digest",
           after: new Date(nowMs - 45 * 60_000).toISOString(),
@@ -126,6 +135,7 @@ describe("listAutomationRuns", () => {
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
     // Outside a run, an id names the Automation.
     const outside = createListAutomationRunsTool({
+      app: getAppContext(),
       conversationId: "slack:CNEW:no-run",
       db: getDb(),
     });

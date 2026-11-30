@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -232,6 +233,7 @@ async function updateEvent(
  * @runBuilt updateAutomation
  */
 export function createUpdateAutomationTool(
+  app: Pick<AppContext, "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -407,6 +409,7 @@ export function createUpdateAutomationTool(
         });
       }
       return automationToolResult(
+        app,
         context.conversationId,
         saved,
         catalog,

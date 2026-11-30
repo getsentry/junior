@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import { createHash } from "node:crypto";
 import {
@@ -24,7 +25,6 @@ import { createPluginEgress } from "@/chat/egress/plugin";
 import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { replaceAnnotationSubjectId } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -323,7 +323,7 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
  * claim the same URLs, so app setup fails at load time.
  */
 export function readObjectLinkTypes(
-  plugins: readonly PluginRegistration[] = getPlugins(),
+  plugins: readonly PluginRegistration[],
 ): ObjectLinkType[] {
   const linkTypes = [...coreLinkTypes(), ...plugins.flatMap(pluginLinkTypes)];
   assertNoObjectLinkConflicts(linkTypes);
@@ -338,8 +338,9 @@ export function readObjectLinkTypes(
  * a pull request, names no type from the URL alone.
  */
 export function readLinkObjectType(
+  app: Pick<AppContext, "plugins">,
   url: string,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app.plugins),
 ): ObjectType | undefined {
   if (!URL.canParse(url)) return undefined;
   const objectTypes = findObjectLinkType(linkTypes, new URL(url))?.objectTypes;
@@ -414,7 +415,7 @@ export async function viewerCanViewPluginLink(
   url: URL,
   plugin: string,
 ): Promise<boolean> {
-  const linkType = findObjectLinkType(readObjectLinkTypes(), url);
+  const linkType = findObjectLinkType(readObjectLinkTypes(app.plugins), url);
   if (linkType?.owner !== plugin) return false;
   return await withCardReadDeadline(async (signal) => {
     const read = { now: true, signal } as const;
@@ -475,7 +476,7 @@ export async function resolveObjectLinks(
   urls: readonly string[],
   read: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Array<{ object: OwnedObjectAnnotation; url: string }>> {
-  const linkTypes = readObjectLinkTypes();
+  const linkTypes = readObjectLinkTypes(app.plugins);
   const links = [...new Set(urls)].flatMap((url) => {
     const parsed = URL.canParse(url) ? new URL(url) : undefined;
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);

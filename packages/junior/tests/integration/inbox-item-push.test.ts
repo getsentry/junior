@@ -84,7 +84,8 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
 const queue = createConversationWorkQueueTestAdapter();
-const services = createSlackInboxItemToolServices(() => queue);
+const services = () =>
+  createSlackInboxItemToolServices(getAppContext(), () => queue);
 const heartbeat = () =>
   runHeartbeat({
     app: getAppContext(),
@@ -97,7 +98,7 @@ const heartbeat = () =>
       conversationWork: () => ({ queue }),
     }),
     nowMs: Date.now(),
-    showInboxItem: services.show,
+    showInboxItem: services().show,
   });
 
 // Parse the input first, as the agent runtime does.
@@ -191,9 +192,9 @@ async function turnTools(
     turnId: "turn-1",
   };
   return {
-    add: createAskUserQuestionTool(context, services),
+    add: createAskUserQuestionTool(context, services()),
     conversationId,
-    update: createUpdateInboxItemTool(context, services),
+    update: createUpdateInboxItemTool(context, services()),
   };
 }
 
@@ -317,7 +318,7 @@ describe("inbox item push", () => {
     // Ana takes it, so she is its assignee now, but needs no push for it.
     await actOnInboxItem(getAppContext(), {
       action: "take",
-      delivery: { queue, show: services.show },
+      delivery: { queue, show: services().show },
       id: everyone.item.id,
       user: ana,
     });
@@ -492,7 +493,7 @@ describe("inbox item push", () => {
     const tool = createUpdateTodosTool(
       getAppContext(),
       { conversationId: ROOT },
-      services.findMentionedUserId,
+      services().findMentionedUserId,
     );
     const updateTodos = async (input: unknown) => await execute(tool, input);
 
@@ -621,7 +622,7 @@ describe("inbox item push", () => {
     });
     await actOnInboxItem(getAppContext(), {
       action: "dismiss",
-      delivery: { queue, show: services.show },
+      delivery: { queue, show: services().show },
       id: dismissed.item.id,
       user: ana,
     });

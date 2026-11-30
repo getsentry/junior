@@ -173,7 +173,7 @@ export async function createConversationForViewer(
 
 /** Append one viewer message to an existing conversation. */
 export async function appendConversationMessageForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   viewer: User,
   conversationId: string,
   body: CreateConversationMessageBody,
@@ -219,7 +219,7 @@ export async function appendConversationMessageForViewer(
       conversationId,
       delivery: {
         queue: services.queue,
-        show: createInboxItemShow(getProductionSlackAdapter),
+        show: createInboxItemShow(app, getProductionSlackAdapter),
       },
       resolveUser: async () => viewer,
       text: body.message,

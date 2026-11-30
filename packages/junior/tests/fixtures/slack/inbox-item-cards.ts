@@ -95,7 +95,10 @@ export async function addItem(
       }),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(
+      getAppContext(),
+      createConversationWorkQueueTestAdapter,
+    ),
   );
   const added = (await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -128,7 +131,10 @@ export async function updateItem(
       }),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(
+      getAppContext(),
+      createConversationWorkQueueTestAdapter,
+    ),
   );
   return (await (tool as any).execute(input, {})) as {
     item: { assignees: string[]; conversation_ids: string[]; id: string };

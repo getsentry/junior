@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/chat/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { eq } from "drizzle-orm";
@@ -154,10 +155,13 @@ const SYNC_LOCK_WAIT_MS = 10_000;
  * `getSlackAdapter` outside Slack work, such as in the dashboard API, so
  * each card uses the token of its workspace.
  */
-export async function syncInboxItemSlackCards(args: {
-  getSlackAdapter?: (() => SlackAdapter) | undefined;
-  itemId: string;
-}): Promise<void> {
+export async function syncInboxItemSlackCards(
+  app: Pick<AppContext, "plugins">,
+  args: {
+    getSlackAdapter?: (() => SlackAdapter) | undefined;
+    itemId: string;
+  },
+): Promise<void> {
   const { getSlackAdapter, itemId } = args;
   await runBestEffort(
     async () => {
@@ -213,7 +217,7 @@ export async function syncInboxItemSlackCards(args: {
           ).flat();
           // The item stores no link: a code change subject reads it from
           // the code change records. A question has none.
-          const subjectUrl = (await readSubjectLinks(db, [item])).get(
+          const subjectUrl = (await readSubjectLinks(app, db, [item])).get(
             subjectKey(item.subject),
           );
           const results = await Promise.allSettled([

@@ -5,6 +5,7 @@
  * returned, so no result leaks private data into the requester. See
  * `policies/conversation-access.md`.
  */
+import type { AppContext } from "@/app/context-types";
 import {
   and,
   desc,
@@ -158,6 +159,7 @@ export interface ConversationSearch {
  * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
  */
 export async function searchConversations(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
@@ -354,7 +356,7 @@ export async function searchConversations(
     db,
     rows.map((row) => row.conversationId),
   );
-  const label = await loadAnnotationLabeler();
+  const label = await loadAnnotationLabeler(app);
   return rows.map((row) => {
     const links = (annotations.get(row.conversationId) ?? [])
       .flatMap(({ url, ...annotation }) =>

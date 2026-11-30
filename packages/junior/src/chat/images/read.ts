@@ -3,6 +3,7 @@
  * see an image and names its address. Junior fetches the image once, scales
  * it to the asked width as WebP, and keeps each width in the state cache.
  */
+import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { PluginRegistration, User } from "@sentry/junior-plugin-api";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -11,7 +12,6 @@ import { createPluginEgress } from "@/chat/egress/plugin";
 import { readAvatarFetch } from "@/chat/identities/avatar";
 import { logWarn } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
-import { getPlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { getStateAdapter } from "@/chat/state/adapter";
@@ -68,9 +68,12 @@ function pluginSource(plugin: PluginRegistration): ImageSource | undefined {
     );
 }
 
-function findSource(source: string): ImageSource | undefined {
+function findSource(
+  app: Pick<AppContext, "plugins">,
+  source: string,
+): ImageSource | undefined {
   if (Object.hasOwn(CORE_SOURCES, source)) return CORE_SOURCES[source];
-  const plugin = getPlugins().find(
+  const plugin = app.plugins.find(
     (candidate) => candidate.manifest.name === source,
   );
   return plugin && pluginSource(plugin);
@@ -108,11 +111,12 @@ async function scaleImage(
  * is unknown, the viewer may not see the image, or the fetch fails.
  */
 export async function readImage(
+  app: Pick<AppContext, "plugins">,
   viewer: User,
   image: ImageRef,
   width: ImageWidth,
 ): Promise<ServedImage | undefined> {
-  const source = findSource(image.source);
+  const source = findSource(app, image.source);
   const request = source && (await source(viewer, image.ref));
   if (!request || !URL.canParse(request.url)) return undefined;
   const host = new URL(request.url).hostname;

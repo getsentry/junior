@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { codeRepositoryUrl } from "@/chat/code/links";
@@ -30,6 +31,7 @@ function countState(state: CodeChangeState) {
  * change.
  */
 export async function readCodeRepository(
+  app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   repositoryId: string,
   options: { nowMs?: number; state?: CodeChangeState } = {},
@@ -84,11 +86,11 @@ export async function readCodeRepository(
     activityHours: windows.activityHours,
     activitySixHours: windows.activitySixHours,
     changeCounts: { closed, merged, open },
-    changes: changes.map(codeChangeReport),
+    changes: changes.map((change) => codeChangeReport(app, change)),
     generatedAt: windows.windowEnd.toISOString(),
     repository: {
       ...repository,
-      url: codeRepositoryUrl(repository),
+      url: codeRepositoryUrl(app, repository),
     },
     summary: windows.summary,
     windowEnd: windows.windowEnd.toISOString(),

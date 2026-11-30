@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { declaredEventKeys, type TaskOutcome } from "@sentry/junior-plugin-api";
 import {
   taskOutcomeInputSchema,
@@ -216,6 +217,7 @@ async function readReplayedAutomation(
  * @runBuilt createAutomation
  */
 export function createAutomationTool(
+  app: Pick<AppContext, "plugins">,
   context: AutomationToolContext,
   catalog: EventCatalog,
   /** Every discovered skill, listed in the skill input. */
@@ -375,6 +377,7 @@ export function createAutomationTool(
           );
         }
         return automationToolResult(
+          app,
           context.conversationId,
           candidate,
           catalog,

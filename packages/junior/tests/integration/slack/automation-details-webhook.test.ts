@@ -332,6 +332,7 @@ describe("Slack Work Object details", () => {
     });
     const url = getDashboardTaskLink(task.id)!;
     await saveAutomationCardResult(
+      getAppContext(),
       conversationId,
       { id: task.id, title: task.title ?? null, url },
       { task: task.task, fallbackTitle: "Scheduled automation" },

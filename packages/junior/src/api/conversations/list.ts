@@ -583,7 +583,7 @@ function conversationFeedFilter(options: {
  * earlier page, so clients remove repeats when they join pages.
  */
 export async function readConversationFeedFromSql(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -610,7 +610,7 @@ export async function readConversationFeedFromSql(
   // A reference or a link also finds its object by its subject, such as a
   // pull request after a rename of its repository.
   const querySubjects = query
-    ? (await resolveAnnotationFilter(db, query)).subjects
+    ? (await resolveAnnotationFilter(db, query, app.plugins)).subjects
     : [];
   const status: "active" | "archived" | "all" =
     query || options.codeRepositoryId ? "all" : (options.status ?? "active");
@@ -758,7 +758,7 @@ export async function readConversationFeedFromSql(
       ),
     ),
     conversationTrees
-      .then((tree) => listConversationWork(conversationIds, tree))
+      .then((tree) => listConversationWork(app, conversationIds, tree))
       .then(async (work) => ({
         work,
         // Priority uses this time only for finished assigned work. Skip the
@@ -831,7 +831,7 @@ export async function readConversationFeedFromSql(
         options.viewer,
         visibleAnnotationsByConversation,
       ).then((live) =>
-        listConversationSidebarAnnotations(conversationIds, live),
+        listConversationSidebarAnnotations(app, conversationIds, live),
       ),
     ]);
   const threadsByRoot = nestFeedThreads(
@@ -972,7 +972,7 @@ export async function readConversationFeedFromSql(
  * guarantee, so they are not an authorization boundary.
  */
 export async function readConversationFeed(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

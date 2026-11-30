@@ -34,17 +34,18 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
   const conversationTitles = new Map<string, Promise<string | undefined>>();
+  const sortedPlugins = [...plugins].sort((left, right) =>
+    left.manifest.name.localeCompare(right.manifest.name),
+  );
   return {
     config: input.config,
     env: input.env,
     paths: input.paths,
     sql,
-    stores: createAppStores(sql),
+    stores: createAppStores(sql, sortedPlugins),
     state,
     queue: createQueueProvider(input.config),
-    plugins: [...plugins].sort((left, right) =>
-      left.manifest.name.localeCompare(right.manifest.name),
-    ),
+    plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
     slackTeamDomains: { entries: new Map(), inflight: new Map() },

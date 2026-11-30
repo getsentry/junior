@@ -269,7 +269,10 @@ export async function addItem(
       resolveActorIdentity: async () => undefined,
       source: { kind: "scheduled_automation" },
     },
-    createSlackInboxItemToolServices(createConversationWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(
+      getAppContext(),
+      createConversationWorkQueueTestAdapter,
+    ),
   );
   const result = await (tool as any).execute(
     (tool as any).prepareArguments(input),

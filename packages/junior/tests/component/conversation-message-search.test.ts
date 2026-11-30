@@ -21,7 +21,7 @@ describe("conversation message search", () => {
       await migrateSchema(fixture.sql);
       const conversations = createSqlStore(fixture.sql);
       const events = createSqlConversationEventStore(fixture.sql);
-      const search = createSqlConversationMessageSearchStore(fixture.sql);
+      const search = createSqlConversationMessageSearchStore(fixture.sql, []);
 
       const seed = async (args: {
         channelId: string;

@@ -141,6 +141,7 @@ describe("event automations", () => {
     );
     const updated = await execute(
       createUpdateAutomationTool(
+        getAppContext(),
         automationToolContext(taskContext),
         getEventCatalog(),
       ),
@@ -541,6 +542,7 @@ describe("event automations", () => {
     async ({ channelId, destinationVisibility, sourceVisibility }) => {
       await execute(
         createAutomationTool(
+          getAppContext(),
           automationToolContext(
             context("U123", channelId, sourceVisibility, "1700000000.000100"),
           ),
@@ -624,6 +626,7 @@ describe("event automations", () => {
     await expect(
       execute(
         createAutomationTool(
+          getAppContext(),
           automationToolContext(context()),
           getEventCatalog(),
         ),
@@ -655,6 +658,7 @@ describe("event automations", () => {
 
   it("keeps tool schemas aligned with normalization and storage limits", () => {
     const createTool = createAutomationTool(
+      getAppContext(),
       automationToolContext(context()),
       getEventCatalog(),
     );
@@ -699,6 +703,7 @@ describe("event automations", () => {
     ).toThrow(/Unrecognized keys: "identifier", "resource_type"/);
 
     const updateTool = createUpdateAutomationTool(
+      getAppContext(),
       automationToolContext(context()),
       getEventCatalog(),
     );
@@ -761,7 +766,11 @@ describe("event automations", () => {
 
   it("saves filters in the case of event data", async () => {
     const created = (await execute(
-      createAutomationTool(automationToolContext(context()), getEventCatalog()),
+      createAutomationTool(
+        getAppContext(),
+        automationToolContext(context()),
+        getEventCatalog(),
+      ),
       {
         instruction: "Address the requested changes.",
         trigger: {

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { readLastUserMessageAtByConversation } from "@/api/conversations/user-message-activity";
 import { rootConversationIsArchived } from "@/chat/conversations/sql/participants";
 import { getConversationStore, getDb, getSqlExecutor } from "@/chat/db";
@@ -14,11 +15,12 @@ import type { WorkState } from "./model";
  * archive also archives the children, but auto-archive sets only the root.
  */
 export async function readSegmentState(
+  app: Pick<AppContext, "plugins">,
   conversationId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {
   const [work, conversation, rootArchived] = await Promise.all([
-    listConversationWork([conversationId]),
+    listConversationWork(app, [conversationId]),
     getConversationStore().get({ conversationId }),
     rootConversationIsArchived(getSqlExecutor(), conversationId),
   ]);

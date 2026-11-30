@@ -111,7 +111,7 @@ export async function conversationMetadataInputFromSql(
       : undefined),
     entries: transcriptEntriesFromReportEvents(events),
     codeChanges: codeChanges.flatMap((change) => {
-      const url = codeChangeUrl(change);
+      const url = codeChangeUrl(app, change);
       if (!url) return [];
       return [
         {
@@ -133,7 +133,7 @@ export async function conversationMetadataInputFromSql(
       const { url } = annotation;
       if (!url) return [];
       // The plugin label is short, such as `owner/repo#123`.
-      const label = annotationLabel({ ...annotation, url });
+      const label = annotationLabel(app, { ...annotation, url });
       return [
         {
           label:

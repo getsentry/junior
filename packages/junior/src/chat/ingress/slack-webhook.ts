@@ -364,7 +364,7 @@ async function persistSlackMessage(args: {
 }
 
 async function routeParsedMessage(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<AppContext, "plugins" | "sql" | "stores">,
   args: {
     adapter: SlackAdapter;
     allowedBotUserIds: readonly string[];
@@ -517,7 +517,7 @@ async function routeParsedMessage(
       conversationId,
       delivery: {
         queue: args.queue,
-        show: createInboxItemShow(() => args.adapter),
+        show: createInboxItemShow(app, () => args.adapter),
       },
       resolveUser: async () => {
         const teamId = args.installation.teamId;
