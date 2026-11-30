@@ -76,7 +76,7 @@ export function ConversationParticipants(props: {
               aria-label={inviting ? "Cancel invite" : "Invite"}
               className="size-6 rounded-full text-dashboard-text-muted hover:text-dashboard-text"
               onClick={() => setInviting((value) => !value)}
-              size="bare"
+              size="icon"
               title={inviting ? "Cancel invite" : "Invite"}
               variant="ghost"
             >
