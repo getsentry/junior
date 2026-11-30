@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Pin } from "lucide-react";
 import { useCallback, useId } from "react";
 import { Link } from "react-router";
 
@@ -43,6 +43,7 @@ function InFlightRow(props: {
   selected: boolean;
 }) {
   const { conversation } = props;
+  const pinned = Boolean(conversation.pinnedAt);
   const drag = usePinnedRowDrag(conversation.id);
   const actions = useInboxRowActions(conversation, {
     move: drag?.move,
@@ -65,12 +66,12 @@ function InFlightRow(props: {
           aria-current={props.selected ? "page" : undefined}
           aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           className={cn(
-            // The state sits on the right, as on a Space row, so the title
-            // takes the icon column.
+            // A pin leads the row, where a Space row shows its icon. A row
+            // without one gives its title that column.
             paneEntryClass(
               props.selected ? "page" : undefined,
               props.phone,
-              false,
+              pinned,
             ),
             // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
@@ -84,6 +85,17 @@ function InFlightRow(props: {
           draggable={drag ? false : undefined}
           to={conversationPath(conversation.id)}
         >
+          {/* A 1px lift puts the pin's head on the title's cap height,
+              and its needle hangs like a descender. Its glyph is narrower
+              than a Space tile, so it ends at the column's right edge to
+              keep the tile's gap to the title. */}
+          {pinned ? (
+            <Pin
+              aria-label="Pinned"
+              className="size-3.5 translate-x-1 -translate-y-px justify-self-center text-dashboard-text-muted"
+              role="img"
+            />
+          ) : null}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
             ref={fadeWhenOverflowing}
