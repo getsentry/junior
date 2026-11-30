@@ -793,6 +793,31 @@ describe("Slack webhook Turn engine switch", () => {
     expect(queue.queuedMessages()).toEqual([]);
   });
 
+  it("cancels the running core Turn on a bare `stop` in its thread on the core Turn engine", async () => {
+    useCoreEngine();
+    const { queue, state } = await sendSlack(mention);
+    await place();
+    const [turn] = (await coreRows(conversationId)).turns;
+    await claimTurn(createEngineContext(getChatConfig()), turn!.id);
+
+    // As on main, Junior is now in the thread, so a reply with no mention
+    // reaches it.
+    await expect(state.isSubscribed(conversationId)).resolves.toBe(true);
+    await sendSlack(
+      slackEnvelope({
+        eventType: "message",
+        text: "stop",
+        threadTs: "1712345.0001",
+        ts: "1712345.0002",
+      }),
+      queue,
+    );
+
+    await expect(coreRows(conversationId)).resolves.toMatchObject({
+      turns: [{ id: turn!.id, state: "cancelled" }],
+    });
+  });
+
   it("stops core Turns by sent time on the core Turn engine, and drops a mention sent before the stop", async () => {
     useCoreEngine();
     const threadMessage = (text: string, ts: string) =>

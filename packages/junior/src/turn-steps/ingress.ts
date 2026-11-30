@@ -9,6 +9,7 @@ import {
   type Actor,
   type Source,
 } from "@sentry/junior-plugin-api";
+import type { StateAdapter } from "chat";
 import { createSlackActor } from "@/chat/actor";
 import { getChatConfig } from "@/chat/config";
 import { getConversationStore } from "@/chat/db";
@@ -44,6 +45,8 @@ type InputFacts = {
   actorIdentityId: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
+  /** The Slack thread that a Slack message's Turn joins. */
+  slackThreadId?: string | undefined;
   source: Source;
   text: string;
 };
@@ -63,6 +66,9 @@ function slackFacts(message: InboundMessage): InputFacts {
     actor: createSlackActor(destination.teamId, authorId, null),
     actorIdentityId: message.input.authorIdentityId,
     destination: { ...destination, ...(threadTs ? { threadTs } : undefined) },
+    slackThreadId: threadTs
+      ? `slack:${destination.channelId}:${threadTs}`
+      : undefined,
     source: createSlackSource({
       channelId: destination.channelId,
       messageTs: raw?.messageTs,
@@ -189,6 +195,7 @@ async function answerInput(message: InboundMessage) {
  */
 export async function appendCoreInboundMessage(
   message: InboundMessage,
+  state: StateAdapter | undefined,
 ): Promise<AppendInboundMessageResult> {
   const facts = await inputFacts(message);
   if (!facts.actorIdentityId) {
@@ -228,5 +235,11 @@ export async function appendCoreInboundMessage(
         : undefined),
     },
   );
+  // As main's Slack Turn does, join the thread, so a reply with no mention,
+  // such as `stop`, reaches Junior. A redelivery joins again.
+  if (facts.slackThreadId) {
+    if (!state) throw new Error("Slack input needs the state adapter");
+    await state.subscribe(facts.slackThreadId);
+  }
   return { status: duplicate ? "duplicate" : "appended" };
 }
