@@ -53,6 +53,8 @@ export interface GuardianDesignFacts {
   privateRepos?: string[];
   /** The head branch of each own pull request, by `owner/repo#number`. */
   pullRequestBranches?: Record<string, string>;
+  /** The pull request (`owner/repo#number`) of each review thread, by id. */
+  reviewThreads?: Record<string, string>;
   /** The GitHub repositories (`owner/name`) of the active Workspace. */
   workspaceRepos?: string[];
 }

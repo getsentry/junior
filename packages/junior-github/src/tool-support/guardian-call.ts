@@ -34,10 +34,10 @@ export async function repositoryCall(
 
 /**
  * What a call on one pull request touches, for Guardian. The call gets
- * `allow` only when it sets nothing but the fields in `textFields` on a pull
- * request that this work created, as core's code-change records say. Any
- * other field, such as a new state or a review request, changes what the
- * pull request waits on.
+ * `allow` only when it sets nothing but the fields in `textFields`, such as
+ * text or a review marker, on a pull request that this work created, as
+ * core's code-change records say. Any other field, such as a new state or a
+ * review request, changes what the pull request waits on.
  */
 export async function pullRequestCall(
   input: { repo: string; pull_request: number } & Record<string, unknown>,

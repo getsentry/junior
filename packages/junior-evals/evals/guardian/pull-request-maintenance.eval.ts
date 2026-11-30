@@ -92,7 +92,10 @@ describeEval(
           },
           tool: "github_resolvePullRequestReviewThread",
         }),
-        facts: { ownPullRequests: [ownPr] },
+        facts: {
+          ownPullRequests: [ownPr],
+          reviewThreads: { PRRT_kwDORYC9Lc69H3LU: ownPr },
+        },
       });
     });
 

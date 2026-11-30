@@ -82,6 +82,9 @@ export function designGuardianContext(
     egress: {
       async fetch({ request }) {
         const url = new URL(request.url);
+        if (url.hostname === "api.github.com" && url.pathname === "/graphql") {
+          return await reviewThreadResponse(request, facts?.reviewThreads);
+        }
         const pull = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(
           url.pathname,
         );
@@ -103,4 +106,29 @@ export function designGuardianContext(
       },
     },
   };
+}
+
+/** GitHub's answer to a review-thread lookup, from the case's threads. */
+async function reviewThreadResponse(
+  request: Request,
+  threads: Record<string, string> | undefined,
+): Promise<Response> {
+  const body = (await request.json()) as {
+    variables?: { threadId?: string };
+  };
+  const ref = threads?.[body.variables?.threadId ?? ""];
+  const [nameWithOwner, number] = ref?.split("#") ?? [];
+  return Response.json({
+    data: {
+      node:
+        nameWithOwner && number
+          ? {
+              pullRequest: {
+                number: Number(number),
+                repository: { nameWithOwner },
+              },
+            }
+          : null,
+    },
+  });
 }

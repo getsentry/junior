@@ -5,7 +5,10 @@ import {
   pluginToolOutputSchema,
   type PluginToolOutput,
 } from "@sentry/junior-plugin-api";
-import { repositoryCall } from "../tool-support/guardian-call.js";
+import {
+  pullRequestCall,
+  repositoryCall,
+} from "../tool-support/guardian-call.js";
 import * as z from "zod";
 import {
   RESOLVE_REVIEW_THREAD,
@@ -50,13 +53,22 @@ const inputSchema = z
 
 const threadPullRequestSchema = z.object({
   data: z.object({
-    node: z.object({ pullRequest: z.object({ number: z.number() }) }),
+    node: z.object({
+      pullRequest: z.object({
+        number: z.number(),
+        repository: z.object({ nameWithOwner: z.string() }),
+      }),
+    }),
   }),
 });
 
-/** The pull request that a review thread is on, when GitHub answers. */
+/**
+ * The pull request that a review thread is on, when GitHub answers and the
+ * thread is in `repo`.
+ */
 async function threadPullRequest(
   egress: PluginEgress,
+  repo: string,
   threadId: string,
 ): Promise<number | undefined> {
   try {
@@ -67,8 +79,11 @@ async function threadPullRequest(
       body: { ...REVIEW_THREAD_OWNERSHIP, variables: { threadId } },
     });
     const parsed = threadPullRequestSchema.safeParse(response.body);
-    return response.ok && parsed.success
-      ? parsed.data.data.node.pullRequest.number
+    if (!response.ok || !parsed.success) return undefined;
+    const pullRequest = parsed.data.data.node.pullRequest;
+    return pullRequest.repository.nameWithOwner.toLowerCase() ===
+      repo.toLowerCase()
+      ? pullRequest.number
       : undefined;
   } catch {
     return undefined;
@@ -105,13 +120,20 @@ export function createGitHubResolvePullRequestReviewThreadTool(
       "Resolve a GitHub pull request review thread after acting on its feedback. Only works on pull requests the bot authored.",
     exposure: "direct",
     // The target is the thread's pull request, or the repository when
-    // GitHub does not answer.
-    guardian: async (input, ctx) =>
-      await repositoryCall(
+    // GitHub does not answer. Resolving a thread on this work's own pull
+    // request is upkeep of it, like a reply in the thread.
+    guardian: async (input, ctx) => {
+      const pullRequest = await threadPullRequest(
+        ctx.egress,
         input.repo,
-        ctx,
-        await threadPullRequest(ctx.egress, input.thread_id),
-      ),
+        input.thread_id,
+      );
+      return pullRequest === undefined
+        ? await repositoryCall(input.repo, ctx)
+        : await pullRequestCall({ ...input, pull_request: pullRequest }, ctx, [
+            "thread_id",
+          ]);
+    },
     inputSchema,
     outputSchema,
     async execute(

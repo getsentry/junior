@@ -11,7 +11,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { gitHubDbSchema } from "../db/database.js";
-import { repositoryCall } from "../tool-support/guardian-call.js";
+import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
   ADD_REVIEW_REACTION,
   type GitHubGraphqlOperation,
@@ -519,10 +519,10 @@ export function createGitHubUpdatePullRequestFeedbackTool(
     description:
       "Set your outcome reaction on GitHub pull request feedback: addressed (+1) or declined (-1). Call it after you act on or reply to the feedback. Replaces only your prior status reaction on that comment. When every comment of the author's latest change request, or of the requester's latest comment-only reviews, is marked and the required checks pass, asks the author to review again. Only works on pull requests the bot authored.",
     exposure: "direct",
-    // A status reaction can ask the author to review again, so it is not
-    // just text.
+    // Marking feedback on this work's own pull request is upkeep of it. Its
+    // ask to review again goes to the reviewer who left the feedback.
     guardian: (input, ctx) =>
-      repositoryCall(input.repo, ctx, input.pull_request),
+      pullRequestCall(input, ctx, ["comment_id", "comment_kind", "status"]),
     inputSchema,
     outputSchema,
     async execute(input, _options, ctx: FeedbackContext): Promise<Result> {
