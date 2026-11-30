@@ -182,9 +182,10 @@ describe("the sign-in gate of a core Turn", () => {
 
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
-    const untilMs = turn.waitUntil!.getTime();
-    expect(untilMs).toBeGreaterThanOrEqual(before + LINK_TTL_MS - 1_000);
-    expect(untilMs).toBeLessThanOrEqual(Date.now() + LINK_TTL_MS + 1_000);
+    // The wait lasts as long as the link, on the database clock.
+    const waitMs = turn.waitUntil!.getTime() - turn.updatedAt.getTime();
+    expect(waitMs).toBeGreaterThan(LINK_TTL_MS - 1_000);
+    expect(waitMs).toBeLessThanOrEqual(LINK_TTL_MS);
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
     expect(slackApiOutbox.calls("chat.postMessage")).toEqual([]);
     await expect(authorizationRequests()).resolves.toEqual([
@@ -202,7 +203,10 @@ describe("the sign-in gate of a core Turn", () => {
       },
     ]);
     const [request] = await authorizationRequests();
-    expect(request).toMatchObject({ expiresAtMs: untilMs });
+    if (request?.type !== "authorization_requested")
+      throw new Error("no request");
+    expect(request.expiresAtMs).toBeGreaterThanOrEqual(before + LINK_TTL_MS);
+    expect(request.expiresAtMs).toBeLessThanOrEqual(Date.now() + LINK_TTL_MS);
     await expect(toolResults()).resolves.toEqual([
       expect.objectContaining({
         isError: false,
@@ -228,11 +232,12 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     await expect(modelCalls()).resolves.toHaveLength(2);
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "waiting",
-      waitReasons: [REASON],
-      waitUntil: first.waitUntil,
-    });
+    const second = await harness.turn(turnId);
+    expect(second).toMatchObject({ state: "waiting", waitReasons: [REASON] });
+    // The same link expiry, put on the database clock again at this park.
+    expect(
+      Math.abs(second.waitUntil!.getTime() - first.waitUntil!.getTime()),
+    ).toBeLessThan(1_000);
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     expect((await toolResults()).at(-1)).toMatchObject({
