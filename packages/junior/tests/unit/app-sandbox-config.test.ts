@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { getSandboxResources } from "@/chat/sandbox/resources";
+import { getAppContext } from "@/app/context";
 
 describe("createApp sandbox config", () => {
   it("configures sandbox vCPUs", async () => {
@@ -30,7 +31,9 @@ describe("createApp experimental config", () => {
       experimental: { "passive-routing": true },
     });
 
-    expect(isExperimentalFeatureEnabled("passive-routing")).toBe(true);
+    expect(
+      isExperimentalFeatureEnabled(getAppContext(), "passive-routing"),
+    ).toBe(true);
   });
 
   it("rejects unknown experimental feature keys", async () => {

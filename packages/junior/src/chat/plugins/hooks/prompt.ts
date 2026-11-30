@@ -121,11 +121,11 @@ export interface PluginMarkdownFormat {
 
 /** Apply plugin Markdown rewrites before destination delivery formatting. */
 export function applyPluginFormatMarkdown(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format: PluginMarkdownFormat = {},
 ): string {
-  const resolved = { ...getConfigDefaults(), ...format.configuration };
+  const resolved = { ...getConfigDefaults(app), ...format.configuration };
   const platform = format.platform ?? "slack";
   const mention = ({
     provider,

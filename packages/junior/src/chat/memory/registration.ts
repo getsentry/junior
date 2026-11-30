@@ -24,9 +24,9 @@ import {
   memoriesCapturedEventV2,
   memoriesRecalledEvent,
 } from "./events";
-import { getChatConfig } from "@/chat/config";
 import { archiveExpiredMemoriesInAllScopes, memoryDb } from "./store";
 import { createMemoryUserPage } from "./user-pages";
+import type { AppContext } from "@/app/context-types";
 
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 // The host stops waiting for a plugin heartbeat after 25s. Leave time for the
@@ -200,6 +200,8 @@ export function createMemoryRegistration(
 }
 
 /** Return the Memory registration for the current app settings. */
-export function memoryRegistration(): PluginRegistration {
-  return createMemoryRegistration(getChatConfig().memory);
+export function memoryRegistration(
+  app: Pick<AppContext, "config">,
+): PluginRegistration {
+  return createMemoryRegistration(app.config.memory);
 }

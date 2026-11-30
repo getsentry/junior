@@ -505,7 +505,7 @@ async function executeAgentRunInPrivacyContext(
     );
   };
   try {
-    shouldTrace = shouldEmitDevAgentTrace();
+    shouldTrace = shouldEmitDevAgentTrace(app);
     const spanContext: LogContext = { modelId: activeModelId };
 
     // ── Skill discovery ──────────────────────────────────────────────

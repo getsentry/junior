@@ -304,7 +304,7 @@ const STATIC_TOOL_BINDERS = {
   searchConversationEvents: (run) =>
     createSearchConversationEventsTool(
       run.context,
-      isEventEmbeddingsEnabled()
+      isEventEmbeddingsEnabled(run.context.app)
         ? {
             embedder: createConversationEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,

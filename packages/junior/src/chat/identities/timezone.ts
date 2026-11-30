@@ -1,6 +1,5 @@
 import type { JuniorDatabase } from "@/db/db";
 import type { Actor } from "@/chat/actor";
-import { getChatConfig } from "@/chat/config";
 import {
   linkedSlackUser,
   readUserTimezone,
@@ -17,8 +16,8 @@ interface UserTimezone {
 }
 
 /** The install timezone, used when Junior does not know a person's timezone. */
-export function defaultTimezone(): string {
-  return getChatConfig().deployment.timezone;
+export function defaultTimezone(app: Pick<AppContext, "config">): string {
+  return app.config.deployment.timezone;
 }
 
 /**
@@ -67,7 +66,7 @@ export async function resolveUserTimezone(
     userId?: string;
   },
 ): Promise<string> {
-  return (await findUserTimezone(app, args))?.timezone ?? defaultTimezone();
+  return (await findUserTimezone(app, args))?.timezone ?? defaultTimezone(app);
 }
 
 /**

@@ -393,7 +393,7 @@ export function ensureBlockSpacing(text: string): string {
  * markers separately.
  */
 export function normalizeSlackReplyMarkdown(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format?: PluginMarkdownFormat,
 ): string {

@@ -156,7 +156,7 @@ export function splitSlackText(text: string, maxChars: number): string[] {
 
 /** Split a normalized Slack reply into thread posts that fit Slack limits. */
 export function splitSlackReplyText(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format?: PluginMarkdownFormat,
 ): string[] {

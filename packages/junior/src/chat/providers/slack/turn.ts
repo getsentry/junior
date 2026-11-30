@@ -729,7 +729,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         setTags({
           conversationId,
         });
-        if (shouldEmitDevAgentTrace()) {
+        if (shouldEmitDevAgentTrace(deps.app)) {
           logInfo("agent.turn.started", {
             "app.message.id": message.id,
             ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
@@ -1451,7 +1451,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           if (!completedResult) {
             throw new Error("Completed Turn did not save a result");
           }
-          if (shouldEmitDevAgentTrace()) {
+          if (shouldEmitDevAgentTrace(deps.app)) {
             logInfo("agent.turn.completed", {
               "app.ai.outcome": completedResult.diagnostics.outcome,
               "app.ai.tool_call_count":
@@ -1635,7 +1635,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             await persistThreadStateById(deps.app, conversationId, {
               conversation: preparedState.conversation,
             });
-            if (shouldEmitDevAgentTrace()) {
+            if (shouldEmitDevAgentTrace(deps.app)) {
               logWarn("agent.turn.failed");
             }
           }

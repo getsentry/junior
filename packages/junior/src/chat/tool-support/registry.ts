@@ -192,12 +192,12 @@ const CORE_TOOLS = {
   listWorkspaces: always(listWorkspacesToolDefinition),
   switchWorkspace: always(switchWorkspaceToolDefinition),
   runOperatorSql: {
-    when: () => isExperimentalFeatureEnabled("operator-tools"),
+    when: ({ app }) => isExperimentalFeatureEnabled(app, "operator-tools"),
     definition: () => runOperatorSqlToolDefinition,
   },
   updateUserCustomization: {
-    when: ({ listedTools }) =>
-      isExperimentalFeatureEnabled("user-customization") &&
+    when: ({ app, listedTools }) =>
+      isExperimentalFeatureEnabled(app, "user-customization") &&
       listedTools.userCustomization,
     definition: () => updateUserCustomizationToolDefinition,
   },

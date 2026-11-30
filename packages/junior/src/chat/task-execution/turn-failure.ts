@@ -40,7 +40,7 @@ function captureConversationTurnFailure(args: {
  * starter and Watches. The caller still acknowledges the input.
  */
 export async function failConversationTurn(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     conversation: ThreadConversationState;
     conversationId: string;

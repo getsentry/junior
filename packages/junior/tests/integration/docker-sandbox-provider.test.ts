@@ -111,7 +111,7 @@ async function unauthenticatedProxyReply(port: number): Promise<string> {
         host: "127.0.0.1",
         port,
         servername: RELAY_PROXY_HOST,
-        ca: await egressCaPem(),
+        ca: await egressCaPem(getAppContext()),
       })
     : // A direct client from an address that is not a sandbox.
       net.connect({ host: "127.0.0.1", port });

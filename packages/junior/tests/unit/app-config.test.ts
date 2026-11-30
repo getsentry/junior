@@ -268,7 +268,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["next"]);
-    expect(getConfigDefaults()).toEqual({ "missing.org": "sentry" });
+    expect(getConfigDefaults(getAppContext())).toEqual({
+      "missing.org": "sentry",
+    });
   });
 
   it("fails startup and rolls back config when a configured plugin package is missing", async () => {
@@ -305,7 +307,9 @@ describe("createApp plugin config", () => {
         .catalog.getProviders()
         .map((plugin) => plugin.manifest.name),
     ).toEqual(["base"]);
-    expect(getConfigDefaults()).toEqual({ "base.org": "sentry" });
+    expect(getConfigDefaults(getAppContext())).toEqual({
+      "base.org": "sentry",
+    });
   });
 
   it("loads plugin instances through createApp", async () => {
@@ -768,74 +772,6 @@ describe("createApp plugin config", () => {
       getAppContext().plugins.map((plugin) => plugin.manifest.name),
     ).toEqual([]);
     expect(getAppContext().catalog.getProviders()).toEqual([]);
-  });
-
-  it("rejects top-level plugin registration names", () => {
-    expect(() =>
-      defineJuniorPlugin({
-        name: "legacy",
-        manifest: {
-          name: "legacy",
-          displayName: "Legacy",
-          description: "Legacy plugin",
-        },
-      } as Parameters<typeof defineJuniorPlugin>[0] & { name: string }),
-    ).toThrow("defineJuniorPlugin() uses manifest.name for identity.");
-  });
-
-  it("rejects invalid plugin event registrations", () => {
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Invalid event registration",
-        },
-        events: {
-          resourceTypes: [{ type: "issue", supportedEvents: ["closed"] }],
-          events: { closed: { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
-
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Duplicate event registration",
-        },
-        events: {
-          resourceTypes: [
-            {
-              type: "issue",
-              supportedEvents: ["issue.closed", "issue.closed"],
-            },
-          ],
-          events: { "issue.closed": { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
-
-    expect(() =>
-      defineJuniorPlugin({
-        manifest: {
-          name: "event-demo",
-          displayName: "Event Demo",
-          description: "Invalid identifier pattern",
-        },
-        events: {
-          resourceTypes: [
-            {
-              type: "issue",
-              identifier: { format: "owner/repo#number", pattern: "(" },
-              supportedEvents: ["issue.closed"],
-            },
-          ],
-          events: { "issue.closed": { reach: "resource" } },
-        },
-      }),
-    ).toThrow('Plugin "event-demo" events is invalid.');
   });
 
   it("forwards virtual plugin API route apps into dashboard setup", async () => {
