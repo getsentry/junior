@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageMetadata, QueueClient } from "@vercel/queue";
 import { PLUGIN_TASK_QUEUE_TOPIC } from "@/chat/queue/topics";
@@ -22,7 +21,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 import { useConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 // Mock the SDK once for the file and import statically. Per-test
 // `vi.doMock` needs `vi.resetModules`, and then a parallel import can load
@@ -108,7 +107,7 @@ function lastPushCallback() {
 describe("Vercel queue provider", () => {
   it("sends a key over 256 characters as its start and a stable hash", async () => {
     const send = (idempotencyKey: string) =>
-      getAppContext().queue.send("topic", {}, { idempotencyKey });
+      testApp().queue.send("topic", {}, { idempotencyKey });
     const sentKey = () => mocks.send.mock.lastCall?.[2]?.idempotencyKey;
     const longKey = `duplicate:${"a".repeat(260)}`;
 
@@ -129,7 +128,7 @@ describe("Vercel queue provider", () => {
 
   it("treats a duplicate idempotency key as sent, and throws other errors", async () => {
     const send = () =>
-      getAppContext().queue.send("topic", {}, { idempotencyKey: "wake:a:b" });
+      testApp().queue.send("topic", {}, { idempotencyKey: "wake:a:b" });
     mocks.send.mockRejectedValueOnce(
       new mocks.DuplicateMessageError("Duplicate idempotency key"),
     );
@@ -145,7 +144,7 @@ describe("Workspace snapshot Vercel queue integration", () => {
     const routeHandler = vi.fn(async () => new Response());
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
-    const app = getAppContext();
+    const app = testApp();
     expect(createVercelWorkspaceSnapshotJobCallback(app)).toBe(routeHandler);
     const { handler, retry } = lastPushCallback();
     const metadata = queueMetadata({
@@ -161,7 +160,7 @@ describe("Workspace snapshot Vercel queue integration", () => {
     await expect(handler(message, metadata)).resolves.toBeUndefined();
     expect(mocks.processWorkspaceSnapshotJob).not.toHaveBeenCalled();
 
-    useConfig(getAppContext(), {
+    useConfig(testApp(), {
       secrets: { juniorSecret: "workspace-snapshot-secret" },
     });
     await sendWorkspaceSnapshotJob(app, message);
@@ -197,7 +196,7 @@ describe("plugin task Vercel queue integration", () => {
     const routeHandler = vi.fn(async () => new Response());
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
-    const app = getAppContext();
+    const app = testApp();
     expect(createVercelPluginTaskCallback({ app })).toBe(routeHandler);
     const { handler, retry } = lastPushCallback();
     const metadata = queueMetadata();
@@ -218,7 +217,7 @@ describe("plugin task Vercel queue integration", () => {
     await expect(handler(message, metadata)).resolves.toBeUndefined();
     expect(mocks.processPluginTask).not.toHaveBeenCalled();
 
-    useConfig(getAppContext(), {
+    useConfig(testApp(), {
       secrets: { juniorSecret: "plugin-task-secret" },
     });
     const signedMessage = signPluginTaskQueueMessage(app, message);
@@ -243,7 +242,7 @@ describe("plugin task Vercel queue integration", () => {
   });
 
   it("sends plugin task messages with the derived idempotency key", async () => {
-    useConfig(getAppContext(), {
+    const configured = useConfig(testApp(), {
       secrets: { juniorSecret: "plugin-task-secret" },
     });
     const message = {
@@ -255,7 +254,7 @@ describe("plugin task Vercel queue integration", () => {
       plugin: "memory",
     };
 
-    await createVercelPluginTaskSender(getAppContext())(message);
+    await createVercelPluginTaskSender(configured)(message);
 
     expect(mocks.send).toHaveBeenCalledWith(
       PLUGIN_TASK_QUEUE_TOPIC,
@@ -279,7 +278,7 @@ describe("conversation work Vercel queue integration", () => {
     mocks.handleCallback.mockReturnValueOnce(routeHandler);
 
     expect(
-      createVercelConversationWorkCallback(getAppContext(), {
+      createVercelConversationWorkCallback(testApp(), {
         run: vi.fn(),
         visibilityTimeoutSeconds: 45,
       }),
@@ -291,13 +290,13 @@ describe("conversation work Vercel queue integration", () => {
   });
 
   it("acks disabled conversation work before sign checks", async () => {
-    useConfig(
-      getAppContext(),
+    const configured = useConfig(
+      testApp(),
       {},
       { JUNIOR_CONVERSATION_WORK_ENABLED: "false", JUNIOR_SECRET: undefined },
     );
     const run = vi.fn();
-    createVercelConversationWorkCallback(getAppContext(), { run });
+    createVercelConversationWorkCallback(configured, { run });
     const { handler } = lastPushCallback();
 
     await expect(
@@ -319,14 +318,16 @@ describe("conversation work Vercel queue integration", () => {
 describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
     // createApp installs the host's max duration after this module loads.
-    useConfig(getAppContext(), { functionMaxDurationSeconds: 600 });
+    const configured = useConfig(testApp(), {
+      functionMaxDurationSeconds: 600,
+    });
 
-    const chatConfig = getAppContext().config;
-    const engineCtx = createEngineContext(getAppContext());
+    const chatConfig = configured.config;
+    const engineCtx = createEngineContext(configured);
     engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
-        app: getAppContext(),
-        client: createGatewayModelClient(getAppContext()),
+        app: configured,
+        client: createGatewayModelClient(configured),
         bot: chatConfig.bot,
         tools: () => Promise.resolve({ definitions: [], close: () => {} }),
       }),

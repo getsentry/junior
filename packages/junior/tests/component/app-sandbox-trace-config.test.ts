@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -11,7 +10,7 @@ vi.mock("@/handlers/sandbox-egress-proxy", () => ({
   isSandboxEgressRequest: () => true,
 }));
 
-useAppContext();
+const testApp = useAppContext();
 
 afterEach(() => {
   sandboxEgressProxyMock.mockClear();
@@ -25,7 +24,7 @@ describe("sandbox egress route trace config", () => {
     const { handleSandboxEgressRoute } =
       await import("@/handlers/sandbox-egress-route");
 
-    const app = getAppContext();
+    const app = testApp();
     const response = await handleSandboxEgressRoute(
       app,
       new Request("https://junior.example.com/proxied"),

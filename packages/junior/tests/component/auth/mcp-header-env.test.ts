@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -15,7 +14,7 @@ const REDIRECTED_MCP_URL = `${MCP_URL}/endpoint`;
 const API_KEY_ENV = "TEST_BOT_MCP_API_KEY";
 const API_KEY = "bot-api-key";
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("env-backed MCP headers through PluginMcpClient", () => {
   afterEach(() => {
@@ -62,7 +61,7 @@ describe("env-backed MCP headers through PluginMcpClient", () => {
       ].join("\n"),
       "/plugins/header-mcp",
     );
-    const client = new PluginMcpClient(getAppContext(), {
+    const client = new PluginMcpClient(testApp(), {
       dir: "/plugins/header-mcp",
       manifest,
     });
@@ -108,7 +107,7 @@ describe("env-backed MCP headers through PluginMcpClient", () => {
       ].join("\n"),
       "/plugins/header-mcp",
     );
-    const client = new PluginMcpClient(getAppContext(), {
+    const client = new PluginMcpClient(testApp(), {
       dir: "/plugins/header-mcp",
       manifest,
     });

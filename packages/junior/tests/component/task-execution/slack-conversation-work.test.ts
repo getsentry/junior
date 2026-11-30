@@ -1,6 +1,5 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { getAppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadImpl, type Message, type StateAdapter, type Thread } from "chat";
 import {
@@ -72,7 +71,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[1];
 
@@ -91,28 +90,24 @@ interface ProcessQueuedSlackWorkArgs {
 }
 
 function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
-  const slackWorker = createSlackConversationWorker(getAppContext(), {
+  const slackWorker = createSlackConversationWorker(testApp(), {
     getSlackAdapter: args.getSlackAdapter,
     runNextPausedTurn: args.runNextPausedTurn ?? (async () => false),
     runtime: args.runtime,
     state: args.state,
   });
   const runOtherSource = args.runOtherSource;
-  return processConversationQueueMessage(
-    getAppContext(),
-    args.queue.takeMessage(),
-    {
-      nowMs: args.nowMs,
-      queue: args.queue,
-      softYieldAfterMs: args.softYieldAfterMs,
-      run: runOtherSource
-        ? async (context) =>
-            context.attempt.messages[0]?.source === "slack"
-              ? await slackWorker(context)
-              : await runOtherSource(context)
-        : slackWorker,
-    },
-  );
+  return processConversationQueueMessage(testApp(), args.queue.takeMessage(), {
+    nowMs: args.nowMs,
+    queue: args.queue,
+    softYieldAfterMs: args.softYieldAfterMs,
+    run: runOtherSource
+      ? async (context) =>
+          context.attempt.messages[0]?.source === "slack"
+            ? await slackWorker(context)
+            : await runOtherSource(context)
+      : slackWorker,
+  });
 }
 
 /** Prove redundant queue deliveries do not replay already-drained Slack work. */
@@ -133,7 +128,7 @@ describe("Slack conversation work execution", () => {
 
   it("persists Slack mentions into the durable mailbox and wakes the queue", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -144,7 +139,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -181,7 +176,7 @@ describe("Slack conversation work execution", () => {
 
   it("delivers attachment-only Slack messages through the durable mailbox", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const message = createTestMessage({
@@ -255,7 +250,7 @@ describe("Slack conversation work execution", () => {
       await hooks.ack?.();
     });
 
-    await appendAndEnqueueInboundMessage(getAppContext(), {
+    await appendAndEnqueueInboundMessage(testApp(), {
       message: buildSlackInboundMessage({
         conversationId: CONVERSATION_ID,
         installation: { teamId: "T123" },
@@ -286,7 +281,7 @@ describe("Slack conversation work execution", () => {
   });
 
   it("rejects malformed serialized Slack mailbox metadata", async () => {
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const malformed = {
@@ -346,7 +341,7 @@ describe("Slack conversation work execution", () => {
       createdAtMs: 1_000,
       receivedAtMs: 1_100,
     };
-    const worker = createSlackConversationWorker(getAppContext(), {
+    const worker = createSlackConversationWorker(testApp(), {
       getSlackAdapter: () => slackAdapter,
       runNextPausedTurn: async () => false,
       runtime: {
@@ -382,7 +377,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not persist Slack mailbox messages without actor ids", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -400,7 +395,7 @@ describe("Slack conversation work execution", () => {
         },
       }),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -417,7 +412,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not route edited Slack messages", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
 
     const response = await handleSlackWebhookAndFlush({
@@ -446,7 +441,7 @@ describe("Slack conversation work execution", () => {
         },
       }),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: createSlackAdapterFixture,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -460,7 +455,7 @@ describe("Slack conversation work execution", () => {
 
   it("runs queued Slack mailbox work through the Slack runtime", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: Array<{
@@ -479,7 +474,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -495,7 +490,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -563,7 +558,7 @@ describe("Slack conversation work execution", () => {
 
   it("binds resolved Slack actor before runtime handling", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let capturedMessage: Message | undefined;
@@ -577,7 +572,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -631,7 +626,7 @@ describe("Slack conversation work execution", () => {
 
   it("processes an interrupt before a queued deferred follow-up", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: Array<{
@@ -641,7 +636,7 @@ describe("Slack conversation work execution", () => {
     }> = [];
     const subscribedValues: boolean[] = [];
     const ingressServices = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -726,7 +721,7 @@ describe("Slack conversation work execution", () => {
 
   it("processes pending Slack follow-ups before checking idle continuations", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const runNextPausedTurn = vi.fn(async () => false);
@@ -740,7 +735,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -778,7 +773,7 @@ describe("Slack conversation work execution", () => {
 
   it("resumes a paused Slack turn after committing pending input", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const calls: string[] = [];
@@ -802,7 +797,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -821,7 +816,7 @@ describe("Slack conversation work execution", () => {
           handleNewMention: async (_thread, message, hooks) => {
             await hooks.ack?.();
             calls.push(message.text);
-            await requestConversationWork(getAppContext(), {
+            await requestConversationWork(testApp(), {
               conversationId: CONVERSATION_ID,
               destination: SLACK_DESTINATION,
               nowMs: 3_500,
@@ -862,11 +857,11 @@ describe("Slack conversation work execution", () => {
 
   it("drains only the active author's Slack messages into steering", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -953,7 +948,7 @@ describe("Slack conversation work execution", () => {
 
   it("leaves a steered web message pending during a Slack turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     await handleSlackWebhookAndFlush({
@@ -964,7 +959,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -977,7 +972,7 @@ describe("Slack conversation work execution", () => {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
         // A dashboard reader steers their queued message during the Slack turn.
-        await appendInboundMessage(getAppContext(), {
+        await appendInboundMessage(testApp(), {
           message: inboundMessage("web-steered", {
             input: { authorId: "dashboard:reader", text: "steer from web" },
             source: "web",
@@ -1018,11 +1013,11 @@ describe("Slack conversation work execution", () => {
   it("leaves events deferred during an active turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
     let currentNowMs = 1_000;
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const ingressServices = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -1042,7 +1037,7 @@ describe("Slack conversation work execution", () => {
     const runtime: SlackWorkerOptions["runtime"] = {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
-        await appendInboundMessage(getAppContext(), {
+        await appendInboundMessage(testApp(), {
           message: createEventInboundMessage({
             event: {
               eventKey: "check-suite-1",
@@ -1097,14 +1092,14 @@ describe("Slack conversation work execution", () => {
 
   it("defers Slack assistant-thread messages without a mention", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const dmChannelId = "D123";
     const threadTs = "1712345.1001";
     const conversationId = `slack:${dmChannelId}:${threadTs}`;
     const ingressServices = {
-      app: getAppContext(),
+      app: testApp(),
       getSlackAdapter: () => slackAdapter,
       queue,
       runtime: createNoopSlackWebhookRuntime(),
@@ -1160,7 +1155,7 @@ describe("Slack conversation work execution", () => {
           isDM: true,
           isSubscribedContext: true,
         });
-        await appendInboundMessage(getAppContext(), {
+        await appendInboundMessage(testApp(), {
           message: buildSlackInboundMessage({
             conversationId,
             installation: { teamId: "T123" },
@@ -1205,7 +1200,7 @@ describe("Slack conversation work execution", () => {
 
   it("does not replay injected Slack mailbox records after lease recovery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1216,14 +1211,14 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
         state,
       },
     });
-    const lease = await startConversationWork(getAppContext(), {
+    const lease = await startConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       nowMs: 2_000,
       state,
@@ -1238,7 +1233,7 @@ describe("Slack conversation work execution", () => {
     });
     const inboundMessageIds =
       work?.messages.map((message) => message.inboundMessageId) ?? [];
-    await ackMessages(getAppContext(), {
+    await ackMessages(testApp(), {
       conversationId: CONVERSATION_ID,
       inboundMessageIds,
       leaseToken: lease.leaseToken,
@@ -1246,7 +1241,7 @@ describe("Slack conversation work execution", () => {
       state,
     });
     await recoverConversationWork(
-      { ...getAppContext(), state },
+      { ...testApp(), state },
       {
         nowMs: 2_000 + CONVERSATION_WORK_LEASE_TTL_MS,
         queue,
@@ -1279,17 +1274,17 @@ describe("Slack conversation work execution", () => {
 
   it("terminalizes invalid idle continuation metadata", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
-    const sessionRecord = await upsertTurnRecord(getAppContext(), {
+    const sessionRecord = await upsertTurnRecord(testApp(), {
       source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: "turn-invalid-timeout",
@@ -1301,13 +1296,13 @@ describe("Slack conversation work execution", () => {
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
+      processConversationWork(testApp(), conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(getAppContext(), {
+        run: createSlackConversationWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            await failTurnRecord(getAppContext(), {
+            await failTurnRecord(testApp(), {
               conversationId: CONVERSATION_ID,
               expectedVersion: sessionRecord.version,
               turnId: "turn-invalid-timeout",
@@ -1337,7 +1332,7 @@ describe("Slack conversation work execution", () => {
     expect(recovered?.needsRun).toBe(false);
     expect(recovered?.messages).toEqual([]);
     await expect(
-      getTurnRecord(getAppContext(), CONVERSATION_ID, "turn-invalid-timeout"),
+      getTurnRecord(testApp(), CONVERSATION_ID, "turn-invalid-timeout"),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused-turn metadata could not be materialized",
@@ -1346,7 +1341,7 @@ describe("Slack conversation work execution", () => {
 
   it("binds the destination installation token while recovering idle continuations", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const getInstallation = vi.fn(
       async (teamId: string, isEnterpriseInstall: boolean) => ({
@@ -1360,7 +1355,7 @@ describe("Slack conversation work execution", () => {
       },
     });
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
@@ -1369,13 +1364,13 @@ describe("Slack conversation work execution", () => {
 
     let observedToken: string | undefined;
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
+      processConversationWork(testApp(), conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(getAppContext(), {
+        run: createSlackConversationWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            observedToken = getSlackClient(getAppContext()).token;
+            observedToken = getSlackClient(testApp()).token;
             return true;
           },
           runtime: {
@@ -1397,16 +1392,16 @@ describe("Slack conversation work execution", () => {
 
   it("yields a resumed Run only for a Slack interruption that cannot join its Turn", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
-    const turn = await upsertTurnRecord(getAppContext(), {
+    const turn = await upsertTurnRecord(testApp(), {
       source: createSlackSource({
         channelId: SLACK_DESTINATION.channelId,
         teamId: SLACK_DESTINATION.teamId,
@@ -1431,7 +1426,7 @@ describe("Slack conversation work execution", () => {
           }),
         ),
         services: {
-          app: getAppContext(),
+          app: testApp(),
           getSlackAdapter: () => slackAdapter,
           queue,
           runtime: createNoopSlackWebhookRuntime(),
@@ -1440,10 +1435,10 @@ describe("Slack conversation work execution", () => {
       });
 
     const yieldsAfterStep: boolean[] = [];
-    await processConversationWork(getAppContext(), conversationQueueMessage(), {
+    await processConversationWork(testApp(), conversationQueueMessage(), {
       queue,
       state,
-      run: createSlackConversationWorker(getAppContext(), {
+      run: createSlackConversationWorker(testApp(), {
         getSlackAdapter: () => slackAdapter,
         runNextPausedTurn: async (_conversationId, runOptions) => {
           const drain = runOptions.drainSteeringMessages(turn);
@@ -1470,18 +1465,18 @@ describe("Slack conversation work execution", () => {
 
   it("terminalizes stale idle continuations skipped by resume startup", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     const sessionId = "turn_1712345_0001";
 
-    await requestConversationWork(getAppContext(), {
+    await requestConversationWork(testApp(), {
       conversationId: CONVERSATION_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
-    const sessionRecord = await upsertTurnRecord(getAppContext(), {
+    const sessionRecord = await upsertTurnRecord(testApp(), {
       source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: sessionId,
@@ -1497,7 +1492,7 @@ describe("Slack conversation work execution", () => {
         },
       ],
     });
-    await persistThreadStateById(getAppContext(), CONVERSATION_ID, {
+    await persistThreadStateById(testApp(), CONVERSATION_ID, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -1521,13 +1516,13 @@ describe("Slack conversation work execution", () => {
     });
 
     await expect(
-      processConversationWork(getAppContext(), conversationQueueMessage(), {
+      processConversationWork(testApp(), conversationQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(getAppContext(), {
+        run: createSlackConversationWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
-            await failTurnRecord(getAppContext(), {
+            await failTurnRecord(testApp(), {
               conversationId: CONVERSATION_ID,
               expectedVersion: sessionRecord.version,
               turnId: sessionId,
@@ -1557,7 +1552,7 @@ describe("Slack conversation work execution", () => {
     expect(recovered?.needsRun).toBe(false);
     expect(recovered?.messages).toEqual([]);
     await expect(
-      getTurnRecord(getAppContext(), CONVERSATION_ID, sessionId),
+      getTurnRecord(testApp(), CONVERSATION_ID, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused turn was stale before it could run",
@@ -1566,7 +1561,7 @@ describe("Slack conversation work execution", () => {
 
   it("exposes final attempt state to the runtime failure path", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1577,7 +1572,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1609,7 +1604,7 @@ describe("Slack conversation work execution", () => {
 
   it("keeps Slack mailbox records pending when ack fails", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1620,7 +1615,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1655,7 +1650,7 @@ describe("Slack conversation work execution", () => {
 
   it("marks the terminal Slack delivery attempt before dead-lettering", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1666,7 +1661,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1727,10 +1722,10 @@ describe("Slack conversation work execution", () => {
 
   it("posts one fallback reply on the final queued Slack delivery attempt", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
+    const { slackRuntime } = createTestChatRuntime(testApp(), {
       services: {
         agentRunner: {
           run: async () => {
@@ -1747,7 +1742,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1794,7 +1789,7 @@ describe("Slack conversation work execution", () => {
 
   it("requeues deferred Slack mailbox records without consuming retry attempts", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
 
@@ -1805,7 +1800,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1852,7 +1847,7 @@ describe("Slack conversation work execution", () => {
 
   it("reports lost lease when ack loses the mailbox lease", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -1864,7 +1859,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1882,7 +1877,7 @@ describe("Slack conversation work execution", () => {
           handleNewMention: async (_thread, _message, hooks) => {
             currentNowMs = 1_000 + CONVERSATION_WORK_LEASE_TTL_MS + 1;
             await recoverConversationWork(
-              { ...getAppContext(), state },
+              { ...testApp(), state },
               {
                 nowMs: currentNowMs,
                 queue,
@@ -1915,7 +1910,7 @@ describe("Slack conversation work execution", () => {
 
   it("completes Slack mailbox work when the handler finishes after the soft deadline", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -1927,7 +1922,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -1965,7 +1960,7 @@ describe("Slack conversation work execution", () => {
 
   it("yields Slack mailbox work after a persisted safe boundary", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
@@ -1977,7 +1972,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -2027,12 +2022,12 @@ describe("Slack conversation work execution", () => {
 
   it("keeps yielded executor outcomes resumable without failure recovery", async () => {
     const queue = createConversationWorkQueueTestAdapter();
-    const state = getAppContext().state;
+    const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     let currentNowMs = 1_000;
     let yieldedSessionId: string | undefined;
-    const { slackRuntime } = createTestChatRuntime(getAppContext(), {
+    const { slackRuntime } = createTestChatRuntime(testApp(), {
       services: {
         agentRunner: {
           run: async (request) => {
@@ -2054,7 +2049,7 @@ describe("Slack conversation work execution", () => {
         }),
       ),
       services: {
-        app: getAppContext(),
+        app: testApp(),
         getSlackAdapter: () => slackAdapter,
         queue,
         runtime: createNoopSlackWebhookRuntime(),
@@ -2088,13 +2083,13 @@ describe("Slack conversation work execution", () => {
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([]);
     const persistedState = await getPersistedThreadState(
-      getAppContext(),
+      testApp(),
       CONVERSATION_ID,
     );
     const conversation = coerceThreadConversationState(persistedState);
     expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(
-      getAppContext(),
+      testApp(),
       CONVERSATION_ID,
       yieldedSessionId ?? "",
     );

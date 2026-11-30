@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createSlackSource,
@@ -35,7 +34,7 @@ async function pluginEvents(
   queue: ReturnType<typeof createConversationWorkQueueTestAdapter>,
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
-  await createApp({
+  const { context } = await createApp({
     conversationWork: () => ({
       queue,
       run: async () => ({ status: "completed" }),
@@ -65,7 +64,7 @@ async function pluginEvents(
     ]),
   });
   getPluginTools({
-    app: getAppContext(),
+    app: context,
     turnTools: rootTurnTools,
     conversationId: CONVERSATION_ID,
     destination: SLACK_DESTINATION,

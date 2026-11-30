@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { Type } from "@sinclair/typebox";
@@ -15,7 +15,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const CONVERSATION_ID = "slack:C1:1700000000.000100";
@@ -23,7 +23,7 @@ const TURN_ID = "turn-1";
 
 async function insertWorkspace() {
   const now = new Date("2026-11-04T00:00:00.000Z");
-  const db = getAppContext().sql.db();
+  const db = testApp().sql.db();
   await db.insert(juniorWorkspaces).values({
     id: WORKSPACE_ID,
     name: "junior",
@@ -51,12 +51,13 @@ function fakeSandbox(diff: string): SandboxWorkspace {
 }
 
 function editTool(
+  app: AppContext,
   sandboxWorkspace: SandboxWorkspace,
   workspaceId: () => string | undefined = () => undefined,
 ) {
   const execute = vi.fn(async () => ({ ok: true }));
   const [tool] = createPiAgentTools(
-    getAppContext(),
+    app,
     {
       editFile: {
         description: "Edit a file.",
@@ -71,9 +72,9 @@ function editTool(
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      agentHooks: createPluginHookRunner(getAppContext(), {
+      agentHooks: createPluginHookRunner(app, {
         toolRun: {
-          models: getAppContext().config.bot,
+          models: app.config.bot,
           conversationId: CONVERSATION_ID,
           turnId: TURN_ID,
           sandbox: () => ({
@@ -91,7 +92,7 @@ describe("afterToolExecute plugin hooks", () => {
   it("checks the finished call against the active Workspace and nudges the agent", async () => {
     await insertWorkspace();
     const seen: unknown[] = [];
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -118,6 +119,7 @@ describe("afterToolExecute plugin hooks", () => {
       ]),
     });
     const { execute, tool } = editTool(
+      created.context,
       fakeSandbox('+ expect(reply).toContain("done")'),
       () => WORKSPACE_ID,
     );
@@ -147,7 +149,7 @@ describe("afterToolExecute plugin hooks", () => {
   });
 
   it("rejects the result on denial and ignores a check that fails", async () => {
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -178,7 +180,7 @@ describe("afterToolExecute plugin hooks", () => {
         }),
       ]),
     });
-    const { tool } = editTool(fakeSandbox(""));
+    const { tool } = editTool(created.context, fakeSandbox(""));
 
     await expect(tool.execute("call-2", { path: "src/a.ts" })).resolves.toEqual(
       {
@@ -193,9 +195,13 @@ describe("afterToolExecute plugin hooks", () => {
     );
 
     // A failed Workspace lookup skips the checks and keeps the result.
-    const { tool: unknownWorkspaceTool } = editTool(fakeSandbox(""), () => {
-      throw new Error("sandbox state unavailable");
-    });
+    const { tool: unknownWorkspaceTool } = editTool(
+      created.context,
+      fakeSandbox(""),
+      () => {
+        throw new Error("sandbox state unavailable");
+      },
+    );
     await expect(
       unknownWorkspaceTool.execute("call-3b", { path: "evals/a.eval.ts" }),
     ).resolves.toEqual({
@@ -206,7 +212,7 @@ describe("afterToolExecute plugin hooks", () => {
 
   it("keeps the finished result when the run aborts during a check", async () => {
     const controller = new AbortController();
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -223,7 +229,7 @@ describe("afterToolExecute plugin hooks", () => {
         }),
       ]),
     });
-    const { tool } = editTool(fakeSandbox(""));
+    const { tool } = editTool(created.context, fakeSandbox(""));
 
     await expect(
       tool.execute("call-4", { path: "src/a.ts" }, controller.signal),
@@ -234,7 +240,7 @@ describe("afterToolExecute plugin hooks", () => {
   });
 
   it("keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result", async () => {
-    await createApp({
+    const created = await createApp({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {
@@ -251,7 +257,7 @@ describe("afterToolExecute plugin hooks", () => {
       ]),
     });
     const tools = createPiAgentTools(
-      getAppContext(),
+      created.context,
       {
         editFile: {
           description: "Edit a file.",
@@ -266,9 +272,9 @@ describe("afterToolExecute plugin hooks", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        agentHooks: createPluginHookRunner(getAppContext(), {
+        agentHooks: createPluginHookRunner(created.context, {
           toolRun: {
-            models: getAppContext().config.bot,
+            models: created.context.config.bot,
             conversationId: CONVERSATION_ID,
             turnId: TURN_ID,
             sandbox: () => ({
@@ -278,7 +284,7 @@ describe("afterToolExecute plugin hooks", () => {
           },
         }),
         codeMode: {
-          maxToolCallsPerTurn: getAppContext().config.bot.maxToolCallsPerTurn,
+          maxToolCallsPerTurn: created.context.config.bot.maxToolCallsPerTurn,
           countToolCall: () => 1,
         },
       },

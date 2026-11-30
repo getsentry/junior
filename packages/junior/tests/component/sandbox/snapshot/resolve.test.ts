@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sandboxCreateMock } = vi.hoisted(() => ({
@@ -40,8 +40,7 @@ import { resolve as resolveSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { installPluginRuntime } from "../../../fixtures/plugin-runtime";
 
 // Back the app state with maps that each case can read, seed, or fail.
-function testApp() {
-  const app = getAppContext();
+function spiedApp(app: AppContext): AppContext {
   vi.spyOn(app.state, "get").mockImplementation(async (key: string) => {
     if (getError) {
       throw getError;
@@ -128,14 +127,16 @@ describe("snapshot resolution", () => {
   });
 
   it("reuses cached rebuilt snapshot during force rebuild when stale id differs", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(testApp(), {
+    const first = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -149,7 +150,7 @@ describe("snapshot resolution", () => {
     expect(cached.buildDurationMs).toEqual(expect.any(Number));
     expect(cached.buildDurationMs).toBeGreaterThanOrEqual(0);
 
-    const forced = await resolveSnapshot(testApp(), {
+    const forced = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -163,15 +164,17 @@ describe("snapshot resolution", () => {
   });
 
   it("stops the build sandbox after snapshot creation succeeds", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     const sandbox = makeSandbox("snap_stopped");
     sandboxCreateMock.mockResolvedValueOnce(sandbox);
 
-    const snapshot = await resolveSnapshot(testApp(), {
+    const snapshot = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -180,15 +183,17 @@ describe("snapshot resolution", () => {
   });
 
   it("lets cache failures reach the caller", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     getError = new Error("state unavailable");
 
     await expect(
-      resolveSnapshot(testApp(), {
+      resolveSnapshot(app, {
         runtime: "node22",
         timeoutMs: 60_000,
       }),
@@ -197,14 +202,16 @@ describe("snapshot resolution", () => {
   });
 
   it("rejects malformed cache values without exposing their contents", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(testApp(), {
+    const first = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -212,7 +219,7 @@ describe("snapshot resolution", () => {
     store.set(cacheKey, "private-token-abc");
 
     await expect(
-      resolveSnapshot(testApp(), {
+      resolveSnapshot(app, {
         runtime: "node22",
         timeoutMs: 60_000,
       }),
@@ -223,14 +230,16 @@ describe("snapshot resolution", () => {
   });
 
   it("keeps the build lock beyond the sandbox timeout", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock.mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    await resolveSnapshot(testApp(), {
+    await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -239,17 +248,19 @@ describe("snapshot resolution", () => {
   });
 
   it("stops waiting for a shared build lock when the caller is cancelled", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     // Force every acquire attempt to miss so the waiter path runs.
     vi.spyOn(heldLocks, "has").mockReturnValue(true);
     const controller = new AbortController();
     const reason = new Error("turn ended");
 
-    const resolving = resolveSnapshot(testApp(), {
+    const resolving = resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       signal: controller.signal,
@@ -265,11 +276,13 @@ describe("snapshot resolution", () => {
   });
 
   it("passes cancellation into snapshot sandbox creation", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     const controller = new AbortController();
     const reason = new Error("turn ended");
     sandboxCreateMock.mockImplementation(
@@ -281,7 +294,7 @@ describe("snapshot resolution", () => {
         }),
     );
 
-    const resolving = resolveSnapshot(testApp(), {
+    const resolving = resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       signal: controller.signal,
@@ -298,16 +311,18 @@ describe("snapshot resolution", () => {
 
   it("does not return stale cached snapshot while waiting on force rebuild lock", async () => {
     vi.useRealTimers();
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock
       .mockResolvedValueOnce(makeSandbox("snap_old"))
       .mockResolvedValueOnce(makeSandbox("snap_new"));
 
-    const first = await resolveSnapshot(testApp(), {
+    const first = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -321,7 +336,7 @@ describe("snapshot resolution", () => {
       heldLocks.delete(lockKey);
     }, 50);
 
-    const second = await resolveSnapshot(testApp(), {
+    const second = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -335,16 +350,18 @@ describe("snapshot resolution", () => {
   });
 
   it("rebuilds when forceRebuild is true without stale snapshot id", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock
       .mockResolvedValueOnce(makeSandbox("snap_initial"))
       .mockResolvedValueOnce(makeSandbox("snap_forced"));
 
-    const first = await resolveSnapshot(testApp(), {
+    const first = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -352,7 +369,7 @@ describe("snapshot resolution", () => {
     expect(first.cacheHit).toBe(false);
     expect(first.resolveOutcome).toBe("rebuilt");
 
-    const forced = await resolveSnapshot(testApp(), {
+    const forced = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -365,16 +382,18 @@ describe("snapshot resolution", () => {
   });
 
   it("reuses a concurrent rebuilt snapshot while waiting on force rebuild lock without stale id", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     sandboxCreateMock
       .mockResolvedValueOnce(makeSandbox("snap_initial"))
       .mockResolvedValueOnce(makeSandbox("snap_forced"));
 
-    const first = await resolveSnapshot(testApp(), {
+    const first = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -403,7 +422,7 @@ describe("snapshot resolution", () => {
       heldLocks.delete(lockKey);
     }, 1_100);
 
-    const concurrent = resolveSnapshot(testApp(), {
+    const concurrent = resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       forceRebuild: true,
@@ -419,9 +438,9 @@ describe("snapshot resolution", () => {
   });
 
   it("returns no_profile metadata when runtime dependency profile is empty", async () => {
-    installPluginRuntime({ runtimeDependencies: [] });
+    const app = spiedApp(installPluginRuntime({ runtimeDependencies: [] }));
 
-    const snapshot = await resolveSnapshot(testApp(), {
+    const snapshot = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
     });
@@ -435,11 +454,13 @@ describe("snapshot resolution", () => {
   });
 
   it("builds and reuses one complete workspace snapshot", async () => {
-    installPluginRuntime({
-      runtimeDependencies: [
-        { type: "npm", package: "sentry", version: "latest" },
-      ],
-    });
+    const app = spiedApp(
+      installPluginRuntime({
+        runtimeDependencies: [
+          { type: "npm", package: "sentry", version: "latest" },
+        ],
+      }),
+    );
     const workspaceSandbox = makeSandbox("snap_workspace");
     sandboxCreateMock.mockResolvedValueOnce(workspaceSandbox);
     const prepareWorkspace = vi.fn(async () => {});
@@ -457,7 +478,7 @@ describe("snapshot resolution", () => {
       ],
     };
 
-    const snapshot = await resolveSnapshot(testApp(), {
+    const snapshot = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       workspace,
@@ -474,7 +495,7 @@ describe("snapshot resolution", () => {
     expect(prepareWorkspace).toHaveBeenCalledTimes(1);
     expect(workspaceSandbox.runCommand).toHaveBeenCalled();
 
-    const reused = await resolveSnapshot(testApp(), {
+    const reused = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
       workspace,

@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
 import { migrateSchema } from "@/chat/conversations/sql/migrations";
 import type { ConversationMessageRole } from "@/chat/conversations/messages";
@@ -12,7 +11,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 describe("conversation message search", () => {
   it("returns only public user and assistant messages from public Slack conversations", async () => {
@@ -20,10 +19,10 @@ describe("conversation message search", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const conversations = createSqlStore(fixture.sql, getAppContext().state);
+      const conversations = createSqlStore(fixture.sql, testApp().state);
       const events = createSqlConversationEventStore(
         fixture.sql,
-        getAppContext().state,
+        testApp().state,
       );
       const search = createSqlConversationMessageSearchStore(fixture.sql, []);
 

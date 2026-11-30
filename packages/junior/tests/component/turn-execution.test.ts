@@ -1,12 +1,11 @@
 import { createTurnLifecycle } from "@/chat/conversations/turn-lifecycle";
-import { getAppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import type { AgentRun } from "@/chat/agent/types";
 import { AgentRunError, executeTurn } from "@/chat/runtime/turn-execution";
 import { useAppContext } from "../fixtures/app-context";
 
-useAppContext();
+const testApp = useAppContext();
 
 const conversationId = "local:test:turn-execution";
 const run = {
@@ -23,7 +22,7 @@ describe("Turn execution", () => {
 
     await expect(
       executeTurn(
-        getAppContext(),
+        testApp(),
         {
           run: vi.fn(async () => {
             throw agentError;
@@ -31,7 +30,7 @@ describe("Turn execution", () => {
         },
         run,
         vi.fn(),
-        createTurnLifecycle(getAppContext()),
+        createTurnLifecycle(testApp()),
       ),
     ).rejects.toMatchObject({
       cause: agentError,
@@ -45,7 +44,7 @@ describe("Turn execution", () => {
 
     await expect(
       executeTurn(
-        getAppContext(),
+        testApp(),
         {
           run: vi.fn(async () => ({
             status: "completed" as const,
@@ -67,7 +66,7 @@ describe("Turn execution", () => {
         async () => {
           throw saveError;
         },
-        createTurnLifecycle(getAppContext()),
+        createTurnLifecycle(testApp()),
       ),
     ).rejects.toBe(saveError);
   });

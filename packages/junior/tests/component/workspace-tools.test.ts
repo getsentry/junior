@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import {
   createLocalSource,
@@ -33,7 +32,7 @@ import { useDatabase } from "../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -62,7 +61,7 @@ describe("Workspace tools", () => {
   });
 
   it("runs Workspace tools through the real agent tool path", async () => {
-    installTestAppContext({
+    const builtApp = installTestAppContext({
       plugins: [
         defineJuniorPlugin({
           manifest: {
@@ -89,7 +88,7 @@ describe("Workspace tools", () => {
         },
       ],
     };
-    const db = getAppContext().sql.db();
+    const db = builtApp.sql.db();
     await db.insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,
@@ -118,10 +117,10 @@ describe("Workspace tools", () => {
       cwd: "/tmp/local-agent-workspace-tools",
     });
     expect(conversationId).toBeDefined();
-    const providers = workspaceProviderNames(getAppContext())!;
-    const createTool = createWorkspaceTool(getAppContext(), providers);
-    const updateTool = createUpdateWorkspaceTool(getAppContext(), providers);
-    const deleteTool = createDeleteWorkspaceTool(getAppContext());
+    const providers = workspaceProviderNames(builtApp)!;
+    const createTool = createWorkspaceTool(builtApp, providers);
+    const updateTool = createUpdateWorkspaceTool(builtApp, providers);
+    const deleteTool = createDeleteWorkspaceTool(builtApp);
     expect(createTool.description).toContain("`github`");
     expect(updateTool.description).toContain("`github`");
     const createInput = createTool.prepareArguments!({
@@ -235,9 +234,9 @@ describe("Workspace tools", () => {
         message: "List the available Workspaces.",
       },
       {
-        app: getAppContext(),
+        app: builtApp,
         agentRunner: createModelAgentRunner(
-          getAppContext(),
+          builtApp,
           createModelStream([
             {
               type: "toolCall",
@@ -344,7 +343,7 @@ describe("Workspace tools", () => {
         snapshot: null,
         repos: [{ provider: "github", repo: "getsentry/sentry" }],
       };
-      const db = getAppContext().sql.db();
+      const db = testApp().sql.db();
       await db.insert(juniorWorkspaces).values({
         id: workspace.id,
         name: workspace.name,
@@ -358,7 +357,7 @@ describe("Workspace tools", () => {
       });
       const switchWorkspace = vi.fn().mockResolvedValue(undefined);
       const context = {
-        app: getAppContext(),
+        app: testApp(),
         conversationId: "local:test:workspace-stats",
         destination: {
           platform: "local",
@@ -378,7 +377,7 @@ describe("Workspace tools", () => {
         turnTools: rootTurnTools,
       } satisfies ToolRuntimeContext;
 
-      const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
+      const switchTool = createSwitchWorkspaceTool(testApp(), context);
       await expect(
         switchTool.execute!({ name: workspace.name }, {}),
       ).resolves.toMatchObject({
@@ -391,9 +390,7 @@ describe("Workspace tools", () => {
         undefined,
       );
       const date = now.toISOString().slice(0, 10);
-      await expect(
-        readStats(getAppContext(), date, date),
-      ).resolves.toContainEqual({
+      await expect(readStats(testApp(), date, date)).resolves.toContainEqual({
         count: 1,
         date,
         metric: "workspace_switch",
@@ -423,7 +420,7 @@ describe("Workspace tools", () => {
         vcpus: null,
         repos: [],
       };
-      await getAppContext().sql.db().insert(juniorWorkspaces).values({
+      await testApp().sql.db().insert(juniorWorkspaces).values({
         id: workspace.id,
         name: workspace.name,
         setupScript: workspace.setupScript,
@@ -437,7 +434,7 @@ describe("Workspace tools", () => {
       });
       const conversationId = "local:test:workspace-missing-snapshot";
       const context = {
-        app: getAppContext(),
+        app: testApp(),
         conversationId,
         destination: { platform: "local", conversationId },
         source: createLocalSource(conversationId),
@@ -454,7 +451,7 @@ describe("Workspace tools", () => {
         turnTools: rootTurnTools,
       } satisfies ToolRuntimeContext;
 
-      const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
+      const switchTool = createSwitchWorkspaceTool(testApp(), context);
       await expect(
         switchTool.execute!({ name: workspace.name }, {}),
       ).rejects.toBe(enqueueError);
@@ -462,9 +459,9 @@ describe("Workspace tools", () => {
         workspace: expect.objectContaining({ id: workspace.id }),
         sendAgain: true,
       });
-      await expect(
-        listWatches(getAppContext(), { conversationId }),
-      ).resolves.toEqual([]);
+      await expect(listWatches(testApp(), { conversationId })).resolves.toEqual(
+        [],
+      );
     } finally {
       ensureSnapshot.mockRestore();
     }
@@ -480,21 +477,17 @@ describe("Workspace tools", () => {
       snapshot: null,
       repos: [],
     };
-    await getAppContext().sql.db().insert(juniorWorkspaces).values({
+    await testApp().sql.db().insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,
       setupScript: workspace.setupScript,
       createdAt: now,
       updatedAt: now,
     });
-    const value = snapshotProfile.create(
-      getAppContext(),
-      SANDBOX_RUNTIME,
-      workspace,
-    );
+    const value = snapshotProfile.create(testApp(), SANDBOX_RUNTIME, workspace);
     if (!value) throw new Error("Workspace snapshot profile is missing");
     await setWorkspaceSnapshotBuild(
-      getAppContext(),
+      testApp(),
       workspace.id,
       {
         id: "55555555-5555-4555-8555-555555555555",
@@ -510,7 +503,7 @@ describe("Workspace tools", () => {
     );
     const conversationId = "local:test:workspace-retry-snapshot";
     const context = {
-      app: getAppContext(),
+      app: testApp(),
       conversationId,
       destination: { platform: "local", conversationId },
       source: createLocalSource(conversationId),
@@ -527,7 +520,7 @@ describe("Workspace tools", () => {
       turnTools: rootTurnTools,
     } satisfies ToolRuntimeContext;
 
-    const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
+    const switchTool = createSwitchWorkspaceTool(testApp(), context);
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({ status: "building" });
@@ -550,7 +543,7 @@ describe("Workspace tools", () => {
       snapshot: null,
       repos: [{ provider: "github", repo: "getsentry/sentry" }],
     };
-    const db = getAppContext().sql.db();
+    const db = testApp().sql.db();
     await db.insert(juniorWorkspaces).values({
       id: workspace.id,
       name: workspace.name,
@@ -565,7 +558,7 @@ describe("Workspace tools", () => {
     const switchWorkspace = vi.fn();
     const conversationId = "slack:CWORKSPACE:1700000000.100000";
     const context = {
-      app: getAppContext(),
+      app: testApp(),
       conversationId,
       destination: {
         platform: "slack",
@@ -595,10 +588,10 @@ describe("Workspace tools", () => {
     let subscribedBeforeSend = false;
     sendWorkspaceSnapshotJob.mockImplementationOnce(async () => {
       subscribedBeforeSend =
-        (await listWatches(getAppContext(), { conversationId })).length === 1;
+        (await listWatches(testApp(), { conversationId })).length === 1;
     });
 
-    const switchTool = createSwitchWorkspaceTool(getAppContext(), context);
+    const switchTool = createSwitchWorkspaceTool(testApp(), context);
     await expect(
       switchTool.execute!({ name: workspace.name }, {}),
     ).resolves.toMatchObject({
@@ -615,7 +608,7 @@ describe("Workspace tools", () => {
       workspaceId: workspace.id,
       profileHash: expect.any(String),
     });
-    const subscriptions = await listWatches(getAppContext(), {
+    const subscriptions = await listWatches(testApp(), {
       conversationId,
     });
     expect(subscriptions).toHaveLength(1);

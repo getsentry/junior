@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { readChatConfig } from "@/chat/config";
 import { describe, expect, it } from "vitest";
 import type { Message } from "chat";
@@ -16,12 +15,12 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 async function prepare(thread: TestThread, message: Message) {
   // Compaction, image summaries, and Slack profile lookups have their own
   // tests. These cases need only the thread and the stored transcript.
-  const prepareTurnState = createPrepareTurnState(getAppContext(), {
+  const prepareTurnState = createPrepareTurnState(testApp(), {
     hydrateConversationVisionContext: async () => {},
     resolveBackfillMessageActors: async () => {},
     bot: readChatConfig().bot,
@@ -58,7 +57,7 @@ describe("turn state preparation", () => {
         meta: { replied: true },
       },
     );
-    await persistConversationMessages(getAppContext(), {
+    await persistConversationMessages(testApp(), {
       conversation,
       conversationId,
     });

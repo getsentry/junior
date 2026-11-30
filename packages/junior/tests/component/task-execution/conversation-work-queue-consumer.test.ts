@@ -1,4 +1,4 @@
-import { getAppContext } from "@/app/context";
+import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -26,7 +26,7 @@ import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 // Chat config reads the queue API URL when it loads, so pick the port first.
 // Each test starts its own local queue server on this port.
@@ -56,21 +56,23 @@ afterAll(() => {
 let server: LocalVercelQueueServer | undefined;
 
 /**
- * Push conversation work through the real callback route. `deliver` wraps
- * each push, so a test can run it inside another request's context.
+ * Push conversation work through the real callback route. Each push uses
+ * the app that `app` returns then, so a test can change the secret.
+ * `deliver` wraps each push, so a test can run it inside another request's
+ * context.
  */
 async function startAckingConsumer(
+  app: () => AppContext,
   deliver: (push: () => Promise<Response>) => Promise<Response> = (push) =>
     push(),
 ) {
-  const fixture = await createConversationFixture(getAppContext());
+  const fixture = await createConversationFixture(app());
   const run = vi.fn(async (context: ConversationWorkerContext) => {
     await context.attempt.ack();
     return { status: "completed" as const };
   });
-  // Each push uses the app installed now, so a test can change the secret.
   const callback = (request: Request) =>
-    createVercelConversationWorkCallback(getAppContext(), {
+    createVercelConversationWorkCallback(app(), {
       conversationStore: fixture.conversationStore,
       queue: fixture.queue,
       run,
@@ -93,7 +95,7 @@ async function startAckingConsumer(
     fixture,
     pushes: () => pushes,
     run,
-    send: (payload: unknown) => getAppContext().queue.send(topic, payload),
+    send: (payload: unknown) => app().queue.send(topic, payload),
   };
 }
 
@@ -115,7 +117,8 @@ describe("conversation work queue consumer", () => {
   });
 
   it("acks unsigned messages, runs signed ones, and retries when the secret is missing", async () => {
-    const consumer = await startAckingConsumer();
+    let configured = testApp();
+    const consumer = await startAckingConsumer(() => configured);
 
     // An unsigned message is acknowledged once and never runs.
     await consumer.send({
@@ -127,17 +130,17 @@ describe("conversation work queue consumer", () => {
     expect(consumer.pushes()).toBe(1);
     expect(consumer.run).not.toHaveBeenCalled();
 
-    useConfig(getAppContext(), {
+    configured = useConfig(configured, {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(configured, {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,
       state: consumer.fixture.state,
     });
     await consumer.send(
-      signConversationQueueMessage(getAppContext(), conversationQueueMessage()),
+      signConversationQueueMessage(configured, conversationQueueMessage()),
     );
     await waitFor(() => consumer.run.mock.calls.length > 0);
     expect(consumer.run).toHaveBeenCalledOnce();
@@ -148,7 +151,7 @@ describe("conversation work queue consumer", () => {
     // Without the secret, the message cannot be checked, so it is pushed
     // again and does not run.
     vi.stubEnv("JUNIOR_SECRET", undefined);
-    useConfig(getAppContext());
+    configured = useConfig(configured);
     const pushesBefore = consumer.pushes();
     await consumer.send({
       ...conversationQueueMessage(),
@@ -162,8 +165,11 @@ describe("conversation work queue consumer", () => {
 
   it("gives each delivery its own request deadline", async () => {
     // Deliver inside another request whose deadline passed an hour ago.
-    const consumer = await startAckingConsumer((push) =>
-      runWithTurnRequestDeadline(getAppContext(), push, Date.now() - 3_600_000),
+    let configured = testApp();
+    const consumer = await startAckingConsumer(
+      () => configured,
+      (push) =>
+        runWithTurnRequestDeadline(configured, push, Date.now() - 3_600_000),
     );
     let deliveryDeadlineAtMs: number | undefined;
     consumer.run.mockImplementationOnce(async (context) => {
@@ -172,17 +178,17 @@ describe("conversation work queue consumer", () => {
       return { status: "completed" as const };
     });
 
-    useConfig(getAppContext(), {
+    configured = useConfig(configured, {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
-    await appendInboundMessage(getAppContext(), {
+    await appendInboundMessage(configured, {
       conversationStore: consumer.fixture.conversationStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,
       state: consumer.fixture.state,
     });
     await consumer.send(
-      signConversationQueueMessage(getAppContext(), conversationQueueMessage()),
+      signConversationQueueMessage(configured, conversationQueueMessage()),
     );
     await waitFor(() => consumer.run.mock.calls.length > 0);
 

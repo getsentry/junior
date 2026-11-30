@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -28,7 +27,7 @@ import { useAppContext } from "../../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 /** Write one placeholder object so tests can check that cleanup removed it. */
 async function putObject(
@@ -80,7 +79,7 @@ describe("retention purge job: attachments", () => {
     await putObject(storage, "key-1");
 
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         attachmentStorage: storage,
         nowMs: BASE_MS + 15 * DAY_MS,
@@ -131,7 +130,7 @@ describe("retention purge job: attachments", () => {
     await putObject(storage, "current-key");
 
     const result = await runRetentionPurge(
-      { ...getAppContext(), sql: fixture.sql },
+      { ...testApp(), sql: fixture.sql },
       {
         attachmentStorage: storage,
         nowMs: BASE_MS + 30 * DAY_MS,

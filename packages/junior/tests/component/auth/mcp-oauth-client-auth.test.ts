@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,6 +123,7 @@ function useOAuthClientMcpServer() {
 
 describe("pre-registered MCP OAuth client", () => {
   let pluginApp: PluginAppFixture | undefined;
+  let app: AppContext;
 
   beforeEach(async () => {
     process.env = {
@@ -132,12 +134,11 @@ describe("pre-registered MCP OAuth client", () => {
     };
     pluginApp = await createPluginAppFixture([PLUGIN_ROOT]);
     vi.resetModules();
-    await installFreshAppContext();
+    app = await installFreshAppContext();
   });
 
   afterEach(async () => {
-    const { getAppContext } = await import("@/app/context");
-    await getAppContext().state.close();
+    await app.state.close();
     await pluginApp?.cleanup();
     pluginApp = undefined;
     process.env = { ...ORIGINAL_ENV };
@@ -151,12 +152,11 @@ describe("pre-registered MCP OAuth client", () => {
       await import("@/chat/mcp/client");
     const { createMcpOAuthClientProvider, finalizeMcpAuthorization } =
       await import("@/chat/mcp/oauth");
-    const { getAppContext } = await import("@/app/context");
-    const plugin = getAppContext().catalog.getDefinition(PROVIDER);
+    const plugin = app.catalog.getDefinition(PROVIDER);
     if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
     const connect = async () =>
-      new PluginMcpClient(getAppContext(), plugin, {
-        authProvider: await createMcpOAuthClientProvider(getAppContext(), {
+      new PluginMcpClient(app, plugin, {
+        authProvider: await createMcpOAuthClientProvider(app, {
           provider: PROVIDER,
           conversationId: "conversation-1",
           sessionId: "turn-1",
@@ -165,14 +165,14 @@ describe("pre-registered MCP OAuth client", () => {
         }),
       });
 
-    const authProvider = await createMcpOAuthClientProvider(getAppContext(), {
+    const authProvider = await createMcpOAuthClientProvider(app, {
       provider: PROVIDER,
       conversationId: "conversation-1",
       sessionId: "turn-1",
       userId: "U123",
       userMessage: "read my doc",
     });
-    const unauthorized = new PluginMcpClient(getAppContext(), plugin, {
+    const unauthorized = new PluginMcpClient(app, plugin, {
       authProvider,
     });
     try {
@@ -183,17 +183,14 @@ describe("pre-registered MCP OAuth client", () => {
       await unauthorized.close();
     }
 
-    const session = await getMcpAuthSession(
-      getAppContext(),
-      authProvider.authSessionId,
-    );
+    const session = await getMcpAuthSession(app, authProvider.authSessionId);
     const authorizationUrl = new URL(session?.authorizationUrl ?? "");
     expect(authorizationUrl.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(authorizationUrl.searchParams.get("scope")).toBe("docs.readonly");
     expect(authorizationUrl.searchParams.get("access_type")).toBe("offline");
 
     await finalizeMcpAuthorization(
-      getAppContext(),
+      app,
       PROVIDER,
       authProvider.authSessionId,
       AUTHORIZATION_CODE,
@@ -228,8 +225,7 @@ describe("pre-registered MCP OAuth client", () => {
     expect(params.get("refresh_token")).toBe("refresh-token");
     expect(params.get("resource")).toBe(MCP_URL);
     expect(
-      (await getMcpStoredOAuthCredentials(getAppContext(), "U123", PROVIDER))
-        ?.tokens,
+      (await getMcpStoredOAuthCredentials(app, "U123", PROVIDER))?.tokens,
     ).toMatchObject({
       access_token: "refreshed-access-token",
       refresh_token: "rotated-refresh-token",

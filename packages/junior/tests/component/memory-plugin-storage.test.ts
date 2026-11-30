@@ -1,4 +1,3 @@
-import { getAppContext } from "@/app/context";
 import { turnBehavior } from "@/chat/conversations/kind-behavior";
 import path from "node:path";
 import { readdirSync } from "node:fs";
@@ -35,7 +34,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
 
-useAppContext();
+const testApp = useAppContext();
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -141,7 +140,7 @@ async function recordPrivateConversation(
     userId: string;
   },
 ) {
-  const conversations = createSqlStore(fixture.sql, getAppContext().state);
+  const conversations = createSqlStore(fixture.sql, testApp().state);
   await conversations.recordActivity({
     actor: {
       email: args.email,
@@ -160,7 +159,7 @@ async function recordPrivateConversation(
     visibility: "private",
   });
   const [user, conversation] = await Promise.all([
-    resolveViewerUser(getAppContext(), args.email),
+    resolveViewerUser(testApp(), args.email),
     conversations.get({ conversationId: args.conversationId }),
   ]);
   if (!user || !conversation?.location) {
@@ -181,7 +180,7 @@ function memoryToolsFor(args: {
     userId: args.userId,
   };
   return getPluginTools({
-    app: getAppContext(),
+    app: testApp(),
     turnTools: rootTurnTools,
     actor,
     conversationId: args.conversationId,
@@ -196,7 +195,7 @@ function memoryToolsFor(args: {
       },
     },
     locationId: args.locationId,
-    resolveActorIdentity: () => readActorIdentity(getAppContext(), actor),
+    resolveActorIdentity: () => readActorIdentity(testApp(), actor),
     source: createSlackSource({
       channelId: args.channelId,
       messageTs: "1718800099.000000",
@@ -447,7 +446,7 @@ describe("memory host wiring", () => {
         ],
       );
 
-      const viewerPage = await readPluginUserPage(getAppContext(), {
+      const viewerPage = await readPluginUserPage(testApp(), {
         email: "memory-viewer@example.com",
         pageId: "memories",
         pluginName: "memory",
@@ -478,15 +477,15 @@ describe("memory host wiring", () => {
         actorEmail: "memory-viewer@example.com",
         idempotencyKey: "web-memory",
       });
-      await recordWebConversationActivity(getAppContext(), {
+      await recordWebConversationActivity(testApp(), {
         actor: webActor,
         conversationId: webConversationId,
-        conversationStore: createSqlStore(fixture.sql, getAppContext().state),
+        conversationStore: createSqlStore(fixture.sql, testApp().state),
         nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
         rootVisibility: "private",
       });
       await expect(
-        readActorIdentity(getAppContext(), webActor),
+        readActorIdentity(testApp(), webActor),
       ).resolves.toMatchObject({
         identity: {
           provider: "junior",
@@ -495,7 +494,7 @@ describe("memory host wiring", () => {
         user: { id: viewer.user.id },
       });
       const webTools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         turnTools: rootTurnTools,
         actor: webActor,
         conversationId: webConversationId,
@@ -505,8 +504,7 @@ describe("memory host wiring", () => {
             return new Response("ok");
           },
         },
-        resolveActorIdentity: () =>
-          readActorIdentity(getAppContext(), webActor),
+        resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
         source: createWebSource(webConversationId, "private"),
         userText: "what do you remember about me?",
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
@@ -580,13 +578,13 @@ describe("memory host wiring", () => {
           },
         },
         actor,
-        resolveActorIdentity: () => readActorIdentity(getAppContext(), actor),
+        resolveActorIdentity: () => readActorIdentity(testApp(), actor),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
         userText: "remember memory plugin facts",
         turnTools: rootTurnTools,
       };
       const tools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         ...turnContext,
         source,
       });
@@ -618,11 +616,9 @@ describe("memory host wiring", () => {
       });
       // Junior records the query embedding cost. Memory does not report it.
       await expect(
-        readConversationAuxiliaryCostsFromSql(
-          getAppContext(),
-          getAppContext().sql.db(),
-          [conversationId],
-        ),
+        readConversationAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
+          conversationId,
+        ]),
       ).resolves.toEqual(
         new Map([
           [
@@ -657,7 +653,7 @@ describe("memory host wiring", () => {
       // gets the same tool list, so the cached prompt stays valid, but it
       // cannot write memory.
       const eventTools = getPluginTools({
-        app: getAppContext(),
+        app: testApp(),
         ...turnContext,
         source: createEventSource({
           eventKey: "event-1",
@@ -667,23 +663,17 @@ describe("memory host wiring", () => {
         }),
       });
       const agentToolsFor = (registry: typeof tools) =>
-        createPiAgentTools(
-          getAppContext(),
-          registry,
-          new SkillSandbox([], []),
-          {
-            spanContext: {},
-            searchToolsRerank: {
-              cost: { owner: "none" },
-              modelId: "test-fast-model",
-            },
-            codeMode: {
-              maxToolCallsPerTurn:
-                getAppContext().config.bot.maxToolCallsPerTurn,
-              countToolCall: () => 1,
-            },
+        createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
+          spanContext: {},
+          searchToolsRerank: {
+            cost: { owner: "none" },
+            modelId: "test-fast-model",
           },
-        );
+          codeMode: {
+            maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
+            countToolCall: () => 1,
+          },
+        });
       const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
         JSON.stringify(
           agentTools.map(({ name, description, parameters }) => ({
