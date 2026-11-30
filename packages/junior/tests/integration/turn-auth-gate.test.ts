@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import { stopConversationTree } from "@/chat/conversations/session-stop";
+import type { InboundMessage } from "@/chat/task-execution/state";
 import { getWebAuthorization } from "@/chat/conversations/web-authorization";
 import { authorizationCompletedText } from "@/chat/pi/conversation-events";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
+import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { createTestMessage } from "../fixtures/slack-harness";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { ACTOR, type TurnHarness } from "../fixtures/turn-harness";
 import {
@@ -40,6 +44,45 @@ async function startHarness(
   ...args: Parameters<typeof createSignInHarness>
 ): Promise<void> {
   harness = await createSignInHarness(...args);
+}
+
+/**
+ * A mention from another app's bot through core's Slack ingress. The stored
+ * message is the Chat SDK's serialized form, which sets `author.isBot`.
+ */
+async function sendFromSlackBot() {
+  const userId = "U_OTHER_BOT";
+  const { teamId, channelId, threadTs } = harness.location;
+  const message = createTestMessage({
+    text: "List the issues.",
+    threadId: `slack:${channelId}:${threadTs}`,
+    author: { userId, isBot: true },
+    isMention: true,
+    raw: { channel: channelId, ts: threadTs, bot_id: "B_OTHER" },
+  });
+  const inbound: InboundMessage = {
+    conversationId: harness.conversationId,
+    createdAtMs: Date.now(),
+    delivery: "interrupt",
+    destination: { platform: "slack", teamId, channelId },
+    inboundMessageId: `slack-bot:${randomUUID()}`,
+    input: {
+      text: message.text,
+      authorId: userId,
+      authorIdentityId: await harness.addActor(),
+      metadata: { platform: "slack", message: message.toJSON() },
+    },
+    receivedAtMs: Date.now(),
+    source: "slack",
+  };
+  await harness.withAppQueue(() => appendCoreInboundMessage(inbound));
+  await harness.runUntilIdle();
+  const turnId = await harness.inputTurn({
+    inputId: "",
+    idempotencyKey: inbound.inboundMessageId,
+  });
+  if (!turnId) throw new Error("the bot's input has no Turn");
+  return { turnId };
 }
 
 describe("the sign-in gate of a core Turn", () => {
@@ -285,4 +328,54 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(conversationStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
+
+  it.each([
+    {
+      name: "an Automation run on system credentials",
+      source: { kind: "scheduled_automation" },
+      actor: { platform: "system", name: "automation" },
+      text: `This run uses system credentials, which have no ${PROVIDER} access. Switch it to creator credentials and connect a ${PROVIDER} account.`,
+    },
+    {
+      name: "a child agent on its requester's credentials",
+      source: { kind: "parent_message" },
+      actor: ACTOR,
+      text: `This run needs a connected ${PROVIDER} account.`,
+    },
+    {
+      name: "another Slack app's bot",
+      source: "slack bot",
+      actor: ACTOR,
+      text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,
+    },
+  ] as const)(
+    "blocks $name without a link or a wait",
+    async ({ source, actor, text }) => {
+      await startHarness();
+      await setModelReplies([
+        bashCallReply(),
+        createAssistantMessage({ type: "text", text: "Blocked." }),
+      ]);
+      const { turnId } =
+        source === "slack bot"
+          ? await sendFromSlackBot()
+          : await harness.send({ text: "List the issues.", source, actor });
+
+      await harness.runUntilIdle();
+
+      await expect(harness.turn(turnId)).resolves.toMatchObject({
+        state: "completed",
+        waitReasons: null,
+      });
+      expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toEqual([]);
+      expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
+      await expect(authorizationRequests()).resolves.toEqual([]);
+      await expect(toolResults()).resolves.toEqual([
+        expect.objectContaining({
+          isError: true,
+          content: [{ type: "text", text }],
+        }),
+      ]);
+    },
+  );
 });

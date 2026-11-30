@@ -1,7 +1,5 @@
-import { ChevronRight } from "lucide-react";
-
 import { Collapsible, CollapsibleContent } from "../components/ui/collapsible";
-import { cn, dashboardDisclosureChevronClass } from "../styles";
+import { cn } from "../styles";
 import { DisplayText } from "../display-text/DisplayText";
 import { InboxItemChangeRow } from "../inbox/InboxItemChangeRow";
 import { messageRawText } from "./transcriptRenderModel";
@@ -12,6 +10,7 @@ import { useTranscriptRowOpen } from "./TranscriptRows";
 import { TranscriptSummaryTrigger } from "./TranscriptSummary";
 import { SourceMark } from "./SourceMark";
 import { eventMessageSource } from "./transcriptSource";
+import { formatMessageTimestamp } from "../time";
 
 /** Heading for several Events that arrived in one message. */
 function batchSummary(
@@ -61,55 +60,65 @@ export function TranscriptEventView(props: {
   const mentions = props.message.mentions ?? [];
   const isBatch = events.length > 1;
   const source = eventMessageSource(props.message);
+  const timestamp = formatMessageTimestamp(props.message.timestamp);
   const summary = isBatch
     ? batchSummary(events)
     : (props.message.trustedSummary ?? props.message.eventType ?? "");
   // With text, the heading sits in the disclosure button, which cannot hold
   // links.
   const links = !text;
+  // Same row shape as a structured event, so the rows of an activity group
+  // line up.
   const heading = (
-    <span className="flex min-w-0 flex-col gap-1">
-      <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {/* The summary names the Event. Its raw type stays on hover for
+    <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 max-md:grid-cols-[minmax(0,1fr)]">
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {/* The summary names the Event. Its raw type stays on hover for
             whoever needs to match it to a webhook. */}
-        <span
-          className="min-w-0 break-words font-display text-sm font-semibold leading-6 text-dashboard-text"
-          title={isBatch ? undefined : props.message.eventType}
-        >
-          <DisplayText
-            inline
-            links={links}
-            mentions={mentions}
-            text={summary}
-          />
+          <span
+            className="min-w-0 break-words text-sm font-medium leading-6 text-dashboard-text"
+            title={isBatch ? undefined : props.message.eventType}
+          >
+            <DisplayText
+              inline
+              links={links}
+              mentions={mentions}
+              text={summary}
+            />
+          </span>
+          {source ? <SourceMark provider={source} /> : null}
         </span>
-        {source ? <SourceMark provider={source} /> : null}
-      </span>
-      {isBatch ? (
-        <span className="flex min-w-0 flex-col gap-1" role="list">
-          {batchLines(events).map((line, index) => (
-            <span
-              key={index}
-              role="listitem"
-              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-dashboard-text-muted"
-            >
-              <span className="min-w-0 break-words" title={line.eventType}>
-                <DisplayText
-                  inline
-                  links={links}
-                  mentions={mentions}
-                  text={line.text}
-                />
-                {/* Inside the text span, so a wrapped line keeps the count
+        {isBatch ? (
+          <span className="flex min-w-0 flex-col gap-1" role="list">
+            {batchLines(events).map((line, index) => (
+              <span
+                key={index}
+                role="listitem"
+                className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-dashboard-text-muted"
+              >
+                <span className="min-w-0 break-words" title={line.eventType}>
+                  <DisplayText
+                    inline
+                    links={links}
+                    mentions={mentions}
+                    text={line.text}
+                  />
+                  {/* Inside the text span, so a wrapped line keeps the count
                     at its end. */}
-                {line.count > 1 ? (
-                  <span className="ml-1.5 whitespace-nowrap font-medium tabular-nums text-dashboard-text">
-                    ×{line.count}
-                  </span>
-                ) : null}
+                  {line.count > 1 ? (
+                    <span className="ml-1.5 whitespace-nowrap font-medium tabular-nums text-dashboard-text">
+                      ×{line.count}
+                    </span>
+                  ) : null}
+                </span>
               </span>
-            </span>
-          ))}
+            ))}
+          </span>
+        ) : null}
+      </span>
+      {timestamp ? (
+        <span className="text-xs leading-6 tabular-nums text-dashboard-text-muted max-md:hidden">
+          {timestamp}
         </span>
       ) : null}
     </span>
@@ -126,16 +135,8 @@ export function TranscriptEventView(props: {
           onOpenChange={setOpen}
           open={searchActive || open}
         >
-          <TranscriptSummaryTrigger
-            flush
-            className="group flex items-start gap-2 text-dashboard-text-muted"
-          >
+          <TranscriptSummaryTrigger flush className="block">
             {heading}
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(dashboardDisclosureChevronClass, "mt-1.5")}
-              strokeWidth={2.2}
-            />
           </TranscriptSummaryTrigger>
           <CollapsibleContent hiddenUntilFound>
             <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-dashboard-border bg-dashboard-surface-panel px-3 py-2 font-sans text-xs leading-relaxed text-dashboard-text-muted">
@@ -162,7 +163,7 @@ export function TranscriptEventView(props: {
   const changes = props.message.reviewItemChanges ?? [];
   const onlyChanges = changes.length > 0 && events.length === 0;
   return (
-    <div className="min-w-0 py-1">
+    <div className="min-w-0 font-sans text-xs">
       {onlyChanges ? null : view}
       {changes.length ? (
         <div className={cn("grid min-w-0 gap-2", !onlyChanges && "mt-2")}>

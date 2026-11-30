@@ -26,6 +26,7 @@ import {
 } from "@/chat/oauth-flow";
 import {
   AUTH_WAIT_REASON_PREFIX,
+  AuthorizationFlowDisabledError,
   missingAuthorizationReason,
 } from "@/chat/services/auth-pause";
 import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
@@ -107,6 +108,14 @@ export function withAuthGate(
       const unconfigured = unconfiguredOAuthFailure(signal, target.provider);
       if (unconfigured) {
         return failed(result, unconfigured.message);
+      }
+      // Main disables the sign-in for a bot author. Main ends that Turn
+      // silently; here the model gets main's text and answers the bot.
+      if (requester.payload.authorIsBot) {
+        return failed(
+          result,
+          new AuthorizationFlowDisabledError("plugin", target.provider).message,
+        );
       }
       const link = await sendLink(deps, turn, {
         userId,

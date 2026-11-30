@@ -30,14 +30,8 @@ import {
 // A person finishes a core Turn's sign-in through the real OAuth callback.
 
 let harness: TurnHarness;
-const {
-  linkState,
-  completeSignIn,
-  conversationStatus,
-  authorizationEvents,
-  authorizationRequests,
-  toolResults,
-} = createSignInHelpers(() => harness);
+const { linkState, completeSignIn, conversationStatus, authorizationEvents } =
+  createSignInHelpers(() => harness);
 
 async function startHarness(
   ...args: Parameters<typeof createSignInHarness>
@@ -456,49 +450,4 @@ describe("the sign-in callback of a core Turn", () => {
       createUserTokenStore().get(ACTOR.userId, PROVIDER),
     ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
   });
-
-  it.each([
-    {
-      name: "an Automation run on system credentials",
-      source: { kind: "scheduled_automation" },
-      actor: { platform: "system", name: "automation" },
-      text: `This run uses system credentials, which have no ${PROVIDER} access. Switch it to creator credentials and connect a ${PROVIDER} account.`,
-    },
-    {
-      name: "a child agent on its requester's credentials",
-      source: { kind: "parent_message" },
-      actor: ACTOR,
-      text: `This run needs a connected ${PROVIDER} account.`,
-    },
-  ] as const)(
-    "blocks $name without a link or a wait",
-    async ({ source, actor, text }) => {
-      await startHarness();
-      await setModelReplies([
-        bashCallReply(),
-        createAssistantMessage({ type: "text", text: "Blocked." }),
-      ]);
-      const { turnId } = await harness.send({
-        text: "List the issues.",
-        source,
-        actor,
-      });
-
-      await harness.runUntilIdle();
-
-      await expect(harness.turn(turnId)).resolves.toMatchObject({
-        state: "completed",
-        waitReasons: null,
-      });
-      expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toEqual([]);
-      expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
-      await expect(authorizationRequests()).resolves.toEqual([]);
-      await expect(toolResults()).resolves.toEqual([
-        expect.objectContaining({
-          isError: true,
-          content: [{ type: "text", text }],
-        }),
-      ]);
-    },
-  );
 });
