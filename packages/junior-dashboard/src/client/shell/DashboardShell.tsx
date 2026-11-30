@@ -263,7 +263,7 @@ function Shell() {
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openConversationId =
-    conversationId ?? pageSpace.data?.leadConversationId;
+    conversationId ?? pageSpace.data?.rootConversationId;
   // The shell owns the open Conversation's data, and the page reads it. On a
   // direct load, this fetch runs beside the dashboard core reads, before the
   // page mounts. One fetch for each visit also brings the unread page.

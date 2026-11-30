@@ -1,11 +1,12 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, inArray, or, sql } from "drizzle-orm";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { getConversationEventStore, getDb } from "@/chat/db";
 import { listConversationAnnotations } from "@/chat/plugins/annotations";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { juniorConversations } from "@/db/schema";
 import { topLevelConversation } from "@/chat/conversations/sql/listed";
+import { isSpaceRoot } from "@/chat/spaces/tree-space";
 import { conversationAncestorsOrSelf } from "@/chat/conversations/sql/subtree";
 import { listChildMessages } from "@/chat/child-agents/child-message";
 import { getConversationWorkState } from "@/chat/task-execution/store";
@@ -115,18 +116,18 @@ async function selectChildResultCards(
 }
 
 // The person who started the root Conversation of this one, when Junior
-// knows their User. In a Space that is the Lead's child, not the Lead: a
+// knows their User. In a Space that is the root's child, not the root: a
 // thread moved into a Space keeps the person who started it, and only the
-// Lead's own work reads as the Space's creator. System work, such as an
+// root's own work reads as the Space's creator. System work, such as an
 // Automation run, has none.
 async function readConversationOwner(
   conversationId: string,
 ): Promise<User | undefined> {
   const db = getDb();
-  const leads = db
+  const spaceRoots = db
     .select({ conversationId: juniorConversations.conversationId })
     .from(juniorConversations)
-    .where(eq(juniorConversations.kind, "lead"));
+    .where(isSpaceRoot(juniorConversations));
   const [row] = await db
     .select({ identityId: juniorConversations.actorIdentityId })
     .from(juniorConversations)
@@ -135,11 +136,11 @@ async function readConversationOwner(
         sql<boolean>`${juniorConversations.conversationId} in ${conversationAncestorsOrSelf(sql`${conversationId}`)}`,
         or(
           topLevelConversation(),
-          inArray(juniorConversations.parentConversationId, leads),
+          inArray(juniorConversations.parentConversationId, spaceRoots),
         ),
       ),
     )
-    .orderBy(sql`coalesce(${juniorConversations.kind} = 'lead', false)`)
+    .orderBy(isSpaceRoot(juniorConversations))
     .limit(1);
   return row?.identityId
     ? (await readIdentityByIdFromSql(db, row.identityId))?.user

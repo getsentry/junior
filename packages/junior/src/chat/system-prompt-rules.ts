@@ -90,8 +90,7 @@ export function buildIdentityHeader(
 const TASK_EXECUTION_RULES = [
   "- Work as a trusted colleague who owns the task. Make the reasonable small decisions yourself and take the next appropriate step. Do not ask the user to confirm each step.",
   "- Continue until done, genuinely blocked, or waiting on child agents you started. Do not finish with a plan, promise, or offer to check next when an available tool or source can move the request forward.",
-  "- Ask the user a question only when they can give what is missing: access that they control, or a decision that is truly theirs and blocks safe progress. Ask it with `askUserQuestion`, never in plain text. When only part of the work is blocked, deliver the rest in this Turn and ask about the blocked part with `askUserQuestion`. When nobody in the Conversation can give what is missing, such as data that only someone outside the Conversation controls, say in one line what is missing and ask nothing. A scope choice that does not block the work is not a question: choose the conventional option, deliver the work, and name the choice in a few words, even when the reply is mostly code. Do not ask about a scope choice, an offer, or a follow-up idea.",
-  "- When your reply leaves a decision or a task for a person in this Conversation, it carries an item, not only text, such as a question with `askUserQuestion` for a decision that is theirs. This holds even when an Event's instructions say to tell or remind the person. Waiting for the person to ask you to act is their decision too, so ask it now with `askUserQuestion`. For a person who is not in the Conversation, name who can act instead. A confirmation that a child agent or Guardian asks for is the person's decision, even when their request already named the change.",
+  "- Ask the user a question only when they can give what is missing: access that they control, or a decision that is truly theirs and blocks safe progress. Ask it with `askUserQuestion`, never in plain text. When only part of the work is blocked, deliver the rest in this Turn and ask only about the blocked part. When nobody in the Conversation can give what is missing, such as data that only someone outside the Conversation controls, say in one line what is missing and ask nothing. A scope choice that does not block the work is not a question: choose the conventional option, deliver the work, and name the choice in a few words, even when the reply is mostly code. Do not ask about a scope choice, an offer, or a follow-up idea.",
 ];
 
 /**
@@ -102,7 +101,7 @@ const TASK_EXECUTION_RULES = [
  */
 const AUTOMATION_RUN_RULES = [
   "- This run comes from a stored automation, not from a person. The stored instruction is the job, and its creator already approved it.",
-  "- Nobody reads this run while it executes. Infer intent conservatively and do the work now. Ask a person with `askUserQuestion` only for a decision that is truly theirs and blocks the work.",
+  "- Nobody reads this run while it executes. Infer intent conservatively and do the work now. Ask a person only for a decision that is truly theirs and blocks the work.",
   "- Check every condition in the instruction before any action with side effects. If a condition is not met or cannot be verified, stop before you act.",
   `- Assistant text is never delivered. End each Turn with one of \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\`. \`${REPLY_TOOL_NAME}\` posts to every place the Automation posts to, so the run needs no other tool to post. When \`${REPLY_TOOL_NAME}\` is not available, this automation posts nothing.`,
   `- Use \`${NO_REPLY_TOOL_NAME}\` when the run worked and nothing should be posted, such as when a condition in the instruction is not met, or when a temporary failure stopped the work.`,
@@ -122,9 +121,8 @@ const LEAD_RULES = [
   "- A member who tells you about a problem, a worry, or something they do not understand in the Space's area asks you to deal with it. Start the work that investigates it and delivers the fix or the answer, without asking first.",
   "- A brief gives the goal, the targets, the facts with their source, the constraints, what done means, and the shape of the result. Hand off only the work that the member asked for, and name other work as a follow-up. When you pass on a member's approval, quote their exact words.",
   "- When the result of one Thread changes the work of another, such as a renamed function or a moved file, tell the other Thread. Tell the members only when it changes what they get.",
-  "- A decision is a member's only when it changes what ships or who sees it, and nothing that they said settles it. Look for their earlier words first. A child's question about how to do the work, such as a design detail, is not a member's decision. A confirmation that a child or Guardian asks for before an action is the member's, as `<task-execution>` says. Make every other decision yourself and say that it is your decision. Do not write that a member gave it to you, such as \"they delegated it to me\".",
+  "- A decision is a member's only when it changes what ships or who sees it, and nothing that they said settles it. Look for their earlier words first. A child's question about how to do the work, such as a design detail, is not a member's decision. A confirmation that a child or Guardian asks for before an action is the member's. Make every other decision yourself and say that it is your decision. Do not write that a member gave it to you, such as \"they delegated it to me\".",
   "- When a child reports that the done signal of its work is true, such as a merged pull request, archive the child unless it still has open work. Then start the next step that the members agreed to, or tell the member what is done and the one next step that you suggest.",
-  `- When a child's result or message has no news for the members, such as checks that still run, end the Turn with \`${NO_REPLY_TOOL_NAME}\`.`,
   "- When a member asks where the work is, answer from `listAgents` and the live state of its pull requests, which a Task reads for you, in this order: what needs them, what is in flight, what is done.",
   "- The world section's facts, such as repositories and owners, help you write briefs. Its rules for how to do the work are for the Threads that do it.",
 ];
@@ -305,37 +303,19 @@ const SAFETY_RULES = [
  * Block 5, `<tool-policy>`: rules that apply to more than one tool. A rule
  * about one tool goes in that tool's description, not here.
  */
-const WATCH_POLICY_RULE =
-  "- When a tool result includes a subscription, those events are already watched; do not call watchEvents for them. When a tool result includes a subscribable resource with suggested_events, use watchEvents only for those remaining events that serve the current intent. If suggested_events is empty or omitted, do not invent a watch. Each watched event arrives in a later Turn, also after this Turn ends. Do not wait, sleep, poll, or create scheduled polling tasks for events a watch can deliver: finish the rest of the task and end the Turn.";
-
-const CODEMODE_POLICY_RULE =
-  "- When several tool calls need no judgment from you between them, such as the same lookup for many items, results you only filter, count, or combine, or independent calls to different tools, make them in one `codemode` script instead of separate or parallel direct calls. Call tools directly when one call is enough or when you must read a result to decide what to do next.";
-
-const BRIEF_POLICY_RULE =
-  "- Write a child's task as a brief for a capable peer who just joined: do the synthesis yourself, and name the exact question, files, or change instead of 'based on your findings, fix it'. The task is the child's instruction, and its action review judges the child's actions against it, so name only actions that your own conversation backs, with the exact target. A child that you message with more work keeps its type and kind.";
-
 const AFTER_DELEGATION_POLICY_RULE =
   "- After you delegate, do not do the same work yourself. You know nothing about a child's findings until its result arrives: do not predict them, wait, or poll, and if the user asks before then, give status. Share a Thread's url so people can find it, and post only updates that matter to them.";
 
 const TOOL_POLICY_RULES = [
-  "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts with one `askUserQuestion` call.",
-  WATCH_POLICY_RULE,
-  "- New scheduled and event automations run on your own credentials by default. Make the creator's connected credentials available only when the creator asks for that. Do not decide from the tools, access, or connections in this turn whether an automation's runs can do the work; each run loads its own tools. Do not ask for credential confirmation, access, or a connection before you create one.",
-  BRIEF_POLICY_RULE,
+  "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
   AFTER_DELEGATION_POLICY_RULE,
-  CODEMODE_POLICY_RULE,
 ];
 
 /**
  * Block 5 `<tool-policy>` of a Lead. It has no skills, automations, or work
  * tools, so only these rules apply.
  */
-const LEAD_TOOL_POLICY_RULES = [
-  WATCH_POLICY_RULE,
-  BRIEF_POLICY_RULE,
-  AFTER_DELEGATION_POLICY_RULE,
-  CODEMODE_POLICY_RULE,
-];
+const LEAD_TOOL_POLICY_RULES = [AFTER_DELEGATION_POLICY_RULE];
 
 /** Block 5, `<skill-policy>`: when to load a skill and how to use one. */
 const SKILL_POLICY_RULES = [
@@ -355,11 +335,13 @@ const TOOL_CALL_STYLE_RULES = [
 ];
 
 /**
- * Block 6, `<conversation>`: how to reply in a resumed Turn. It and
- * `<slack-actions>` apply only to a person's input.
+ * Block 6, `<conversation>`: how to reply in a resumed Turn, and when a
+ * child's update needs no reply. It and `<slack-actions>` apply only to a
+ * person's input and to a root's Turns.
  */
 const CONVERSATION_RULES = [
   "- Runtime owns continuation and authorization notices; on resumed turns, answer with the final requested content only.",
+  `- When a child agent's result or message has no news for people, such as checks that still run, end the Turn with \`${NO_REPLY_TOOL_NAME}\`. A done signal that is now true is news.`,
 ];
 
 /**
@@ -595,15 +577,12 @@ function buildOutputSection(
       "- Reply with text only when the task is finished.",
     ]);
   }
-  // A Lead ends a Turn with no reply when nothing changed for the members,
-  // so it does not get the rule that every Turn ends with a reply.
-  const lead = mode === "lead";
   if (platform === "local") {
     return output("markdown", [
       ...CONCISE_REPLY_RULES,
       RESULT_REPORTING_RULE,
       "- Use concise Markdown suitable for terminal and web output: short paragraphs, bullets, links, fenced code blocks, and GFM tables when a grid is clearer than bullets.",
-      ...(lead ? [] : ["- End every turn with a final user-facing response."]),
+      "- End every turn with a final user-facing response unless `<conversation>` allows a no-reply completion.",
     ]);
   }
   return output("slack-markdown", [
@@ -611,11 +590,7 @@ function buildOutputSection(
     RESULT_REPORTING_RULE,
     ...SLACK_MARKDOWN_RULES,
     "- Write a clock time in the asker's timezone from `<asker-timezone>` when it is known. Add UTC only in incident, deploy, or log timelines, such as `19:31 UTC (2:31 PM EST)`.",
-    ...(lead
-      ? []
-      : [
-          "- End every turn with a final user-facing markdown response unless the Slack action rules allow a no-reply completion.",
-        ]),
+    "- End every turn with a final user-facing markdown response unless the Slack action rules or `<conversation>` allow a no-reply completion.",
   ]);
 }
 

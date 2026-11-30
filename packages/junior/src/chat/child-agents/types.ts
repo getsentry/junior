@@ -3,8 +3,7 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { AgentStatus } from "@/chat/conversations/agent-status";
-import type { ConversationKind } from "@/chat/conversations/store";
+import type { StoredConversationStatus } from "@/chat/conversations/sql/stored-status";
 import { CHILD_AGENT_RESULTS } from "./results";
 
 const exactStringSchema = z
@@ -56,8 +55,8 @@ export type ChildAgentSender = {
   agentName?: string;
   childConversationId: string;
   parentConversationId: string;
-  /** Kind of the parent Conversation, when storage gave it. */
-  parentKind?: ConversationKind;
+  /** The parent is a root, so its Turn can end with `noReply`. */
+  parentIsRoot?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
@@ -71,7 +70,9 @@ export type ChildAgent = {
   kind: ChildAgentKind;
   /** How the newest Turn that finished without a stop ended. */
   lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
-  status: Extract<AgentStatus, "failed" | "idle" | "running" | "stopped">;
+  /** It has open work that will answer its parent. */
+  running: boolean;
+  status: StoredConversationStatus;
   /** Short title of the latest task that the parent gave the child. */
   title?: string;
   updatedAtMs: number;

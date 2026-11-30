@@ -191,6 +191,7 @@ const memoryRowSchema = z
     archivedAtMs: optionalNumberSchema,
     archiveReason: optionalStringSchema,
     content: memoryContentSchema,
+    contentHash: optionalStringSchema,
     conversationId: optionalNonEmptyStringSchema,
     createdAtMs: z.coerce.number(),
     expiresAtMs: optionalNumberSchema,
@@ -810,6 +811,7 @@ async function rememberDuplicateIdempotency(args: {
     .insert(juniorMemoryMemories)
     .values({
       content: args.content,
+      contentHash: hashEmbeddedContent(args.content),
       conversationId: args.runtimeContext.conversationId,
       createdAtMs: args.nowMs,
       expiresAtMs: args.duplicate.expiresAtMs,
@@ -1235,12 +1237,10 @@ async function searchHnswVectorRows(args: VectorSearchArgs) {
     args.limit * HNSW_CANDIDATES_PER_RESULT,
   );
   return await args.db.transaction(async (tx) => {
-    // Stored vectors are TOASTed, and the planner does not cost TOAST reads.
-    // So it picks an exact scan of every visible vector over the index. Turn
-    // off the other scans for this transaction only. Do not turn on
+    // The index returns at most ef_search vectors. Do not turn on
     // hnsw.iterative_scan: with the cutoff it can scan the whole index.
     await tx.execute(
-      sql`SELECT set_config('enable_seqscan', 'off', true), set_config('enable_bitmapscan', 'off', true), set_config('hnsw.ef_search', ${String(candidateLimit)}, true)`,
+      sql`SELECT set_config('hnsw.ef_search', ${String(candidateLimit)}, true)`,
     );
     // The index predicate must be the only filter, or Postgres does not use
     // the index for the ORDER BY.
@@ -1605,6 +1605,7 @@ export function createMemoryStore(
         .insert(juniorMemoryMemories)
         .values({
           content,
+          contentHash: hashEmbeddedContent(content),
           conversationId: runtimeContext.conversationId,
           createdAtMs: nowMs,
           expiresAtMs: input.expiresAtMs,

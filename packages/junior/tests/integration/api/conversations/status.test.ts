@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getConversationEventStore } from "@/chat/db";
 import {
   recordAuthorizationCompleted,
@@ -10,10 +10,17 @@ import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
 import {
   CONVERSATION_WORK_LEASE_TTL_MS,
   CONVERSATION_WORK_MAX_RETRIES,
+  CONVERSATION_WORK_STALE_ENQUEUE_MS,
 } from "@/chat/task-execution/state";
-import { startConversationWork } from "@/chat/task-execution/store";
+import {
+  checkInConversationWork,
+  startConversationWork,
+} from "@/chat/task-execution/store";
 import { runNextPausedTurn } from "@/chat/task-execution/paused-turn";
-import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
+import {
+  recordTurnSummary,
+  upsertTurnRecord,
+} from "@/chat/task-execution/turn-cursor";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { getAppContext } from "@/app/context";
 import { sendVercelPluginTask } from "@/chat/plugins/task-queue";
@@ -35,6 +42,7 @@ import {
 
 describe("conversation status", () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     await closeConversationFixture();
   });
 
@@ -63,6 +71,53 @@ describe("conversation status", () => {
       });
     }
     await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("is failed when the heartbeat finds its work record gone", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-lost-record");
+    // The record expired. Its active index entry outlives it.
+    await fixture.state.delete(`junior:conversation:v2:${conversationId}`);
+    const recover = async () =>
+      await recoverConversationWork({
+        // The first heartbeat that sees the entry as stale.
+        nowMs: Date.now() + CONVERSATION_WORK_STALE_ENQUEUE_MS + 1,
+        queue: fixture.queue,
+        state: fixture.state,
+      });
+    // A failed write keeps the entry, so the next heartbeat tries again.
+    vi.spyOn(
+      fixture.conversationStore,
+      "failLostExecution",
+    ).mockRejectedValueOnce(new Error("database unavailable"));
+    await recover();
+    await expect(fixture.status(conversationId)).resolves.toBe("working");
+    await recover();
+    await expect(fixture.status(conversationId)).resolves.toBe("failed");
+  });
+
+  it("stays done when its worker checks in after its Turn ends", async () => {
+    const fixture = await createStatusFixture();
+    const conversationId = await fixture.start("stored-check-in");
+    const work = await startConversationWork({
+      conversationId,
+      state: fixture.state,
+    });
+    if (work.status !== "acquired") throw new Error("Expected the lease");
+    await recordTurnStart(conversationId, "stored-check-in");
+    await recordTurnSummary({
+      conversationId,
+      sliceId: 1,
+      state: "completed",
+      turnId: "stored-check-in",
+    });
+    await recordTurnCompletion(conversationId, "stored-check-in");
+    await checkInConversationWork({
+      conversationId,
+      leaseToken: work.leaseToken,
+      state: fixture.state,
+    });
+    await expect(fixture.status(conversationId)).resolves.toBe("done");
   });
 
   it("is failed when a paused Turn cannot resume", async () => {

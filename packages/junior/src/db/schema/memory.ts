@@ -42,6 +42,11 @@ export const juniorMemoryMemories = pgTable(
     subjectType: text("subject_type", { enum: MEMORY_SUBJECT_TYPES }).notNull(),
     subjectKey: text("subject_key"),
     content: text("content").notNull(),
+    /**
+     * `hashEmbeddedContent(content)`, so the heartbeat matches vectors to
+     * the current content without hashing every row.
+     */
+    contentHash: text("content_hash"),
     searchVector: tsvector("search_vector").generatedAlwaysAs(
       sql`to_tsvector('english', "content")`,
     ),
@@ -132,6 +137,9 @@ export const juniorMemoryEmbeddings = pgTable(
     dimensions: integer("dimensions").notNull(),
     metric: text("metric", { enum: MEMORY_EMBEDDING_METRICS }).notNull(),
     contentHash: text("content_hash").notNull(),
+    // A migration sets STORAGE MAIN, so a vector stays in its row. Then the
+    // planner costs an exact scan by the vectors it reads, and picks the HNSW
+    // index on a large table.
     embedding: embeddingVector("embedding").notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
   },

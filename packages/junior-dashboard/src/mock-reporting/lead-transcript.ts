@@ -253,7 +253,7 @@ export function mockLeadEvents(
     reply:
       "Last night's cause is fixed, so this morning's EU-only rise is new. The latency investigation is on it.",
   });
-  // Routine updates that no reply follows. They fold into one row.
+  // Updates that no reply follows. They fold into one row with the next.
   for (const [n, minutesAgo] of [42, 38].entries()) {
     push(
       NOW_MS - minutesAgo * MINUTE_MS,

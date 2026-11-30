@@ -27,7 +27,6 @@ export {
   isFinalAttempt,
   isInvalidConversationRecordError,
   moveIdleConversationDestination,
-  pruneActiveConversation,
   releaseInboundMessage,
   withIdleConversation,
   type AgentInput,
@@ -518,19 +517,17 @@ export async function startConversationWork(args: {
   return result;
 }
 
-/** Extend the durable execution lease when the worker checks in. */
+/**
+ * Extend the durable execution lease when the worker checks in. It does not
+ * write the stored execution: after a Turn ends, that write reads as new work.
+ */
 export async function checkInConversationWork(args: {
   conversationId: string;
   leaseToken: string;
-  conversationStore?: ConversationStore | undefined;
   nowMs?: number;
   state?: StateAdapter | undefined;
 }) {
-  const result = await workState.checkInConversationWork(args);
-  if (result) {
-    await recordExecutionMetadata(args);
-  }
-  return result;
+  return await workState.checkInConversationWork(args);
 }
 
 /** Drain pending mailbox entries after the caller accepts responsibility. */
@@ -753,6 +750,25 @@ export async function clearExpiredConversationLease(args: {
   const result = await workState.clearExpiredConversationLease(args);
   await recordExecutionMetadata(args);
   return result;
+}
+
+/**
+ * Remove a stale active index entry. Stored work whose record is missing or
+ * invalid can never run, so it fails first. A failed write keeps the entry
+ * for the next heartbeat.
+ */
+export async function pruneActiveConversation(args: {
+  conversationId: string;
+  conversationStore?: ConversationStore | undefined;
+  state?: StateAdapter | undefined;
+}): Promise<void> {
+  await workState.pruneActiveConversation({
+    ...args,
+    beforeLostPrune: async () =>
+      await metadataStore(args).failLostExecution({
+        conversationId: args.conversationId,
+      }),
+  });
 }
 
 /** List active conversation ids by oldest execution update first. */

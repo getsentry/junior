@@ -773,11 +773,8 @@ export interface PluginConversationMatch {
   conversationId: string;
   /** Root of a child agent. Missing for a root Conversation. */
   rootConversationId?: string;
-  /**
-   * What its agent does now. pending: waiting to run. running or paused:
-   * working. idle: waits for a message. A failed Turn shows as idle.
-   */
-  status: "pending" | "running" | "paused" | "idle";
+  /** Its Conversation status. See `design/conversation-status.md`. */
+  status: "working" | "needs_input" | "failed" | "stopped" | "idle" | "done";
   /** Conversation summary, when it has one. */
   summary?: string;
   title?: string;

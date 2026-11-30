@@ -7,7 +7,7 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { getConversationStore, getDb } from "@/chat/db";
 import { createAskUserQuestionTool } from "@/chat/inbox-items/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { getSpaceLead } from "@/chat/lead/conversation";
+import { getSpaceRoot } from "@/chat/spaces/root";
 import { createSpace } from "@/chat/spaces/store";
 import { leaveConversation } from "@/api/conversations/subscription";
 import { juniorConversationParticipants } from "@/db/schema";
@@ -221,7 +221,7 @@ describe("inbox item in a private Space", () => {
       name: "Launch",
       visibility: "private",
     });
-    const lead = await getSpaceLead(space.id);
+    const lead = await getSpaceRoot(space.id);
     const privateId = lead.conversationId;
     // A Space's members are its Lead's Participants.
     await getDb()

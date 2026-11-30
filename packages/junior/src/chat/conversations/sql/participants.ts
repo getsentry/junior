@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
+import type { JuniorSqlDatabase } from "@/db/db";
 import {
   juniorConversationParticipants,
   juniorConversations,
@@ -120,23 +120,6 @@ export async function recordConversationParticipant(
       set,
     });
   return true;
-}
-
-/** Return whether a Conversation is a Space's Lead. */
-export async function isLeadConversation(
-  db: JuniorDatabase,
-  conversationId: string,
-): Promise<boolean> {
-  const [lead] = await db
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
-    .where(
-      and(
-        eq(juniorConversations.conversationId, conversationId),
-        eq(juniorConversations.kind, "lead"),
-      ),
-    );
-  return Boolean(lead);
 }
 
 /**

@@ -63,7 +63,7 @@ function memberParticipantRow(
 
 /**
  * True when the viewer may find the outer conversation by a link to it: it
- * is public, or the viewer is a Participant of its root. A Space's Lead is
+ * is public, or the viewer is a Participant of its root. A Space's root is
  * the root of all of its work, so its Participants find all of it.
  */
 export function rootVisibleToViewer(viewerUserId: string | undefined): SQL {
@@ -114,8 +114,8 @@ export function conversationIsMemberRoot(member: ConversationMember): SQL {
 /**
  * True when the person has not unsubscribed from the conversation's root.
  * The active feed uses it, so a conversation that someone else carries on
- * leaves the feed of a person who left it. A feed row can be a Lead's
- * child, which has no subscription of its own, so it uses its root's.
+ * leaves the feed of a person who left it. A feed row can be a Space
+ * root's child, which has no subscription of its own, so it uses its root's.
  */
 export function conversationIsNotUnsubscribedRoot(
   member: ConversationMember,

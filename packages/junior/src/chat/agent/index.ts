@@ -29,7 +29,7 @@ import {
   type SetSpanAttributes,
 } from "@/chat/logging";
 import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { readConversationSpaceId } from "@/chat/spaces/configuration";
+import { readConversationSpace } from "@/chat/spaces/configuration";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
@@ -631,13 +631,13 @@ async function executeAgentRunInPrivacyContext(
         });
       }
     };
-    const [configurationValues, spaceId] = await Promise.all([
+    const [configurationValues, space] = await Promise.all([
       resolveConversationConfiguration({
         configuration: policy.configuration,
         conversationId,
         locationConfiguration: policy.locationConfiguration,
       }),
-      readConversationSpaceId(conversationId),
+      readConversationSpace(conversationId),
     ]);
 
     // Match the history source the agent will actually receive so crash retries
@@ -766,7 +766,7 @@ async function executeAgentRunInPrivacyContext(
       configurationValues,
       connectedMcpProviders,
       conversationPrivacy,
-      spaceId,
+      spaceId: space?.id,
       durability,
       authorization,
       generatedFiles,
@@ -840,6 +840,7 @@ async function executeAgentRunInPrivacyContext(
       configurationValues,
       contextContentParts,
       conversationPrivacy,
+      space,
       existingSessionPiMessages: existingSessionRecord?.piMessages,
       existingTurnMessages: currentTurnMessages,
       priorPiMessages,

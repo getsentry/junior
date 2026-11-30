@@ -101,8 +101,7 @@ async function toRelatedConversation(
         }
       : undefined),
     ...(participants ? { participants } : undefined),
-    // A failed Turn waits for input, so its agent is idle.
-    status: result.status === "failed" ? "idle" : result.status,
+    status: result.status,
     ...(result.summary ? { summary: result.summary } : undefined),
     ...(result.title ? { title: result.title } : undefined),
     updatedAtMs: result.updatedAtMs,

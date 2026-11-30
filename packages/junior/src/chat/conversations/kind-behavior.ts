@@ -348,8 +348,9 @@ export function hasConversationMetadata(kind: ConversationKind): boolean {
 
 /**
  * Return whether a person can put a Conversation in a Space: a `thread` that
- * is a root or a Lead's child. A deeper child agent is in the Space of its
- * tree, and a Lead, an Automation run, or a Task never moves.
+ * is a root with no Space or a Space root's child. A deeper child agent is in
+ * the Space of its tree, and a Space's root, a Lead, an Automation run, or a
+ * Task never moves.
  */
 export function canMoveToSpace(
   conversation: Pick<
@@ -358,12 +359,11 @@ export function canMoveToSpace(
   >,
 ): boolean {
   if (conversation.kind !== "thread") return false;
-  // A Space's Lead is the root of its tree, so a Lead's child is a direct
-  // child of a root that has a Space.
+  if (isTopLevel(conversation)) return conversation.spaceId === undefined;
+  // A Space root's child is a direct child of a root that has a Space.
   return (
-    isTopLevel(conversation) ||
-    (conversation.spaceId !== undefined &&
-      conversation.parentConversationId === conversation.rootConversationId)
+    conversation.spaceId !== undefined &&
+    conversation.parentConversationId === conversation.rootConversationId
   );
 }
 
@@ -378,31 +378,14 @@ export function copiesRootVisibility(
 }
 
 /**
- * Return whether a parent of this kind gets a reminder with a child's status
- * update that it can end the Turn with no reply. A Lead's members read each
- * reply that it posts.
+ * Return whether a Conversation is a Space's root: a root with a Space, of
+ * any kind. Only the root stores its Space, and the Space's other
+ * Conversations are in its tree.
  */
-export function remindsNoReplyForChildStatus(
-  kind: ConversationKind | undefined,
+export function isSpaceRootConversation(
+  conversation: Pick<Conversation, "parentConversationId" | "spaceId">,
 ): boolean {
-  return kind === "lead";
-}
-
-/**
- * Return whether a feed row of this kind shows its child Threads. A Lead
- * shows as its Space, whose page lists them.
- */
-export function feedRowShowsThreads(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind !== "lead";
-}
-
-/** Return whether a Conversation of this kind stores its Space: a Lead. */
-export function storesSpace(
-  kind: ConversationKind | null | undefined,
-): boolean {
-  return kind === "lead";
+  return isTopLevel(conversation) && conversation.spaceId !== undefined;
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
+import { readConversationAutomationRun } from "@/chat/automations/conversation-run";
 import { listAgentRelatives } from "@/chat/child-agents/list";
 import {
   searchConversations,
@@ -10,7 +11,6 @@ import {
   type ConversationSearchResult,
 } from "@/chat/conversations/search";
 import { resolveAnnotationFilter } from "@/chat/conversations/sql/annotation-filter";
-import { readConversationStatuses } from "@/chat/conversations/sql/stored-status";
 import { conversationReportStatusSchema } from "@/api/schema/conversation-status";
 import { agentWatch } from "@/chat/conversations/watch-events";
 import { getDashboardConversationLink } from "@/chat/dashboard-link";
@@ -37,6 +37,8 @@ const SUMMARY_MAX_LENGTH = 1_000;
 const CONVERSATION_IDS_MAX = 25;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
+// Runs of one Automation that an Automation run lists as its siblings.
+const AUTOMATION_RUN_SIBLINGS_LIMIT = 10;
 
 /** How a listed agent relates to the conversation that lists it. */
 const AGENT_RELATIONS = [
@@ -60,7 +62,7 @@ const listedAgentFields = z
     relation: z
       .enum(AGENT_RELATIONS)
       .describe(
-        "self: this conversation. parent: the agent that started it. child: a child agent that it started. sibling: another child of its parent. other: a search match outside your team.",
+        "self: this conversation. parent: the agent that started it. child: a child agent that it started. sibling: another child of its parent, or another run of the same automation. other: a search match outside your team.",
       ),
     conversation_id: z
       .string()
@@ -148,21 +150,20 @@ const listedAgentFields = z
   .strict();
 
 type ListedAgent = z.output<typeof listedAgentFields>;
-/** A listed agent before `withStatuses` adds its status. */
-type AgentWithoutStatus = Omit<ListedAgent, "status">;
 
 // Results of a child agent arrive as new tasks, so only a sibling or a
 // match outside the team offers a Watch.
 function listedChildAgent(
   relation: AgentRelation,
   agent: ChildAgent,
-): AgentWithoutStatus {
+): ListedAgent {
   const url = getDashboardConversationLink(agent.childConversationId);
   return {
     relation,
     conversation_id: agent.childConversationId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
+    status: agent.status,
     ...(agent.lastResult ? { last_result: agent.lastResult } : undefined),
     task: truncate(agent.title ?? "", TASK_MAX_LENGTH),
     ...(agent.title ? { title: agent.title } : undefined),
@@ -183,7 +184,7 @@ function listedChildAgent(
 }
 
 // A match outside the team.
-function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
+function listedMatch(match: ConversationSearchResult): ListedAgent {
   const url = getDashboardConversationLink(match.conversationId);
   return {
     relation: "other",
@@ -193,6 +194,7 @@ function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
     ...(match.rootConversationId !== match.conversationId
       ? { root_conversation_id: match.rootConversationId }
       : undefined),
+    status: match.status,
     ...(match.title ? { title: match.title } : undefined),
     ...(url ? { url } : undefined),
     ...(match.archived ? { archived: true as const } : undefined),
@@ -201,6 +203,20 @@ function listedMatch(match: ConversationSearchResult): AgentWithoutStatus {
       conversationId: match.conversationId,
       title: match.title ?? match.conversationId,
     }),
+  };
+}
+
+// The search fields of a match: its summary, the matching text, and links.
+function matchDetails(match: ConversationSearchResult) {
+  return {
+    ...(match.summary
+      ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
+      : undefined),
+    ...(match.excerpt ? { excerpt: match.excerpt } : undefined),
+    ...(match.links.length > 0 ? { links: match.links } : undefined),
+    ...(match.transcriptPurged
+      ? { transcript_purged: true as const }
+      : undefined),
   };
 }
 
@@ -311,7 +327,7 @@ export function listAgentsToolDefinition(
   return zodToolDefinition({
     exposure: "deferred",
     source: AGENTS_TOOL_SOURCE,
-    description: `List your team, with the state recorded by the runtime: the agents you started, and, for a child agent, itself, ${parent}, and its siblings. With a query or a filter, find past or current work in any conversation that you may read, your team first, with its summary and links. A root summary covers its child agents. Results of agents you started arrive as new tasks, not through this tool.`,
+    description: `List your team, with the state recorded by the runtime: the agents you started, and, for a child agent, itself, ${parent}, and its siblings; for an automation run, the other runs of its automation. With a query or a filter, find past or current work in any conversation that you may read, your team first, with its summary and links. A root summary covers its child agents. Results of agents you started arrive as new tasks, not through this tool.`,
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
@@ -367,7 +383,7 @@ export function createListAgentsTool(
         input.roots_only === false ||
         input.include_archived === true;
       if (!searches) {
-        return { agents: await withStatuses(db, await listTeam(context)) };
+        return { agents: (await listTeamWithRuns(context, db)).members };
       }
       // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
@@ -383,13 +399,14 @@ export function createListAgentsTool(
         "channel_id" in input && typeof input.channel_id === "string"
           ? input.channel_id
           : undefined;
-      const [team, personUserId, channelId] = await Promise.all([
-        listTeam(context),
-        context.resolvePersonUserId?.(),
-        channels && channelInput
-          ? channels.resolveChannel(channelInput)
-          : undefined,
-      ]);
+      const [{ automationId, members: team }, personUserId, channelId] =
+        await Promise.all([
+          listTeamWithRuns(context, db),
+          context.resolvePersonUserId?.(),
+          channels && channelInput
+            ? channels.resolveChannel(channelInput)
+            : undefined,
+        ]);
       if (input.participating && !personUserId) {
         throw new ToolInputError(
           "`participating` needs a person: this Turn has none. Leave out `participating`.",
@@ -416,7 +433,7 @@ export function createListAgentsTool(
             : undefined),
           ...(input.query ? { query: input.query } : undefined),
           rootsOnly: input.roots_only ?? true,
-          team: { personUserId },
+          team: { automationId, personUserId },
         },
       });
       // A team member keeps the state and relation of the team listing.
@@ -429,37 +446,11 @@ export function createListAgentsTool(
         const channelFields = channels
           ? await channels.describeMatch(match, { includeUrl: !listed.url })
           : undefined;
-        return {
-          ...listed,
-          ...channelFields,
-          ...(match.summary
-            ? { summary: truncate(match.summary, SUMMARY_MAX_LENGTH) }
-            : undefined),
-          ...(match.excerpt ? { excerpt: match.excerpt } : undefined),
-          ...(match.links.length > 0 ? { links: match.links } : undefined),
-          ...(match.transcriptPurged
-            ? { transcript_purged: true as const }
-            : undefined),
-        };
+        return { ...listed, ...channelFields, ...matchDetails(match) };
       });
-      return { agents: await withStatuses(db, agents) };
+      return { agents };
     },
   });
-}
-
-/** Add the stored Conversation status of each listed agent. */
-async function withStatuses<T extends AgentWithoutStatus>(
-  db: JuniorDatabase,
-  agents: T[],
-): Promise<Array<T & Pick<ListedAgent, "status">>> {
-  const statuses = await readConversationStatuses(
-    db,
-    agents.map((agent) => agent.conversation_id),
-  );
-  return agents.map((agent) => ({
-    ...agent,
-    status: statuses.get(agent.conversation_id) ?? "idle",
-  }));
 }
 
 type TeamContext = {
@@ -468,12 +459,53 @@ type TeamContext = {
 };
 
 /**
+ * List the team of one conversation. An Automation run has no parent, so
+ * its siblings are the other runs of its Automation that it may read,
+ * newest first. Returns that Automation's id, which search ranks with the
+ * team.
+ */
+async function listTeamWithRuns(
+  context: TeamContext,
+  db: JuniorDatabase,
+): Promise<{
+  automationId?: string;
+  members: Array<ListedAgent & Record<string, unknown>>;
+}> {
+  const [members, run] = await Promise.all([
+    listTeam(context),
+    // Only the root of a run is a run.
+    readConversationAutomationRun(context.conversationId),
+  ]);
+  if (!run) return { members };
+  const runs = await searchConversations(db, {
+    requesterConversationId: context.conversationId,
+    search: {
+      automationId: run.automationId,
+      includeArchived: true,
+      limit: AUTOMATION_RUN_SIBLINGS_LIMIT,
+      rootsOnly: true,
+    },
+  });
+  return {
+    automationId: run.automationId,
+    members: [
+      ...members,
+      ...runs.map((match) => ({
+        ...listedMatch(match),
+        relation: "sibling" as const,
+        ...matchDetails(match),
+      })),
+    ],
+  };
+}
+
+/**
  * List the team of one conversation: itself and its parent for a child
  * agent, its child agents, then its siblings.
  */
 async function listTeam(
   context: TeamContext,
-): Promise<Array<AgentWithoutStatus & Record<string, unknown>>> {
+): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } =
     await listAgentRelatives(context);
   // listAgentRelatives reads the parent only from the runtime context,
@@ -491,6 +523,7 @@ async function listTeam(
           {
             relation: "parent" as const,
             conversation_id: parent.conversationId,
+            status: parent.status,
             updated_at: new Date(parent.updatedAtMs).toISOString(),
             ...details,
           },

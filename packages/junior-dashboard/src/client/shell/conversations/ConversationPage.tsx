@@ -52,7 +52,7 @@ import { ConversationHeader } from "./ConversationHeader";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
 import { ContinueInSlackDialog } from "../../conversations/ContinueInSlackDialog";
 import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
-import { leadMenuState } from "../../spaces/leadMenuState";
+import { isSpaceRoot, spaceRootMenuState } from "../../spaces/spaceRoot";
 import { useSpaceActions } from "../../spaces/SpaceActions";
 import { useSpaceData } from "../../spaces/queries";
 import { SpaceChip } from "../../spaces/SpaceChip";
@@ -210,12 +210,12 @@ export function ConversationPage(props: {
   // Event details and turn context also show over a Quick question.
   const showQuickQuestion =
     Boolean(quickQuestion.thread) && !eventOpen && !turnContext;
-  const lead = props.detail.data?.kind === "lead";
+  const spaceRoot = isSpaceRoot(props.detail.data);
   const spaceId = props.detail.data?.space?.id;
-  // A Lead's name and archive are its Space's, so its menu acts on the
+  // A Space root's name and archive are its Space's, so its menu acts on the
   // Space. Its Participants are its own, like any root.
-  const leadSpace = useSpaceData(lead ? spaceId : undefined).data;
-  const spaceActions = useSpaceActions(leadSpace);
+  const rootSpace = useSpaceData(spaceRoot ? spaceId : undefined).data;
+  const spaceActions = useSpaceActions(rootSpace);
   const showDetails =
     detailsOpen && !eventOpen && !turnContext && !quickQuestion.thread;
   // Zen mode hides details without changing the choice, so leaving it
@@ -402,17 +402,17 @@ export function ConversationPage(props: {
     props.pendingArchiveUpdate,
   );
   const conversationDetail = detail.data;
-  const menuState = leadMenuState(
+  const menuState = spaceRootMenuState(
     { conversation, detail: conversationDetail },
-    lead ? leadSpace : undefined,
+    spaceRoot ? rootSpace : undefined,
   );
   const indicatorState = conversation
     ? statusIndicatorState(conversation)
     : undefined;
   const links = conversationLinks(conversationDetail);
-  // A Lead's title is its Space's name, which a rename sets at once.
+  // A Space root's title is its Space's name, which a rename sets at once.
   const title =
-    (lead ? spaceActions.name : undefined) ??
+    (spaceRoot ? spaceActions.name : undefined) ??
     conversationDetailTitle(detail.data) ??
     conversationDisplayTitle(conversation);
   useDocumentTitle(detail.data || conversation ? title : undefined);
@@ -729,9 +729,9 @@ export function ConversationPage(props: {
                 }
               }}
               icon={
-                // A Lead shows the icon that its Space shows elsewhere. No
-                // other Conversation shows its icon yet.
-                lead && detail.data ? (
+                // A Space's root shows the icon that its Space shows
+                // elsewhere. No other Conversation shows its icon yet.
+                spaceRoot && detail.data ? (
                   <ConversationIcon
                     iconId={conversationIconId(detail.data)}
                     name={title}
@@ -754,7 +754,7 @@ export function ConversationPage(props: {
               menu={{
                 actions: {
                   archive: () => {
-                    if (lead) {
+                    if (spaceRoot) {
                       spaceActions.archive(!menuState.conversation?.archivedAt);
                     } else if (conversation?.archivedAt) {
                       setArchived(false);
@@ -785,7 +785,7 @@ export function ConversationPage(props: {
                       )
                   : undefined,
                 pending: {
-                  archive: lead
+                  archive: spaceRoot
                     ? spaceActions.pending.archive
                     : archive.isPending,
                   delivery: delivery.isPending,
@@ -797,11 +797,11 @@ export function ConversationPage(props: {
               onViewChange={onViewChange}
               rename={{
                 editing: renaming,
-                // A Lead's title is its Space's name.
-                maxLength: lead ? SPACE_NAME_MAX_CHARS : undefined,
+                // A Space root's title is its Space's name.
+                maxLength: spaceRoot ? SPACE_NAME_MAX_CHARS : undefined,
                 onEditingChange: setRenaming,
                 onSave: (next) =>
-                  lead ? spaceActions.rename(next) : rename.mutate(next),
+                  spaceRoot ? spaceActions.rename(next) : rename.mutate(next),
               }}
               privacy={
                 <ConversationPrivacyChip
@@ -812,8 +812,8 @@ export function ConversationPage(props: {
               searchMatch={searchMatch}
               sidebarToggle={props.sidebarToggle}
               space={
-                // A Lead is its Space, so it links to no Space.
-                conversation?.space && !lead ? (
+                // A Space's root is its Space, so it links to no Space.
+                conversation?.space && !spaceRoot ? (
                   <SpaceChip className="shrink-0" space={conversation.space} />
                 ) : null
               }

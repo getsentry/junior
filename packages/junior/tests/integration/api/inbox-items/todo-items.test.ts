@@ -1,5 +1,5 @@
 import type { Event, User } from "@sentry/junior-plugin-api";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToConversation } from "@/api/conversations/subscription";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
@@ -435,24 +435,19 @@ describe("To-dos for a person in the Inbox", () => {
       name: "Payroll audit",
       visibility: "private",
     });
-    const [lead] = await getDb()
+    const [root] = await getDb()
       .select({ id: juniorConversations.conversationId })
       .from(juniorConversations)
-      .where(
-        and(
-          eq(juniorConversations.kind, "lead"),
-          eq(juniorConversations.spaceId, space.id),
-        ),
-      );
+      .where(eq(juniorConversations.spaceId, space.id));
     await getConversationStore().createChild({
       childConversationId: SPACE_THREAD,
       kind: "thread",
       nowMs: NOW_MS,
-      parentConversationId: lead!.id,
+      parentConversationId: root!.id,
       title: "Check payroll",
     });
     // Participants belong to the root, so an Invite from the Thread makes
-    // Bob a Participant of the Lead: a member. He never writes in the
+    // Bob a Participant of the Space's root: a member. He never writes in the
     // Thread. A Thread has no Participants of its own, so nobody can be one
     // without being a member.
     await inviteToConversation(ana, SPACE_THREAD, { userId: bob.id });

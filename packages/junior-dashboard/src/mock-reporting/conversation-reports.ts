@@ -134,7 +134,7 @@ export function readMockChildAgentsReport(
       kind: "thread" as const,
       lastResult:
         row.status === "failed" ? ("failed" as const) : ("done" as const),
-      status: row.turnActive ? ("running" as const) : ("idle" as const),
+      status: row.status,
       title: row.displayTitle,
       treeState: mockTreeState(row),
       updatedAt: row.lastMessageAt ?? row.lastProgressAt,
