@@ -5,8 +5,7 @@ A Space is a named home for a body of related work, such as "Junior iOS" or
 root of any kind, with a Space row that Junior creates with it. A new Space
 gets a `thread` root. Every other Conversation in the Space is a child of
 the root. People create a Space, share it, and talk to its root. Work that
-does not need a home stays a one-off Conversation. A root of kind `lead`
-runs as a Lead (`./lead.md`).
+does not need a home stays a one-off Conversation.
 
 ## Intent
 
@@ -37,8 +36,7 @@ runs as a Lead (`./lead.md`).
 
 **Tree**
 
-- Each Space has exactly one root Conversation, of any kind. A Lead is only
-  ever a Space's root.
+- Each Space has exactly one root Conversation, of any kind.
 - Each Conversation in a Space is a child of the root, and the root is the
   root of its tree. This is true when the root starts it, when a person
   starts it in the Space, and when a person moves it in.
@@ -68,7 +66,6 @@ Only these sit on top of the tree:
   to every Conversation in it. They resolve in this order: an explicit target
   in the request, the Space, the Slack channel, then the install-wide
   defaults.
-- For a root of kind `lead`, the Lead's prompt and tools, in `./lead.md`.
 - Moves: `moveConversationToSpace` and `listSpaces`.
 
 **Access**

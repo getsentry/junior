@@ -1,11 +1,10 @@
 # Lead
 
-A Lead is an optional kind of Space root (`./spaces.md`): a root of kind
-`lead`. No new Space uses it. A Space has a Lead only when its root's kind is
-set to `lead`. Members bring it one body of work, and it is accountable
+A Lead is a root Conversation of kind `lead`, an agent kind that nothing
+creates by default. People bring it one body of work, and it is accountable
 for getting that work done. It scopes the work, runs it through Threads,
 checks what comes back. Its Threads are its plan. Threads change code and
-systems. The Lead reads, checks, decides, and asks members only for what is
+systems. The Lead reads, checks, decides, and asks people only for what is
 theirs to decide.
 
 ## Intent
@@ -15,7 +14,7 @@ theirs to decide.
   are enough. So its context holds the plan, not tool output, over weeks of
   work and many Threads.
 - A curated manager tool set, not every tool. The Lead gets the tools to run
-  Threads, read, and ask members. It gets no tool that writes
+  Threads, read, and ask people. It gets no tool that writes
   or runs code. So each side effect has an owner Thread, a transcript, and
   action review, and never acts for whoever last spoke to the Lead.
 

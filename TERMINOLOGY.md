@@ -24,8 +24,8 @@ Canonical words for Junior code and docs. One concept, one word.
   one. Every Conversation in a tree has its root's visibility.
 - **Space root**: the root Conversation of a Space, of any kind. Each Space
   has one. The Space's other Conversations are its child agents.
-- **Lead**: a Space root of kind `lead`. It finds, starts, and steers the
-  Space's other Conversations, and does no work itself. No new Space uses it.
+- **Lead**: a root Conversation of kind `lead`. It finds, starts, and steers
+  child Conversations, and does no work itself. Nothing creates it by default.
 - **Top-level Conversation**: a Conversation with no parent, or a child of a
   Space root. It is not stored.
 - **Space**: a named, shared home for a body of related work: metadata on
