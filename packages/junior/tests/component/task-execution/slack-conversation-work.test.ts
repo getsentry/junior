@@ -1,3 +1,5 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
+import { createSlackSource } from "@sentry/junior-plugin-api";
 import { getAppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadImpl, type Message, type StateAdapter, type Thread } from "chat";
@@ -1286,6 +1288,7 @@ describe("Slack conversation work execution", () => {
       state,
     });
     const sessionRecord = await upsertTurnRecord({
+      source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: "turn-invalid-timeout",
       sliceId: 1,
@@ -1401,8 +1404,12 @@ describe("Slack conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    // A stored Turn without a Source still takes its Actor's input.
     const turn = await upsertTurnRecord({
+      source: createSlackSource({
+        channelId: SLACK_DESTINATION.channelId,
+        teamId: SLACK_DESTINATION.teamId,
+        visibility: "public",
+      }),
       actor: createSlackActor("T123", "U123", undefined),
       conversationId: CONVERSATION_ID,
       turnId: "turn-resumed",
@@ -1473,6 +1480,7 @@ describe("Slack conversation work execution", () => {
       state,
     });
     const sessionRecord = await upsertTurnRecord({
+      source: createWebSource(CONVERSATION_ID),
       conversationId: CONVERSATION_ID,
       turnId: sessionId,
       sliceId: 2,

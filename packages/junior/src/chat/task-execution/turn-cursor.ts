@@ -197,8 +197,8 @@ export interface TurnRecord {
    */
   actors: Actor[];
   resumeReason?: TurnPauseReason | undefined;
-  /** Input that started this Turn; absent only on stored legacy cursors. */
-  source?: Source | undefined;
+  /** Input that started this Turn. */
+  source: Source;
   resumedFromSliceId?: number | undefined;
   turnId: string;
   sliceId: number;
@@ -318,7 +318,7 @@ const storedTurnRecordSchema = z
     resumeReason: turnPauseReasonSchema.optional(),
     publishExternally: z.boolean().optional(),
     turnStartSeq: seqCursorSchema.optional(),
-    source: sourceSchema.optional(),
+    source: sourceSchema,
     resumedFromSliceId: z.number().int().nonnegative().optional(),
     turnId: z.string().min(1),
     sliceId: z.number().int().nonnegative(),
@@ -510,6 +510,7 @@ function materializeTurnRecord(
   return {
     ...definedProps({ actor: stored.actor }),
     schemaVersion: stored.schemaVersion,
+    source: stored.source,
     version: stored.version,
     conversationId: stored.conversationId,
     turnId: stored.turnId,
@@ -536,7 +537,6 @@ function materializeTurnRecord(
       dispatchOutcome: stored.dispatchOutcome,
       errorMessage: stored.errorMessage,
       resumeReason: stored.resumeReason,
-      source: stored.source,
       resultMessageId: stored.resultMessageId,
       resumedFromSliceId: stored.resumedFromSliceId,
       surface: stored.surface,
@@ -669,7 +669,7 @@ function buildStoredRecord(args: {
   resumeReason?: TurnPauseReason | undefined;
   publishExternally?: boolean | undefined;
   turnStartSeq?: number | undefined;
-  source?: Source | undefined;
+  source: Source;
   errorMessage?: string | undefined;
   resumedFromSliceId?: number | undefined;
   traceContext?: TraceContext | undefined;
@@ -690,6 +690,7 @@ function buildStoredRecord(args: {
     lastProgressAtMs: args.lastProgressAtMs ?? nowMs,
     updatedAtMs: nowMs,
     committedSeq: args.committedSeq,
+    source: args.source,
     ...definedProps({
       actor: args.actor,
       actorIdentityId: args.actorIdentityId,
@@ -705,7 +706,6 @@ function buildStoredRecord(args: {
       resumeReason: args.resumeReason,
       publishExternally: args.publishExternally,
       turnStartSeq: args.turnStartSeq,
-      source: args.source,
       resultMessageId: args.resultMessageId,
       resumedFromSliceId: args.resumedFromSliceId,
       surface: args.surface,
@@ -847,6 +847,7 @@ async function writeTurnState(
       startedAtMs: parsed.startedAtMs,
       lastProgressAtMs: parsed.lastProgressAtMs,
       previousVersion: parsed.version,
+      source: args.existing.source,
       ...definedProps({
         actorIdentityId: args.existing.actorIdentityId,
         credentialSubject: args.existing.credentialSubject,
@@ -861,7 +862,6 @@ async function writeTurnState(
         resumeReason: args.existing.resumeReason,
         publishExternally: parsed.publishExternally,
         turnStartSeq: parsed.turnStartSeq,
-        source: args.existing.source,
         resultMessageId: args.resultMessageId ?? args.existing.resultMessageId,
         resumedFromSliceId: args.existing.resumedFromSliceId,
         surface: args.existing.surface,
@@ -892,7 +892,7 @@ export async function upsertTurnRecord(args: {
   resultMessageId?: string | undefined;
   /** Confirmed destination visibility; omit when unavailable. */
   destinationVisibility?: ConversationPrivacy | undefined;
-  source?: Source | undefined;
+  source: Source;
   lastProgressAtMs?: number;
   conversationStore?: ConversationStore;
   turnId: string;
@@ -1050,6 +1050,7 @@ async function upsertTurnRecordLocked(
       committedSeq: commit.committedSeq,
       historyVersion: commit.historyVersion,
       previousVersion: existingRecord?.version,
+      source: args.source,
       ...definedProps({
         actorIdentityId,
         credentialSubject:
@@ -1070,7 +1071,6 @@ async function upsertTurnRecordLocked(
         resumeReason: args.resumeReason,
         publishExternally,
         turnStartSeq,
-        source: args.source ?? existingRecord?.source,
         resultMessageId:
           args.resultMessageId ?? existingRecord?.resultMessageId,
         resumedFromSliceId: args.resumedFromSliceId,

@@ -1,3 +1,4 @@
+import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getConversationEventStore } from "@/chat/db";
 import {
@@ -129,6 +130,7 @@ describe("conversation status", () => {
     await recordTurnStart(conversationId, "stored-paused");
     // A timeout pause of the first slice has no resume metadata.
     await upsertTurnRecord({
+      source: createWebSource(conversationId),
       conversationId,
       turnId: "stored-paused",
       sliceId: 1,
